@@ -4,11 +4,13 @@
 import { RESOURCE_SECURITY_HEADER } from "../helpers";
 import { masterPlaylistScript, SEGMENT_SECONDS } from "../transcode-ladder";
 import type { MaxResolution } from "../types";
+import { INPUT_ARGS, inputScript } from "./input-script";
 import { JOB_TICKET_HEADER } from "./job-ticket";
 import { encodeParamsJson, perTitleScript } from "./per-title";
 import { legacyPlan, type TranscodePlan } from "./plan";
 import { planSetupScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
+import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
 import { uploadAssetFunction } from "./upload-script";
 
@@ -101,6 +103,7 @@ export function buildScript(options: BuildScriptOptions): string {
 	return [
 		"set -e",
 		uploadAssetFunction(options.multipartThresholdBytes),
+		segmentUploadFunction(options.outputPrefix),
 		// With `set -e`, any failing command aborts the script and the machine self-destructs
 		// WITHOUT sending `transcode.complete` → the client would be stuck in "transcoding". This trap
 		// emits `transcode.failed` on abnormal exit so the webhook still arrives. `STAGE`
@@ -128,12 +131,10 @@ export function buildScript(options: BuildScriptOptions): string {
 		// "queued" within seconds, BEFORE downloading the input (which can take a while). Without this the
 		// status takes ~as long as the download.
 		`${sendEvent} "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":0,\\"totalSegments\\":100,\\"phase\\":\\"downloading\\"}"`,
-		'echo "[transcode] downloading input from R2"',
-		// The input (raw, private) is downloaded with the service download token, not the upload credential: the
-		// delivery gate requires a valid viewer token for private media. The worker decrypts the raw if it's encrypted.
-		'curl -sS -o /tmp/input "$WORKER_URL/v1/media/$INPUT_KEY" -H "Authorization: Bearer $DOWNLOAD_TOKEN"',
-		'echo "[transcode] input downloaded: $(du -h /tmp/input | cut -f1)"',
-		"DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/input)",
+		'echo "[transcode] fetching input"',
+		// Downloaded to /tmp/input, or streamed from the worker when the disk is short (input-script.ts).
+		...inputScript(),
+		`DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 ${INPUT_ARGS})`,
 		`TOTAL_SEGMENTS=$(echo "$DURATION / ${SEGMENT_SECONDS}" | bc)`,
 		"TOTAL_SEGMENTS=$((TOTAL_SEGMENTS + 1))",
 		`${sendEvent} "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION}"`,
@@ -149,12 +150,14 @@ export function buildScript(options: BuildScriptOptions): string {
 		"set -f",
 		// Measurement: encode wall clock (ffmpeg only, no download/upload). × runner vCPU = vCPU-s.
 		"ENCODE_START=$(date +%s)",
-		"ffmpeg -nostdin -progress /tmp/ffmpeg_progress -i /tmp/input $FF_OUTPUTS &",
+		`ffmpeg -nostdin -progress /tmp/ffmpeg_progress ${INPUT_ARGS} $FF_OUTPUTS &`,
 		"set +f",
 		"FFMPEG_PID=$!",
 		"LAST_PCT=0",
 		"while kill -0 $FFMPEG_PID 2>/dev/null; do",
 		"  sleep 5",
+		// Finished segments go up now and leave the disk (segment-upload-script.ts).
+		"  upload_ready_segments",
 		"  if [ -f /tmp/ffmpeg_progress ]; then",
 		'    CURRENT_US=$(grep "out_time_us" /tmp/ffmpeg_progress | tail -1 | cut -d= -f2)',
 		'    if [ -n "$CURRENT_US" ] && [ "$CURRENT_US" -gt 0 ] 2>/dev/null; then',

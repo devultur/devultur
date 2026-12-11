@@ -64,6 +64,9 @@ export interface WorkerEnv {
 	TRANSCODE_RUNNER_URL?: string;
 	TRANSCODE_RUNNER_SECRET?: string;
 	TRANSCODE_RUNNER_CPUS?: string;
+	// Any runner: stream every source larger than this many bytes instead of downloading it (optional). Without it,
+	// only a source that doesn't fit twice in the runner's free disk is streamed. Var, not a secret.
+	TRANSCODE_STREAM_ABOVE_BYTES?: string;
 	GROQ_API_KEY: string;
 	MISTRAL_API_KEY: string;
 	// Bearer that the backend sends on control routes (`createWorker()` default auth, see worker-auth.ts). The
