@@ -454,6 +454,19 @@ the transcode image. Wrangler builds and pushes the image on `wrangler deploy`.
 
 3. Run `wrangler deploy` with a recent Wrangler (4.150 accepts `scheduling_policy = "durable_object"`, `images` and `exports`; 4.103 rejects them).
 
+Memory is billed for the whole time the container is up, whether FFmpeg uses it or not, and `standard-4`
+provisions 12 GiB. The encode peaked at about 0.4 GiB for a 720p ladder, 0.9 GiB for 1080p and 2.6 GiB for 4K.
+So a custom size with the same 4 vCPU and less memory costs less for the same speed. Give it as JSON, with
+Cloudflare's field names:
+
+```toml
+[vars]
+CF_TRANSCODE_INSTANCE = '{"vcpu":4,"memoryMib":4096,"diskMb":20000}'
+```
+
+The Worker answers `500` to a transcode when the value is neither a predefined type nor a size within Cloudflare's
+limits (1/16 to 4 vCPU, 256 MiB to 12 GiB, 2 to 20 GB of disk).
+
 > [!WARNING]
 > The instance disk has to hold the raw upload plus every rendition. On `standard-4` that's
 > 20 GB, so a very long 4K source may not fit. If a container dies without running the

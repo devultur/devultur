@@ -28,9 +28,22 @@ const INSTANCE_VCPUS: Record<string, number> = {
 	"standard-4": 4,
 };
 
+/**
+ * A custom instance size, with Cloudflare's own field names. Limits (2026-12): 1/16 to 4 vCPU, 256 MiB to 12 GiB of
+ * memory, 2 to 20 GB of disk.
+ */
+export interface CustomInstance {
+	vcpu: number;
+	memoryMib: number;
+	diskMb: number;
+}
+
+/** A predefined instance type (`standard-4`) or a custom size. */
+export type ContainerInstance = string | CustomInstance;
+
 export interface ContainerLaunchRequest {
 	env: Record<string, string>;
-	instance: string;
+	instance: ContainerInstance;
 }
 
 export interface ContainerLaunchResult {
@@ -51,22 +64,65 @@ export interface TranscodeContainerNamespace {
 
 interface CloudflareRunnerEnv {
 	TRANSCODE_CONTAINER?: TranscodeContainerNamespace;
-	CF_TRANSCODE_INSTANCE?: string;
+	/** A predefined type (`standard-4`) or a custom size as JSON: `{"vcpu":4,"memoryMib":4096,"diskMb":20000}`. */
+	CF_TRANSCODE_INSTANCE?: string | CustomInstance;
+}
+
+const CUSTOM_LIMITS = {
+	vcpu: { min: 1 / 16, max: 4 },
+	memoryMib: { min: 256, max: 12 * 1024 },
+	diskMb: { min: 2000, max: 20_000 },
+} as const;
+
+function isWithin(value: unknown, { min, max }: { min: number; max: number }): value is number {
+	return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function parseCustomInstance(raw: string | CustomInstance): CustomInstance | null {
+	let value: unknown = raw;
+	if (typeof raw === "string") {
+		try {
+			value = JSON.parse(raw);
+		} catch {
+			return null;
+		}
+	}
+	const { vcpu, memoryMib, diskMb } = (value ?? {}) as Partial<CustomInstance>;
+	if (!isWithin(vcpu, CUSTOM_LIMITS.vcpu)) return null;
+	if (!isWithin(memoryMib, CUSTOM_LIMITS.memoryMib) || !Number.isInteger(memoryMib)) return null;
+	if (!isWithin(diskMb, CUSTOM_LIMITS.diskMb) || !Number.isInteger(diskMb)) return null;
+	return { vcpu, memoryMib, diskMb };
+}
+
+/** `CF_TRANSCODE_INSTANCE` → the instance to start and its vCPU. Null when it's neither a known type nor a valid size. */
+export function resolveInstance(
+	raw: string | CustomInstance | undefined,
+): { instance: ContainerInstance; cpus: number } | null {
+	const named = typeof raw === "string" ? raw.trim() : raw;
+	if (!named) return { instance: DEFAULT_CF_INSTANCE, cpus: INSTANCE_VCPUS[DEFAULT_CF_INSTANCE] ?? 0 };
+	if (typeof named === "string" && named in INSTANCE_VCPUS)
+		return { instance: named, cpus: INSTANCE_VCPUS[named] ?? 0 };
+	const custom = parseCustomInstance(named);
+	return custom ? { instance: custom, cpus: custom.vcpu } : null;
 }
 
 /** One DO per video: relaunching the same video while it's running doesn't start a second container. */
 export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): TranscodeRunner {
-	const instance = env.CF_TRANSCODE_INSTANCE?.trim() || DEFAULT_CF_INSTANCE;
+	const resolved = resolveInstance(env.CF_TRANSCODE_INSTANCE);
 	const namespace = env.TRANSCODE_CONTAINER;
 	const stubFor = (videoId: string) => namespace?.get(namespace.idFromName(videoId));
 
 	async function launch(job: TranscodeJob): Promise<LaunchResult> {
 		const stub = stubFor(job.videoId);
 		if (!stub) return notConfigured("TRANSCODE_CONTAINER binding is required for TRANSCODE_RUNNER=cloudflare");
-		if (!(instance in INSTANCE_VCPUS)) return notConfigured(`Unknown CF_TRANSCODE_INSTANCE "${instance}"`);
+		if (!resolved) {
+			return notConfigured(
+				`Invalid CF_TRANSCODE_INSTANCE ${JSON.stringify(env.CF_TRANSCODE_INSTANCE)}: a type (standard-4) or {"vcpu","memoryMib","diskMb"}`,
+			);
+		}
 
 		try {
-			const result = await stub.launch({ env: envWithScript(job), instance });
+			const result = await stub.launch({ env: envWithScript(job), instance: resolved.instance });
 			if (result.alreadyRunning) console.warn(`[transcode] cloudflare: ${job.videoId} already running, reusing it`);
 			return { ok: true, jobRef: `${JOB_REF_PREFIX}${job.videoId}` };
 		} catch (error) {
@@ -85,7 +141,7 @@ export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): Trans
 		await stubFor(jobRef.replace(JOB_REF_PREFIX, ""))?.cancel();
 	}
 
-	return { name: "cloudflare", cpus: INSTANCE_VCPUS[instance] ?? 0, launch, cancel };
+	return { name: "cloudflare", cpus: resolved?.cpus ?? 0, launch, cancel };
 }
 
 // --- Durable Object side (used by container.ts) ---
@@ -96,7 +152,7 @@ export interface ContainerHandle {
 	readonly images?: Record<string, string>;
 	start(options: {
 		image?: string;
-		instance?: string;
+		instance?: ContainerInstance;
 		enableInternet: boolean;
 		entrypoint?: string[];
 		env?: Record<string, string>;

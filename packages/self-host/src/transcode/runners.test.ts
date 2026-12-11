@@ -4,6 +4,7 @@ import {
 	type ContainerHandle,
 	createCloudflareContainerRunner,
 	isUnreportedCrash,
+	resolveInstance,
 	startTranscodeContainer,
 	type TranscodeContainerNamespace,
 	watchContainer,
@@ -154,6 +155,48 @@ describe("CloudflareContainerRunner", () => {
 		expect(await odd.launch(job)).toMatchObject({ ok: false, status: 500 });
 		const runner = createCloudflareContainerRunner({ TRANSCODE_CONTAINER: namespace });
 		expect(await runner.launch(job)).toMatchObject({ ok: false, status: 503, detail: "Error: no capacity" });
+	});
+
+	it("launches a custom size given as JSON, and reports its vCPU for the encode measurement", async () => {
+		const { namespace, launch } = fakeNamespace();
+		const runner = createCloudflareContainerRunner({
+			TRANSCODE_CONTAINER: namespace,
+			CF_TRANSCODE_INSTANCE: '{"vcpu":4,"memoryMib":4096,"diskMb":20000}',
+		});
+		expect(runner.cpus).toBe(4);
+		expect(await runner.launch(job)).toEqual({ ok: true, jobRef: "cf-vid1" });
+		expect(launch).toHaveBeenCalledWith(
+			expect.objectContaining({ instance: { vcpu: 4, memoryMib: 4096, diskMb: 20000 } }),
+		);
+	});
+
+	it("takes the custom size as an object too (a wrangler var can be one)", () => {
+		expect(resolveInstance({ vcpu: 2, memoryMib: 2048, diskMb: 8000 })).toEqual({
+			instance: { vcpu: 2, memoryMib: 2048, diskMb: 8000 },
+			cpus: 2,
+		});
+		expect(resolveInstance(" standard-3 ")).toEqual({ instance: "standard-3", cpus: 2 });
+		expect(resolveInstance(undefined)).toEqual({ instance: "standard-4", cpus: 4 });
+	});
+
+	it("rejects a custom size outside Cloudflare's limits or missing a field (500, not a guess)", async () => {
+		for (const raw of [
+			'{"vcpu":8,"memoryMib":4096,"diskMb":20000}',
+			'{"vcpu":4,"memoryMib":128,"diskMb":20000}',
+			'{"vcpu":4,"memoryMib":4096,"diskMb":40000}',
+			'{"vcpu":4,"memoryMib":4096.5,"diskMb":20000}',
+			'{"vcpu":4,"memoryMib":4096}',
+			"{vcpu:4}",
+		]) {
+			expect(resolveInstance(raw), raw).toBeNull();
+		}
+		const { namespace, launch } = fakeNamespace();
+		const runner = createCloudflareContainerRunner({
+			TRANSCODE_CONTAINER: namespace,
+			CF_TRANSCODE_INSTANCE: '{"vcpu":8,"memoryMib":4096,"diskMb":20000}',
+		});
+		expect(await runner.launch(job)).toMatchObject({ ok: false, status: 500 });
+		expect(launch).not.toHaveBeenCalled();
 	});
 });
 

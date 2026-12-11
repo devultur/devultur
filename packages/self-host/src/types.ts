@@ -58,6 +58,7 @@ export interface WorkerEnv {
 	// `cloudflare` runner: binding of the `TranscodeContainer` Durable Object (Cloudflare Containers) and
 	// instance size (`standard-4` by default). See transcode/cloudflare.ts.
 	TRANSCODE_CONTAINER?: TranscodeContainerNamespace;
+	// A predefined type (`standard-4`) or a custom size as JSON: `{"vcpu":4,"memoryMib":4096,"diskMb":20000}`.
 	CF_TRANSCODE_INSTANCE?: string;
 	// `http` runner: endpoint that receives the job (VPS, own queue) + shared bearer. See transcode/http.ts.
 	TRANSCODE_RUNNER_URL?: string;
