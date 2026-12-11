@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ladderSetupScript } from "./transcode/plan-script";
 import {
 	masterPlaylistScript,
+	mp4Args,
 	presetToMaxResolution,
 	RENDITION_LADDER,
 	renditionArgs,
@@ -78,6 +79,13 @@ describe("renditionArgs", () => {
 		expect(scaleFilter(rendition)).toBe("scale=1080:1080:force_original_aspect_ratio=increase:force_divisible_by=2");
 		expect(scaleFilter(rendition)).not.toMatch(/[\s,']/);
 		expect(renditionArgs(rendition, "")).not.toContain("scale=-2:");
+	});
+
+	it("encodes every rendition and MP4 with the x264 `faster` preset", () => {
+		for (const rung of RENDITION_LADDER) {
+			expect(renditionArgs(rung, "")).toContain("-c:v libx264 -preset faster ");
+			expect(mp4Args("main", rung, {})).toContain("-c:v libx264 -preset faster ");
+		}
 	});
 
 	it("respects the encryption option before -hls_time", () => {
