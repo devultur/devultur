@@ -177,3 +177,28 @@ export async function watchContainer(exited: Promise<void>, env: Record<string, 
 		);
 	}
 }
+
+/**
+ * How long one alarm keeps the Durable Object awake while its container runs. The runtime evicts a Durable Object
+ * that has no work for about a minute or two, and the container goes with it: without this, a job longer than that
+ * died mid-encode with no event (the video stayed "transcoding"). Well under the 15 min an alarm handler may run.
+ */
+export const KEEP_AWAKE_SLICE_MS = 60_000;
+
+/**
+ * Holds the caller (the Durable Object's alarm) awake until the container exits or `sliceMs` passes. True when the
+ * slice ran out with the container still running: the caller schedules the next alarm.
+ */
+export async function holdAwake(
+	container: Pick<ContainerHandle, "running">,
+	exited: Promise<void>,
+	sliceMs = KEEP_AWAKE_SLICE_MS,
+): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const sliceEnded = new Promise<"slice">((resolve) => {
+		timer = setTimeout(() => resolve("slice"), sliceMs);
+	});
+	const outcome = await Promise.race([exited.then(() => "exited" as const), sliceEnded]);
+	clearTimeout(timer);
+	return outcome === "slice" && container.running;
+}
