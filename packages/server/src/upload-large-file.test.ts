@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,6 +88,24 @@ describe("uploadLargeFile", () => {
 			cacheControl: "immutable",
 			overwrite: true,
 		});
+	});
+
+	it("declares the real size of a file over 4 GiB (fs.openAsBlob reports it modulo 4 GiB)", async () => {
+		const largePath = join(directory, "large.bin");
+		const handle = await open(largePath, "w");
+		await handle.write("tail", 4 * 1024 ** 3);
+		await handle.close();
+		const calls = stubWorker();
+
+		// The upload stops after the declaration: only the declared size matters here.
+		await uploadLargeFile(largePath, {
+			prefix: "exports/",
+			credential: "upload-token",
+			baseUrl: "https://api.test",
+			sha256: "a".repeat(64),
+		}).catch(() => {});
+
+		expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ size: 4 * 1024 ** 3 + 4 });
 	});
 
 	it("needs a credential", async () => {
