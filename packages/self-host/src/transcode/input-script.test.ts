@@ -17,6 +17,8 @@ interface Scenario {
 	/** What the HEAD answers: a Content-Length, or nothing (refused, no header). */
 	headContentLength?: number;
 	freeKilobytes: number;
+	/** `STREAM_ABOVE_BYTES` in the job env (from the Worker's `TRANSCODE_STREAM_ABOVE_BYTES`). */
+	streamAboveBytes?: string;
 }
 
 function runInput(scenario: Scenario) {
@@ -25,6 +27,7 @@ function runInput(scenario: Scenario) {
 	const script = [
 		"set -e",
 		'WORKER_URL="https://worker.test"; INPUT_KEY="private/video/v1/raw.mp4"; DOWNLOAD_TOKEN="tok"',
+		`STREAM_ABOVE_BYTES="${scenario.streamAboveBytes ?? ""}"`,
 		// HEAD (-I) prints the headers; a download (-o) writes the file.
 		`curl() { case " $* " in *" -I "*) printf 'HTTP/1.1 200 OK\\r\\n${head}\\n' ;; *" -o "*) echo source > /tmp/input ;; esac; }`,
 		`df() { printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nroot 1 1 ${scenario.freeKilobytes} 1%% /\\n'; }`,
@@ -56,6 +59,18 @@ describe("inputScript", () => {
 
 	it("downloads, as before, when the size is unknown", () => {
 		expect(runInput({ freeKilobytes: 10 })).toEqual({ inputUrl: "", isDownloaded: true });
+	});
+
+	it("streams a source above STREAM_ABOVE_BYTES even when it fits the disk", () => {
+		const roomy = { freeKilobytes: 1_000_000 };
+		expect(runInput({ ...roomy, headContentLength: 5001, streamAboveBytes: "5000" }).isDownloaded).toBe(false);
+		expect(runInput({ ...roomy, headContentLength: 5000, streamAboveBytes: "5000" }).isDownloaded).toBe(true);
+	});
+
+	it("ignores a STREAM_ABOVE_BYTES that isn't a number", () => {
+		expect(runInput({ freeKilobytes: 1_000_000, headContentLength: 5001, streamAboveBytes: "5k" }).isDownloaded).toBe(
+			true,
+		);
 	});
 });
 

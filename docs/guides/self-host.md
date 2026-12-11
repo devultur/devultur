@@ -397,7 +397,7 @@ issued or a download link is redeemed, and three example plugins: JWT auth, a us
 
 The self-host media Worker doesn't run FFmpeg itself. It generates a shell script for each
 video and hands it to a **runner**. The runner starts that script inside the transcode image
-(`infra/transcode/Dockerfile`, Alpine + FFmpeg + curl). The script downloads the raw video from
+(`infra/transcode/Dockerfile`, Alpine + FFmpeg + curl). The script reads the raw video from
 your Worker, encodes the HLS ladder, uploads the renditions back, and reports progress through
 signed webhooks to `/v1/webhooks/transcode`. Every runner uses the same script, and job status
 always comes from those webhooks, never from the provider.
@@ -513,6 +513,21 @@ on the Worker, plus `wrangler secret put TRANSCODE_RUNNER_SECRET`. Optionally se
 > [!CAUTION]
 > The job `env` carries the runner's upload credential and the callback secret. Only expose the
 > runner over HTTPS, for example behind Caddy or a Cloudflare Tunnel.
+
+### Disk
+
+The script downloads the raw video to the runner's disk when it fits there twice. Otherwise FFmpeg reads it from your
+Worker over HTTP (Range requests, with the download token in a header). Each HLS segment is uploaded and deleted as
+soon as it's complete, so the disk holds a few segments per rendition, not the whole ladder. A runner with a 20 GB
+disk (Cloudflare's `standard-4`) can transcode sources larger than its disk.
+
+To stream every source above a size, for example to keep disk use low or to test streaming, set
+`TRANSCODE_STREAM_ABOVE_BYTES` on the Worker:
+
+```toml
+[vars]
+TRANSCODE_STREAM_ABOVE_BYTES = "1073741824"   # stream sources over 1 GiB
+```
 
 ### Measuring encode cost
 

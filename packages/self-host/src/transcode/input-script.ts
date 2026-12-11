@@ -21,8 +21,15 @@ export function inputScript(): string[] {
 		`INPUT_BYTES=$(curl -sS -I "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN" 2>/dev/null | tr -d '\\r' | sed -n 's/^[Cc]ontent-[Ll]ength: *//p' | tail -1 || true)`,
 		'case "$INPUT_BYTES" in ""|*[!0-9]*) INPUT_BYTES=0 ;; esac',
 		"FREE_BYTES=$(( $(df -Pk /tmp | awk 'NR==2 {print $4}') * 1024 ))",
+		// `TRANSCODE_STREAM_ABOVE_BYTES` on the Worker: also stream any source larger than that (0 or unset = only when
+		// the disk is short).
+		'STREAM_ABOVE="$STREAM_ABOVE_BYTES"',
+		'case "$STREAM_ABOVE" in ""|*[!0-9]*) STREAM_ABOVE=0 ;; esac',
+		"IS_STREAMED=false",
+		`if [ "$INPUT_BYTES" -gt 0 ] && [ $((INPUT_BYTES * ${DOWNLOAD_HEADROOM})) -gt "$FREE_BYTES" ]; then IS_STREAMED=true; fi`,
+		'if [ "$STREAM_ABOVE" -gt 0 ] && [ "$INPUT_BYTES" -gt "$STREAM_ABOVE" ]; then IS_STREAMED=true; fi',
 		'INPUT_URL=""',
-		`if [ "$INPUT_BYTES" -gt 0 ] && [ $((INPUT_BYTES * ${DOWNLOAD_HEADROOM})) -gt "$FREE_BYTES" ]; then`,
+		'if [ "$IS_STREAMED" = true ]; then',
 		'  INPUT_URL="$SOURCE_URL"',
 		'  echo "[transcode] streaming input from the worker ($INPUT_BYTES bytes, $FREE_BYTES free on disk)"',
 		"else",

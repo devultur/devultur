@@ -236,6 +236,8 @@ transcode.post("/", async (context) => {
 			// Measurement: the script reports `encodeSeconds` and this vCPU count in `transcode.complete`.
 			TRANSCODE_CPUS: String(runner.cpus),
 			TRANSCODE_RUNNER: runner.name,
+			// Optional: stream every source above this size (the script validates it; empty = only when the disk is short).
+			STREAM_ABOVE_BYTES: context.env.TRANSCODE_STREAM_ABOVE_BYTES?.trim() ?? "",
 		},
 	});
 	if (!launch.ok) {
