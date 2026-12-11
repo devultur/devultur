@@ -1,4 +1,5 @@
 import type { TranscodeCrop } from "@devultur/core";
+import { SEGMENT_SIZES_FILE } from "./transcode/segment-upload-script";
 import { MaxResolution } from "./types";
 
 // Rendition ladder (ascending). Each rung is defined by the video's SHORT SIDE (360/720/1080/2160):
@@ -147,7 +148,9 @@ export function renditionArgs(rendition: Rendition, hlsKeyOption: string, option
 		"-pix_fmt yuv420p",
 		`-force_key_frames expr:gte(t,n_forced*${SEGMENT_SECONDS}) -sc_threshold 0`,
 		audioArgs(rendition, options.stripAudio),
-		`-f hls ${hlsKeyOption}-hls_time ${SEGMENT_SECONDS} -hls_playlist_type vod`,
+		// `temp_file`: each segment is written as `.ts.tmp` and renamed when complete, so the runner can upload (and delete)
+		// every `*.ts` while the encode goes on (transcode/segment-upload-script.ts).
+		`-f hls ${hlsKeyOption}-hls_flags temp_file -hls_time ${SEGMENT_SECONDS} -hls_playlist_type vod`,
 		`-hls_segment_filename ${segmentPattern} /tmp/output/${rendition.name}.m3u8`,
 		// A scaled frame outside /tmp/output (not uploaded): gives the master's real RESOLUTION even when the
 		// segments are encrypted (ffprobe can't read an AES-128 .ts).
@@ -188,12 +191,13 @@ export function mp4Args(variant: string, rendition: Rendition, options: Mp4Optio
 	].join(" ");
 }
 
-// awk over a media playlist: each `#EXTINF:<dur>,` precedes its segment's name, whose size is read with
-// `wc -c`. Prints the `BANDWIDTH=peak,AVERAGE-BANDWIDTH=average` attributes in bits/s, rounded up (never
-// advertise less than reality). No segments → exit 1 (aborts the script via `set -e`).
+// awk over a media playlist: each `#EXTINF:<dur>,` precedes its segment's name, whose size comes from `sizes` (the
+// segments uploaded during the encode, already deleted: `<name> <bytes>` per line) or else `wc -c`. Prints the
+// `BANDWIDTH=peak,AVERAGE-BANDWIDTH=average` attributes in bits/s, rounded up (never advertise less than reality). No segments → exit 1 (aborts the script via `set -e`).
 const SEGMENT_RATES_AWK = [
+	'BEGIN { while ((getline line < sizes) > 0) { split(line, part, " "); size[part[1]] = part[2] } }',
 	'/^#EXTINF:/ { sub(/^#EXTINF:/, ""); sub(/,.*/, ""); duration = $0 + 0; next }',
-	'/^[^#]/ && duration > 0 { cmd = "wc -c < " dir "/" $0; cmd | getline bytes; close(cmd);',
+	'/^[^#]/ && duration > 0 { if ($0 in size) bytes = size[$0]; else { cmd = "wc -c < " dir "/" $0; cmd | getline bytes; close(cmd) }',
 	"bits = bytes * 8; total += bits; elapsed += duration; rate = bits / duration;",
 	"if (rate > peak) peak = rate; duration = 0 }",
 	'END { if (elapsed <= 0) exit 1; printf "BANDWIDTH=%d,AVERAGE-BANDWIDTH=%d\\n", peak + 1, total / elapsed + 1 }',
@@ -216,7 +220,7 @@ export function masterPlaylistScript(): string {
 		"for NAME in $RENDITIONS; do",
 		videoCodecCase(),
 		`  CODECS="$VIDEO_CODEC"; if [ "$HAS_AUDIO" = true ]; then CODECS="$CODECS,${AUDIO_CODEC}"; fi`,
-		`  RATES=$(awk -v dir=/tmp/output '${SEGMENT_RATES_AWK}' "/tmp/output/$NAME.m3u8")`,
+		`  RATES=$(awk -v dir=/tmp/output -v sizes=${SEGMENT_SIZES_FILE} '${SEGMENT_RATES_AWK}' "/tmp/output/$NAME.m3u8")`,
 		'  RESOLUTION=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "/tmp/probe/$NAME.jpg")',
 		'  echo "[transcode] $NAME $RESOLUTION $RATES"',
 		'  MASTER="$MASTER#EXT-X-STREAM-INF:$RATES,RESOLUTION=$RESOLUTION,CODECS=\\"$CODECS\\"\\n$NAME.m3u8\\n"',

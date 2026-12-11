@@ -10,6 +10,7 @@
 // An MP4 with an explicit `bitrate` in the spec skips this (the spec wins). Without a probe (short clip, failed
 // probe, or `perTitle: false`) the ladder's base parameters are used, identical to before.
 import { RENDITION_LADDER, type Rendition } from "../transcode-ladder";
+import { INPUT_ARGS } from "./input-script";
 import type { TranscodePlan } from "./plan";
 
 export const PER_TITLE = {
@@ -79,7 +80,7 @@ const PROBE_FILE = "/tmp/probe/per-title.h264";
 function probeEncode(): string {
 	const side = PER_TITLE.probeShortSide;
 	return [
-		`ffmpeg -nostdin -v error -y -ss "$PROBE_AT" -t ${PER_TITLE.sampleSeconds} -i /tmp/input -map 0:v:0 -an`,
+		`ffmpeg -nostdin -v error -y -ss "$PROBE_AT" -t ${PER_TITLE.sampleSeconds} ${INPUT_ARGS} -map 0:v:0 -an`,
 		`-vf scale=${side}:${side}:force_original_aspect_ratio=increase:force_divisible_by=2`,
 		`-c:v libx264 -preset ${PER_TITLE.probePreset} -crf ${PER_TITLE.probeCrf} -pix_fmt yuv420p -f h264 ${PROBE_FILE}`,
 	].join(" ");

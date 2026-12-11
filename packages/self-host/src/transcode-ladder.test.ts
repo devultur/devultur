@@ -82,7 +82,7 @@ describe("renditionArgs", () => {
 
 	it("respects the encryption option before -hls_time", () => {
 		expect(renditionArgs(rendition, "-hls_key_info_file /tmp/enc.keyinfo ")).toContain(
-			"-f hls -hls_key_info_file /tmp/enc.keyinfo -hls_time 2",
+			"-f hls -hls_key_info_file /tmp/enc.keyinfo -hls_flags temp_file -hls_time 2",
 		);
 	});
 
@@ -182,6 +182,31 @@ describe("masterPlaylistScript (BANDWIDTH measured from the output)", () => {
 		const info = "#EXT-X-STREAM-INF:BANDWIDTH=2000001,AVERAGE-BANDWIDTH=1400001,RESOLUTION=1080x1920";
 		expect(masterWith(true)).toBe(`${head}${info},CODECS="avc1.64002a,mp4a.40.2"\n1080p.m3u8\n`);
 		expect(masterWith(false)).toBe(`${head}${info},CODECS="avc1.64002a"\n1080p.m3u8\n`);
+	});
+
+	it("takes the size of a segment uploaded during the encode (already deleted) from the sizes file", () => {
+		workdir = mkdtempSync(`${tmpdir()}/master-`);
+		writeFileSync(
+			`${workdir}/1080p.m3u8`,
+			["#EXTM3U", "#EXTINF:2.000000,", "1080p_000.ts", "#EXTINF:2.000000,", "1080p_001.ts", "#EXT-X-ENDLIST"].join(
+				"\n",
+			),
+		);
+		// 000 went up during the encode (only its size is left); 001, the last one, is still on disk.
+		writeFileSync(`${workdir}/segment-sizes`, "1080p_000.ts 500000\n");
+		writeFileSync(`${workdir}/1080p_001.ts`, "x".repeat(250_000));
+		const script = [
+			'ffprobe() { echo "1920x1080"; }',
+			"RENDITIONS=' 1080p'",
+			"HAS_AUDIO=false",
+			masterPlaylistScript()
+				.replaceAll("/tmp/output", workdir)
+				.replaceAll("/tmp/probe", workdir)
+				.replaceAll("/tmp/segment-sizes", `${workdir}/segment-sizes`),
+		].join("\n");
+		execFileSync("sh", ["-c", script], { encoding: "utf8" });
+		// 2 Mbps peak (000, from the sizes file) · 3 Mbit / 4 s = 1.5 Mbps average.
+		expect(readFileSync(`${workdir}/playlist.m3u8`, "utf8")).toContain("BANDWIDTH=2000001,AVERAGE-BANDWIDTH=1500001");
 	});
 
 	it("encodes every rung at H.264 High with the level its CODECS declares", () => {
