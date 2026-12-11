@@ -142,7 +142,8 @@ export interface RequestState {
 	runnerCredential?: string;
 	/**
 	 * Bearer sent to the request's `callbackUrl` (client webhook of a transcode or captions job). Unset: the runner
-	 * credential; `""`: no `Authorization` header.
+	 * credential; `""`: no `Authorization` header. With a webhook configured the callback is also signed with its
+	 * secret, so `""` leaves the signature as the callback's only credential.
 	 */
 	webhookCredential?: string;
 	context?: PluginContext;

@@ -74,7 +74,7 @@ A plugin tells the routes about the current request with `updateRequestState(con
 | `access.trustedRead` | Serve private media without a viewer token. Only set it for a credential sent in `Authorization`, never for a `?token=` query. |
 | `access.uploadGrant` | The credential is an upload token: `POST /v1/upload` stays inside its prefix |
 | `runnerCredential` | Bearer the transcode runner uploads its outputs with (`workerSecretAuth()` sets the Worker secret) |
-| `webhookCredential` | Bearer sent to a job's `callbackUrl`. Unset: `runnerCredential`; `""`: none. |
+| `webhookCredential` | Bearer sent to a job's `callbackUrl`. Unset: `runnerCredential`; `""`: none. With a webhook configured the callback is also signed, so `""` leaves the signature as its only credential. |
 | `context` | Plugin context: see below |
 
 ### Plugin context

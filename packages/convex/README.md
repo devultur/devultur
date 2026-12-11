@@ -736,7 +736,9 @@ Worker a `callbackUrl` that points at the component's route, `https://<deploymen
 If you replace the Worker's `workerSecretAuth()` plugin with an auth plugin of your own, the Worker forwards
 webhooks with the `webhookCredential` your plugin sets in the request state (or `runnerCredential` when it sets
 none; see [Plugins](https://github.com/devultur/devultur/blob/main/docs/guides/plugins.md)). Set `DEVULTUR_SECRET`
-to that value, and make sure your plugin also accepts it as the bearer of the component's calls.
+to that value, and make sure your plugin also accepts it as the bearer of the component's calls. With
+`DEVULTUR_WEBHOOK_SECRET` set (see [Media lifecycle webhooks](#media-lifecycle-webhooks)), the component verifies the
+callbacks by their signature instead, so your plugin can set `webhookCredential: ""` and keep the bearer off them.
 
 ## Errors
 
@@ -870,8 +872,10 @@ app.use(devultur, {
 });
 ```
 
-The route still takes the transcode events with the `DEVULTUR_SECRET` bearer. A signed request is verified with
-`DEVULTUR_WEBHOOK_SECRET` (two space-separated values during a rotation); without it, signed requests get `401`.
+A signed request is verified with `DEVULTUR_WEBHOOK_SECRET` (two space-separated values during a rotation), and its
+bearer is no longer checked. With a webhook configured, the Worker signs a job's callbacks too, with the same secret.
+Without `DEVULTUR_WEBHOOK_SECRET`, the route takes the callbacks by their `DEVULTUR_SECRET` bearer, and the media
+events, which carry none, get `401`.
 
 ### Your own references
 

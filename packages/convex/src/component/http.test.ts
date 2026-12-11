@@ -40,11 +40,20 @@ afterEach(() => {
 
 const SIGNING_SECRET = "whsec_Y29tcG9uZW50LXdlYmhvb2stc2VjcmV0";
 
-async function signed(payload: { id: string }, secret = SIGNING_SECRET) {
+interface SignedOptions {
+	/** The `webhook-id`. Default: the payload's (an envelope's `id`; a bare callback event has none). */
+	id?: string;
+	secret?: string;
+	authorization?: string;
+}
+
+async function signed(payload: object, options: SignedOptions = {}) {
 	const handler = routes.find((route) => route.path === "/webhook")?.handler;
 	if (!handler) throw new Error("webhook route not registered");
 	const body = JSON.stringify(payload);
-	const headers = await signWebhook({ id: payload.id, payload: body, secret });
+	const id = options.id ?? (payload as { id: string }).id;
+	const signature = await signWebhook({ id, payload: body, secret: options.secret ?? SIGNING_SECRET });
+	const headers = options.authorization ? { ...signature, Authorization: options.authorization } : signature;
 	const runMutation = vi.fn(async () => {});
 	const request = new Request("https://app.test/webhook", { method: "POST", headers, body });
 	return { response: await handler({ runMutation }, request), runMutation };
@@ -90,10 +99,30 @@ describe("component webhook receiver, signed", () => {
 	it("rejects a signature made with another secret", async () => {
 		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
 
-		const { response, runMutation } = await signed(deletedEvent, "another-secret");
+		const { response, runMutation } = await signed(deletedEvent, { secret: "another-secret" });
 
 		expect(response.status).toBe(401);
 		expect(runMutation).not.toHaveBeenCalled();
+	});
+
+	it("runs a job's signed callback, a bare event without a bearer, through the transcode handler", async () => {
+		componentEnv.DEVULTUR_SECRET = "sk_secret";
+		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
+		const callback = { event: "transcode.complete" as const, videoId: "v1", duration: 2 };
+
+		const { response, runMutation } = await signed(callback, { id: "msg_1" });
+
+		expect(response.status).toBe(200);
+		expect(runMutation).toHaveBeenCalledWith("handleWebhookEvent", callback);
+	});
+
+	it("takes a signed callback by its bearer when DEVULTUR_WEBHOOK_SECRET is unset", async () => {
+		componentEnv.DEVULTUR_SECRET = "sk_secret";
+		const callback = { event: "transcode.complete" as const, videoId: "v1", duration: 2 };
+
+		const { response } = await signed(callback, { id: "msg_1", authorization: "Bearer sk_secret" });
+
+		expect(response.status).toBe(200);
 	});
 
 	it("rejects a signed event when DEVULTUR_WEBHOOK_SECRET is unset", async () => {
