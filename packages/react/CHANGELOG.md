@@ -1,5 +1,12 @@
 # @devultur/react
 
+## 1.7.0
+
+### Patch Changes
+
+- Updated dependencies [[`0ac0b0c`](https://github.com/devultur/devultur/commit/0ac0b0c13bb07848392f5494fbb6b5af2f710960)]:
+  - @devultur/core@1.7.0
+
 ## 1.6.1
 
 ### Patch Changes
