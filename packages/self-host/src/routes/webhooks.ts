@@ -1,8 +1,9 @@
-import { type MediaEvent, MediaEventName } from "@devultur/core";
+import { type MediaEvent, MediaEventName, signWebhook } from "@devultur/core";
 import { type Context, Hono } from "hono";
 import { isTranscodeWebhookAuthorized, KV_JOB_TTL_SECONDS, KvPrefix } from "../helpers";
-import { emitProcessingEvent } from "../media-events/emit";
+import { emitProcessingEvent, webhookTargetFor } from "../media-events/emit";
 import { readJobTarget } from "../media-events/job-target";
+import type { WebhookTarget } from "../media-events/target";
 import { markTranscodeCompleted } from "../object-lock/transcode-marker";
 import { getPluginHooks } from "../plugin-hooks";
 import type { RequestState } from "../request-state";
@@ -69,7 +70,7 @@ webhooks.post("/transcode", async (context) => {
 	const outputBaseUrl = await loadOutputBaseUrl(context.env.MEDIA_KV, body.videoId, new URL(context.req.url).origin);
 	const clientEvent = withClientStoryboard(withoutOperatorFields(withOutputUrls(body, outputBaseUrl)));
 
-	await forwardToClientWebhook(clientEvent, webhookData);
+	await forwardToClientWebhook(clientEvent, webhookData, webhookTargetFor(context, jobTarget));
 	// Also to the media webhook, when it opted in to the event's type.
 	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, eventTarget);
 
@@ -129,17 +130,40 @@ async function getWebhookData(kv: KVNamespace, videoId: string): Promise<Webhook
 	}
 }
 
-async function forwardToClientWebhook(event: unknown, webhookData: WebhookData | null): Promise<void> {
+/**
+ * Headers of a callback: its bearer when it has one, and a Standard Webhooks signature with the secrets of the job's
+ * webhook when there is one (the same secret its media events are signed with). The bearer stays for receivers that
+ * check it; a plugin that sets `webhookCredential: ""` leaves the signature as the only credential.
+ */
+async function callbackHeaders(
+	body: string,
+	credential: string,
+	signingTarget: WebhookTarget | null,
+): Promise<Record<string, string>> {
+	const signature = signingTarget
+		? await signWebhook({ id: `msg_${crypto.randomUUID()}`, payload: body, secret: signingTarget.secrets })
+		: {};
+	return {
+		"Content-Type": "application/json",
+		...(credential ? { Authorization: `Bearer ${credential}` } : {}),
+		...signature,
+	};
+}
+
+/** Posts a job's event to its `callbackUrl`, signed when the job has a webhook (`signingTarget`). */
+async function forwardToClientWebhook(
+	event: unknown,
+	webhookData: WebhookData | null,
+	signingTarget: WebhookTarget | null,
+): Promise<void> {
 	if (!webhookData?.url) return;
 
 	try {
+		const body = JSON.stringify(event);
 		const response = await fetch(webhookData.url, {
 			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				...(webhookData.credential ? { Authorization: `Bearer ${webhookData.credential}` } : {}),
-			},
-			body: JSON.stringify(event),
+			headers: await callbackHeaders(body, webhookData.credential, signingTarget),
+			body,
 		});
 
 		if (!response.ok) {

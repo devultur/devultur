@@ -157,7 +157,8 @@ wrangler secret put TRANSCODE_WEBHOOK_SECRET    # openssl rand -base64 32
   `Authorization: Bearer <WORKER_AUTH_SECRET>`. Without the secret, those routes answer
   `503 worker_auth_secret_missing`. With a missing or wrong bearer, they answer `401`. The transcode
   runner also uploads its renditions with this secret, and a job's `callbackUrl` receives it as its bearer (the
-  Convex component checks it against `DEVULTUR_SECRET`).
+  Convex component checks it against `DEVULTUR_SECRET`), signed too when a webhook is configured (see
+  [Video processing](video-processing.md#receiving-the-webhook)).
 - **`TRANSCODE_WEBHOOK_SECRET`** signs the transcode callbacks (see [Transcode runners](#transcode-runners)).
   Without it, the Worker answers `503` to every callback, so no transcode ever completes: the first video upload
   would stay in progress for good. Set it even if you don't plan to transcode.

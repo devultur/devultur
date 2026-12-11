@@ -127,6 +127,11 @@ export interface EmitOptions {
 	target?: WebhookTarget | null;
 }
 
+/** The webhook a request's events go to: `target` when given (null: none), else the request scope's. */
+export function webhookTargetFor(context: EmitContext, target?: WebhookTarget | null): WebhookTarget | null {
+	return target !== undefined ? target : webhookTargetOf(getRequestState(context).config, context.env);
+}
+
 /** Emits `events`: collected until the route is done (outside `createWorker()`, handed off right away). */
 export async function emitMediaEvents(
 	context: EmitContext,
@@ -134,8 +139,7 @@ export async function emitMediaEvents(
 	options: EmitOptions = {},
 ): Promise<void> {
 	if (events.length === 0) return;
-	const target =
-		options.target !== undefined ? options.target : webhookTargetOf(getRequestState(context).config, context.env);
+	const target = webhookTargetFor(context, options.target);
 	const pending = events.map((event) => ({ event, target }));
 	const collected = context.get(MEDIA_EVENTS_VARIABLE) as PendingMediaEvent[] | undefined;
 	if (collected) {

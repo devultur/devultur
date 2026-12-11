@@ -70,7 +70,8 @@ Metadata and visibility changes aren't events.
 
 List their types in `events` (for example `transcode.complete`, `captions.failed`) and they come to the same
 endpoint, in the same envelope, with `data` set to the event a job's `callbackUrl` receives. They are sent in addition
-to the `callbackUrl`, not instead of it.
+to the `callbackUrl`, not instead of it. The `callbackUrl` gets them signed with the same secret (see
+[Receiving the webhook](video-processing.md#receiving-the-webhook)).
 
 ## Delivery guarantees
 
