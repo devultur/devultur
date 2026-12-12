@@ -14,9 +14,14 @@ export interface MirrorOptions {
 	onStop: () => void;
 	/** The volume, whenever it changes to one above 0. */
 	onAudibleVolume: (volume: number) => void;
+	/** A reloaded source is on its way back to where it was: the time it reports until then is not the viewer's. */
+	isResuming: () => boolean;
 }
 
-export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVolume }: MirrorOptions) {
+// A live stream's duration is Infinity: no length to seek within or show.
+const durationOf = (element: HTMLVideoElement) => (Number.isFinite(element.duration) ? element.duration : 0);
+
+export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVolume, isResuming }: MirrorOptions) {
 	let lastProgressAt = 0;
 	// The source `initialTime` was applied to.
 	let initialTimeSource: string | undefined;
@@ -56,7 +61,7 @@ export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVol
 				store.set({ playing: false, idle: false });
 				options().onEnded?.();
 			},
-			durationchange: () => store.set({ duration: element.duration || 0 }),
+			durationchange: () => store.set({ duration: durationOf(element) }),
 			volumechange: () => {
 				if (element.volume > 0) onAudibleVolume(element.volume);
 				store.set({ volume: element.volume, muted: element.muted });
@@ -68,11 +73,12 @@ export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVol
 				store.set({ buffered: (buffered.end(buffered.length - 1) / element.duration) * 100 });
 			},
 			timeupdate: () => {
+				if (isResuming()) return;
 				store.set({ currentTime: element.currentTime });
 				reportProgress(element);
 			},
 			loadedmetadata: () => {
-				store.set({ duration: element.duration || 0 });
+				store.set({ duration: durationOf(element) });
 				applyInitialTime(element);
 			},
 		};
