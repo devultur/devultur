@@ -13,7 +13,7 @@ import { clampVolume, initialState, isSilent, type VideoPlayerOptions, type Vide
 
 export type { VideoPlayerApi } from "./api";
 export { IDLE_TIMEOUT_MS } from "./idle";
-export type { ScrubInput } from "./scrub";
+export type { ScrubGesture } from "./scrub";
 export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
 export {
 	VIDEO_PLAYBACK_RATES,

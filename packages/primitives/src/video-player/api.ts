@@ -8,7 +8,7 @@ import { createIdleTimer } from "./idle";
 import { createMetricsControl } from "./metrics";
 import { createVideoMirror } from "./mirror";
 import { createPlaybackSettings } from "./playback-settings";
-import { createScrub, type ScrubInput } from "./scrub";
+import { createScrub, type ScrubGesture } from "./scrub";
 import { isHeldToggle, type Shortcut, shortcutFor } from "./shortcuts";
 import { createSourceLoading } from "./source-loading";
 import {
@@ -62,7 +62,7 @@ export interface VideoPlayerApi {
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
 		/** The seek bar is moved to `seconds` by a pointer or a held key: the bar and the time show it until it ends. */
-		scrub: (seconds: number, input: ScrubInput) => void;
+		scrub: (seconds: number, gesture: ScrubGesture) => void;
 	};
 }
 
@@ -91,7 +91,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const settings = createPlaybackSettings(context);
 	const previews = createStoryboardPreviews(context);
 	const metrics = createMetricsControl(context.options);
-	const scrub = createScrub(store, (seconds) => api.seek(seconds));
+	const scrub = createScrub(
+		store,
+		(seconds) => api.seek(seconds),
+		() => (root ?? video)?.ownerDocument ?? (typeof document === "undefined" ? undefined : document),
+	);
 	const source = createSourceLoading(context, { video: () => video, onLoad: idle.stop, onEngine: metrics.setHls });
 	const videoMirror = createVideoMirror({
 		store,
