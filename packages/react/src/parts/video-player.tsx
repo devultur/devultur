@@ -4,7 +4,13 @@
 // them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
 // Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
 // screen readers work out of the box.
-import { formatTime, type VideoPlayerOptions, type VideoPlayerState, videoPlayer } from "@devultur/primitives";
+import {
+	formatTime,
+	type VideoPlayerOptions,
+	type VideoPlayerSeekPreviewState,
+	type VideoPlayerState,
+	videoPlayer,
+} from "@devultur/primitives";
 import { createParts, type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
 import { PlayerApi, usePlayerApi } from "./player-context";
@@ -22,6 +28,8 @@ function VideoPlayer({
 	captions,
 	defaultCaption,
 	playbackRates,
+	storyboard,
+	metrics,
 	labels,
 	controller,
 	onError,
@@ -38,6 +46,8 @@ function VideoPlayer({
 		captions,
 		defaultCaption,
 		playbackRates,
+		storyboard,
+		metrics,
 		labels,
 		controller,
 		onError,
@@ -77,32 +87,45 @@ function VideoPlayerTime({ children, ...props }: PartProps<"span", TimeState>) {
 	return usePart(videoPlayer, "time", {}, { ...props, children: content }, "span");
 }
 
+/**
+ * The storyboard frame under the pointer on the seek bar, with its time; rendered only while the pointer is there and
+ * the player has a `storyboard`. The frame and its place come as CSS variables (`--dvltr-preview-*`) that styles.css
+ * draws; `children` as a function of `{ time, fraction, frame }` replaces the time.
+ */
+function VideoPlayerSeekPreview({ children, ...props }: PartProps<"div", VideoPlayerSeekPreviewState>) {
+	const content = children ?? (({ time }: VideoPlayerSeekPreviewState) => formatTime(time));
+	return usePart(videoPlayer, "seek-preview", {}, { ...props, children: content }, "div");
+}
+
 type SeekState = { currentTime: number; duration: number; buffered: number; label: string };
 
-/** The seek bar: a slider over the video's length, with how much is buffered behind it. */
+/** The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. */
 function VideoPlayerSeek({ children, ...props }: PartProps<"div", SeekState>) {
 	const api = usePlayerApi("VideoPlayerSeek");
 	const content =
 		children ??
 		(({ currentTime, duration, buffered, label }: SeekState) => (
-			<Slider
-				value={Math.min(currentTime, duration)}
-				min={0}
-				max={duration > 0 ? duration : 1}
-				step={1}
-				largeStep={10}
-				disabled={!(duration > 0)}
-				format={(seconds) => `${formatTime(seconds)} / ${formatTime(duration)}`}
-				onValueChange={(seconds) => api.seek(seconds as number)}
-			>
-				<SliderControl>
-					<SliderTrack>
-						<span data-name="video-player-buffered" style={{ width: `${buffered}%` }} />
-						<SliderIndicator />
-						<SliderThumb aria-label={label} />
-					</SliderTrack>
-				</SliderControl>
-			</Slider>
+			<>
+				<Slider
+					value={Math.min(currentTime, duration)}
+					min={0}
+					max={duration > 0 ? duration : 1}
+					step={1}
+					largeStep={10}
+					disabled={!(duration > 0)}
+					format={(seconds) => `${formatTime(seconds)} / ${formatTime(duration)}`}
+					onValueChange={(seconds) => api.seek(seconds as number)}
+				>
+					<SliderControl>
+						<SliderTrack>
+							<span data-name="video-player-buffered" style={{ width: `${buffered}%` }} />
+							<SliderIndicator />
+							<SliderThumb aria-label={label} />
+						</SliderTrack>
+					</SliderControl>
+				</Slider>
+				<VideoPlayerSeekPreview />
+			</>
 		));
 	return usePart(videoPlayer, "seek", {}, { ...props, children: content }, "div");
 }
@@ -152,6 +175,7 @@ export {
 	VideoPlayerPlay,
 	type VideoPlayerProps,
 	VideoPlayerSeek,
+	VideoPlayerSeekPreview,
 	VideoPlayerTime,
 	VideoPlayerVideo,
 	VideoPlayerVolume,

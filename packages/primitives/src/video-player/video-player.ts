@@ -2,6 +2,8 @@
 // an adapter renders (React today). Seek, volume and the menus are containers: an adapter puts its framework's slider
 // or menu inside, bound to this state and api, so their keyboard, drag and ARIA come from ui-sdk.
 import { createController, definePrimitive } from "@ui-sdk/core";
+import { type StoryboardCue, storyboardCueAt } from "../storyboard";
+import { formatTime } from "../time";
 import type { CaptionTrack, QualityLevel } from "../types";
 import type { VideoPlayerLabels } from "../video-player-labels";
 import { createVideoPlayerApi, isSilent, type VideoPlayerApi } from "./api";
@@ -9,7 +11,7 @@ import { cueAt, plainCueText } from "./captions";
 import { initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export type { VideoPlayerApi } from "./api";
-export { IDLE_TIMEOUT_MS } from "./api";
+export { IDLE_TIMEOUT_MS } from "./idle";
 export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
 export { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
@@ -27,6 +29,30 @@ type Labels = { labels: VideoPlayerLabels };
 export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
 export type VideoPlayerSpeedMenuState = Labels & { rates: number[]; playbackRate: number };
 export type VideoPlayerCaptionsMenuState = Labels & { captions: CaptionTrack[]; caption: string | null };
+export type VideoPlayerSeekPreviewState = {
+	/** The time under the pointer, in seconds. */
+	time: number;
+	/** Where it is along the seek bar, 0–1. */
+	fraction: number;
+	/** Its frame in the storyboard's sprite sheet. */
+	frame: StoryboardCue | null;
+};
+
+const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => {
+	const time = state.preview ?? 0;
+	const fraction = state.duration > 0 ? time / state.duration : 0;
+	return { time, fraction, frame: state.preview === null ? null : storyboardCueAt(state.storyboard, time) };
+};
+
+// The preview's frame and place, as CSS variables: every adapter's markup gets them, and styles.css draws the frame.
+function writePreview(el: HTMLElement, { fraction, frame }: VideoPlayerSeekPreviewState) {
+	el.style.setProperty("--dvltr-preview-x", `${fraction * 100}%`);
+	if (!frame) return;
+	el.style.setProperty("--dvltr-preview-image", `url(${JSON.stringify(frame.url)})`);
+	el.style.setProperty("--dvltr-preview-position", `${-frame.x}px ${-frame.y}px`);
+	el.style.setProperty("--dvltr-preview-width", `${frame.width}px`);
+	el.style.setProperty("--dvltr-preview-height", `${frame.height}px`);
+}
 
 const activeCueText = (state: VideoPlayerState) => {
 	if (!state.caption) return null;
@@ -46,6 +72,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		captions: "value",
 		defaultCaption: "string",
 		playbackRates: "value",
+		storyboard: "string",
+		metrics: "boolean",
 		labels: "value",
 		controller: "value",
 		onError: "callback",
@@ -65,7 +93,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		"fullscreen",
 	],
 	state: (options: VideoPlayerOptions) => initialState(options),
-	live: ["currentTime", "buffered"],
+	live: ["currentTime", "buffered", "preview"],
 	api: (context): VideoPlayerApi => createVideoPlayerApi(context),
 	slots: (slot) => ({
 		root: slot<object, VideoPlayerState>({
@@ -163,12 +191,36 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			state: (state) => ({ currentTime: state.currentTime, duration: state.duration }),
 		}),
 		seek: slot<object, { currentTime: number; duration: number; buffered: number; label: string }>({
+			on: {
+				pointermove: (event, { api, el }) => {
+					const bar = el?.getBoundingClientRect();
+					if (!bar || bar.width <= 0) return;
+					api.internal.preview(Math.min(1, Math.max(0, (event.clientX - bar.left) / bar.width)));
+				},
+				pointerleave: (_event, { api }) => api.internal.preview(null),
+			},
 			state: (state) => ({
 				currentTime: state.currentTime,
 				duration: state.duration,
 				buffered: state.buffered,
 				label: state.labels.seek,
 			}),
+		}),
+		"seek-preview": slot<{ text?: boolean }, VideoPlayerSeekPreviewState>({
+			// `text` writes the time into the element, for adapters that don't render the state themselves.
+			props: { text: "boolean" },
+			present: (state) => seekPreviewOf(state).frame !== null,
+			state: seekPreviewOf,
+			attrs: () => ({ "aria-hidden": "true" }),
+			bind: (el, { props, store }) => {
+				const write = () => {
+					const preview = seekPreviewOf(store.get());
+					writePreview(el, preview);
+					if (props.text) el.textContent = formatTime(preview.time);
+				};
+				write();
+				return store.subscribe(write);
+			},
 		}),
 		volume: slot<object, { volume: number; muted: boolean; label: string }>({
 			state: (state) => ({ volume: state.volume, muted: state.muted, label: state.labels.volume }),
