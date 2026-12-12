@@ -1,9 +1,13 @@
 "use client";
 
 import React from "react";
-import { type StoryboardCue, storyboardCueAt } from "../storyboard";
+import {
+	resolveVideoPlayerLabels,
+	type StoryboardCue,
+	storyboardCueAt,
+	type VideoPlayerLabels,
+} from "@devultur/primitives";
 import type { VideoPlayerRenderProps } from "../types";
-import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
 import { StoryboardPreview } from "./storyboard-preview";
 import { preventArrowDefault } from "./utils";
 

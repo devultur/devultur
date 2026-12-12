@@ -2,8 +2,8 @@
 
 import React from "react";
 import { SESSION_HEADER } from "@devultur/core";
+import { videoPlayerErrorOf } from "@devultur/primitives";
 import type Hls from "hls.js";
-import { videoPlayerErrorOf } from "./hls-error";
 import { usePlaybackMetrics } from "./playback-metrics/use-playback-metrics";
 import type { QualityLevel, VideoPlayerError, VideoPlayerRenderProps } from "./types";
 

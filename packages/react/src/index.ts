@@ -1,5 +1,24 @@
-export type { BakeOptions, BakeOutputFormat, CropRect } from "./bake-image";
-export { bakeCroppedImage, computeOutputSize } from "./bake-image";
+// The framework-free parts live in @devultur/primitives; they're re-exported here so React apps import from one place.
+export {
+	type BakeOptions,
+	type BakeOutputFormat,
+	bakeCroppedImage,
+	type CropRect,
+	computeOutputSize,
+	defaultVideoPlayerLabels,
+	formatTime,
+	type PlaybackBeacon,
+	type PlaybackEngine,
+	parseStoryboardVtt,
+	type StoryboardCue,
+	storyboardCueAt,
+	type UploadFileOptions,
+	UploadHttpError,
+	type UploadProgress,
+	uploadFileWithProgress,
+	type VideoPlayerLabels,
+	type VttCue,
+} from "@devultur/primitives";
 export { CaptionOverlay } from "./caption-overlay";
 export { CaptionSelector } from "./caption-selector";
 export { ProgressProvider, useProgressContext } from "./context";
@@ -15,13 +34,9 @@ export {
 	TimeDisplay,
 	VolumeControl,
 } from "./controls";
-export { formatTime } from "./controls/utils";
 export type { ImageCropperProps, ImageCropperRenderProps } from "./image-cropper";
 export { ImageCropper } from "./image-cropper";
 export type { MediaUploadError, MediaUploadState } from "./media-upload-state";
-export type { PlaybackBeacon, PlaybackEngine } from "./playback-metrics/collector";
-export type { StoryboardCue } from "./storyboard";
-export { parseStoryboardVtt, storyboardCueAt } from "./storyboard";
 export { TranscriptPanel, useTranscript } from "./transcript-panel";
 export type {
 	CaptionSelectorProps,
@@ -38,7 +53,6 @@ export type {
 	VideoPlayerRef,
 	VideoPlayerRenderProps,
 } from "./types";
-export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
 export { UploadZone } from "./upload-zone";
 export { useCourseProgress } from "./use-course-progress";
 export { useProgress } from "./use-progress";
@@ -47,5 +61,3 @@ export { useUpload } from "./use-upload";
 export { useVideoPlayer } from "./use-video-player";
 export { useVideoProcessing } from "./use-video-processing";
 export { VideoPlayer } from "./video-player";
-export { defaultVideoPlayerLabels, type VideoPlayerLabels } from "./video-player-labels";
-export type { VttCue } from "./vtt-parser";

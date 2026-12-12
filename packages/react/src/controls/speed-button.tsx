@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
+import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "@devultur/primitives";
 import type { VideoPlayerRenderProps } from "../types";
-import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
 import { useClickOutside } from "./use-click-outside";
 
 const DEFAULT_PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];

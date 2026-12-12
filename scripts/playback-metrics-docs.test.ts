@@ -3,9 +3,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveMetricsTarget } from "../packages/react/src/playback-metrics/beacon";
-import { createPlaybackCollector, PlaybackEngine } from "../packages/react/src/playback-metrics/collector";
-import { FLUSH_INTERVAL_MS } from "../packages/react/src/playback-metrics/session";
+import { resolveMetricsTarget } from "../packages/primitives/src/playback-metrics/beacon";
+import { createPlaybackCollector, PlaybackEngine } from "../packages/primitives/src/playback-metrics/collector";
+import { FLUSH_INTERVAL_MS } from "../packages/primitives/src/playback-metrics/session";
 
 const ROOT = join(import.meta.dirname, "..");
 const guide = readFileSync(join(ROOT, "docs/guides/video-player.md"), "utf8");

@@ -1,8 +1,8 @@
 "use client";
 
 import type React from "react";
-import type { StoryboardCue } from "../storyboard";
-import { formatTime } from "./utils";
+import type { StoryboardCue } from "@devultur/primitives";
+import { formatTime } from "@devultur/primitives";
 
 interface StoryboardPreviewProps {
 	cue: StoryboardCue;

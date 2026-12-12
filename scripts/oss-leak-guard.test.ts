@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
 const PACKAGES_DIR = join(ROOT, "packages");
-const PUBLISHED_PACKAGES = ["core", "server", "react", "convex", "self-host"];
+const PUBLISHED_PACKAGES = ["core", "primitives", "server", "react", "convex", "self-host"];
 const SOURCE_EXTENSIONS = /\.(ts|tsx|js|mjs)$/;
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
 

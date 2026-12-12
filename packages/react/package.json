@@ -44,6 +44,7 @@
 	},
 	"dependencies": {
 		"@devultur/core": "workspace:*",
+		"@devultur/primitives": "workspace:*",
 		"hls.js": "^1.6.0",
 		"react-easy-crop": "^5.0.0"
 	},
