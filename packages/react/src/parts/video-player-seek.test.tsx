@@ -220,6 +220,37 @@ describe("the seek bar's drag", () => {
 		expect(video.currentTime).toBe(96);
 	});
 
+	it("seeks where each tap of a key comes up, when a page around the player stops its keyup", async () => {
+		const { video, seek } = await renderSeekBar();
+		const handleKeyUp = (event: Event) => event.stopPropagation();
+		document.body.addEventListener("keyup", handleKeyUp);
+		try {
+			for (const seconds of [11, 12, 13]) {
+				await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+				await act(async () => fireEvent.keyUp(seek, { key: "ArrowRight" }));
+				await pause();
+				expect(video.currentTime).toBe(seconds);
+			}
+		} finally {
+			document.body.removeEventListener("keyup", handleKeyUp);
+		}
+	});
+
+	it("lets a new finger move the bar after one whose release never came", async () => {
+		const { video, control } = await renderSeekBar();
+		// The browser lost the first finger's release, so the next one is the only finger down: the primary one.
+		const touch = (x: number, pointerId: number) => ({
+			...pointer(x, pointerId),
+			pointerType: "touch",
+			isPrimary: true,
+		});
+		await act(async () => fireEvent.pointerDown(control, touch(50, 7)));
+		await act(async () => fireEvent.pointerDown(control, touch(20, 8)));
+		await act(async () => fireEvent.pointerUp(document, touch(20, 8)));
+		await pause();
+		expect(video.currentTime).toBe(24);
+	});
+
 	it("seeks along a clip shorter than two seconds", async () => {
 		const { video, control } = await renderSeekBar({ duration: 1.9, at: 0.4 });
 		await act(async () => fireEvent.pointerDown(control, pointer(99)));
