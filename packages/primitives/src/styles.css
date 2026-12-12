@@ -1,0 +1,155 @@
+/*
+ * Default look of Devultur's media parts, the same for every framework adapter: each rule selects a part by its
+ * `data-slot` and its state attributes. Everything sits in the `devultur` cascade layer, after ui-sdk's, so any
+ * style of your own that isn't in a layer wins without a fight over specificity. Theme it with the `--dvltr-*`
+ * variables, override any rule, or leave this file out and style the parts from scratch.
+ *
+ *   @import "@ui-sdk/core/layer.css";
+ *   @import "@devultur/react/styles.css";
+ */
+@layer ui-sdk, devultur;
+
+@layer devultur {
+	:where(:root, :host) {
+		/* Controls sit over the video, so they're light on a dark scrim whatever the page's theme. */
+		--dvltr-player-background: oklch(0 0 0);
+		--dvltr-player-foreground: oklch(0.985 0 0);
+		--dvltr-player-scrim: linear-gradient(to top, oklch(0 0 0 / 0.72), oklch(0 0 0 / 0));
+		--dvltr-accent: oklch(0.985 0 0);
+		--dvltr-track: oklch(0.985 0 0 / 0.28);
+		--dvltr-buffered: oklch(0.985 0 0 / 0.5);
+		--dvltr-radius: var(--ui-radius, 0.625rem);
+		--dvltr-focus-ring: oklch(0.985 0 0 / 0.9);
+		--dvltr-font: var(--ui-font-sans, system-ui, sans-serif);
+		--dvltr-control-size: 2.25rem;
+		--dvltr-track-height: 0.25rem;
+		--dvltr-thumb-size: 0.875rem;
+		--dvltr-gap: 0.5rem;
+	}
+
+	[data-slot="video-player"] {
+		position: relative;
+		display: grid;
+		overflow: hidden;
+		border-radius: var(--dvltr-radius);
+		background: var(--dvltr-player-background);
+		color: var(--dvltr-player-foreground);
+		font-family: var(--dvltr-font);
+		font-size: 0.875rem;
+
+		&:fullscreen {
+			border-radius: 0;
+		}
+
+		& > * {
+			grid-area: 1 / 1;
+		}
+	}
+
+	[data-slot="video-player-video"] {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	[data-slot="video-player-controls"] {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		align-self: end;
+		gap: var(--dvltr-gap);
+		padding: 2rem 0.75rem 0.5rem;
+		background: var(--dvltr-player-scrim);
+	}
+
+	:is([data-slot="video-player-play"], [data-slot="video-player-mute"], [data-slot="video-player-fullscreen"]) {
+		display: inline-grid;
+		place-items: center;
+		min-width: var(--dvltr-control-size);
+		height: var(--dvltr-control-size);
+		padding: 0 0.5rem;
+		border: 0;
+		border-radius: calc(var(--dvltr-radius) / 1.5);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+
+		&:hover {
+			background: oklch(0.985 0 0 / 0.12);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--dvltr-focus-ring);
+			outline-offset: 2px;
+		}
+	}
+
+	[data-slot="video-player-time"] {
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	[data-slot="video-player-seek"] {
+		flex: 1 0 100%;
+		order: -1;
+	}
+
+	[data-slot="video-player-volume"] {
+		width: 5rem;
+	}
+
+	:is([data-slot="video-player-seek"], [data-slot="video-player-volume"]) {
+		[data-slot="slider"] {
+			display: flex;
+			width: 100%;
+		}
+
+		[data-slot="slider-control"] {
+			display: flex;
+			align-items: center;
+			width: 100%;
+			height: 1.25rem;
+			touch-action: none;
+			cursor: pointer;
+		}
+
+		[data-slot="slider-track"] {
+			position: relative;
+			width: 100%;
+			height: var(--dvltr-track-height);
+			border-radius: var(--dvltr-track-height);
+			background: var(--dvltr-track);
+		}
+
+		[data-name="video-player-buffered"] {
+			position: absolute;
+			inset-block: 0;
+			inset-inline-start: 0;
+			border-radius: inherit;
+			background: var(--dvltr-buffered);
+		}
+
+		[data-slot="slider-indicator"] {
+			border-radius: inherit;
+			background: var(--dvltr-accent);
+		}
+
+		[data-slot="slider-thumb"] {
+			width: var(--dvltr-thumb-size);
+			height: var(--dvltr-thumb-size);
+			border-radius: 50%;
+			background: var(--dvltr-accent);
+
+			&:has(:focus-visible) {
+				outline: 2px solid var(--dvltr-focus-ring);
+				outline-offset: 2px;
+			}
+
+			&[data-disabled] {
+				opacity: 0;
+			}
+		}
+	}
+}

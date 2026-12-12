@@ -97,10 +97,19 @@ describe("tree-shaking @devultur/convex/react", () => {
 		expect(gzipBytes).toBeLessThan(20_000);
 	});
 
-	it.each(["convex", "react"])("@devultur/%s declares itself free of side effects", async (name) => {
+	// Only a stylesheet may count as a side effect: an app imports it for its rules alone, and a bundler that thought it
+	// side-effect free would drop the import.
+	it.each([
+		"convex",
+		"react",
+		"primitives",
+	])("@devultur/%s declares its JavaScript free of side effects", async (name) => {
 		const manifest = JSON.parse(await readFile(join(packagesDir, name, "package.json"), "utf8"));
+		const sideEffects: unknown = manifest.sideEffects;
 
-		expect(manifest.sideEffects).toBe(false);
+		expect(sideEffects === false || (Array.isArray(sideEffects) && sideEffects.every((glob) => glob === "*.css"))).toBe(
+			true,
+		);
 	});
 
 	it("keeps the picker's parts when the picker is used", async () => {

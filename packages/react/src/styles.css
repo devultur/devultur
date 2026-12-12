@@ -1,0 +1,6 @@
+/*
+ * The default look of the media parts. Import it at the top of your global stylesheet (above `@import "tailwindcss"`
+ * if you use it): it declares ui-sdk's cascade layer first, then Devultur's, so your own styles win over both.
+ */
+@import "@ui-sdk/core/layer.css";
+@import "@devultur/primitives/styles.css";
