@@ -354,33 +354,103 @@ describe("video player sources", () => {
 		play.mockRestore();
 	});
 
-	it("leaves a reloaded source paused when the viewer, an app or an agent paused while it loaded", async () => {
+	describe("a play or pause while a stopped source reloads", () => {
+		// Playing at 30 when the token is refused, then reloading with a new one. The load pauses the element without
+		// an event, as browsers do: `pause()` is a no-op here, and `play()` fires no event.
+		async function reloadWhilePlaying() {
+			const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+			vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+			const controller = createVideoPlayerController();
+			const view = await renderPlayer({ token: "first-token", controller });
+			const video = view.container.querySelector("video") as HTMLVideoElement;
+			act(() => {
+				video.currentTime = 30;
+				video.dispatchEvent(new Event("play"));
+				video.dispatchEvent(new Event("timeupdate"));
+				latestEngine().emit("hlsError", UNAUTHORIZED);
+			});
+			view.rerender(
+				<VideoPlayer src={PLAYLIST} token="refreshed-token" controller={controller}>
+					<VideoPlayerVideo />
+				</VideoPlayer>,
+			);
+			await vi.waitFor(() => expect(engines).toHaveLength(2));
+			const fire = (type: string) =>
+				act(() => {
+					video.dispatchEvent(new Event(type));
+				});
+			return { play, controller, video, fire };
+		}
+
+		afterEach(() => vi.restoreAllMocks());
+
+		it("plays on where it was when nothing happens meanwhile", async () => {
+			const { play, video, fire } = await reloadWhilePlaying();
+			play.mockClear();
+			fire("loadedmetadata");
+			expect(video.currentTime).toBe(30);
+			expect(play).toHaveBeenCalledTimes(1);
+		});
+
+		it("stays paused after a pause from an app or an agent, which fires no event", async () => {
+			const { play, controller, fire } = await reloadWhilePlaying();
+			act(() => controller.pause());
+			play.mockClear();
+			fire("loadedmetadata");
+			expect(play).not.toHaveBeenCalled();
+		});
+
+		it("stays paused after the viewer played and paused the element", async () => {
+			const { play, fire } = await reloadWhilePlaying();
+			fire("play");
+			fire("pause");
+			play.mockClear();
+			fire("loadedmetadata");
+			expect(play).not.toHaveBeenCalled();
+		});
+
+		it("plays on after a pause then a play from the api, even one that fires no event", async () => {
+			const { play, controller, fire } = await reloadWhilePlaying();
+			act(() => controller.pause());
+			act(() => {
+				void controller.play();
+			});
+			play.mockClear();
+			fire("loadedmetadata");
+			expect(play).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	it("plays on through a second reload when it was playing before the first", async () => {
 		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-		const controller = createVideoPlayerController();
-		const view = await renderPlayer({ token: "first-token", controller });
+		const view = await renderPlayer({ token: "first-token" });
 		const video = view.container.querySelector("video") as HTMLVideoElement;
+		const refuseThenRefresh = async (token: string, engineCount: number) => {
+			act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+			view.rerender(
+				<VideoPlayer src={PLAYLIST} token={token}>
+					<VideoPlayerVideo />
+				</VideoPlayer>,
+			);
+			await vi.waitFor(() => expect(engines).toHaveLength(engineCount));
+		};
 		act(() => {
-			video.currentTime = 30;
+			video.currentTime = 42;
 			video.dispatchEvent(new Event("play"));
 			video.dispatchEvent(new Event("timeupdate"));
-			latestEngine().emit("hlsError", UNAUTHORIZED);
 		});
-		view.rerender(
-			<VideoPlayer src={PLAYLIST} token="refreshed-token" controller={controller}>
-				<VideoPlayerVideo />
-			</VideoPlayer>,
-		);
-		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		// Nothing happens during the reloads: only the first one's resume says it was playing.
+		await refuseThenRefresh("second-token", 2);
+		await refuseThenRefresh("third-token", 3);
 		play.mockClear();
 
-		// The load already paused the element: this pause fires no event.
-		act(() => controller.pause());
 		act(() => {
+			video.currentTime = 0;
 			video.dispatchEvent(new Event("loadedmetadata"));
 		});
 
-		expect(video.currentTime).toBe(30);
-		expect(play).not.toHaveBeenCalled();
+		expect(video.currentTime).toBe(42);
+		expect(play).toHaveBeenCalledTimes(1);
 		play.mockRestore();
 	});
 
