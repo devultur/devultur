@@ -99,7 +99,14 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 				"data-active": flag(part.props.value === state.active),
 			}),
 			on: { keydown: (event, { el, api }) => el && api.internal.roving.keydown(event as KeyboardEvent, el) },
-			bind: (el, part) => part.api.internal.roving.bind(el, part),
+			bind: (el, part) => {
+				const leaveRoving = part.api.internal.roving.bind(el, part);
+				const leaveRecovery = part.api.internal.recovery.bind(el, part);
+				return () => {
+					leaveRoving();
+					leaveRecovery();
+				};
+			},
 		}),
 	}),
 	agent: { actions: ["seekToCue"], items: (api) => api.internal.items() },

@@ -289,7 +289,8 @@ Give it a height (`h-96`, `max-height`, a grid row): it scrolls its own lines an
 viewer scrolls, drags its scrollbar, uses the arrow keys or focuses a line, it leaves the view alone for 3 seconds
 (`FOLLOW_PAUSE_MS`). The transcript is a listbox: each line is a `TranscriptCue`, an option, and the line playing is
 the selected one (`aria-selected`, `data-active`). It's one Tab stop, landing on the line playing; Up, Down, Home
-and End move between lines, and Enter or a click seeks. The default look uses the page's text color and takes
+and End move between lines, and Enter or a click seeks. When shorter lines replace the focused one, focus moves to
+the last line left. The default look uses the page's text color and takes
 `--dvltr-transcript-active` for the marked line's background. A function as `children` replaces the lines, and one
 on `TranscriptCue` replaces a line's content:
 

@@ -239,6 +239,17 @@ describe("Transcript on its own", () => {
 		expect(activeLine()).toBe("0:04 Dos");
 	});
 
+	it("hands focus to the last line left when shorter lines replace the focused one", async () => {
+		const three = [...LINES, { start: 9, end: 12, text: "Tres" }];
+		const view = render(<Transcript cues={three} />);
+		await act(settle);
+		act(() => screen.getByRole("option", { name: "0:09 Tres" }).focus());
+
+		view.rerender(<Transcript cues={LINES} />);
+		await act(settle);
+		expect(document.activeElement).toBe(screen.getByRole("option", { name: "0:04 Dos" }));
+	});
+
 	it("calls `onSeek` with a line's start when it's chosen", async () => {
 		const onSeek = vi.fn();
 		render(<Transcript cues={LINES} onSeek={onSeek} />);

@@ -93,6 +93,39 @@ describe("transcript on its own", () => {
 		}
 	});
 
+	it("keeps its Tab stop on the line playing until focus comes in, then on the line focused until it leaves", async () => {
+		const controller = createTranscriptController();
+		const view = mount(transcript, { cues: LINES, currentTime: 5, controller }, MARKUP);
+		const stops = () => [0, 1, 2].filter((index) => view.part("cue", String(index))?.getAttribute("tabindex") === "0");
+		try {
+			controller.seekToCue(2);
+			await view.settle();
+			expect(stops()).toEqual([2]);
+
+			await view.keys("Tab");
+			await view.keys("ArrowUp");
+			controller.seekToCue(0);
+			await view.settle();
+			expect(stops()).toEqual([1]);
+
+			(document.activeElement as HTMLElement).blur();
+			await view.settle();
+			expect(stops()).toEqual([0]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("puts its Tab stop on the first line while none is playing", () => {
+		const view = mount(transcript, { cues: LINES, currentTime: 100 }, MARKUP);
+		try {
+			expect(view.state.active).toBe(-1);
+			expect(view.part("cue", "0")?.getAttribute("tabindex")).toBe("0");
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("refuses a line that isn't there, naming the ones that are", () => {
 		const controller = createTranscriptController();
 		const view = mount(transcript, { cues: LINES, controller }, MARKUP);
@@ -168,6 +201,23 @@ describe("transcript scrolling", () => {
 			controller.seekToCue(2);
 			await view.settle();
 			expect(scrollTo).toHaveBeenCalledOnce();
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it.each([
+		["focus moves into the lines", () => new FocusEvent("focusin", { bubbles: true })],
+		["a key is pressed on a line", () => new KeyboardEvent("keydown", { key: "PageDown", bubbles: true })],
+	])("leaves the view where it is for a while when %s", async (_case, event) => {
+		const controller = createTranscriptController();
+		const view = mount(transcript, { cues: LINES, currentTime: 0, controller }, MARKUP);
+		try {
+			const scrollTo = layOut(view);
+			view.part("cue", "0")?.dispatchEvent(event());
+			controller.seekToCue(2);
+			await view.settle();
+			expect(scrollTo).not.toHaveBeenCalled();
 		} finally {
 			view.unmount();
 		}

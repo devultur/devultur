@@ -1,6 +1,12 @@
 // The transcript's api: it follows a player (or the time and lines it's given), keeps the line playing in view, and
 // seeks to a line when one is chosen.
-import { createRovingFocus, type PrimitiveContext, type RovingFocus } from "@ui-sdk/core";
+import {
+	createFocusRecovery,
+	createRovingFocus,
+	type FocusRecovery,
+	type PrimitiveContext,
+	type RovingFocus,
+} from "@ui-sdk/core";
 import { formatTime } from "../time";
 import type { VideoPlayerController, VideoPlayerState } from "../video-player/video-player";
 import type { VttCue } from "../vtt-parser";
@@ -21,6 +27,8 @@ export interface TranscriptApi {
 		choose: (index: number) => void;
 		/** One Tab stop for the lines, on the one playing until focus has been in the list; arrows move between them. */
 		roving: RovingFocus;
+		/** A focused line that leaves, like when shorter lines replace them, hands focus to the nearest line before it. */
+		recovery: FocusRecovery;
 	};
 }
 
@@ -43,6 +51,12 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		remember: false,
 		preferred: (item) => item.key === String(store.get().active),
 		claims: (state, item) => state.active < 0 || item.key === String(state.active),
+	});
+	const recovery = createFocusRecovery<{ value: number }>({
+		fallback: (lost) => {
+			const lines = roving.items();
+			return (lines.filter((line) => line.props.value < lost.props.value).at(-1) ?? lines[0])?.el;
+		},
 	});
 	let time = context.options().currentTime ?? 0;
 	let isAttached = false;
@@ -187,6 +201,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			},
 			hold: scroll.hold,
 			roving,
+			recovery,
 			choose: (index) => {
 				const { player } = context.options();
 				if (player && !player.getState()) return;
