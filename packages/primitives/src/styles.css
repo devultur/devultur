@@ -280,6 +280,11 @@
 		white-space: pre-line;
 		pointer-events: none;
 		transition: margin-bottom 200ms ease;
+
+		/* The captions move into the controls' place: for someone who prefers less motion, they jump there. */
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
 	}
 
 	/*
