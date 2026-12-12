@@ -24,14 +24,17 @@ const durations = new WeakMap<HTMLMediaElement, number>();
 
 beforeEach(() => {
 	HTMLMediaElement.prototype.load = () => {};
+	// As in a browser: `play` fires only from paused, `pause` only from playing.
 	HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
+		const wasPaused = paused.get(this) ?? true;
 		paused.set(this, false);
-		this.dispatchEvent(new Event("play"));
+		if (wasPaused) this.dispatchEvent(new Event("play"));
 		return Promise.resolve();
 	};
 	HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
+		const wasPaused = paused.get(this) ?? true;
 		paused.set(this, true);
-		this.dispatchEvent(new Event("pause"));
+		if (!wasPaused) this.dispatchEvent(new Event("pause"));
 	};
 	Object.defineProperty(HTMLMediaElement.prototype, "paused", {
 		configurable: true,

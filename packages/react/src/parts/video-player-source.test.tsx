@@ -354,9 +354,10 @@ describe("video player sources", () => {
 		play.mockRestore();
 	});
 
-	it("leaves a reloaded source paused when the viewer paused while it loaded", async () => {
+	it("leaves a reloaded source paused when the viewer, an app or an agent paused while it loaded", async () => {
 		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-		const view = await renderPlayer({ token: "first-token" });
+		const controller = createVideoPlayerController();
+		const view = await renderPlayer({ token: "first-token", controller });
 		const video = view.container.querySelector("video") as HTMLVideoElement;
 		act(() => {
 			video.currentTime = 30;
@@ -365,21 +366,112 @@ describe("video player sources", () => {
 			latestEngine().emit("hlsError", UNAUTHORIZED);
 		});
 		view.rerender(
-			<VideoPlayer src={PLAYLIST} token="refreshed-token">
+			<VideoPlayer src={PLAYLIST} token="refreshed-token" controller={controller}>
 				<VideoPlayerVideo />
 			</VideoPlayer>,
 		);
 		await vi.waitFor(() => expect(engines).toHaveLength(2));
 		play.mockClear();
 
+		// The load already paused the element: this pause fires no event.
+		act(() => controller.pause());
 		act(() => {
-			video.dispatchEvent(new Event("pause"));
 			video.dispatchEvent(new Event("loadedmetadata"));
 		});
 
 		expect(video.currentTime).toBe(30);
 		expect(play).not.toHaveBeenCalled();
 		play.mockRestore();
+	});
+
+	it("keeps the viewer's play through a second reload before the first picked up", async () => {
+		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const view = await renderPlayer({ token: "first-token" });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		const refuseThenRefresh = async (token: string, engineCount: number) => {
+			act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+			view.rerender(
+				<VideoPlayer src={PLAYLIST} token={token}>
+					<VideoPlayerVideo />
+				</VideoPlayer>,
+			);
+			await vi.waitFor(() => expect(engines).toHaveLength(engineCount));
+		};
+		act(() => {
+			video.currentTime = 42;
+			video.dispatchEvent(new Event("timeupdate"));
+		});
+		await refuseThenRefresh("second-token", 2);
+		// Paused at 42 when it was refused; the viewer plays while it reloads.
+		act(() => {
+			video.dispatchEvent(new Event("play"));
+		});
+		await refuseThenRefresh("third-token", 3);
+		play.mockClear();
+
+		act(() => {
+			video.currentTime = 0;
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		expect(video.currentTime).toBe(42);
+		expect(play).toHaveBeenCalledTimes(1);
+		play.mockRestore();
+	});
+
+	it("keeps a seek to the start made during a reload through a second one, over the initialTime", async () => {
+		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const controller = createVideoPlayerController();
+		const times: number[] = [];
+		const className = ({ currentTime }: VideoPlayerState) => {
+			times.push(currentTime);
+			return "player";
+		};
+		const view = await renderPlayer({ token: "first-token", initialTime: 120, controller, className });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		const refuseThenRefresh = async (token: string, engineCount: number) => {
+			act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+			view.rerender(
+				<VideoPlayer src={PLAYLIST} token={token} initialTime={120} controller={controller} className={className}>
+					<VideoPlayerVideo />
+				</VideoPlayer>,
+			);
+			await vi.waitFor(() => expect(engines).toHaveLength(engineCount));
+		};
+		act(() => {
+			video.dispatchEvent(new Event("play"));
+		});
+		await refuseThenRefresh("second-token", 2);
+		act(() => controller.seek(0));
+		await refuseThenRefresh("third-token", 3);
+
+		act(() => {
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		expect(video.currentTime).toBe(0);
+		expect(times.at(-1)).toBe(0);
+		play.mockRestore();
+	});
+
+	it("applies initialTime to a video element that takes the place of one it was applied to", async () => {
+		const renderWith = (key: string) => (
+			<VideoPlayer src="https://cdn.example.com/lesson-1.mp4" initialTime={42}>
+				<VideoPlayerVideo key={key} />
+			</VideoPlayer>
+		);
+		const view = render(renderWith("first"));
+		act(() => {
+			view.container.querySelector("video")?.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		view.rerender(renderWith("second"));
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		expect(video.currentTime).toBe(42);
 	});
 });
 
