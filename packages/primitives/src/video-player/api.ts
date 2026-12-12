@@ -1,7 +1,6 @@
 // The player's api: what its parts, a controller and an agent call. It drives the <video> the video part binds, and
 // mirrors the element's events into the state.
 import type { PrimitiveContext } from "@ui-sdk/core";
-import type { VideoPlayerError } from "../types";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import { createCaptionControl } from "./caption-control";
 import { createIdleTimer } from "./idle";
@@ -72,10 +71,14 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let root: HTMLElement | null = null;
 	let source: AttachedSource | null = null;
 	let stopResuming = () => {};
-	// Where a reloaded source picks up, until its metadata is in.
-	let resumeTarget: number | null = null;
-	// The credentials the source loaded with.
+	// Where a reloaded source picks up, and whether it plays on, until its metadata is in.
+	let pendingResume: { time: number; shouldPlay: boolean } | null = null;
+	// The credentials the source loaded with, and whether it stopped: after a fatal error hls.js loads nothing more, and
+	// what may still play is what it had buffered.
 	let loadedAccess: MediaAccess = {};
+	let isStopped = false;
+	// The load that's current: a reload scheduled for an earlier one doesn't run.
+	let loadId = 0;
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = 1;
 	const idle = createIdleTimer(store);
@@ -90,27 +93,33 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		onAudibleVolume: (volume) => {
 			audibleVolume = volume;
 		},
-		isResuming: () => resumeTarget !== null,
+		isResuming: () => pendingResume !== null,
+		isStopped: () => isStopped,
 	});
 
-	// Picks up at `seconds` once the reloaded source's metadata is in.
-	const resumeAt = (element: HTMLVideoElement, seconds: number) => {
-		resumeTarget = seconds;
-		const resume = () => {
-			resumeTarget = null;
-			element.currentTime = seconds;
+	// Picks up once the reloaded source's metadata is in: where it was, or where a seek meanwhile moved it, playing again
+	// if it was.
+	const resumeAt = (element: HTMLVideoElement, resume: { time: number; shouldPlay: boolean }) => {
+		pendingResume = resume;
+		const pickUp = () => {
+			const { time, shouldPlay } = pendingResume ?? resume;
+			pendingResume = null;
+			element.currentTime = time;
+			if (shouldPlay) element.play().catch(ignore);
 		};
-		element.addEventListener("loadedmetadata", resume, { once: true });
+		element.addEventListener("loadedmetadata", pickUp, { once: true });
 		stopResuming = () => {
-			resumeTarget = null;
-			element.removeEventListener("loadedmetadata", resume);
+			pendingResume = null;
+			element.removeEventListener("loadedmetadata", pickUp);
 		};
 	};
 
-	const load = ({ resumeFrom = 0 } = {}) => {
+	const load = ({ resumeFrom = 0, shouldPlay = false } = {}) => {
 		source?.detach();
 		source = null;
 		stopResuming();
+		isStopped = false;
+		const id = ++loadId;
 		idle.stop();
 		// Nothing of the previous source carries over: loading another stops the element without the events that would
 		// say so (the controls show again), and its renditions, choice of one and error belong to it.
@@ -127,28 +136,34 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		const { src, token, sessionSecret } = context.options();
 		loadedAccess = { token, sessionSecret };
 		if (!video || !src) return;
-		if (resumeFrom > 0) resumeAt(video, resumeFrom);
+		if (resumeFrom > 0 || shouldPlay) resumeAt(video, { time: resumeFrom, shouldPlay });
 		source = attachSource(video, {
 			src,
 			access: () => context.options(),
 			onQualities: (qualities, quality) => store.set({ qualities, quality }),
 			onQuality: (quality) => store.set({ quality }),
 			onError: (error) => {
+				if (error.fatal) isStopped = true;
+				// Credentials that arrived while the refused request was on its way: load again with them, after hls.js's
+				// own error handling and the app's `onError`, whatever it does.
+				if (error.fatal && !isSameAccess(context.options(), loadedAccess)) {
+					queueMicrotask(() => {
+						if (id === loadId && isStopped) reload();
+					});
+				}
 				store.set({ error });
 				context.options().onError?.(error);
-				// Credentials that arrived while the refused request was on its way: load again with them, once it's
-				// out of hls.js's own error handling.
-				if (error.fatal && !isSameAccess(context.options(), loadedAccess)) queueMicrotask(() => reloadAfter(error));
 			},
 			onEngine: metrics.setHls,
 		});
 	};
 
-	// Loads the stopped source again with the newest credentials, from where it was (or was about to pick up).
-	const reload = () => load({ resumeFrom: resumeTarget ?? store.get().currentTime });
-	// Unless another load came first: its own error, if any, is another one.
-	const reloadAfter = (error: VideoPlayerError) => {
-		if (store.get().error === error) reload();
+	// Loads the stopped source again with the newest credentials, from where it was (or was about to pick up), playing
+	// if it was.
+	const reload = () => {
+		const { currentTime, playing } = store.get();
+		const { time, shouldPlay } = pendingResume ?? { time: currentTime, shouldPlay: playing };
+		load({ resumeFrom: time, shouldPlay });
 	};
 
 	let previousOptions = context.options();
@@ -168,13 +183,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			options.token !== previousOptions.token || options.sessionSecret !== previousOptions.sessionSecret;
 		const isNewSource = options.src !== previousOptions.src;
 		previousOptions = options;
-		const { error } = store.get();
 		if (isNewSource) load();
 		// New credentials apply at hls.js's next request, its own retries included. Only a source that stopped (a fatal
-		// error, like a refused token) loads again with them; the error of one that plays on is likely over with them,
-		// and hls.js reports it again if not.
-		else if (isNewAccess && error?.fatal) reload();
-		else if (isNewAccess && error) store.set({ error: null });
+		// error, like a refused token) loads again with them; a lesser error is likely over with them, and hls.js
+		// reports it again if not.
+		else if (isNewAccess && isStopped) reload();
+		else if (isNewAccess && store.get().error) store.set({ error: null });
 		// After the load: the engine being replaced is gone by now, so a new view never follows it.
 		metrics.update();
 	});
@@ -218,8 +232,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			const time = requireNumber("seek", seconds);
 			if (!video) return;
 			const { duration } = store.get();
-			video.currentTime = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
-			store.set({ currentTime: video.currentTime });
+			const target = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
+			// A source reloading picks up here instead of where it was.
+			if (pendingResume) pendingResume = { ...pendingResume, time: target };
+			video.currentTime = target;
+			store.set({ currentTime: pendingResume?.time ?? video.currentTime });
 		},
 		setVolume: (volume) => {
 			const level = requireNumber("setVolume", volume);

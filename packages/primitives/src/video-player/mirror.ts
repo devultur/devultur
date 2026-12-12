@@ -16,12 +16,15 @@ export interface MirrorOptions {
 	onAudibleVolume: (volume: number) => void;
 	/** A reloaded source is on its way back to where it was: the time it reports until then is not the viewer's. */
 	isResuming: () => boolean;
+	/** The source stopped (a fatal error): frames that still play come from its buffer, and its error stays. */
+	isStopped: () => boolean;
 }
 
 // A live stream's duration is Infinity: no length to seek within or show.
 const durationOf = (element: HTMLVideoElement) => (Number.isFinite(element.duration) ? element.duration : 0);
 
-export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVolume, isResuming }: MirrorOptions) {
+export function createVideoMirror(mirror: MirrorOptions) {
+	const { store, options, onPlay, onStop, onAudibleVolume, isResuming, isStopped } = mirror;
 	let lastProgressAt = 0;
 	// The source `initialTime` was applied to.
 	let initialTimeSource: string | undefined;
@@ -41,6 +44,8 @@ export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVol
 		if (!initialTime || initialTimeSource === src) return;
 		initialTimeSource = src;
 		element.currentTime = initialTime;
+		// Before any timeupdate: a reload right away picks up here, not at 0.
+		store.set({ currentTime: element.currentTime });
 	};
 
 	/** Follows `element` until the returned function is called. */
@@ -50,8 +55,10 @@ export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVol
 				store.set({ playing: true });
 				onPlay();
 			},
-			// Frames are coming again: whatever failed has recovered.
-			playing: () => store.set({ error: null }),
+			// Frames are coming again: a lesser error is over. A stopped source's stays: what plays is its buffer.
+			playing: () => {
+				if (store.get().error && !isStopped()) store.set({ error: null });
+			},
 			pause: () => {
 				onStop();
 				store.set({ playing: false, idle: false });
