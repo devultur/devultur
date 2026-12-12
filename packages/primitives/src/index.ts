@@ -38,6 +38,8 @@ export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFil
 export {
 	createUploadZoneController,
 	defaultUploadZoneLabels,
+	describeFileChange,
+	type FileChange,
 	type UploadStatus,
 	type UploadTarget,
 	type UploadZoneApi,

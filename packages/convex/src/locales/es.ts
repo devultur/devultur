@@ -249,4 +249,6 @@ export const uploadZoneLabels: UploadZoneLabels = {
 	uploadFailed: (names) =>
 		names.length === 1 ? `No se pudo subir ${names[0]}.` : `No se pudieron subir ${names.length} archivos.`,
 	removed: (names) => (names.length === 1 ? `${names[0]} se quitó.` : `Se quitaron ${names.length} archivos.`),
+	accepted: (count) => (count === 1 ? "Se aceptó 1 archivo." : `Se aceptaron ${count} archivos.`),
+	rejected: (count) => (count === 1 ? "Se rechazó 1 archivo." : `Se rechazaron ${count} archivos.`),
 };

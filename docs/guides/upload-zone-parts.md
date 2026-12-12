@@ -98,8 +98,9 @@ The buttons are named for their file ("Cancel uploading photo.png"). When one le
 from Cancel to Retry and back, and from a removed line to the Remove of the line that took its place, else of the one
 before it, else to the picker button, so pressing Enter again keeps removing and never cancels an upload. Screen
 readers hear uploads as they end or are removed, what happens together in one message ("3 files uploaded. photo.png
-failed to upload."), a failure interrupting. Those messages come from `labels` (`uploaded`, `uploadFailed`,
-`removed`); what the file input itself takes, rejects or lets go of is told by its `announcement`, so translate both.
+failed to upload."), a failure interrupting. `labels` words all of it, the file input's own messages too: `uploaded`,
+`uploadFailed` and `removed`, and `accepted` and `rejected` as the file input takes files or turns some down. A
+function as `announcement` replaces the file input's messages.
 
 Inside a ui-sdk `Field`, a disabled field disables the zone and its file input together.
 

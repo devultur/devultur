@@ -11,6 +11,7 @@ import {
 	type UploadZoneState,
 } from "./state";
 
+export { describeFileChange, type FileChange } from "./announce-ended";
 export type { UploadZoneApi } from "./api";
 export {
 	defaultUploadZoneLabels,

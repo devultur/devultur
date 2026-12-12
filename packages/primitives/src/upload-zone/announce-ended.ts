@@ -45,3 +45,27 @@ export function createEndAnnouncer(labels: () => UploadZoneLabels) {
 		stop: () => clearTimeout(timer),
 	};
 }
+
+/** A change of the file input's files, as it reports one. */
+export type FileChange = {
+	reason: string;
+	added: readonly File[];
+	removed: readonly File[];
+	rejected: readonly unknown[];
+};
+
+/**
+ * What the file input tells as it takes, turns down or lets go of files, from the zone's `labels`, so one set of labels
+ * translates everything screen readers hear. Like ui-sdk's own message: a replacement tells what came in.
+ */
+export function describeFileChange(change: FileChange, labels: UploadZoneLabels): string | null {
+	if (change.reason === "reset") return null;
+	const messages = [
+		change.added.length > 0 ? labels.accepted(change.added.length) : "",
+		change.rejected.length > 0 ? labels.rejected(change.rejected.length) : "",
+		change.removed.length > 0 && change.added.length === 0
+			? labels.removed(change.removed.map((file) => file.name))
+			: "",
+	].filter(Boolean);
+	return messages.length > 0 ? messages.join(" ") : null;
+}

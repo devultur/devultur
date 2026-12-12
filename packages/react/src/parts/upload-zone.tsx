@@ -7,6 +7,7 @@
 
 import * as React from "react";
 import {
+	describeFileChange,
 	type UploadZoneItemState,
 	type UploadZoneOptions,
 	type UploadZoneState,
@@ -104,7 +105,7 @@ function UploadZone({
 			onReject={onReject}
 			capture={capture}
 			disabled={isDisabled}
-			announcement={announcement}
+			announcement={announcement ?? ((change) => describeFileChange(change, state.labels))}
 		>
 			{typeof children === "function" ? children(state) : (children ?? <ZoneContent state={state} />)}
 		</FileInput>

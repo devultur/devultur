@@ -54,6 +54,9 @@ export interface UploadZoneLabels {
 	uploaded: (names: string[]) => string;
 	uploadFailed: (names: string[]) => string;
 	removed: (names: string[]) => string;
+	/** What they hear as the file input takes files or turns some down, unless its `announcement` says otherwise. */
+	accepted: (count: number) => string;
+	rejected: (count: number) => string;
 }
 
 export const defaultUploadZoneLabels: UploadZoneLabels = {
@@ -77,6 +80,8 @@ export const defaultUploadZoneLabels: UploadZoneLabels = {
 	uploadFailed: (names) =>
 		names.length === 1 ? `${names[0]} failed to upload.` : `${names.length} files failed to upload.`,
 	removed: (names) => (names.length === 1 ? `${names[0]} removed.` : `${names.length} files removed.`),
+	accepted: (count) => (count === 1 ? "1 file accepted." : `${count} files accepted.`),
+	rejected: (count) => (count === 1 ? "1 file rejected." : `${count} files rejected.`),
 };
 
 export interface UploadZoneOptions {

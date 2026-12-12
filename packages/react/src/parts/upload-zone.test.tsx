@@ -70,12 +70,16 @@ function recordAnnouncements() {
 	});
 	observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 	return {
+		heard,
 		removals: () => heard.filter((text) => text.includes("removed")),
 		stop: () => observer.disconnect(),
 	};
 }
-// The zone tells what ended together after 250 ms, and ui-sdk writes a message 100 ms after it's asked.
+// The zone tells what ended together after 250 ms, and ui-sdk writes a message 100 ms after it's asked: past both, no
+// second message comes.
 const heardAll = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+const heardSoon = (messages: () => string[], expected: string[]) =>
+	act(() => vi.waitFor(() => expect(messages()).toEqual(expected), { timeout: 2000 }));
 
 const lineTexts = () =>
 	[...document.querySelectorAll("[data-slot='upload-zone-item']")].map((line) => line.textContent);
@@ -217,9 +221,25 @@ describe("UploadZone", () => {
 		expect(DrivenXhr.sent.every((put) => put.isAborted)).toBe(true);
 		expect(lineTexts()).toEqual([]);
 		// The file input tells its own removal; the zone doesn't tell it again.
+		await heardSoon(announcements.removals, ["2 files removed."]);
 		await heardAll();
 		announcements.stop();
 		expect(announcements.removals()).toEqual(["2 files removed."]);
+	});
+
+	it("tells what the file input takes and turns down in the zone's labels", async () => {
+		const labels = {
+			accepted: (count: number) => `${count} aceptados.`,
+			rejected: (count: number) => `${count} rechazados.`,
+		};
+		render(<UploadZone getUploadUrl={getUploadUrl} multiple accept={["image/*"]} labels={labels} />);
+		const announcements = recordAnnouncements();
+		try {
+			await choose(fileNamed("a.png"), fileNamed("b.png"), fileNamed("notes.txt", "text/plain"));
+			await heardSoon(() => announcements.heard, ["2 aceptados. 1 rechazados."]);
+		} finally {
+			announcements.stop();
+		}
 	});
 
 	it("tells each removal once, whether the zone or its file input made it", async () => {
@@ -229,10 +249,12 @@ describe("UploadZone", () => {
 		const announcements = recordAnnouncements();
 		try {
 			fireEvent.click(screen.getByRole("button", { name: "Remove a.png" }));
+			await heardSoon(announcements.removals, ["a.png removed."]);
 			await heardAll();
 			expect(announcements.removals()).toEqual(["a.png removed."]);
 
 			act(() => controller.clear());
+			await heardSoon(announcements.removals, ["a.png removed.", "2 files removed."]);
 			await heardAll();
 			expect(announcements.removals()).toEqual(["a.png removed.", "2 files removed."]);
 
