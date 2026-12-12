@@ -5,8 +5,7 @@ import type { CaptionTrack } from "../types";
 import type { VttCue } from "../vtt-parser";
 import { createCueFiles } from "./captions";
 import { isSameOrigin } from "./origin";
-import { detailsOf } from "./playback-settings";
-import type { VideoPlayerChangeOptions, VideoPlayerOptions, VideoPlayerState } from "./state";
+import { detailsOf, type VideoPlayerChangeOptions, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 type Context = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>;
 
@@ -108,7 +107,8 @@ export function createCaptionControl(context: Context) {
 			if (isNewTracks) {
 				store.set({ captions: options.captions ?? [] });
 				// The track showing stays if it's still offered, from its file as it is now; one that isn't stops showing.
-				const { caption } = store.get();
+				// A controlled one comes with these options, before `sync` writes it.
+				const caption = options.caption !== undefined ? options.caption : store.get().caption;
 				const isStillOffered = options.captions?.some((track) => track.locale === caption);
 				if (caption && !isStillOffered) change("caption", null, { reason: "media" });
 				// A controlled `caption` still names it: it shows nothing.

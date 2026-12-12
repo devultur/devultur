@@ -38,6 +38,9 @@ export type VideoPlayerChangeOptions = ChangeOptions<VideoPlayerChangeReason>;
 /** A volume the element takes: 0–1. */
 export const clampVolume = (volume: number) => Math.max(0, Math.min(1, volume));
 
+/** The details a setting's change reports: `imperative` unless the caller says why. */
+export const detailsOf = ({ reason = "imperative", event }: VideoPlayerChangeOptions = {}) => ({ reason, event });
+
 export interface VideoPlayerOptions {
 	/** HLS playlist (`.m3u8`) or a file the browser plays itself. */
 	src?: string;
@@ -60,7 +63,7 @@ export interface VideoPlayerOptions {
 	playbackRates?: number[];
 	/** 0–1: the player follows it, and asks for another with `onVolumeChange`. */
 	volume?: number;
-	/** The volume from the start. Default 1, or the `<video>`'s own. */
+	/** The volume from the start. Default 1. */
 	defaultVolume?: number;
 	onVolumeChange?: (volume: number, details: VideoPlayerChangeDetails) => void;
 	/** Whether it's muted: the player follows it, and asks for another with `onMutedChange`. */
@@ -96,6 +99,8 @@ export interface VideoPlayerState {
 	playing: boolean;
 	/** Seconds. */
 	currentTime: number;
+	/** Where the seek bar is dragged to, in seconds, until the drag ends: the bar and the time show it. */
+	scrub: number | null;
 	/** Seconds; 0 until the metadata loads. */
 	duration: number;
 	/** How much is buffered ahead, 0–100. */
@@ -134,6 +139,7 @@ export interface VideoPlayerState {
 export const initialState = (options: VideoPlayerOptions): VideoPlayerState => ({
 	playing: false,
 	currentTime: 0,
+	scrub: null,
 	duration: 0,
 	buffered: 0,
 	volume: clampVolume(options.volume ?? options.defaultVolume ?? 1),
@@ -152,3 +158,6 @@ export const initialState = (options: VideoPlayerOptions): VideoPlayerState => (
 	error: null,
 	labels: resolveVideoPlayerLabels(options.labels),
 });
+
+/** Muted, or at volume 0: either way the viewer hears nothing, and the mute button says so. */
+export const isSilent = (state: VideoPlayerState) => state.muted || state.volume === 0;

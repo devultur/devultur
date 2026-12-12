@@ -56,6 +56,7 @@ export { type LoadedStoryboard, type LoadStoryboardOptions, loadStoryboard } fro
 export {
 	createVideoPlayerController,
 	IDLE_TIMEOUT_MS,
+	type ScrubInput,
 	SEEK_STEP_SECONDS,
 	VIDEO_PLAYBACK_RATES,
 	type VideoPlayerApi,
@@ -67,6 +68,7 @@ export {
 	type VideoPlayerOptions,
 	type VideoPlayerQualityMenuState,
 	type VideoPlayerSeekPreviewState,
+	type VideoPlayerSeekState,
 	type VideoPlayerSpeedMenuState,
 	type VideoPlayerState,
 	VOLUME_STEP,

@@ -124,6 +124,24 @@ describe("video player settings as options", () => {
 		expect(captionText()).toBe("Hello");
 	});
 
+	it("switches a controlled `caption` along with its tracks, without asking to turn captions off", async () => {
+		const onCaptionChange = vi.fn();
+		const player = (tracks: typeof CAPTIONS, caption: string) => (
+			<VideoPlayer src={SRC} captions={tracks} caption={caption} onCaptionChange={onCaptionChange}>
+				<VideoPlayerVideo />
+				<VideoPlayerCaption />
+			</VideoPlayer>
+		);
+		const view = render(player(CAPTIONS.slice(1), "en"));
+		await act(settle);
+		expect(captionText()).toBe("Hello");
+
+		view.rerender(player(CAPTIONS.slice(0, 1), "es"));
+		await act(settle);
+		expect(onCaptionChange).not.toHaveBeenCalled();
+		expect(captionText()).toBe("Hola");
+	});
+
 	it("tells a speed picked from the menu as an item press, and plays at it", async () => {
 		const onPlaybackRateChange = vi.fn();
 		const { container } = render(

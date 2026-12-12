@@ -9,11 +9,11 @@ import type { VideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
 import { createVideoPlayerApi, type VideoPlayerApi } from "./api";
 import { cueAt, plainCueText } from "./captions";
-import { isSilent } from "./playback-settings";
-import { clampVolume, initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+import { clampVolume, initialState, isSilent, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export type { VideoPlayerApi } from "./api";
 export { IDLE_TIMEOUT_MS } from "./idle";
+export type { ScrubInput } from "./scrub";
 export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
 export {
 	VIDEO_PLAYBACK_RATES,
@@ -45,6 +45,16 @@ type Labels = { labels: VideoPlayerLabels };
 export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
 export type VideoPlayerSpeedMenuState = Labels & { rates: number[]; playbackRate: number };
 export type VideoPlayerCaptionsMenuState = Labels & { captions: CaptionTrack[]; caption: string | null };
+export type VideoPlayerSeekState = {
+	/** Where the video is, in seconds. */
+	currentTime: number;
+	/** Where the bar is dragged to, until the drag ends. */
+	scrub: number | null;
+	duration: number;
+	/** How much is buffered ahead, 0–100. */
+	buffered: number;
+	label: string;
+};
 export type VideoPlayerSeekPreviewState = {
 	/** The time under the pointer, in seconds. */
 	time: number;
@@ -128,7 +138,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		...(options.playbackRate !== undefined && { playbackRate: options.playbackRate }),
 		...(options.caption !== undefined && { caption: options.caption }),
 	}),
-	live: ["currentTime", "buffered", "preview"],
+	live: ["currentTime", "scrub", "buffered", "preview"],
 	api: (context): VideoPlayerApi => createVideoPlayerApi(context),
 	slots: (slot) => ({
 		root: slot<object, VideoPlayerState>({
@@ -220,10 +230,11 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				"data-fullscreen": flag(state.fullscreen),
 			}),
 		}),
+		// While the seek bar is dragged, the time it's dragged to.
 		time: slot<object, { currentTime: number; duration: number }>({
-			state: (state) => ({ currentTime: state.currentTime, duration: state.duration }),
+			state: (state) => ({ currentTime: state.scrub ?? state.currentTime, duration: state.duration }),
 		}),
-		seek: slot<object, { currentTime: number; duration: number; buffered: number; label: string }>({
+		seek: slot<object, VideoPlayerSeekState>({
 			on: {
 				pointermove: (event, { api, el, store }) => {
 					// Nothing to preview: no layout read on every move.
@@ -236,6 +247,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			},
 			state: (state) => ({
 				currentTime: state.currentTime,
+				scrub: state.scrub,
 				duration: state.duration,
 				buffered: state.buffered,
 				label: state.labels.seek,

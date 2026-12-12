@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 // The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Put the parts together and style
 // them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
 // Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
@@ -8,8 +7,10 @@ import { useState } from "react";
 // `on<Key>Change`, like any ui-sdk component's controlled state.
 import {
 	formatTime,
+	type ScrubInput,
 	type VideoPlayerOptions,
 	type VideoPlayerSeekPreviewState,
+	type VideoPlayerSeekState,
 	type VideoPlayerState,
 	videoPlayer,
 } from "@devultur/primitives";
@@ -122,32 +123,32 @@ function VideoPlayerSeekPreview({ children, ...props }: PartProps<"div", VideoPl
 	return usePart(videoPlayer, "seek-preview", {}, { ...props, children: content }, "div");
 }
 
-type SeekState = { currentTime: number; duration: number; buffered: number; label: string };
+// Gestures that move the bar until they end, by what moves it: the player seeks once they do. A screen reader's
+// adjustment or a call, like an agent's, is no gesture, so it seeks at once.
+const SCRUBS: Partial<Record<string, ScrubInput>> = { drag: "pointer", "track-press": "pointer", "step-key": "key" };
 
 /**
- * The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. A drag
- * moves the thumb and the video seeks where it's let go, not on every move; each arrow key seeks at once.
+ * The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. A drag,
+ * or a held arrow key, moves the thumb and the time, and the video seeks where it's let go, not on every move.
  */
-function VideoPlayerSeek({ children, ...props }: PartProps<"div", SeekState>) {
+function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSeekState>) {
 	const api = usePlayerApi("VideoPlayerSeek");
-	// Where the thumb is while it's dragged.
-	const [draft, setDraft] = useState<number | null>(null);
 	const content =
 		children ??
-		(({ currentTime, duration, buffered, label }: SeekState) => (
+		(({ currentTime, scrub, duration, buffered, label }: VideoPlayerSeekState) => (
 			<>
 				<Slider
-					value={draft ?? Math.min(currentTime, duration)}
+					value={Math.min(scrub ?? currentTime, duration)}
 					min={0}
 					max={duration > 0 ? duration : 1}
 					step={1}
 					largeStep={10}
 					disabled={!(duration > 0)}
 					format={(seconds) => `${formatTime(seconds)} / ${formatTime(duration)}`}
-					onValueChange={(seconds) => setDraft(seconds as number)}
-					onValueCommit={(seconds) => {
-						api.seek(seconds as number);
-						setDraft(null);
+					onValueChange={(seconds, { reason }) => {
+						const input = SCRUBS[reason];
+						if (input) api.internal.scrub(seconds as number, input);
+						else api.seek(seconds as number);
 					}}
 				>
 					<SliderControl>
