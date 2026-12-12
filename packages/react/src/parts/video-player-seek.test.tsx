@@ -251,6 +251,38 @@ describe("the seek bar's drag", () => {
 		expect(video.currentTime).toBe(24);
 	});
 
+	it("stops listening for a key once its gesture ended: its keyup later doesn't end a drag", async () => {
+		const { video, seek, control } = await renderSeekBar();
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+		await act(async () => fireEvent.keyUp(seek, { key: "ArrowRight" }));
+		await pause();
+		expect(video.currentTime).toBe(11);
+
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await act(async () => fireEvent.keyUp(document.body, { key: "ArrowRight" }));
+		await pause();
+		expect([video.currentTime, time()]).toEqual([11, "1:00 / 2:00"]);
+
+		await act(async () => fireEvent.pointerUp(document, pointer(50)));
+		await pause();
+		expect(video.currentTime).toBe(60);
+	});
+
+	it("lets an arrow key go along with a drag: no seek where it comes up, and Escape still seeks nothing", async () => {
+		const { video, seek, control, playTo } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await playTo(20);
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+		await act(async () => fireEvent.keyUp(seek, { key: "ArrowRight" }));
+		await pause();
+		expect(video.currentTime).toBe(20);
+
+		await act(async () => fireEvent.keyDown(seek, { key: "Escape" }));
+		await act(async () => fireEvent.pointerUp(document, pointer(50)));
+		await pause();
+		expect([video.currentTime, time()]).toEqual([20, "0:20 / 2:00"]);
+	});
+
 	it("seeks along a clip shorter than two seconds", async () => {
 		const { video, control } = await renderSeekBar({ duration: 1.9, at: 0.4 });
 		await act(async () => fireEvent.pointerDown(control, pointer(99)));

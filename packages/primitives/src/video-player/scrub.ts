@@ -10,9 +10,10 @@ type Store = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>["sto
 export type ScrubGesture = { input: "pointer"; pointerId?: number } | { input: "key"; key?: string };
 type Gesture = { how: ScrubGesture; isCanceled: boolean; stopListening: () => void };
 
-// Whether one gesture goes on in the next move: the same input, and the same pointer.
-const isSameGesture = (a: ScrubGesture, b: ScrubGesture) =>
-	a.input === "key" ? b.input === "key" : b.input === "pointer" && a.pointerId === b.pointerId;
+// Whether a move goes on with the live gesture: a key with a held key, or with a drag, which ends (or Escape puts
+// back) where its pointer says; a pointer with its own pointer.
+const isPartOf = (move: ScrubGesture, live: ScrubGesture) =>
+	move.input === "key" || (live.input === "pointer" && move.pointerId === live.pointerId);
 
 // Whether `event` ends `how`: its pointer coming up or going, a mouse whose release was lost (the slider ends its drag
 // on a move with no button down), or its key coming up. Or ⌘ coming up: macOS sends no keyup for a key held with it.
@@ -91,7 +92,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		/** The seek bar is moved to `seconds`. */
 		to: (seconds: number, how: ScrubGesture) => {
 			// Another input or pointer moves it: the gesture before lost its end, like a keyup that never came.
-			if (gesture && !isSameGesture(gesture.how, how)) finish();
+			if (gesture && !isPartOf(how, gesture.how)) finish();
 			const doc = documentOf();
 			if (!gesture && doc) gesture = start(doc, how);
 			store.set({ scrub: seconds });
