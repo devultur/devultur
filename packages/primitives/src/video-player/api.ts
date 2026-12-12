@@ -3,9 +3,13 @@
 import type { PrimitiveContext } from "@ui-sdk/core";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import { createCaptionControl } from "./caption-control";
+import { createIdleTimer } from "./idle";
 import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
+import { createMetricsControl } from "./metrics";
+import { createVideoMirror } from "./mirror";
 import { isHeldToggle, shortcutFor } from "./shortcuts";
 import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+import { createStoryboardPreviews } from "./storyboard-previews";
 
 export interface VideoPlayerApi {
 	play: () => Promise<void> | undefined;
@@ -35,6 +39,8 @@ export interface VideoPlayerApi {
 		/** The pointer left: while playing, hide them now. */
 		sleep: () => void;
 		handleKey: (event: KeyboardEvent) => void;
+		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
+		preview: (fraction: number | null) => void;
 	};
 }
 
@@ -46,9 +52,6 @@ const ignore = () => {};
 /** Muted, or at volume 0: either way the viewer hears nothing, and the mute button says so. */
 export const isSilent = (state: VideoPlayerState) => state.muted || state.volume === 0;
 
-/** Controls hide after this long without movement, while playing. */
-export const IDLE_TIMEOUT_MS = 3000;
-
 function requireNumber(name: string, value: unknown): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${name} must be a number.`);
 	return value;
@@ -58,9 +61,6 @@ function requireBoolean(name: string, value: unknown): boolean {
 	if (typeof value !== "boolean") throw new Error(`${name} must be true or false.`);
 	return value;
 }
-
-// A live stream's duration is Infinity: no length to seek within or show.
-const durationOf = (element: HTMLVideoElement) => (Number.isFinite(element.duration) ? element.duration : 0);
 
 // Where a reloaded source picks up, and whether it plays on. `time` is unknown when it was at the start: `initialTime`,
 // if any, decides then.
@@ -74,12 +74,14 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let video: HTMLVideoElement | null = null;
 	let root: HTMLElement | null = null;
 	let source: AttachedSource | null = null;
-	let lastProgressAt = 0;
-	// The source `initialTime` was applied to: it applies once per source.
-	let initialTimeSource: string | undefined;
 	let stopResuming = () => {};
 	// Where a reloaded source picks up, and whether it plays on, until its metadata is in.
 	let pendingResume: Resume | null = null;
+	// The viewer's play or pause while a reload is on its way decides whether it plays on: from the element's events,
+	// and from the api, since a pause of the element the load already paused fires none.
+	const followPlayIntent = (shouldPlay: boolean) => {
+		if (pendingResume) pendingResume = { ...pendingResume, shouldPlay };
+	};
 	// The credentials the source loaded with, and whether it stopped: after a fatal error hls.js loads nothing more, and
 	// what may still play is what it had buffered.
 	let loadedAccess: MediaAccess = {};
@@ -88,14 +90,27 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let loadId = 0;
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = 1;
-	let idleTimer: ReturnType<typeof setTimeout> | undefined;
+	const idle = createIdleTimer(store);
 	const captions = createCaptionControl(context);
-
-	// The viewer's play or pause while a reload is on its way decides whether it plays on: from the element's events,
-	// and from the api, since a pause of the element the load already paused fires none.
-	const followPlayIntent = (shouldPlay: boolean) => {
-		if (pendingResume) pendingResume = { ...pendingResume, shouldPlay };
-	};
+	const previews = createStoryboardPreviews(context);
+	const metrics = createMetricsControl(context.options);
+	const videoMirror = createVideoMirror({
+		store,
+		options: context.options,
+		onPlay: () => {
+			followPlayIntent(true);
+			idle.wake();
+		},
+		onStop: () => {
+			followPlayIntent(false);
+			idle.stop();
+		},
+		onAudibleVolume: (volume) => {
+			audibleVolume = volume;
+		},
+		isResuming: () => pendingResume !== null,
+		isStopped: () => isStopped,
+	});
 
 	// Picks up once the reloaded source's metadata is in: where it was, or where a seek meanwhile moved it, playing again
 	// if it was.
@@ -126,7 +141,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		stopResuming();
 		isStopped = false;
 		const id = ++loadId;
-		stopIdleTimer();
+		idle.stop();
 		// Nothing of the previous source carries over: loading another stops the element without the events that would
 		// say so (the controls show again), and its renditions, choice of one and error belong to it.
 		store.set({
@@ -160,6 +175,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				store.set({ error });
 				context.options().onError?.(error);
 			},
+			onEngine: metrics.setHls,
 		});
 	};
 
@@ -169,23 +185,6 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		const { currentTime, playing } = store.get();
 		// At the start (nothing played yet), `initialTime`, if any, decides where.
 		load(pendingResume ?? { time: currentTime > 0 ? currentTime : undefined, shouldPlay: playing });
-	};
-
-	const stopIdleTimer = () => {
-		clearTimeout(idleTimer);
-		idleTimer = undefined;
-	};
-	const wake = () => {
-		stopIdleTimer();
-		if (store.get().idle) store.set({ idle: false });
-		if (!store.get().playing) return;
-		idleTimer = setTimeout(() => {
-			if (store.get().playing) store.set({ idle: true });
-		}, IDLE_TIMEOUT_MS);
-	};
-	const sleep = () => {
-		stopIdleTimer();
-		if (store.get().playing) store.set({ idle: true });
 	};
 
 	let previousOptions = context.options();
@@ -200,13 +199,16 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			store.set({ rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)] });
 		}
 		captions.handleOptions(options, previousOptions);
+		previews.handleOptions(options, previousOptions);
 		const isNewAccess =
 			options.token !== previousOptions.token || options.sessionSecret !== previousOptions.sessionSecret;
 		const isNewSource = options.src !== previousOptions.src;
 		previousOptions = options;
+		// Before the load: a view that ends here flushes with the engine it played on. The next one follows the old
+		// engine only until the load lets go of it, before destroying it.
+		metrics.update();
 		if (isNewSource) {
-			// Its own `initialTime` applies, even back on a source it applied to before another without one.
-			initialTimeSource = undefined;
+			videoMirror.forgetInitialTime();
 			return load();
 		}
 		if (!isNewAccess) return;
@@ -218,68 +220,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	});
 	context.onDestroy(() => {
 		stopResuming();
+		metrics.stop();
 		source?.detach();
-		stopIdleTimer();
+		previews.release();
+		idle.stop();
 	});
-
-	const mirror = (element: HTMLVideoElement) => {
-		const handlers: Record<string, () => void> = {
-			play: () => {
-				store.set({ playing: true });
-				followPlayIntent(true);
-				wake();
-			},
-			// Frames are coming again: a lesser error is over. A stopped source's stays: what plays is its buffer.
-			playing: () => {
-				if (store.get().error && !isStopped) store.set({ error: null });
-			},
-			pause: () => {
-				stopIdleTimer();
-				store.set({ playing: false, idle: false });
-				followPlayIntent(false);
-			},
-			ended: () => {
-				stopIdleTimer();
-				store.set({ playing: false, idle: false });
-				context.options().onEnded?.();
-			},
-			durationchange: () => store.set({ duration: durationOf(element) }),
-			volumechange: () => {
-				if (element.volume > 0) audibleVolume = element.volume;
-				store.set({ volume: element.volume, muted: element.muted });
-			},
-			ratechange: () => store.set({ playbackRate: element.playbackRate }),
-			progress: () => {
-				const { buffered } = element;
-				if (buffered.length === 0 || !(element.duration > 0)) return;
-				store.set({ buffered: (buffered.end(buffered.length - 1) / element.duration) * 100 });
-			},
-			timeupdate: () => {
-				// A reloading source reports 0 until it picks up where it was.
-				if (pendingResume) return;
-				store.set({ currentTime: element.currentTime });
-				const { onProgress, progressInterval } = context.options();
-				if (!onProgress || !(element.duration > 0)) return;
-				const now = Date.now();
-				if (progressInterval && now - lastProgressAt < progressInterval) return;
-				lastProgressAt = now;
-				onProgress(element.currentTime, (element.currentTime / element.duration) * 100);
-			},
-			loadedmetadata: () => {
-				store.set({ duration: durationOf(element) });
-				const { initialTime, src } = context.options();
-				if (!initialTime || initialTimeSource === src) return;
-				initialTimeSource = src;
-				element.currentTime = initialTime;
-				// Before any timeupdate: a reload right away picks up here, not at 0.
-				store.set({ currentTime: element.currentTime });
-			},
-		};
-		for (const [type, handler] of Object.entries(handlers)) element.addEventListener(type, handler);
-		return () => {
-			for (const [type, handler] of Object.entries(handlers)) element.removeEventListener(type, handler);
-		};
-	};
 
 	const setFullscreen = (fullscreen: boolean) => {
 		const target = root ?? video;
@@ -358,18 +303,20 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		internal: {
 			attachVideo: (element) => {
 				video = element;
-				// A new element starts at 0: `initialTime` applies to it.
-				initialTimeSource = undefined;
-				const stopMirroring = mirror(element);
+				const stopFollowing = videoMirror.follow(element);
 				store.set({ volume: element.volume, muted: element.muted, playbackRate: element.playbackRate });
+				const stopMetrics = metrics.attach(element);
 				load();
+				previews.attach();
 				captions.attach();
 				return () => {
-					stopMirroring();
+					stopFollowing();
+					stopMetrics();
 					// Another element may have taken its place already: its source stays.
 					if (video !== element) return;
 					source?.detach();
 					source = null;
+					previews.detach();
 					video = null;
 				};
 			},
@@ -382,10 +329,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 					if (root === element) root = null;
 				};
 			},
-			wake,
-			sleep,
+			wake: idle.wake,
+			sleep: idle.sleep,
+			preview: previews.preview,
 			handleKey: (event) => {
-				wake();
+				idle.wake();
 				const shortcut = shortcutFor(event);
 				if (!shortcut) return;
 				event.preventDefault();

@@ -1,4 +1,5 @@
 // What the video player primitive takes and keeps.
+import type { StoryboardCue } from "../storyboard";
 import type { CaptionTrack, QualityLevel, VideoPlayerError } from "../types";
 import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
@@ -24,6 +25,17 @@ export interface VideoPlayerOptions {
 	defaultCaption?: string;
 	/** The speeds offered. Default: `VIDEO_PLAYBACK_RATES`. */
 	playbackRates?: number[];
+	/**
+	 * Storyboard WebVTT URL (`buildStoryboardUrl` from `@devultur/core`): the seek bar previews the frame under the
+	 * pointer. `token` is added for private media.
+	 */
+	storyboard?: string;
+	/**
+	 * Playback quality metrics (startup time, rebuffering, errors, bitrate, watch time), sent to the delivery host in
+	 * small batched beacons. No cookies and no personal data: a random id per view. On for Devultur delivery URLs;
+	 * `false` turns them off.
+	 */
+	metrics?: boolean;
 	labels?: Partial<VideoPlayerLabels>;
 	/** Drives the player from outside its parts: `createVideoPlayerController()`. */
 	controller?: VideoPlayerController;
@@ -59,6 +71,10 @@ export interface VideoPlayerState {
 	cues: VttCue[];
 	/** While playing, nothing moved for a while: the controls can hide. */
 	idle: boolean;
+	/** The storyboard's frames, once it loads. */
+	storyboard: StoryboardCue[];
+	/** The time under the pointer on the seek bar, while it's there and there's a storyboard. */
+	preview: number | null;
 	/**
 	 * The last playlist or segment error. A fatal one stays until the source loads again (another source, or new
 	 * credentials); a lesser one until frames play again or new credentials arrive.
@@ -83,6 +99,8 @@ export const initialState = (options: VideoPlayerOptions): VideoPlayerState => (
 	caption: null,
 	cues: [],
 	idle: false,
+	storyboard: [],
+	preview: null,
 	error: null,
 	labels: resolveVideoPlayerLabels(options.labels),
 });

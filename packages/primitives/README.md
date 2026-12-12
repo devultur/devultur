@@ -23,6 +23,22 @@ The video player is here too, as a ui-sdk primitive any framework adapter render
 actions, `createVideoPlayerController()` to drive it from outside, and `@devultur/primitives/styles.css`, its default
 look. In React, use its parts from `@devultur/react/video-player`, whose guide ships with `@devultur/react`.
 
+A player of your own can take the storyboard previews and the playback metrics of Devultur's player:
+
+```ts
+import { attachPlaybackMetrics, loadStoryboard, storyboardCueAt } from "@devultur/primitives";
+
+// Beacons for one view of a Devultur delivery URL (null for any other source). `setHls` follows hls.js while it
+// plays the source; `detach` sends what's pending and stops.
+const metrics = attachPlaybackMetrics(video, { src, token: () => viewerToken });
+metrics?.setHls(hls);
+
+// The frames, with the sprite sheets as blobs when a session secret is given; `release` frees them. Aborting
+// `signal` stops the requests still running.
+const storyboard = await loadStoryboard(storyboardUrl, { token: viewerToken, signal: controller.signal });
+const frame = storyboardCueAt(storyboard.cues, hoveredSeconds); // { url, x, y, width, height }
+```
+
 ## License
 
 MIT
