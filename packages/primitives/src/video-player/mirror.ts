@@ -1,5 +1,5 @@
 // The <video>'s events, mirrored into the player's state: playing, time, duration, volume, speed, buffered. One mirror
-// per player: `initialTime` applies once per player and `onProgress` keeps its pace across a rebound element.
+// per player: `initialTime` applies once per source and `onProgress` keeps its pace across a rebound element.
 import type { PrimitiveContext } from "@ui-sdk/core";
 import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 
@@ -18,7 +18,8 @@ export interface MirrorOptions {
 
 export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVolume }: MirrorOptions) {
 	let lastProgressAt = 0;
-	let hasAppliedInitialTime = false;
+	// The source `initialTime` was applied to.
+	let initialTimeSource: string | undefined;
 
 	const reportProgress = (element: HTMLVideoElement) => {
 		const { onProgress, progressInterval } = options();
@@ -31,9 +32,9 @@ export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVol
 
 	// Applied at the first metadata that comes with an `initialTime`, which may arrive after the player.
 	const applyInitialTime = (element: HTMLVideoElement) => {
-		const { initialTime } = options();
-		if (!initialTime || hasAppliedInitialTime) return;
-		hasAppliedInitialTime = true;
+		const { initialTime, src } = options();
+		if (!initialTime || initialTimeSource === src) return;
+		initialTimeSource = src;
 		element.currentTime = initialTime;
 	};
 
@@ -41,9 +42,11 @@ export function createVideoMirror({ store, options, onPlay, onStop, onAudibleVol
 	return function follow(element: HTMLVideoElement) {
 		const handlers: Record<string, () => void> = {
 			play: () => {
-				store.set({ playing: true, error: null });
+				store.set({ playing: true });
 				onPlay();
 			},
+			// Frames are coming again: whatever failed has recovered.
+			playing: () => store.set({ error: null }),
 			pause: () => {
 				onStop();
 				store.set({ playing: false, idle: false });

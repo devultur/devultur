@@ -9,12 +9,13 @@ type Context = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>;
 export function createStoryboardPreviews(context: Context) {
 	const { store } = context;
 	let loaded: LoadedStoryboard | null = null;
-	let request = 0;
+	let request: AbortController | null = null;
 	let isAttached = false;
 
-	// Drops the storyboard showing and any load in flight; a load that finishes later frees what it made.
+	// Drops the storyboard showing and stops any load in flight; a sheet that still arrives is freed at once.
 	const release = () => {
-		request++;
+		request?.abort();
+		request = null;
 		loaded?.release();
 		loaded = null;
 	};
@@ -24,14 +25,18 @@ export function createStoryboardPreviews(context: Context) {
 		store.set({ storyboard: [], preview: null });
 		const { storyboard: src, token, sessionSecret } = context.options();
 		if (!isAttached || !src) return;
-		const current = request;
-		loadStoryboard(src, { token, sessionSecret })
+		request = new AbortController();
+		const { signal } = request;
+		loadStoryboard(src, { token, sessionSecret, signal })
 			.then((result) => {
-				if (current !== request) return result.release();
+				if (signal.aborted) return result.release();
 				loaded = result;
 				store.set({ storyboard: result.cues });
 			})
-			.catch((error: unknown) => console.warn("[devultur] storyboard:", error));
+			.catch((error: unknown) => {
+				// Stopped on purpose: another storyboard, new credentials or the player going away.
+				if (!signal.aborted) console.warn("[devultur] storyboard:", error);
+			});
 	};
 
 	return {

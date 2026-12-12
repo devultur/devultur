@@ -219,7 +219,9 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 					if (state.preview === null) return;
 					const preview = seekPreviewOf(state);
 					writePreview(el, preview);
-					if (props.text) el.textContent = formatTime(preview.time);
+					const text = formatTime(preview.time);
+					// Only a new time touches the DOM: a pointer moving within the same second writes nothing.
+					if (props.text && el.textContent !== text) el.textContent = text;
 				};
 				write();
 				return store.subscribe(write);

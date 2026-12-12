@@ -141,11 +141,15 @@ export function createMetricsControl(options: () => VideoPlayerOptions) {
 	return {
 		/** Starts measuring on `element`; the returned function stops. */
 		attach: (element: HTMLVideoElement) => {
+			// A new element is a new view, even of the same media.
+			stop();
 			video = element;
 			update();
 			return () => {
+				// Another element may have taken its place already: its view goes on.
+				if (video !== element) return;
 				stop();
-				if (video === element) video = null;
+				video = null;
 			};
 		},
 		/** The options changed: a new view only when the media or the opt-out did. */

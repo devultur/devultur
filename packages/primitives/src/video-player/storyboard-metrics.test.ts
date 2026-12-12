@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Storyboard previews on the seek bar, and playback metrics: the rest of what the all-in-one player did.
-import { mount } from "@ui-sdk/core/testing";
+import { mount, settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMetadata, stubMediaPlayback } from "./jsdom-media";
+import { createMetricsControl } from "./metrics";
 import { type VideoPlayerOptions, videoPlayer } from "./video-player";
 
 const SRC = "https://cdn.example.com/v1/media/public/video/v1/clip.mp4";
@@ -100,6 +101,28 @@ describe("storyboard previews", () => {
 		}
 	});
 
+	it("stops loading when the player goes: no sprite is requested after", async () => {
+		const urls: string[] = [];
+		let answerStoryboard = () => {};
+		vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+			urls.push(url);
+			// Like the browser's fetch: an abort before the answer rejects it.
+			return new Promise<Response>((resolve, reject) => {
+				init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+				answerStoryboard = () => resolve(new Response(STORYBOARD_VTT, { status: 200 }));
+			});
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const { view } = mountPlayer({ storyboard: STORYBOARD, sessionSecret: "secret" });
+
+		view.unmount();
+		answerStoryboard();
+		await settle();
+
+		expect(urls).toEqual([STORYBOARD]);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
 	it("previews nothing without a storyboard, or while it loads", () => {
 		stubFetch();
 		const withoutStoryboard = mountPlayer();
@@ -152,6 +175,21 @@ describe("playback metrics", () => {
 		} finally {
 			view.unmount();
 		}
+	});
+
+	it("follows the element that took the old one's place, even when the old one lets go after", () => {
+		const beacons = stubBeacons();
+		const metrics = createMetricsControl(() => ({ src: SRC }));
+		const [first, second] = [document.createElement("video"), document.createElement("video")];
+		loadMetadata(second, 120);
+		const releaseFirst = metrics.attach(first);
+		metrics.attach(second);
+		releaseFirst();
+
+		for (const type of ["play", "playing", "ended"]) second.dispatchEvent(new Event(type));
+
+		expect(beacons()).toEqual([expect.objectContaining({ key: "public/video/v1/clip.mp4", viewStart: 1 })]);
+		metrics.stop();
 	});
 
 	it("sends nothing with metrics off, or for a source that isn't a delivery URL", async () => {

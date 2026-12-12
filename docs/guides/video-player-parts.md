@@ -74,7 +74,7 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
 | `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) and the storyboard preview; a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
-| `VideoPlayerSeekPreview` | `div` with the time under the pointer, over its storyboard frame; rendered only while the pointer is on the seek bar and there's a `storyboard` | `video-player-seek-preview` | |
+| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and there's a `storyboard` | `video-player-seek-preview` | |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
 | `VideoPlayerQualityMenu` | `div` around a menu of the HLS renditions and Auto; rendered with two renditions or more | `video-player-quality-menu` | |
 | `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
@@ -245,7 +245,9 @@ const [player] = useState(() => createVideoPlayerController());
 
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
-them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`.
+them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
+the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`, and no `state` (the parts
+hand theirs to a function as `children` or `className`).
 
 ## Let an Agent Use It
 

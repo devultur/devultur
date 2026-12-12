@@ -33,8 +33,9 @@ import { attachPlaybackMetrics, loadStoryboard, storyboardCueAt } from "@devultu
 const metrics = attachPlaybackMetrics(video, { src, token: () => viewerToken });
 metrics?.setHls(hls);
 
-// The frames, with the sprite sheets as blobs when a session secret is given; `release` frees them.
-const storyboard = await loadStoryboard(storyboardUrl, { token: viewerToken });
+// The frames, with the sprite sheets as blobs when a session secret is given; `release` frees them. Aborting
+// `signal` stops the requests still running.
+const storyboard = await loadStoryboard(storyboardUrl, { token: viewerToken, signal: controller.signal });
 const frame = storyboardCueAt(storyboard.cues, hoveredSeconds); // { url, x, y, width, height }
 ```
 

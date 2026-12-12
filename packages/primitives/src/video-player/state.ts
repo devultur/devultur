@@ -15,7 +15,7 @@ export interface VideoPlayerOptions {
 	token?: string;
 	/** Session secret sent with the token when the token is session-bound. */
 	sessionSecret?: string;
-	/** Where playback starts, in seconds, once the metadata loads. */
+	/** Where playback starts, in seconds, once the metadata loads: once per source. */
 	initialTime?: number;
 	/** Minimum milliseconds between `onProgress` calls. */
 	progressInterval?: number;
@@ -75,7 +75,7 @@ export interface VideoPlayerState {
 	storyboard: StoryboardCue[];
 	/** The time under the pointer on the seek bar, while it's there and there's a storyboard. */
 	preview: number | null;
-	/** The last playlist or segment error, until playback recovers. */
+	/** The last playlist or segment error, until frames play again or another source loads. */
 	error: VideoPlayerError | null;
 	labels: VideoPlayerLabels;
 }
