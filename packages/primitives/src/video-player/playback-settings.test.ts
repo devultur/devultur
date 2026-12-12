@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+// Volume, mute and speed: the state holds them and the <video> follows, and every change goes through `on<Key>Change`
+// with why it happened. Controlled options are in the React parts' tests, which render again with new ones.
+import { mount } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubMediaPlayback } from "./jsdom-media";
+import { SETTLE_MS } from "./playback-settings";
+import type { VideoPlayerChangeDetails, VideoPlayerOptions } from "./state";
+import { videoPlayer } from "./video-player";
+
+const SRC = "https://cdn.example.com/clip.mp4";
+const MARKUP = `<root><video as="video"></video><play as="button">Play</play><mute as="button">Mute</mute><fullscreen as="button">Full</fullscreen></root>`;
+
+type Change = [string, unknown, string];
+
+function mountPlayer(options: VideoPlayerOptions = {}) {
+	const changes: Change[] = [];
+	const record = (key: string) => (value: unknown, details: VideoPlayerChangeDetails) =>
+		changes.push([key, value, details.reason]);
+	const view = mount(
+		videoPlayer,
+		{
+			src: SRC,
+			onVolumeChange: record("volume"),
+			onMutedChange: record("muted"),
+			onPlaybackRateChange: record("playbackRate"),
+			...options,
+		},
+		MARKUP,
+	);
+	return { view, changes, video: view.part("video") as HTMLVideoElement };
+}
+
+beforeEach(stubMediaPlayback);
+
+afterEach(() => {
+	vi.useRealTimers();
+	document.body.innerHTML = "";
+});
+
+describe("playback settings", () => {
+	it("starts the video at `defaultVolume`, `defaultMuted` and `defaultPlaybackRate`", () => {
+		const { view, video } = mountPlayer({ defaultVolume: 0.4, defaultMuted: true, defaultPlaybackRate: 1.5 });
+		try {
+			expect([video.volume, video.muted, video.playbackRate, video.defaultPlaybackRate]).toEqual([0.4, true, 1.5, 1.5]);
+			expect([view.state.volume, view.state.muted, view.state.playbackRate]).toEqual([0.4, true, 1.5]);
+			expect(view.part("mute")?.getAttribute("aria-label")).toBe("Unmute");
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("tells `on<Key>Change` why each setting changed, and the video follows", async () => {
+		const { view, changes, video } = mountPlayer({ defaultVolume: 0.7 });
+		try {
+			await view.click(view.part("mute") as HTMLElement);
+			view.root.focus();
+			await view.keys("m");
+			await view.keys("ArrowUp");
+			view.api.setPlaybackRate(2);
+
+			expect(changes).toEqual([
+				["muted", true, "press"],
+				["muted", false, "shortcut"],
+				["volume", 0.8, "shortcut"],
+				["playbackRate", 2, "imperative"],
+			]);
+			expect([video.muted, video.volume, video.playbackRate, video.defaultPlaybackRate]).toEqual([false, 0.8, 2, 2]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("brings the last audible volume back when the mute button is pressed at volume 0", async () => {
+		const { view, changes, video } = mountPlayer({ defaultVolume: 0.6 });
+		try {
+			view.api.setVolume(0);
+			await view.click(view.part("mute") as HTMLElement);
+
+			expect(changes).toEqual([
+				["volume", 0, "imperative"],
+				["volume", 0.6, "press"],
+			]);
+			expect(video.volume).toBe(0.6);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("takes a change the video made on its own, like from the browser's controls, and tells it as `media`", async () => {
+		const { view, changes, video } = mountPlayer();
+		try {
+			video.volume = 0.3;
+			video.playbackRate = 1.25;
+			// Another change of the state before the media events, which come as tasks as in a browser, leaves them be.
+			view.api.seek(5);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+
+			expect(changes).toEqual([
+				["volume", 0.3, "media"],
+				["playbackRate", 1.25, "media"],
+			]);
+			expect([view.state.volume, view.state.playbackRate]).toEqual([0.3, 1.25]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("keeps a canceled change out of the video, and puts back at once one the video made", async () => {
+		const { view, video } = mountPlayer({
+			onVolumeChange: (_volume: number, details: VideoPlayerChangeDetails) => details.cancel(),
+		});
+		try {
+			view.api.setVolume(0.5);
+			expect([view.state.volume, video.volume]).toEqual([1, 1]);
+
+			video.volume = 0.2;
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect([view.state.volume, video.volume]).toEqual([1, 1]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("puts back at once a canceled change of a setting the app doesn't control, while another is controlled", async () => {
+		const { view, video } = mountPlayer({
+			volume: 1,
+			onPlaybackRateChange: (_rate: number, details: VideoPlayerChangeDetails) => details.cancel(),
+		});
+		try {
+			video.playbackRate = 2;
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect([view.state.playbackRate, video.playbackRate]).toEqual([1, 1]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("puts back a change the video made that a controlled option didn't take, a while later", () => {
+		const onVolumeChange = vi.fn();
+		const { view, video } = mountPlayer({ volume: 1, onVolumeChange });
+		try {
+			vi.useFakeTimers();
+			video.volume = 0.2;
+			vi.advanceTimersByTime(0);
+			expect(onVolumeChange).toHaveBeenCalledWith(0.2, expect.objectContaining({ reason: "media" }));
+			expect(view.state.volume).toBe(1);
+			vi.advanceTimersByTime(SETTLE_MS - 1);
+			expect(video.volume).toBe(0.2);
+			vi.advanceTimersByTime(1);
+			expect(video.volume).toBe(1);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("leaves the volume to a device that keeps it, like an iPhone, without telling it as a change", async () => {
+		const volume = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume");
+		Object.defineProperty(HTMLMediaElement.prototype, "volume", { configurable: true, get: () => 1, set: () => {} });
+		try {
+			const { view, changes, video } = mountPlayer({ defaultVolume: 0.3 });
+			try {
+				expect(view.state.volume).toBe(1);
+				await view.click(view.part("mute") as HTMLElement);
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				expect(video.muted).toBe(true);
+				expect(changes).toEqual([["muted", true, "press"]]);
+			} finally {
+				view.unmount();
+			}
+		} finally {
+			if (volume) Object.defineProperty(HTMLMediaElement.prototype, "volume", volume);
+		}
+	});
+
+	it("leaves the buttons their native role, and names the player's key for each", () => {
+		const { view } = mountPlayer();
+		try {
+			const keys = ["play", "mute", "fullscreen"].map((slot) => {
+				const button = view.part(slot as "play") as HTMLElement;
+				expect(button.hasAttribute("role"), slot).toBe(false);
+				return button.getAttribute("aria-keyshortcuts");
+			});
+			expect(keys).toEqual(["K", "M", "F"]);
+		} finally {
+			view.unmount();
+		}
+	});
+});

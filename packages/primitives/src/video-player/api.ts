@@ -5,11 +5,18 @@ import { resolveVideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
 import { createCaptionControl } from "./caption-control";
 import { createIdleTimer } from "./idle";
-import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
 import { createMetricsControl } from "./metrics";
 import { createVideoMirror } from "./mirror";
-import { isHeldToggle, shortcutFor } from "./shortcuts";
-import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+import { createPlaybackSettings } from "./playback-settings";
+import { createScrub, type ScrubGesture } from "./scrub";
+import { isHeldToggle, type Shortcut, shortcutFor } from "./shortcuts";
+import { createSourceLoading } from "./source-loading";
+import {
+	VIDEO_PLAYBACK_RATES,
+	type VideoPlayerChangeOptions,
+	type VideoPlayerOptions,
+	type VideoPlayerState,
+} from "./state";
 import { createStoryboardPreviews } from "./storyboard-previews";
 
 export interface VideoPlayerApi {
@@ -18,17 +25,20 @@ export interface VideoPlayerApi {
 	togglePlay: () => void;
 	/** Jumps to `seconds`, within the video. */
 	seek: (seconds: number) => void;
-	/** 0–1. */
-	setVolume: (volume: number) => void;
-	setMuted: (muted: boolean) => void;
-	toggleMuted: () => void;
+	/**
+	 * 0–1. Like the other settings, it goes through `onVolumeChange`, with `options.reason` (`imperative` unless a part
+	 * says otherwise), and a controlled `volume` decides.
+	 */
+	setVolume: (volume: number, options?: VideoPlayerChangeOptions) => void;
+	setMuted: (muted: boolean, options?: VideoPlayerChangeOptions) => void;
+	toggleMuted: (options?: VideoPlayerChangeOptions) => void;
 	/** One of the speeds offered (`rates`). */
-	setPlaybackRate: (rate: number) => void;
+	setPlaybackRate: (rate: number, options?: VideoPlayerChangeOptions) => void;
 	/** An index in `qualities`, or -1 for automatic. */
 	setQuality: (level: number) => void;
 	/** A track's locale, or null to hide captions. */
-	setCaptions: (locale: string | null) => void;
-	toggleCaptions: () => void;
+	setCaptions: (locale: string | null, options?: VideoPlayerChangeOptions) => void;
+	toggleCaptions: (options?: VideoPlayerChangeOptions) => void;
 	setFullscreen: (fullscreen: boolean) => Promise<void> | undefined;
 	toggleFullscreen: () => Promise<void> | undefined;
 	/** The player's state now. Through a controller, undefined until the player attaches. */
@@ -51,6 +61,8 @@ export interface VideoPlayerApi {
 		handleKey: (event: KeyboardEvent) => void;
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
+		/** The seek bar is moved to `seconds` by a pointer or a held key: the bar and the time show it until it ends. */
+		scrub: (seconds: number, gesture: ScrubGesture) => void;
 	};
 }
 
@@ -58,9 +70,6 @@ type Context = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>;
 type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
 const ignore = () => {};
-
-/** Muted, or at volume 0: either way the viewer hears nothing, and the mute button says so. */
-export const isSilent = (state: VideoPlayerState) => state.muted || state.volume === 0;
 
 function requireNumber(name: string, value: unknown): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${name} must be a number.`);
@@ -72,130 +81,36 @@ function requireBoolean(name: string, value: unknown): boolean {
 	return value;
 }
 
-// Where a reloaded source picks up, and whether it plays on. `time` is unknown when it was at the start: `initialTime`,
-// if any, decides then.
-type Resume = { time?: number; shouldPlay: boolean };
-
-const isSameAccess = (options: VideoPlayerOptions, access: MediaAccess) =>
-	options.token === access.token && options.sessionSecret === access.sessionSecret;
-
 export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const { store } = context;
 	let video: HTMLVideoElement | null = null;
 	let root: HTMLElement | null = null;
-	let source: AttachedSource | null = null;
-	let stopResuming = () => {};
-	// Where a reloaded source picks up, and whether it plays on, until its metadata is in.
-	let pendingResume: Resume | null = null;
-	// The viewer's play or pause while a reload is on its way decides whether it plays on: from the element's events,
-	// and from the api, since a pause of the element the load already paused fires none.
-	const followPlayIntent = (shouldPlay: boolean) => {
-		if (pendingResume) pendingResume = { ...pendingResume, shouldPlay };
-	};
-	// The credentials the source loaded with, and whether it stopped: after a fatal error hls.js loads nothing more, and
-	// what may still play is what it had buffered.
-	let loadedAccess: MediaAccess = {};
-	let isStopped = false;
-	// The load that's current: a reload scheduled for an earlier one doesn't run.
-	let loadId = 0;
-	// The volume unmuting goes back to when the viewer had dragged it to 0.
-	let audibleVolume = 1;
 	const idle = createIdleTimer(store);
+	// First: its listener sets the cues of a new caption before any other hears of it.
 	const captions = createCaptionControl(context);
+	const settings = createPlaybackSettings(context);
 	const previews = createStoryboardPreviews(context);
 	const metrics = createMetricsControl(context.options);
+	const scrub = createScrub(
+		store,
+		(seconds) => api.seek(seconds),
+		() => (root ?? video)?.ownerDocument ?? (typeof document === "undefined" ? undefined : document),
+	);
+	const source = createSourceLoading(context, { video: () => video, onLoad: idle.stop, onEngine: metrics.setHls });
 	const videoMirror = createVideoMirror({
 		store,
 		options: context.options,
 		onPlay: () => {
-			followPlayIntent(true);
+			source.followPlayIntent(true);
 			idle.wake();
 		},
 		onStop: () => {
-			followPlayIntent(false);
+			source.followPlayIntent(false);
 			idle.stop();
 		},
-		onAudibleVolume: (volume) => {
-			audibleVolume = volume;
-		},
-		isResuming: () => pendingResume !== null,
-		isStopped: () => isStopped,
+		isResuming: source.isResuming,
+		isStopped: source.isStopped,
 	});
-
-	// Picks up once the reloaded source's metadata is in: where it was, or where a seek meanwhile moved it, playing again
-	// if it was.
-	const resumeAt = (element: HTMLVideoElement, resume: Resume) => {
-		pendingResume = resume;
-		const pickUp = () => {
-			const { time, shouldPlay } = pendingResume ?? resume;
-			pendingResume = null;
-			if (time === undefined) {
-				if (shouldPlay) element.play().catch(ignore);
-				return;
-			}
-			element.currentTime = time;
-			// Over the `initialTime` the metadata may have just applied, before any timeupdate.
-			store.set({ currentTime: element.currentTime });
-			if (shouldPlay) element.play().catch(ignore);
-		};
-		element.addEventListener("loadedmetadata", pickUp, { once: true });
-		stopResuming = () => {
-			pendingResume = null;
-			element.removeEventListener("loadedmetadata", pickUp);
-		};
-	};
-
-	const load = (resume?: Resume) => {
-		source?.detach();
-		source = null;
-		stopResuming();
-		isStopped = false;
-		const id = ++loadId;
-		idle.stop();
-		// Nothing of the previous source carries over: loading another stops the element without the events that would
-		// say so (the controls show again), and its renditions, choice of one and error belong to it.
-		store.set({
-			playing: false,
-			idle: false,
-			currentTime: resume?.time ?? 0,
-			duration: 0,
-			buffered: 0,
-			error: null,
-			qualities: [],
-			quality: -1,
-		});
-		const { src, token, sessionSecret } = context.options();
-		loadedAccess = { token, sessionSecret };
-		if (!video || !src) return;
-		if (resume && (resume.time !== undefined || resume.shouldPlay)) resumeAt(video, resume);
-		source = attachSource(video, {
-			src,
-			access: () => context.options(),
-			onQualities: (qualities, quality) => store.set({ qualities, quality }),
-			onQuality: (quality) => store.set({ quality }),
-			onError: (error) => {
-				if (error.fatal) isStopped = true;
-				// Credentials that arrived while the refused request was on its way: load again with them, after hls.js's
-				// own error handling and the app's `onError`, whatever it does.
-				if (error.fatal && !isSameAccess(context.options(), loadedAccess)) {
-					queueMicrotask(() => {
-						if (id === loadId && isStopped) reload();
-					});
-				}
-				store.set({ error });
-				context.options().onError?.(error);
-			},
-			onEngine: metrics.setHls,
-		});
-	};
-
-	// Loads the stopped source again with the newest credentials, from where it was (or was about to pick up), playing
-	// if it was.
-	const reload = () => {
-		const { currentTime, playing } = store.get();
-		// At the start (nothing played yet), `initialTime`, if any, decides where.
-		load(pendingResume ?? { time: currentTime > 0 ? currentTime : undefined, shouldPlay: playing });
-	};
 
 	let previousOptions = context.options();
 	context.onOptions((options) => {
@@ -219,19 +134,14 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		metrics.update();
 		if (isNewSource) {
 			videoMirror.forgetInitialTime();
-			return load();
+			return source.load();
 		}
-		if (!isNewAccess) return;
-		// New credentials apply at hls.js's next request, its own retries included. Only a source that stopped (a fatal
-		// error, like a refused token) loads again with them; a lesser error is likely over with them, and hls.js
-		// reports it again if not.
-		if (isStopped) return reload();
-		if (store.get().error) store.set({ error: null });
+		if (isNewAccess) source.takeNewAccess();
 	});
 	context.onDestroy(() => {
-		stopResuming();
+		scrub.stop();
+		source.stop();
 		metrics.stop();
-		source?.detach();
 		previews.release();
 		idle.stop();
 	});
@@ -247,20 +157,27 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		return undefined;
 	};
 
-	const setMuted = (muted: boolean) => {
-		if (!video) return;
-		video.muted = muted;
-		// Unmuting a video at volume 0 would stay silent: it gets its last audible volume back.
-		if (!muted && video.volume === 0) video.volume = audibleVolume;
+	const runShortcut = (shortcut: Shortcut, event: KeyboardEvent) => {
+		const { currentTime, volume } = store.get();
+		const options = { reason: "shortcut", event } as const;
+		if (shortcut.action === "seekBy") return api.seek(currentTime + shortcut.seconds);
+		// Rounded: steps of 0.1 add up to 0.30000000000000004, which `onVolumeChange` would report.
+		if (shortcut.action === "volumeBy")
+			return api.setVolume(Math.round((volume + shortcut.amount) * 100) / 100, options);
+		if (shortcut.action === "toggleMuted") return api.toggleMuted(options);
+		if (shortcut.action === "toggleCaptions") return api.toggleCaptions(options);
+		if (shortcut.action === "togglePlay") return api.togglePlay();
+		// Fullscreen the browser refuses (a frame without `allow="fullscreen"`) leaves the player as it was.
+		api.toggleFullscreen()?.catch(ignore);
 	};
 
 	const api: VideoPlayerApi = {
 		play: () => {
-			followPlayIntent(true);
+			source.followPlayIntent(true);
 			return video?.play();
 		},
 		pause: () => {
-			followPlayIntent(false);
+			source.followPlayIntent(false);
 			video?.pause();
 		},
 		togglePlay: () => {
@@ -275,27 +192,15 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			if (!video) return;
 			const { duration } = store.get();
 			const target = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
-			// A source reloading picks up here instead of where it was.
-			if (pendingResume) pendingResume = { ...pendingResume, time: target };
-			video.currentTime = target;
-			store.set({ currentTime: pendingResume?.time ?? video.currentTime });
+			store.set({ currentTime: source.seek(video, target) });
 		},
-		setVolume: (volume) => {
-			const level = requireNumber("setVolume", volume);
-			if (!video) return;
-			video.volume = Math.max(0, Math.min(1, level));
-			if (video.volume > 0) audibleVolume = video.volume;
-			if (video.volume > 0 && video.muted) video.muted = false;
-		},
-		setMuted: (muted) => setMuted(requireBoolean("setMuted", muted)),
-		toggleMuted: () => setMuted(!isSilent(store.get())),
-		setPlaybackRate: (rate) => {
+		setVolume: (volume, options) => settings.setVolume(requireNumber("setVolume", volume), options),
+		setMuted: (muted, options) => settings.setMuted(requireBoolean("setMuted", muted), options),
+		toggleMuted: settings.toggleMuted,
+		setPlaybackRate: (rate, options) => {
 			const { rates } = store.get();
 			if (!rates.includes(rate)) throw new Error(`No speed ${rate}. Speeds: ${rates.join(", ")}.`);
-			if (!video) return;
-			// The default too: loading a source again resets the speed to it.
-			video.defaultPlaybackRate = rate;
-			video.playbackRate = rate;
+			settings.setPlaybackRate(rate, options);
 		},
 		setQuality: (level) => {
 			const { qualities } = store.get();
@@ -303,7 +208,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				const offered = qualities.map((quality, index) => `, ${index} (${quality.height}p)`).join("");
 				throw new Error(`No quality ${level}. Qualities: -1 (automatic)${offered}.`);
 			}
-			source?.setQuality(level);
+			source.setQuality(level);
 			store.set({ quality: level });
 		},
 		setCaptions: captions.set,
@@ -317,18 +222,18 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			attachVideo: (element) => {
 				video = element;
 				const stopFollowing = videoMirror.follow(element);
-				store.set({ volume: element.volume, muted: element.muted, playbackRate: element.playbackRate });
+				const stopSettings = settings.attach(element);
 				const stopMetrics = metrics.attach(element);
-				load();
+				source.load();
 				previews.attach();
 				captions.attach();
 				return () => {
 					stopFollowing();
+					stopSettings();
 					stopMetrics();
 					// Another element may have taken its place already: its source stays.
 					if (video !== element) return;
-					source?.detach();
-					source = null;
+					source.detach();
 					previews.detach();
 					video = null;
 				};
@@ -345,17 +250,13 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			wake: idle.wake,
 			sleep: idle.sleep,
 			preview: previews.preview,
+			scrub: scrub.to,
 			handleKey: (event) => {
 				idle.wake();
 				const shortcut = shortcutFor(event);
 				if (!shortcut) return;
 				event.preventDefault();
-				if (isHeldToggle(event)) return;
-				const { currentTime, volume } = store.get();
-				if (shortcut.action === "seekBy") api.seek(currentTime + shortcut.seconds);
-				else if (shortcut.action === "volumeBy") api.setVolume(volume + shortcut.amount);
-				// Fullscreen the browser refuses (a frame without `allow="fullscreen"`) leaves the player as it was.
-				else Promise.resolve(api[shortcut.action]()).catch(ignore);
+				if (!isHeldToggle(event)) runShortcut(shortcut, event);
 			},
 		},
 	};

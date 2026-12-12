@@ -58,7 +58,8 @@ function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
 `captions`, `defaultCaption`, `playbackRates`, `storyboard`, `metrics`, `labels`, `onError`, `onEnded` and
-`onProgress`, as in the all-in-one player, and a `controller` (see Drive It From Outside). Each button is named for
+`onProgress`, as in the all-in-one player, the volume, mute, speed and captions as state of the app's own (see
+below), and a `controller` (see Drive It From Outside). Each button is named for
 screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's
 button is named after the menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice
 ("1.5x", "Auto"), or a captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
@@ -81,9 +82,41 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayerCaptionsMenu` | `div` around a menu of the `captions` and Off; rendered when there are any | `video-player-captions-menu` | |
 
 Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second on the seek bar; Page Up and Page
-Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". At volume 0 the mute button reads as
-muted, and unmuting brings back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead
-and Escape work in them, and their popups open over the page, fullscreen included.
+Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". While the seek bar is dragged, or an
+arrow key held on it, the bar and the time show where it's going and the storyboard preview its frames, and the video
+seeks there once, when it's let go; Escape during a drag puts the thumb back and seeks nothing. A screen reader's
+adjustment, or an agent setting the bar, seeks at once. At volume 0 the mute button reads as muted, and unmuting brings
+back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead and Escape work in them, and
+their popups open over the page, fullscreen included.
+
+### Volume, Mute, Speed and Captions
+
+Each works like a ui-sdk component's own state: a value, a default and a change callback. `volume`, `defaultVolume`
+and `onVolumeChange` (0–1); `muted`, `defaultMuted` and `onMutedChange`; `playbackRate`, `defaultPlaybackRate` and
+`onPlaybackRateChange`; `caption`, `defaultCaption` and `onCaptionChange` (a track's locale, or null for none). Pass
+the value or the default, not both. With the default, the player keeps the setting and tells every change, enough to
+remember a viewer's volume:
+
+```tsx
+<VideoPlayer
+  src={playlist}
+  defaultVolume={savedVolume}
+  onVolumeChange={(volume) => localStorage.setItem("volume", String(volume))}
+>
+  …
+</VideoPlayer>
+```
+
+With the value, the player follows it, and the callback asks for another: the app decides, as with a controlled
+input. The callback's second argument says why, as `reason`: `press` (the mute button), `item-press` (a menu),
+`shortcut` (a key on the player), the volume slider's `drag`, `track-press`, `step-key` or `accessibility-adjust`,
+`imperative` (the controller or an agent), or `media` (the media itself: the browser's own controls, a caption file
+that failed, a track no longer offered). `cancel()` on it keeps the setting as it was: a change the video made on its
+own goes back at once, and one a controlled value doesn't take goes back a second later. With a controlled `caption`,
+turning captions on (C, or `toggleCaptions`) asks for the first track: pick another in `onCaptionChange`. A
+`<VideoPlayerVideo muted />` starts the player muted, as a muted autoplay needs, unless `muted` or `defaultMuted` says
+otherwise. iPhone and iPad leave the volume to the device: there the player plays at the device's and doesn't ask for
+it with `onVolumeChange`.
 
 A new `src` starts clean: its time, length, renditions, choice of one and error don't carry over from the last, and
 `initialTime` applies to it. A new `token` or `sessionSecret` applies from the next request, hls.js's own retries
@@ -113,8 +146,8 @@ beacon carries, and when, is in the [video player guide](video-player.md#playbac
 A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
 own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.
 A new `token` keeps the files already loaded. `defaultCaption` shows as soon as its track is offered, even when the
-tracks arrive after the player. If a file fails to load, captions turn off, and choosing the track again tries once
-more.
+tracks arrive after the player, and turning captions on (C, or `toggleCaptions`) picks it again, else the first
+track. If a file fails to load, captions turn off, and choosing the track again tries once more.
 
 While a video plays, the controls hide 3 seconds after the pointer last moved, and at once when a mouse leaves the
 player (`data-idle` on the root and the controls); moving it, a tap, a key or focus brings them back. They stay while
@@ -133,7 +166,8 @@ Once the player has focus (a click on it or Tab), these keys work anywhere insid
 | C | Show or hide captions |
 | F | Fullscreen |
 
-A key that belongs to the focused control stays with it: a slider's arrows, Home, End, Page Up and Page Down, every
+The play, mute and fullscreen buttons name their key for screen readers (`aria-keyshortcuts`: K, M and F). A key
+that belongs to the focused control stays with it: a slider's arrows, Home, End, Page Up and Page Down, every
 key in a menu or a text field, and Space or Enter on a button. Every other key is the player's, so M still mutes
 after a drag on the seek bar left the focus there. Keys with Ctrl, Alt or ⌘, and keys while an input method composes
 text, are left to the browser.
@@ -206,9 +240,10 @@ From the lightest touch to the most control:
 
 4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerSeekPreview`, `VideoPlayerVolume`,
    `VideoPlayerTime`, `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with
-   their state (`currentTime`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content of your
-   own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet places
-   over the seek bar. Call the controller (below) from it, like a speed menu with an icon of your own:
+   their state (`currentTime`, `scrub`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content
+   of your own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet
+   places over the seek bar. It seeks with the controller's `seek`, on every move unless it keeps the drag itself:
+   `scrub` is the default seek bar's. Call the controller (below) from it, like a speed menu with an icon of your own:
 
    ```tsx
    import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
@@ -250,7 +285,9 @@ const [player] = useState(() => createVideoPlayerController());
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
 them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
-the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. Its state is `getState()`,
+the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. The ones that change a
+setting take `{ reason, event }` as their last argument, for its `on<Key>Change` (`imperative` otherwise), and a
+controlled setting still decides. Its state is `getState()`,
 undefined until the player is on the page and once it leaves; `subscribe(listener)` calls back on every change, and
 as the player comes and goes. `cuesFor(locale)` resolves with a track's cues from the file its captions load (it
 rejects for a locale the player has no captions in, and is undefined with no player). The parts hand their state to a

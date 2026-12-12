@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+// The seek bar's drag: what the bar and the time show while it lasts, and when the video seeks, or doesn't.
+
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { settle } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "../agent";
+import { VideoPlayer, VideoPlayerSeek, VideoPlayerTime, VideoPlayerVideo } from "./video-player";
+
+const SRC = "https://cdn.example.com/clip.mp4";
+const durations = new WeakMap<HTMLMediaElement, number>();
+const times = new WeakMap<HTMLMediaElement, number>();
+
+beforeEach(() => {
+	HTMLMediaElement.prototype.load = () => {};
+	Object.defineProperty(HTMLMediaElement.prototype, "duration", {
+		configurable: true,
+		get(this: HTMLMediaElement) {
+			return durations.get(this) ?? Number.NaN;
+		},
+	});
+	Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+		configurable: true,
+		get(this: HTMLMediaElement) {
+			return times.get(this) ?? 0;
+		},
+		set(this: HTMLMediaElement, seconds: number) {
+			times.set(this, seconds);
+		},
+	});
+	// jsdom lays nothing out: every element is 100 px wide, so a pointer at x = 50 is halfway along the bar.
+	vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+		DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 10 }),
+	);
+});
+
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
+
+const pointer = (x: number, pointerId = 1) => ({
+	clientX: x,
+	clientY: 5,
+	button: 0,
+	buttons: 1,
+	pointerId,
+	pointerType: "mouse",
+});
+
+// A video, two minutes long unless said otherwise, playing at 0:10 unless said otherwise.
+async function renderSeekBar({ duration = 120, at = 10 } = {}) {
+	const view = render(
+		<VideoPlayer src={SRC}>
+			<VideoPlayerVideo />
+			<VideoPlayerSeek />
+			<VideoPlayerTime />
+		</VideoPlayer>,
+	);
+	const video = view.container.querySelector("video") as HTMLVideoElement;
+	await act(async () => {
+		durations.set(video, duration);
+		video.dispatchEvent(new Event("loadedmetadata"));
+		times.set(video, at);
+		video.dispatchEvent(new Event("timeupdate"));
+		await settle();
+	});
+	const control = view.container.querySelector("[data-slot='slider-control']") as HTMLElement;
+	const playTo = (seconds: number) =>
+		act(async () => {
+			times.set(video, seconds);
+			video.dispatchEvent(new Event("timeupdate"));
+			await settle();
+		});
+	return { video, control, playTo, seek: screen.getByRole("slider", { name: "Seek" }) };
+}
+
+const time = () => document.querySelector("[data-slot='video-player-time']")?.textContent;
+const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+
+describe("the seek bar's drag", () => {
+	it("shows where it's dragged on the bar and in the time, and seeks there once it's let go", async () => {
+		const { video, control, seek } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+
+		expect(seek.getAttribute("aria-valuetext")).toBe("1:00 / 2:00");
+		expect(time()).toBe("1:00 / 2:00");
+		expect(video.currentTime).toBe(10);
+
+		await act(async () => fireEvent.pointerUp(document, pointer(50)));
+		await pause();
+		expect(video.currentTime).toBe(60);
+	});
+
+	it("keeps dragging through a key pressed on the way, like Shift", async () => {
+		const { video, control, seek } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await act(async () => {
+			fireEvent.keyDown(seek, { key: "Shift" });
+			fireEvent.keyUp(seek, { key: "Shift" });
+		});
+		await pause();
+		expect([video.currentTime, time()]).toEqual([10, "1:00 / 2:00"]);
+
+		await act(async () => fireEvent.pointerUp(document, pointer(50)));
+		await pause();
+		expect(video.currentTime).toBe(60);
+	});
+
+	it("lets the drag go on Escape: no seek, and the bar follows playback again", async () => {
+		const { video, control, seek, playTo } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await playTo(20);
+		await act(async () => {
+			fireEvent.keyDown(seek, { key: "Escape" });
+			fireEvent.keyUp(seek, { key: "Escape" });
+		});
+		await pause();
+		expect(video.currentTime).toBe(20);
+
+		await playTo(30);
+		expect(seek.getAttribute("aria-valuetext")).toBe("0:30 / 2:00");
+		expect(time()).toBe("0:30 / 2:00");
+	});
+
+	it("seeks where it's let go, even back where the drag began while playback went on", async () => {
+		const { video, control, seek, playTo } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await playTo(20);
+		await act(async () => fireEvent.pointerMove(document, pointer(8.4)));
+		await act(async () => fireEvent.pointerUp(document, pointer(8.4)));
+		await pause();
+
+		expect(video.currentTime).toBe(10);
+		expect(seek.getAttribute("aria-valuetext")).toBe("0:10 / 2:00");
+	});
+
+	it("keeps dragging when another finger comes up", async () => {
+		const { video, control } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await act(async () => fireEvent.pointerUp(document, pointer(80, 2)));
+		await pause();
+		expect([video.currentTime, time()]).toEqual([10, "1:00 / 2:00"]);
+
+		await act(async () => fireEvent.pointerUp(document, pointer(50)));
+		await pause();
+		expect(video.currentTime).toBe(60);
+	});
+
+	it("seeks with one tap of an arrow key from between two seconds, either way", async () => {
+		const { video, seek } = await renderSeekBar({ at: 12.4 });
+		const tap = async (key: string) => {
+			await act(async () => fireEvent.keyDown(seek, { key }));
+			await act(async () => fireEvent.keyUp(seek, { key }));
+			await pause();
+		};
+		await tap("ArrowRight");
+		expect(video.currentTime).toBe(13);
+		await tap("ArrowLeft");
+		expect(video.currentTime).toBe(12);
+	});
+
+	it("seeks where a held key comes up, Escape or not: only a drag has a thumb to put back", async () => {
+		const { video, seek } = await renderSeekBar();
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight", repeat: true }));
+		await act(async () => fireEvent.keyDown(seek, { key: "Escape" }));
+		await act(async () => fireEvent.keyUp(seek, { key: "ArrowRight" }));
+		await pause();
+		expect(video.currentTime).toBe(12);
+	});
+
+	it("seeks along a clip shorter than two seconds", async () => {
+		const { video, control } = await renderSeekBar({ duration: 1.9, at: 0.4 });
+		await act(async () => fireEvent.pointerDown(control, pointer(99)));
+		await act(async () => fireEvent.pointerUp(document, pointer(99)));
+		await pause();
+		expect(video.currentTime).toBeGreaterThan(0.4);
+	});
+
+	it("seeks at once for a screen reader's adjustment, which ends no gesture", async () => {
+		const { video, seek, playTo } = await renderSeekBar();
+		await act(async () => fireEvent.change(seek, { target: { value: "60" } }));
+		expect(video.currentTime).toBe(60);
+
+		await playTo(61);
+		expect(seek.getAttribute("aria-valuetext")).toBe("1:01 / 2:00");
+	});
+
+	it("seeks at once when an agent sets the bar", async () => {
+		const agent = createAgent();
+		const { video } = await renderSeekBar();
+		const bar = agent.snapshot().find((entry) => entry.component === "slider" && entry.label === "Seek");
+
+		// The bridge checks the change took, so React renders as in a browser here, outside `act`.
+		const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+		environment.IS_REACT_ACT_ENVIRONMENT = false;
+		const result = await agent.act({ steps: [{ ref: bar?.ref ?? "", action: "setValue", args: [60] }] }).finally(() => {
+			environment.IS_REACT_ACT_ENVIRONMENT = true;
+		});
+		expect(result).toMatchObject({ ok: true });
+		expect(video.currentTime).toBe(60);
+	});
+});
