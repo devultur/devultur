@@ -62,6 +62,10 @@ function requireBoolean(name: string, value: unknown): boolean {
 	return value;
 }
 
+// Where a reloaded source picks up, and whether it plays on. `time` is unknown when it was at the start: `initialTime`,
+// if any, decides then.
+type Resume = { time?: number; shouldPlay: boolean };
+
 const isSameAccess = (options: VideoPlayerOptions, access: MediaAccess) =>
 	options.token === access.token && options.sessionSecret === access.sessionSecret;
 
@@ -72,9 +76,9 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let source: AttachedSource | null = null;
 	let stopResuming = () => {};
 	// Where a reloaded source picks up, and whether it plays on, until its metadata is in.
-	// `time` is unknown when it was at the start: `initialTime`, if any, decides then.
-	let pendingResume: { time?: number; shouldPlay: boolean } | null = null;
-	// The viewer's own play or pause while a reload is on its way decides whether it plays on.
+	let pendingResume: Resume | null = null;
+	// The viewer's play or pause while a reload is on its way decides whether it plays on: from the element's events,
+	// and from the api, since a pause of the element the load already paused fires none.
 	const followPlayIntent = (shouldPlay: boolean) => {
 		if (pendingResume) pendingResume = { ...pendingResume, shouldPlay };
 	};
@@ -110,12 +114,18 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 
 	// Picks up once the reloaded source's metadata is in: where it was, or where a seek meanwhile moved it, playing again
 	// if it was.
-	const resumeAt = (element: HTMLVideoElement, resume: { time?: number; shouldPlay: boolean }) => {
+	const resumeAt = (element: HTMLVideoElement, resume: Resume) => {
 		pendingResume = resume;
 		const pickUp = () => {
 			const { time, shouldPlay } = pendingResume ?? resume;
 			pendingResume = null;
-			if (time !== undefined) element.currentTime = time;
+			if (time === undefined) {
+				if (shouldPlay) element.play().catch(ignore);
+				return;
+			}
+			element.currentTime = time;
+			// Over the `initialTime` the metadata may have just applied, before any timeupdate.
+			store.set({ currentTime: element.currentTime });
 			if (shouldPlay) element.play().catch(ignore);
 		};
 		element.addEventListener("loadedmetadata", pickUp, { once: true });
@@ -125,7 +135,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		};
 	};
 
-	const load = ({ resumeFrom = 0, shouldPlay = false } = {}) => {
+	const load = (resume?: Resume) => {
 		source?.detach();
 		source = null;
 		stopResuming();
@@ -137,7 +147,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		store.set({
 			playing: false,
 			idle: false,
-			currentTime: resumeFrom,
+			currentTime: resume?.time ?? 0,
 			duration: 0,
 			buffered: 0,
 			error: null,
@@ -147,7 +157,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		const { src, token, sessionSecret } = context.options();
 		loadedAccess = { token, sessionSecret };
 		if (!video || !src) return;
-		if (resumeFrom > 0 || shouldPlay) resumeAt(video, { time: resumeFrom > 0 ? resumeFrom : undefined, shouldPlay });
+		if (resume && (resume.time !== undefined || resume.shouldPlay)) resumeAt(video, resume);
 		source = attachSource(video, {
 			src,
 			access: () => context.options(),
@@ -173,8 +183,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	// if it was.
 	const reload = () => {
 		const { currentTime, playing } = store.get();
-		const { time, shouldPlay } = pendingResume ?? { time: currentTime, shouldPlay: playing };
-		load({ resumeFrom: time ?? 0, shouldPlay });
+		// At the start (nothing played yet), `initialTime`, if any, decides where.
+		load(pendingResume ?? { time: currentTime > 0 ? currentTime : undefined, shouldPlay: playing });
 	};
 
 	let previousOptions = context.options();
@@ -235,8 +245,14 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	};
 
 	const api: VideoPlayerApi = {
-		play: () => video?.play(),
-		pause: () => video?.pause(),
+		play: () => {
+			followPlayIntent(true);
+			return video?.play();
+		},
+		pause: () => {
+			followPlayIntent(false);
+			video?.pause();
+		},
 		togglePlay: () => {
 			if (!video) return;
 			// A play the browser refuses (autoplay rules, no source yet) leaves the video paused, which the state
