@@ -192,13 +192,26 @@ describe("keyboard and pointer", () => {
 		expect(shortcutFor(new KeyboardEvent("keydown", { key: "k", isComposing: true }))).toBeNull();
 	});
 
-	it("acts once on a held toggle key, and keeps seeking on a held arrow", () => {
-		expect(shortcutFor(new KeyboardEvent("keydown", { key: "k", repeat: true }))).toBeNull();
-		expect(shortcutFor(new KeyboardEvent("keydown", { key: "m", repeat: true }))).toBeNull();
-		expect(shortcutFor(new KeyboardEvent("keydown", { key: "ArrowRight", repeat: true }))).toEqual({
-			action: "seekBy",
-			seconds: 10,
-		});
+	it("acts once on a held toggle key, whose repeats never scroll the page, and keeps seeking on a held arrow", async () => {
+		const { view, video } = mountPlayer();
+		try {
+			const press = (key: string, repeat: boolean) => {
+				const event = new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true });
+				view.root.dispatchEvent(event);
+				return event;
+			};
+			press(" ", false);
+			const held = press(" ", true);
+			await view.settle();
+			expect(view.state.playing).toBe(true);
+			expect(held.defaultPrevented).toBe(true);
+
+			press("ArrowRight", false);
+			press("ArrowRight", true);
+			expect(video.currentTime).toBe(20);
+		} finally {
+			view.unmount();
+		}
 	});
 
 	it("plays and pauses with a click on the video", async () => {

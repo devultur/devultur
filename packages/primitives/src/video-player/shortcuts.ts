@@ -38,12 +38,16 @@ function ownsKey(target: EventTarget | null, key: string): boolean {
 	return (key === " " || key === "Enter") && target.closest(PRESSABLE) !== null;
 }
 
+/**
+ * A toggle's key held down: it acted on the first keydown and its repeats do nothing, while held arrows keep seeking or
+ * changing the volume. Its repeats are still the player's, so a held Space never scrolls the page.
+ */
+export const isHeldToggle = (event: KeyboardEvent) => event.repeat && !SLIDER_KEYS.has(event.key);
+
 /** The shortcut a keydown asks for, or null when it's none or the key is the focused control's. */
 export function shortcutFor(event: KeyboardEvent): Shortcut | null {
 	if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null;
 	if (ownsKey(event.target, event.key)) return null;
-	// A held key repeats: the arrows keep seeking or changing the volume, a toggle acts once.
-	if (event.repeat && !SLIDER_KEYS.has(event.key)) return null;
 	switch (event.key) {
 		case " ":
 		case "k":

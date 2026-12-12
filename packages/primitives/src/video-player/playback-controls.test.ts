@@ -124,6 +124,33 @@ describe("sound", () => {
 	});
 });
 
+describe("fullscreen the browser refuses", () => {
+	it("leaves the player as it was when F asks for it, and handles the refusal", async () => {
+		const refusal = Promise.reject(new DOMException("Not allowed in this frame", "NotAllowedError"));
+		// Whoever handles the refusal passes a rejection handler to `then` (`catch` does too).
+		let isHandled = false;
+		const then = refusal.then.bind(refusal);
+		// biome-ignore lint/suspicious/noThenProperty: it wraps the promise's own then, to see a handler come
+		refusal.then = ((onFulfilled, onRejected) => {
+			if (onRejected) isHandled = true;
+			return then(onFulfilled, onRejected);
+		}) as typeof refusal.then;
+		stubFullscreen();
+		// A plain function: a mock would handle the promise it returns itself.
+		Object.assign(HTMLElement.prototype, { requestFullscreen: () => refusal });
+		const view = mountPlayer();
+		try {
+			view.root.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }));
+			await view.settle();
+			expect(isHandled).toBe(true);
+			expect(view.root.hasAttribute("data-fullscreen")).toBe(false);
+		} finally {
+			then(undefined, () => {});
+			view.unmount();
+		}
+	});
+});
+
 describe("a play the browser refuses", () => {
 	it("leaves the player paused, without an unhandled rejection", async () => {
 		HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("Autoplay", "NotAllowedError"));

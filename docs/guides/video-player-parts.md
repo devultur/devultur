@@ -57,11 +57,11 @@ function Lesson({ playlist, token }: { playlist: string; token?: string }) {
 ```
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
-`captions`, `defaultCaption`, `playbackRates`, `labels`, `controller`, `onError`, `onEnded` and `onProgress`, as in
-the all-in-one player. Each button is named for screen readers from `labels` ("Play" or "Pause", "Mute" or
-"Unmute"…), so its content can be an icon alone. A menu's button is named after the menu and its current choice
-("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or a captions icon; for an icon of
-your own, give the menu part your own menu (see Style It, 4).
+`captions`, `defaultCaption`, `playbackRates`, `labels`, `onError`, `onEnded` and `onProgress`, as in the all-in-one
+player, and a `controller` (see Drive It From Outside). Each button is named for screen readers from `labels`
+("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's button is named after the
+menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or a
+captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
@@ -202,7 +202,8 @@ From the lightest touch to the most control:
          <MenuTrigger aria-label={labels.speed}>
            <GaugeIcon />
          </MenuTrigger>
-         <MenuContent side="top">
+         {/* The stylesheet's menu look goes by this name. */}
+         <MenuContent side="top" data-name="video-player-menu">
            {rates.map((rate) => (
              <MenuItem key={rate} value={String(rate)} onSelect={() => player.setPlaybackRate(rate)}>
                {`${rate}x`}

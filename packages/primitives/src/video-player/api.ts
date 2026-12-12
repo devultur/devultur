@@ -4,7 +4,7 @@ import type { PrimitiveContext } from "@ui-sdk/core";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import { createCaptionControl } from "./caption-control";
 import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
-import { shortcutFor } from "./shortcuts";
+import { isHeldToggle, shortcutFor } from "./shortcuts";
 import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export interface VideoPlayerApi {
@@ -126,10 +126,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		stopResuming();
 		isStopped = false;
 		const id = ++loadId;
+		stopIdleTimer();
 		// Nothing of the previous source carries over: loading another stops the element without the events that would
-		// say so, and its renditions, choice of one and error belong to it.
+		// say so (the controls show again), and its renditions, choice of one and error belong to it.
 		store.set({
 			playing: false,
+			idle: false,
 			currentTime: resume?.time ?? 0,
 			duration: 0,
 			buffered: 0,
@@ -176,7 +178,10 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const wake = () => {
 		stopIdleTimer();
 		if (store.get().idle) store.set({ idle: false });
-		if (store.get().playing) idleTimer = setTimeout(() => store.set({ idle: true }), IDLE_TIMEOUT_MS);
+		if (!store.get().playing) return;
+		idleTimer = setTimeout(() => {
+			if (store.get().playing) store.set({ idle: true });
+		}, IDLE_TIMEOUT_MS);
 	};
 	const sleep = () => {
 		stopIdleTimer();
@@ -384,10 +389,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				const shortcut = shortcutFor(event);
 				if (!shortcut) return;
 				event.preventDefault();
+				if (isHeldToggle(event)) return;
 				const { currentTime, volume } = store.get();
 				if (shortcut.action === "seekBy") api.seek(currentTime + shortcut.seconds);
 				else if (shortcut.action === "volumeBy") api.setVolume(volume + shortcut.amount);
-				else void api[shortcut.action]();
+				// Fullscreen the browser refuses (a frame without `allow="fullscreen"`) leaves the player as it was.
+				else Promise.resolve(api[shortcut.action]()).catch(ignore);
 			},
 		},
 	};

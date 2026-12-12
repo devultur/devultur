@@ -43,13 +43,15 @@ interface ChoiceMenuProps {
 	trigger?: React.ReactNode;
 	choices: Choice[];
 	value: string;
+	/** How the current value shows when it isn't among the choices. */
+	format?: (value: string) => string;
 	onChoose: (value: string) => void;
 }
 
 // The button's name says the menu and its current choice ("Playback speed: 1.5x"), so a screen reader announces both.
-function ChoiceMenu({ label, trigger, choices, value, onChoose }: ChoiceMenuProps) {
+function ChoiceMenu({ label, trigger, choices, value, format = (raw) => raw, onChoose }: ChoiceMenuProps) {
 	const chosen = choices.find((choice) => choice.value === value);
-	const current = chosen?.short ?? chosen?.label ?? value;
+	const current = chosen?.short ?? chosen?.label ?? format(value);
 	return (
 		<Menu>
 			<MenuTrigger aria-label={`${label}: ${current}`}>{trigger ?? current}</MenuTrigger>
@@ -100,6 +102,7 @@ function VideoPlayerSpeedMenu({ children, ...props }: PartProps<"div", VideoPlay
 					short: `${rate}x`,
 				}))}
 				value={String(playbackRate)}
+				format={(rate) => `${rate}x`}
 				onChoose={(rate) => api.setPlaybackRate(Number(rate))}
 			/>
 		));

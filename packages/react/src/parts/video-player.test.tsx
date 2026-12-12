@@ -5,6 +5,7 @@ import { checkPattern, settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "../agent";
 import {
+	IDLE_TIMEOUT_MS,
 	VideoPlayer,
 	VideoPlayerCaption,
 	VideoPlayerCaptionsMenu,
@@ -259,6 +260,68 @@ describe("video player captions and menus", () => {
 			fireEvent.pointerMove(player);
 		});
 		expect(player.hasAttribute("data-idle")).toBe(false);
+	});
+
+	it("shows the controls again when the source changes, and doesn't hide them over the paused new one", async () => {
+		vi.useFakeTimers();
+		try {
+			const view = renderFullPlayer();
+			const player = screen.getByRole("group", { name: "Video player" });
+			const playNext = (src: string) =>
+				view.rerender(
+					<VideoPlayer src={src} captions={CAPTIONS}>
+						<VideoPlayerVideo />
+					</VideoPlayer>,
+				);
+			act(() => {
+				view.video.dispatchEvent(new Event("play"));
+				vi.advanceTimersByTime(IDLE_TIMEOUT_MS);
+			});
+			expect(player.hasAttribute("data-idle")).toBe(true);
+
+			playNext("https://cdn.example.com/episode-2.mp4");
+			expect(player.hasAttribute("data-idle")).toBe(false);
+
+			// Moved a moment ago, while the next one played: its timer goes with it.
+			act(() => {
+				view.video.dispatchEvent(new Event("play"));
+				vi.advanceTimersByTime(1000);
+			});
+			playNext("https://cdn.example.com/episode-3.mp4");
+			act(() => {
+				vi.advanceTimersByTime(IDLE_TIMEOUT_MS);
+			});
+			expect(player.hasAttribute("data-idle")).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("opens a menu with ArrowDown on its button, leaving the volume alone", async () => {
+		const { video } = renderFullPlayer();
+		const button = menuButton("Playback speed");
+
+		await act(async () => {
+			button.focus();
+			fireEvent.keyDown(button, { key: "ArrowDown" });
+			await settle();
+		});
+
+		expect(video.volume).toBe(1);
+		expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+	});
+
+	it("names a speed that isn't among those offered like the others", () => {
+		renderFullPlayer({ playbackRates: [1.5, 2] });
+		expect(menuButton("Playback speed").getAttribute("aria-label")).toBe("Playback speed: 1x");
+	});
+
+	it("shows no caption box for a cue that only clears the screen", async () => {
+		const { timeTo } = renderFullPlayer();
+		vi.stubGlobal("fetch", async () => new Response("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n&nbsp;\n"));
+		await choose("Captions", "Español");
+		await timeTo(2);
+		expect(document.querySelector("[data-slot='video-player-caption']")).toBeNull();
 	});
 
 	it("keeps Space and M working with the focus left on the seek slider, and its arrows for itself", async () => {

@@ -211,6 +211,9 @@
 		pointer-events: auto;
 		cursor: default;
 		min-width: 8rem;
+		/* A long list scrolls within the room above or below the button, like in a short landscape viewport. */
+		max-height: var(--available-height, none);
+		overflow-y: auto;
 		padding: 0.25rem;
 		/* Over the browser's own popover border. */
 		border: 1px solid oklch(0.985 0 0 / 0.12);

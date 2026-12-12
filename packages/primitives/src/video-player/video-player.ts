@@ -108,7 +108,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		caption: slot<{ text?: boolean }, { text: string }>({
 			// `text` writes the cue into the element, for adapters that don't render the state themselves.
 			props: { text: "boolean" },
-			present: (state) => activeCueText(state) !== null,
+			// A cue that clears the screen (only `&nbsp;`) shows nothing, not an empty box.
+			present: (state) => Boolean(activeCueText(state)?.trim()),
 			state: (state) => ({ text: activeCueText(state) ?? "" }),
 			bind: (el, { props, store }) => {
 				if (!props.text) return;
