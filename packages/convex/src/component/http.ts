@@ -1,4 +1,10 @@
-import { authenticateWebhook, isMediaLifecycleEvent, isWebhookEvent, WebhookAuthError } from "@devultur/core";
+import {
+	authenticateWebhook,
+	isMediaLifecycleEvent,
+	isWebhookEvent,
+	isWebhookTestEvent,
+	WebhookAuthError,
+} from "@devultur/core";
 import { httpRouter } from "convex/server";
 import { api, internal } from "./_generated/api";
 import { env, httpAction } from "./_generated/server";
@@ -28,6 +34,8 @@ http.route({
 			return new Response("Bad Request", { status: 400 });
 		}
 
+		// A test of the endpoint: authenticated, nothing to apply.
+		if (isWebhookTestEvent(payload)) return new Response("OK", { status: 200 });
 		try {
 			if (isMediaLifecycleEvent(payload)) {
 				await ctx.runMutation(api.lifecycle.applyLifecycleEvent, { event: lifecycleEventArgs(payload) });
