@@ -267,6 +267,17 @@ Each event's last attempt is recorded in `MEDIA_KV` at `webhook-delivery:{eventI
 last `responseStatus` and `error`.
 `readDeliveryRecord(env.MEDIA_KV, eventId)` reads it.
 
+To keep every attempt, not only the last, give a plugin an `onWebhookDelivery` hook. It gets each record as it's
+written, with the event, both for direct deliveries and in the queue consumer (create the consumer with the same
+plugins: `createWebhookConsumer({ plugins })`). A hook that throws is logged and changes nothing about the delivery.
+
+```typescript
+const deliveryHistory: WorkerPlugin = {
+  name: "delivery-history",
+  onWebhookDelivery: (env, { event, record }) => saveAttempt(env, { eventId: event.id, ...record }),
+};
+```
+
 ## Delivering events your own way
 
 A plugin with `onMediaEvent` gets every `media.*` event (and the `transcode.*` and `captions.*` types the scope's

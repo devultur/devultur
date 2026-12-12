@@ -3,10 +3,12 @@
 import type { ObjectLock, WebhookEvent } from "@devultur/core";
 import type { Context } from "hono";
 import type { DownloadGrantInfo } from "./download-grants";
+import type { WebhookDelivery } from "./media-events/delivery";
 import type { WebhookTargetResolver } from "./media-events/target";
 import type { LockAuditRecord } from "./object-lock/audit";
 import type { Json } from "./request-state";
 import type { DownloadLinkInfo } from "./route-result";
+import type { WorkerEnv } from "./types";
 
 /**
  * What is being issued: a viewer token, an upload token, a download link, a download grant or the transcode runner's
@@ -108,6 +110,13 @@ export type OnLockAuditHook = (context: AnyContext, record: LockAuditRecord) => 
  */
 export type OnMediaEventHook = (context: AnyContext, event: WebhookEvent) => void | Promise<void>;
 
+/**
+ * After the delivery log writes a record (an attempt delivered, retrying, failed or dead-lettered; an event dropped or
+ * undeliverable), with the event: to keep a delivery history of your own, or to alert. Runs for direct deliveries and
+ * in the `WEBHOOK_QUEUE` consumer; a failing hook is logged and never affects delivery.
+ */
+export type OnWebhookDeliveryHook = (env: WorkerEnv, delivery: WebhookDelivery) => void | Promise<void>;
+
 /** The hooks of every plugin, in plugin order. */
 export interface PluginHooks {
 	issueCredential: IssueCredentialHook[];
@@ -117,6 +126,7 @@ export interface PluginHooks {
 	onLockAudit: OnLockAuditHook[];
 	onMediaEvent: OnMediaEventHook[];
 	resolveWebhookTarget: WebhookTargetResolver[];
+	onWebhookDelivery: OnWebhookDeliveryHook[];
 }
 
 /** Context variable that carries the hooks to the routes. Internal. */
@@ -130,6 +140,7 @@ const NO_HOOKS: PluginHooks = {
 	onLockAudit: [],
 	onMediaEvent: [],
 	resolveWebhookTarget: [],
+	onWebhookDelivery: [],
 };
 
 export function getPluginHooks(context: AnyContext): PluginHooks {
