@@ -228,6 +228,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 					if (video !== element) return;
 					source?.detach();
 					source = null;
+					previews.detach();
 					video = null;
 				};
 			},

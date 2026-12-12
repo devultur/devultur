@@ -192,7 +192,9 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		}),
 		seek: slot<object, { currentTime: number; duration: number; buffered: number; label: string }>({
 			on: {
-				pointermove: (event, { api, el }) => {
+				pointermove: (event, { api, el, store }) => {
+					// Nothing to preview: no layout read on every move.
+					if (store.get().storyboard.length === 0) return;
 					const bar = el?.getBoundingClientRect();
 					if (!bar || bar.width <= 0) return;
 					api.internal.preview(Math.min(1, Math.max(0, (event.clientX - bar.left) / bar.width)));

@@ -121,6 +121,9 @@ export function createMetricsControl(options: () => VideoPlayerOptions) {
 	let hls: Hls | null = null;
 	let metrics: AttachedMetrics | null = null;
 	let view: string | null = null;
+	// The view's own token: a view that ends because the source changed sends its last beacon with it, not the next
+	// media's.
+	let viewToken: string | undefined;
 
 	const stop = () => {
 		metrics?.detach();
@@ -129,12 +132,17 @@ export function createMetricsControl(options: () => VideoPlayerOptions) {
 	};
 	const update = () => {
 		const next = viewOf(options());
-		if (metrics && next === view) return;
+		if (metrics && next === view) {
+			// The same view with a refreshed token.
+			viewToken = options().token;
+			return;
+		}
 		stop();
-		const { src, metrics: isEnabled } = options();
+		const { src, metrics: isEnabled, token } = options();
 		if (!video || !src || !next) return;
 		view = next;
-		metrics = attachPlaybackMetrics(video, { src, isEnabled, token: () => options().token });
+		viewToken = token;
+		metrics = attachPlaybackMetrics(video, { src, isEnabled, token: () => viewToken });
 		metrics?.setHls(hls);
 	};
 

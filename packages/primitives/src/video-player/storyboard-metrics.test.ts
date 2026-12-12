@@ -153,7 +153,7 @@ describe("playback metrics", () => {
 				.map((request) => ({ url: request.url, ...JSON.parse(String(request.body)) }));
 	}
 
-	it("sends a view's beacon to the delivery host when the video ends, with the media key and never the token", async () => {
+	it("sends a view's beacon to the delivery host when the video ends, with the media key and no token that isn't a viewer token", async () => {
 		const beacons = stubBeacons();
 		const { view, video } = mountPlayer({ token: "opaque-api-key" });
 		try {

@@ -74,7 +74,7 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
 | `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) and the storyboard preview; a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
-| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and there's a `storyboard` | `video-player-seek-preview` | |
+| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
 | `VideoPlayerQualityMenu` | `div` around a menu of the HLS renditions and Auto; rendered with two renditions or more | `video-player-quality-menu` | |
 | `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
@@ -100,12 +100,15 @@ root's state.
 With a `storyboard` (`buildStoryboardUrl` from `@devultur/core`), the seek bar previews the frame under the
 pointer. The player writes the frame and its place on the preview as CSS variables (`--dvltr-preview-image`,
 `--dvltr-preview-position`, `--dvltr-preview-width`, `--dvltr-preview-height`, and `--dvltr-preview-x` along the
-bar), and the stylesheet draws it. With a `sessionSecret`, the sprite sheets on the storyboard's own origin load with
-it and show as blobs, freed when the storyboard changes or the player goes away.
+bar), and the stylesheet draws it. Like the captions, a storyboard on the video's own origin gets the `token` and
+`sessionSecret`, and one elsewhere gets neither. With a `sessionSecret`, the sprite sheets on the storyboard's own
+origin load with it and show as blobs, freed when the storyboard changes or the player goes away. A new `token` loads
+the storyboard again behind the frames showing, which stay until the new ones are in.
 
 Playback metrics (startup time, rebuffering, errors, bitrate, watch time) go to the delivery host in small batched
 beacons when the source is a Devultur delivery URL: no cookies and no personal data, a random id per view. A view
-lasts as long as the media does: a new token, in the URL or not, keeps it. `metrics={false}` turns them off.
+lasts as long as the media does: a new token, in the URL or not, keeps it. `metrics={false}` turns them off. What a
+beacon carries, and when, is in the [video player guide](video-player.md#playback-metrics).
 
 A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
 own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.
@@ -203,8 +206,9 @@ From the lightest touch to the most control:
 
 4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerSeekPreview`, `VideoPlayerVolume`,
    `VideoPlayerTime`, `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with
-   their state (`currentTime`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Call the controller
-   (below) from it, like a speed menu with an icon of your own:
+   their state (`currentTime`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content of your
+   own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet places
+   over the seek bar. Call the controller (below) from it, like a speed menu with an icon of your own:
 
    ```tsx
    import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";

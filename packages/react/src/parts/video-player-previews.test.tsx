@@ -98,6 +98,61 @@ describe("video player previews and metrics", () => {
 		expect(new Set(sent.map((beacon) => beacon.viewId)).size).toBe(1);
 		expect(sent.filter((beacon) => beacon.viewStart === 1)).toHaveLength(1);
 	});
+
+	it("sends the last beacon of a view that ends on a new source with that view's own token", async () => {
+		const beacons = stubBeacons();
+		const [firstToken, nextToken] = ["first.viewer.token", "next.viewer.token"];
+		const view = renderPlayer({ token: firstToken });
+		act(() => {
+			view.video.dispatchEvent(new Event("play"));
+			view.video.dispatchEvent(new Event("playing"));
+		});
+
+		view.rerender(
+			<VideoPlayer src="https://cdn.example.com/v1/media/public/video/v1/next.mp4" token={nextToken}>
+				<VideoPlayerVideo />
+				<VideoPlayerSeek />
+			</VideoPlayer>,
+		);
+
+		expect(beacons()).toEqual([expect.objectContaining({ key: "public/video/v1/clip.mp4", token: firstToken })]);
+	});
+
+	it("sends the credentials only to a storyboard on the video's origin", async () => {
+		const urls = stubFetch();
+		renderPlayer({ storyboard: "https://storyboards.elsewhere.example/storyboard.vtt", token: "viewer-token" });
+		await act(settle);
+		expect(urls).toEqual(["https://storyboards.elsewhere.example/storyboard.vtt"]);
+	});
+
+	it("keeps the frames showing while a new token loads the storyboard again", async () => {
+		const urls: string[] = [];
+		let answer = (_response: Response) => {};
+		vi.stubGlobal("fetch", (url: string) => {
+			urls.push(url);
+			if (urls.length === 1) return Promise.resolve(new Response(STORYBOARD_VTT, { status: 200 }));
+			return new Promise<Response>((resolve) => {
+				answer = resolve;
+			});
+		});
+		const view = renderPlayer({ storyboard: STORYBOARD, token: "first" });
+		await act(settle);
+		const preview = () => view.container.querySelector<HTMLElement>("[data-slot='video-player-seek-preview']");
+
+		view.rerender(
+			<VideoPlayer src={SRC} storyboard={STORYBOARD} token="refreshed">
+				<VideoPlayerVideo />
+				<VideoPlayerSeek />
+			</VideoPlayer>,
+		);
+		await act(async () => fireEvent.pointerMove(view.seek, { clientX: 150 }));
+		expect(preview()?.textContent).toBe("1:30");
+
+		await act(async () => answer(new Response(STORYBOARD_VTT.replace("sprite-0", "sprite-1"), { status: 200 })));
+		await act(settle);
+		expect(urls).toEqual([`${STORYBOARD}?token=first`, `${STORYBOARD}?token=refreshed`]);
+		expect(preview()?.style.getPropertyValue("--dvltr-preview-image")).toContain("sprite-1.jpg");
+	});
 });
 
 // The beacons sent, read from fetch: without sendBeacon, a beacon falls back to it.

@@ -47,7 +47,7 @@ export function VideoPlayer({
 		onError,
 		metrics,
 	});
-	const storyboardCues = useStoryboard({ src: storyboard, token, sessionSecret });
+	const storyboardCues = useStoryboard({ src: storyboard, token, sessionSecret, videoSrc: src });
 	const hasSetDefaultCaption = React.useRef(false);
 	const [controlsVisible, setControlsVisible] = React.useState(true);
 	const text = React.useMemo(() => resolveVideoPlayerLabels(labels), [labels]);

@@ -46,17 +46,30 @@ interface SheetsRequest {
 }
 
 async function sheetsAsBlobs(cues: StoryboardCue[], { vttUrl, sessionSecret, signal, blobs }: SheetsRequest) {
+	// One sheet failing fails the load: the others stop too, as they do when the caller aborts.
+	const sheetsRequest = new AbortController();
+	const stopSheets = () => sheetsRequest.abort();
+	signal?.addEventListener("abort", stopSheets, { once: true });
+	if (signal?.aborted) stopSheets();
 	const storyboardOrigin = new URL(vttUrl).origin;
 	// Only the storyboard's own origin gets the secret: a sheet elsewhere keeps its URL.
 	const sheets = [...new Set(cues.map((cue) => cue.url))].filter((url) => new URL(url).origin === storyboardOrigin);
 	const resolved = new Map<string, string>();
-	await Promise.all(
-		sheets.map(async (sheetUrl) => {
-			const response = await fetch(sheetUrl, { headers: { [SESSION_HEADER]: sessionSecret }, signal });
-			if (!response.ok) throw new Error(`Storyboard sprite failed to load: HTTP ${response.status}`);
-			resolved.set(sheetUrl, blobs.keep(await response.blob()));
-		}),
-	);
+	try {
+		await Promise.all(
+			sheets.map(async (sheetUrl) => {
+				const headers = { [SESSION_HEADER]: sessionSecret };
+				const response = await fetch(sheetUrl, { headers, signal: sheetsRequest.signal });
+				if (!response.ok) throw new Error(`Storyboard sprite failed to load: HTTP ${response.status}`);
+				resolved.set(sheetUrl, blobs.keep(await response.blob()));
+			}),
+		);
+	} catch (error) {
+		stopSheets();
+		throw error;
+	} finally {
+		signal?.removeEventListener("abort", stopSheets);
+	}
 	return cues.map((cue) => ({ ...cue, url: resolved.get(cue.url) ?? cue.url }));
 }
 

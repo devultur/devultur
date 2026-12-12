@@ -67,6 +67,22 @@ describe("useStoryboard", () => {
 		]);
 	});
 
+	it("sends no credentials to a storyboard off the video's origin", async () => {
+		const { requests, answerStoryboard } = stubFetch();
+		renderHook(() =>
+			useStoryboard({
+				src: STORYBOARD,
+				token: "viewer-token",
+				sessionSecret: "secret",
+				videoSrc: "https://media.elsewhere.example/v1/media/private/video/v1/clip.mp4",
+			}),
+		);
+		answerStoryboard();
+		await settle();
+
+		expect(requests[0]).toEqual({ url: STORYBOARD, headers: undefined });
+	});
+
 	it("stops loading when it unmounts: no sprite is requested after", async () => {
 		const { requests, answerStoryboard } = stubFetch();
 		const { unmount } = renderHook(() => useStoryboard({ src: STORYBOARD, sessionSecret: "secret" }));

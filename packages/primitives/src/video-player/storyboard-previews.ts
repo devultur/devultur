@@ -1,6 +1,7 @@
-// The seek bar's storyboard previews for a player: the storyboard, loaded once the video is in the page and again when
-// its URL or the credentials change, and the time under the pointer.
+// The seek bar's storyboard previews for a player: the storyboard, loaded while the video is in the page and again
+// when its URL or the credentials change, and the time under the pointer.
 import type { PrimitiveContext } from "@ui-sdk/core";
+import { isSameOrigin } from "./origin";
 import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 import { type LoadedStoryboard, loadStoryboard } from "./storyboard-loader";
 
@@ -12,30 +13,42 @@ export function createStoryboardPreviews(context: Context) {
 	let request: AbortController | null = null;
 	let isAttached = false;
 
-	// Drops the storyboard showing and stops any load in flight; a sheet that still arrives is freed at once.
-	const release = () => {
+	const stopLoading = () => {
 		request?.abort();
 		request = null;
+	};
+	// Drops the storyboard showing and stops any load in flight; a sheet that still arrives is freed at once.
+	const release = () => {
+		stopLoading();
 		loaded?.release();
 		loaded = null;
 	};
-
-	const load = () => {
+	const clear = () => {
 		release();
 		store.set({ storyboard: [], preview: null });
-		const { storyboard: src, token, sessionSecret } = context.options();
-		if (!isAttached || !src) return;
-		request = new AbortController();
-		const { signal } = request;
-		loadStoryboard(src, { token, sessionSecret, signal })
+	};
+
+	// New credentials load it again behind the frames showing, which stay until the new ones are in.
+	const load = ({ isRefresh = false } = {}) => {
+		if (isRefresh) stopLoading();
+		else clear();
+		const { storyboard, src, token, sessionSecret } = context.options();
+		if (!isAttached || !storyboard) return;
+		// Like the captions: only a storyboard on the video's own origin gets the credentials.
+		const access = src && isSameOrigin(storyboard, src) ? { token, sessionSecret } : {};
+		const current = new AbortController();
+		request = current;
+		loadStoryboard(storyboard, { ...access, signal: current.signal })
 			.then((result) => {
-				if (signal.aborted) return result.release();
+				if (current.signal.aborted) return result.release();
+				request = null;
+				loaded?.release();
 				loaded = result;
 				store.set({ storyboard: result.cues });
 			})
 			.catch((error: unknown) => {
 				// Stopped on purpose: another storyboard, new credentials or the player going away.
-				if (!signal.aborted) console.warn("[devultur] storyboard:", error);
+				if (!current.signal.aborted) console.warn("[devultur] storyboard:", error);
 			});
 	};
 
@@ -45,9 +58,17 @@ export function createStoryboardPreviews(context: Context) {
 			isAttached = true;
 			load();
 		},
+		/** The video left the page: nothing loads for it until another comes. */
+		detach: () => {
+			isAttached = false;
+			clear();
+		},
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
 			const isNewAccess = options.token !== previous.token || options.sessionSecret !== previous.sessionSecret;
-			if (options.storyboard !== previous.storyboard || isNewAccess) load();
+			// A new video can move the storyboard onto or off its origin, and so change what it's sent.
+			const isNewMedia = options.storyboard !== previous.storyboard || options.src !== previous.src;
+			if (isNewMedia) load();
+			else if (isNewAccess) load({ isRefresh: true });
 		},
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves. */
 		preview: (fraction: number | null) => {
