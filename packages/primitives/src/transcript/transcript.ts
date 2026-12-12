@@ -11,7 +11,8 @@ import {
 	type TranscriptState,
 } from "./state";
 
-export { FOLLOW_PAUSE_MS, type TranscriptApi } from "./api";
+export type { TranscriptApi } from "./api";
+export { FOLLOW_PAUSE_MS } from "./scroll";
 export {
 	defaultTranscriptLabels,
 	type TranscriptCueState,
@@ -53,8 +54,9 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 		labels: "value",
 		controller: "value",
 	},
-	// What an agent's snapshot shows: the lines, and the one playing.
-	controlled: ["cues", "active", "locale"],
+	// What an agent's snapshot shows: the line playing. The lines are its items (`agent.items`), listed as the bridge
+	// lists items, so an hour of captions doesn't fill every snapshot.
+	controlled: ["active"],
 	state: (options: TranscriptOptions) => initialTranscriptState(options),
 	api: (context): TranscriptApi => createTranscriptApi(context),
 	slots: (slot) => ({
@@ -66,8 +68,10 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 				"aria-busy": state.isLoading ? "true" : undefined,
 				"data-loading": flag(state.isLoading),
 			}),
-			// The viewer reading on their own: the line playing doesn't pull the view away for a while.
+			// The viewer reading on their own: the line playing doesn't pull the view away for a while. A press covers
+			// dragging the scrollbar.
 			on: {
+				pointerdown: (_event, { api }) => api.internal.hold(),
 				wheel: (_event, { api }) => api.internal.hold(),
 				touchmove: (_event, { api }) => api.internal.hold(),
 				keydown: (_event, { api }) => api.internal.hold(),
@@ -88,5 +92,5 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 			}),
 		}),
 	}),
-	agent: { actions: ["seekToCue"] },
+	agent: { actions: ["seekToCue"], items: (api) => api.internal.items() },
 });

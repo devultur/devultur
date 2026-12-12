@@ -41,8 +41,7 @@ function Transcript({
 
 const lineContent = ({ time, text }: TranscriptCueState) => (
 	<>
-		<span data-name="transcript-time">{time}</span>
-		<span data-name="transcript-text">{text}</span>
+		<span data-name="transcript-time">{time}</span> <span data-name="transcript-text">{text}</span>
 	</>
 );
 

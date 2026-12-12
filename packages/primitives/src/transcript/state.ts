@@ -56,9 +56,13 @@ export interface TranscriptCueState {
 	isActive: boolean;
 }
 
-/** The line playing at `time`, or -1. */
+/** The line playing at `time`, or -1. Of lines that overlap, the one that started last. */
 export function lineAt(cues: readonly VttCue[], time: number): number {
-	return cues.findIndex((cue) => time >= cue.start && time < cue.end);
+	for (let index = cues.length - 1; index >= 0; index--) {
+		const cue = cues[index];
+		if (cue && time >= cue.start && time < cue.end) return index;
+	}
+	return -1;
 }
 
 export const resolveTranscriptLabels = (labels?: Partial<TranscriptLabels>): TranscriptLabels => ({

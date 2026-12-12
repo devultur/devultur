@@ -283,16 +283,16 @@ for the captions on screen. Without a player, give it `cues` (`{ start, end, tex
 `onSeek(seconds)`, and it follows those instead.
 
 Give it a height (`h-96`, `max-height`, a grid row): it scrolls its own lines and never the page, and after the
-viewer scrolls, uses the arrow keys or focuses a line, it leaves the view alone for 3 seconds (`FOLLOW_PAUSE_MS`).
-Each line is a `TranscriptCue`, a button with `data-active` and `aria-current` on the line playing; the default look
-uses the page's text color and takes `--dvltr-transcript-active` for the marked line's background. A function as
-`children` replaces the lines, and one on `TranscriptCue` replaces a line's content:
+viewer scrolls, drags its scrollbar, uses the arrow keys or focuses a line, it leaves the view alone for 3 seconds
+(`FOLLOW_PAUSE_MS`). Each line is a `TranscriptCue`, a button with `data-active` and `aria-current` on the line
+playing; the default look uses the page's text color and takes `--dvltr-transcript-active` for the marked line's
+background. A function as `children` replaces the lines, and one on `TranscriptCue` replaces a line's content:
 
 ```tsx
 <Transcript player={player} labels={{ transcript: "Transcripción" }}>
   {({ cues }) =>
-    cues.map((cue, index) => (
-      <TranscriptCue key={cue.start} value={index}>
+    cues.map((_cue, index) => (
+      <TranscriptCue key={index} value={index}>
         {({ time, text, isActive }) => (
           <>
             <span className="tabular-nums">{time}</span> {isActive ? <strong>{text}</strong> : text}
@@ -304,8 +304,9 @@ uses the page's text color and takes `--dvltr-transcript-active` for the marked 
 </Transcript>
 ```
 
-An agent sees the transcript's lines and the one playing (`cues`, `active`, `locale`), and `seekToCue(index)` seeks
-to a line; `createTranscriptController()` does the same from your code.
+An agent sees the line playing (`active`) and the lines as the transcript's items, by index and as `0:04 text`:
+listed when there are 10 or fewer, counted otherwise. `seekToCue` takes an index or a line's text and seeks there;
+`createTranscriptController()` does the same from your code.
 
 ## Let an Agent Use It
 

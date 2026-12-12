@@ -50,6 +50,8 @@
 		gap: 0.75rem;
 		padding: 0.375rem 0.5rem;
 		border: 0;
+		/* The marker is a border, not a shadow: it stays in forced colors, and on the right side in RTL. */
+		border-inline-start: 2px solid transparent;
 		border-radius: calc(var(--dvltr-radius) / 2);
 		background: transparent;
 		color: inherit;
@@ -67,8 +69,8 @@
 		}
 
 		&[data-active] {
+			border-inline-start-color: currentColor;
 			background: var(--dvltr-transcript-active, color-mix(in oklch, currentColor 12%, transparent));
-			box-shadow: inset 2px 0 0 currentColor;
 		}
 
 		> [data-name="transcript-time"] {

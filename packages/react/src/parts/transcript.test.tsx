@@ -61,7 +61,7 @@ describe("Transcript next to a player", () => {
 		render(<Page player={createVideoPlayerController()} />);
 		await act(settle);
 
-		expect(lineTexts()).toEqual(["0:00Hola", "0:04mundo"]);
+		expect(lineTexts()).toEqual(["0:00 Hola", "0:04 mundo"]);
 		expect(screen.getByRole("group", { name: "Transcript" })).toBeTruthy();
 		expect(requested).toEqual(["https://cdn.example.com/es.vtt"]);
 	});
@@ -75,18 +75,18 @@ describe("Transcript next to a player", () => {
 			video.currentTime = 6;
 			video.dispatchEvent(new Event("timeupdate"));
 		});
-		expect(activeLine()).toBe("0:04mundo");
+		expect(activeLine()).toBe("0:04 mundo");
 
-		fireEvent.click(screen.getByRole("button", { name: "0:00Hola" }));
+		fireEvent.click(screen.getByRole("button", { name: "0:00 Hola" }));
 		expect(video.currentTime).toBe(0);
-		expect(activeLine()).toBe("0:00Hola");
+		expect(activeLine()).toBe("0:00 Hola");
 	});
 
 	it("follows a player that comes after it in the page", async () => {
 		render(<Page player={createVideoPlayerController()} isTranscriptFirst />);
 		await act(settle);
 
-		expect(lineTexts()).toEqual(["0:00Hola", "0:04mundo"]);
+		expect(lineTexts()).toEqual(["0:00 Hola", "0:04 mundo"]);
 	});
 
 	it("switches to another locale's lines when `locale` changes", async () => {
@@ -96,25 +96,94 @@ describe("Transcript next to a player", () => {
 		view.rerender(<Page player={player} locale="en" />);
 		await act(settle);
 
-		expect(lineTexts()).toEqual(["0:00Hello", "0:04world"]);
+		expect(lineTexts()).toEqual(["0:00 Hello", "0:04 world"]);
+	});
+
+	it("shows no lines and stops loading when `locale` names captions the player doesn't have", async () => {
+		const answerEnglish = holdEnglish();
+		const player = createVideoPlayerController();
+		const view = render(<Page player={player} />);
+		await act(settle);
+		view.rerender(<Page player={player} locale="en" />);
+		expect(screen.getByRole("group", { name: "Transcript" }).getAttribute("aria-busy")).toBe("true");
+
+		view.rerender(<Page player={player} locale="fr" />);
+		await act(answerEnglish);
+		await act(settle);
+		expect(screen.queryAllByRole("button")).toEqual([]);
+		expect(screen.getByRole("group", { name: "Transcript" }).hasAttribute("aria-busy")).toBe(false);
+	});
+
+	it("ignores a file that arrives after `locale` moved on", async () => {
+		const answerEnglish = holdEnglish();
+		const player = createVideoPlayerController();
+		const view = render(<Page player={player} locale="en" />);
+		await act(settle);
+		view.rerender(<Page player={player} locale="es" />);
+		await act(settle);
+		await act(answerEnglish);
+		await act(settle);
+
+		expect(lineTexts()).toEqual(["0:00 Hola", "0:04 mundo"]);
+	});
+
+	it("drops a player's lines when it's given another player that isn't on the page", async () => {
+		const shown = createVideoPlayerController();
+		const Swap = ({ followed }: { followed: VideoPlayerController }) => (
+			<>
+				<VideoPlayer src={SRC} captions={CAPTIONS} defaultCaption="es" controller={shown}>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+				<Transcript player={followed} />
+			</>
+		);
+		const view = render(<Swap followed={shown} />);
+		await act(settle);
+		expect(lineTexts()).toHaveLength(2);
+
+		view.rerender(<Swap followed={createVideoPlayerController()} />);
+		await act(settle);
+		expect(screen.queryAllByRole("button")).toEqual([]);
 	});
 });
+
+// The English file waits until the test answers it; the Spanish one comes at once.
+function holdEnglish() {
+	let answer = () => {};
+	vi.stubGlobal("fetch", (url: string) => {
+		requested.push(url);
+		if (!url.includes("/en.vtt")) return Promise.resolve(new Response(VTT.es, { status: 200 }));
+		return new Promise<Response>((resolve) => {
+			answer = () => resolve(new Response(VTT.en, { status: 200 }));
+		});
+	});
+	return () => answer();
+}
 
 describe("Transcript on its own", () => {
 	it("marks the line at the time it's given, and follows new times and lines", async () => {
 		const view = render(<Transcript cues={LINES} currentTime={1} />);
 		await act(settle);
-		expect(activeLine()).toBe("0:00Uno");
+		expect(activeLine()).toBe("0:00 Uno");
 
 		view.rerender(<Transcript cues={LINES} currentTime={5} />);
-		expect(activeLine()).toBe("0:04Dos");
+		expect(activeLine()).toBe("0:04 Dos");
 
 		view.rerender(<Transcript cues={[{ start: 0, end: 9, text: "Tres" }]} currentTime={5} />);
-		expect(lineTexts()).toEqual(["0:00Tres"]);
-		expect(activeLine()).toBe("0:00Tres");
+		expect(lineTexts()).toEqual(["0:00 Tres"]);
+		expect(activeLine()).toBe("0:00 Tres");
 
 		view.rerender(<Transcript cues={LINES} currentTime={5} labels={{ transcript: "Líneas" }} />);
 		expect(screen.getByRole("group", { name: "Líneas" })).toBeTruthy();
+	});
+
+	it("keeps a chosen line through a render with the same lines and time", async () => {
+		const view = render(<Transcript cues={[...LINES]} currentTime={1} />);
+		await act(settle);
+		fireEvent.click(screen.getByRole("button", { name: "0:04 Dos" }));
+		view.rerender(<Transcript cues={[...LINES]} currentTime={1} />);
+
+		expect(activeLine()).toBe("0:04 Dos");
 	});
 
 	it("calls `onSeek` with a line's start when it's chosen", async () => {
@@ -122,7 +191,7 @@ describe("Transcript on its own", () => {
 		render(<Transcript cues={LINES} onSeek={onSeek} />);
 		await act(settle);
 
-		fireEvent.click(screen.getByRole("button", { name: "0:04Dos" }));
+		fireEvent.click(screen.getByRole("button", { name: "0:04 Dos" }));
 		expect(onSeek).toHaveBeenCalledWith(4);
 	});
 

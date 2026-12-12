@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-// The transcript primitive on its own (lines and time given) and following a player through its controller.
+// The transcript primitive with the lines and time it's given: marking, seeking, scrolling, and what an agent sees.
+// Following a player is in transcript-player.test.ts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createAgent } from "@ui-sdk/core/agent";
 import { checkServer, mount } from "@ui-sdk/core/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubMediaPlayback } from "../video-player/jsdom-media";
-import { createVideoPlayerController, videoPlayer } from "../video-player/video-player";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VttCue } from "../vtt-parser";
 import { createTranscriptController, FOLLOW_PAUSE_MS, transcript } from "./transcript";
 
@@ -16,31 +15,9 @@ const LINES: VttCue[] = [
 	{ start: 65, end: 70, text: "Adiós" },
 ];
 const MARKUP = `<root><cue value="0"></cue><cue value="1"></cue><cue value="2"></cue></root>`;
-const SRC = "https://cdn.example.com/v1/media/public/video/v1/clip.mp4";
-const CAPTIONS = [
-	{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
-	{ locale: "en", label: "English", src: "https://cdn.example.com/en.vtt" },
-];
-const VTT_BY_LOCALE: Record<string, string> = {
-	es: "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nHola\n\n00:00:04.000 --> 00:00:09.000\nmundo\n",
-	en: "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nHello\n\n00:00:04.000 --> 00:00:09.000\nworld\n",
-};
-
-function stubVttFetch() {
-	const urls: string[] = [];
-	vi.stubGlobal("fetch", async (url: string) => {
-		urls.push(url);
-		const locale = url.includes("/es.vtt") ? "es" : "en";
-		return new Response(VTT_BY_LOCALE[locale], { status: 200 });
-	});
-	return urls;
-}
-
 type Mounted = { root: HTMLElement; part: (slot: "root" | "cue", key?: string) => HTMLElement | undefined };
 
 const isActive = (view: Mounted, index: number) => view.part("cue", String(index))?.hasAttribute("data-active");
-
-beforeEach(stubMediaPlayback);
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -56,6 +33,23 @@ describe("transcript on its own", () => {
 			expect(isActive(view, 1)).toBe(true);
 			expect(view.part("cue", "1")?.getAttribute("aria-current")).toBe("true");
 			expect(isActive(view, 0)).toBe(false);
+			expect(view.state.active).toBe(1);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("marks the line that started last when lines overlap", () => {
+		const overlapping = [
+			{ start: 0, end: 6, text: "A" },
+			{ start: 4, end: 8, text: "B" },
+		];
+		const view = mount(
+			transcript,
+			{ cues: overlapping, currentTime: 5 },
+			`<root><cue value="0"></cue><cue value="1"></cue></root>`,
+		);
+		try {
 			expect(view.state.active).toBe(1);
 		} finally {
 			view.unmount();
@@ -98,135 +92,6 @@ describe("transcript on its own", () => {
 
 		expect(styled.size).toBe(2);
 		for (const slot of styled) expect(parts, `styles.css styles ${slot}`).toContain(slot);
-	});
-});
-
-describe("transcript following a player", () => {
-	const PLAYER_MARKUP = `<root><video as="video"></video></root>`;
-
-	function mountBoth(options: { locale?: string } = {}) {
-		const player = createVideoPlayerController();
-		const shown = mount(videoPlayer, { src: SRC, captions: CAPTIONS, controller: player }, PLAYER_MARKUP);
-		const lines = mount(transcript, { player, ...options }, `<root><cue value="0"></cue><cue value="1"></cue></root>`);
-		const video = shown.part("video") as HTMLVideoElement;
-		return { player, shown, lines, video };
-	}
-
-	it("shows the captions the player shows, from the file the player loaded", async () => {
-		const urls = stubVttFetch();
-		const { player, shown, lines } = mountBoth();
-		try {
-			player.setCaptions("es");
-			await shown.settle();
-			await lines.settle();
-
-			expect(lines.state).toMatchObject({ locale: "es", cues: [{ text: "Hola" }, { text: "mundo" }] });
-			expect(urls).toEqual(["https://cdn.example.com/es.vtt"]);
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
-	});
-
-	it("shows captions already showing right away, without loading them", async () => {
-		stubVttFetch();
-		const player = createVideoPlayerController();
-		const shown = mount(videoPlayer, { src: SRC, captions: CAPTIONS, controller: player }, PLAYER_MARKUP);
-		player.setCaptions("es");
-		await shown.settle();
-		const lines = mount(transcript, { player }, `<root><cue value="0"></cue></root>`);
-		try {
-			expect(lines.state).toMatchObject({ isLoading: false, locale: "es" });
-			expect(lines.state.cues).toHaveLength(2);
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
-	});
-
-	it("shows no lines for a locale the player has no captions in", async () => {
-		const urls = stubVttFetch();
-		const { shown, lines } = mountBoth({ locale: "fr" });
-		try {
-			await lines.settle();
-			expect(lines.state).toMatchObject({ cues: [], locale: null, isLoading: false });
-			expect(urls).toEqual([]);
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
-	});
-
-	it("loads another locale's lines once, sharing the file with the player's captions", async () => {
-		const urls = stubVttFetch();
-		const { player, shown, lines } = mountBoth({ locale: "en" });
-		try {
-			await lines.settle();
-			expect(lines.state).toMatchObject({ locale: "en", cues: [{ text: "Hello" }, { text: "world" }] });
-
-			player.setCaptions("en");
-			await shown.settle();
-			expect(urls).toEqual(["https://cdn.example.com/en.vtt"]);
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
-	});
-
-	it("marks the line playing as the video plays, and seeks the video to a line chosen", async () => {
-		stubVttFetch();
-		const { shown, lines, video } = mountBoth({ locale: "es" });
-		try {
-			await lines.settle();
-			video.currentTime = 5;
-			video.dispatchEvent(new Event("timeupdate"));
-			expect(isActive(lines, 1)).toBe(true);
-
-			await lines.click(lines.part("cue", "0") as HTMLElement);
-			expect(video.currentTime).toBe(0);
-			expect(isActive(lines, 0)).toBe(true);
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
-	});
-
-	it("follows a player that comes after it", async () => {
-		stubVttFetch();
-		const player = createVideoPlayerController();
-		const lines = mount(transcript, { player, locale: "es" }, `<root><cue value="0"></cue></root>`);
-		const shown = mount(videoPlayer, { src: SRC, captions: CAPTIONS, controller: player }, PLAYER_MARKUP);
-		try {
-			await lines.settle();
-			expect(lines.state.cues).toHaveLength(2);
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
-	});
-
-	it("tries a file that failed once per track, not on every frame", async () => {
-		const urls: string[] = [];
-		vi.stubGlobal("fetch", async (url: string) => {
-			urls.push(url);
-			return new Response("", { status: 404 });
-		});
-		vi.spyOn(console, "warn").mockImplementation(() => {});
-		const { shown, lines, video } = mountBoth({ locale: "es" });
-		try {
-			await lines.settle();
-			for (const seconds of [1, 2, 3]) {
-				video.currentTime = seconds;
-				video.dispatchEvent(new Event("timeupdate"));
-			}
-			await lines.settle();
-
-			expect(urls).toEqual(["https://cdn.example.com/es.vtt"]);
-			expect(lines.state).toMatchObject({ cues: [], isLoading: false });
-		} finally {
-			lines.unmount();
-			shown.unmount();
-		}
 	});
 });
 
@@ -280,6 +145,66 @@ describe("transcript scrolling", () => {
 			view.unmount();
 		}
 	});
+
+	it("brings the line playing into view as it mounts, without gliding", async () => {
+		const view = mount(transcript, { cues: LINES, currentTime: 66 }, MARKUP);
+		try {
+			const scrollTo = layOut(view);
+			await view.settle();
+			expect(scrollTo).toHaveBeenCalledWith({ top: 260, behavior: "auto" });
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("jumps instead of gliding for someone who prefers reduced motion", async () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+		const controller = createTranscriptController();
+		const view = mount(transcript, { cues: LINES, currentTime: 0, controller }, MARKUP);
+		try {
+			const scrollTo = layOut(view);
+			controller.seekToCue(2);
+			await view.settle();
+			expect(scrollTo).toHaveBeenLastCalledWith({ top: 260, behavior: "auto" });
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("sets the scroll position where the DOM can't scroll smoothly", async () => {
+		const controller = createTranscriptController();
+		const view = mount(transcript, { cues: LINES, currentTime: 0, controller }, MARKUP);
+		try {
+			layOut(view);
+			Object.assign(view.root, { scrollTo: undefined });
+			let scrolledTo = 0;
+			Object.defineProperty(view.root, "scrollTop", {
+				get: () => 0,
+				set: (top: number) => {
+					scrolledTo = top;
+				},
+			});
+			controller.seekToCue(2);
+			await view.settle();
+			expect(scrolledTo).toBe(260);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("leaves the view alone after a press on it, like dragging its scrollbar", async () => {
+		const controller = createTranscriptController();
+		const view = mount(transcript, { cues: LINES, currentTime: 0, controller }, MARKUP);
+		try {
+			const scrollTo = layOut(view);
+			view.root.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+			controller.seekToCue(2);
+			await view.settle();
+			expect(scrollTo).not.toHaveBeenCalled();
+		} finally {
+			view.unmount();
+		}
+	});
 });
 
 describe("transcript with an agent", () => {
@@ -293,12 +218,32 @@ describe("transcript with an agent", () => {
 				label: "Transcript",
 				actions: ["seekToCue"],
 				active: 1,
-				cues: expect.arrayContaining([expect.objectContaining({ text: "Adiós" })]),
+				items: [
+					{ value: "0", label: "0:00 Hola" },
+					{ value: "1", label: "0:04 mundo & más" },
+					{ value: "2", label: "1:05 Adiós" },
+				],
 			});
 
-			const result = await agent.act({ steps: [{ ref: "Transcript", action: "seekToCue", args: [2] }] });
-			expect(result).toMatchObject({ ok: true });
-			expect(onSeek).toHaveBeenCalledWith(65);
+			const byLabel = await agent.act({ steps: [{ ref: "Transcript", action: "seekToCue", args: ["1:05 Adiós"] }] });
+			expect(byLabel).toMatchObject({ ok: true });
+			expect(onSeek).toHaveBeenLastCalledWith(65);
+			const byIndex = await agent.act({ steps: [{ ref: "Transcript", action: "seekToCue", args: [0] }] });
+			expect(byIndex).toMatchObject({ ok: true });
+			expect(onSeek).toHaveBeenLastCalledWith(0);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("counts the lines of a long transcript instead of listing them in every snapshot", () => {
+		const agent = createAgent();
+		const many = Array.from({ length: 40 }, (_, index) => ({ start: index, end: index + 1, text: `Line ${index}` }));
+		const view = mount(transcript, { cues: many, currentTime: 0 }, "<root></root>");
+		try {
+			const [lines] = agent.snapshot().filter((component) => component.component === "transcript");
+			expect(lines).toMatchObject({ more: 40 });
+			expect(lines).not.toHaveProperty("items");
 		} finally {
 			view.unmount();
 		}
