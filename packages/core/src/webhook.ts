@@ -3,6 +3,7 @@ import {
 	isMediaLifecycleEvent,
 	isNewerEvent,
 	isWebhookEvent,
+	isWebhookTestEvent,
 	type MediaLifecycleEvent,
 	type WebhookEvent,
 } from "./lifecycle-events";
@@ -34,10 +35,12 @@ export const LIFECYCLE_EVENT_ID_FIELD = "lifecycleEventId";
  * request captions); otherwise the video goes straight to "ready". `captions.complete` clears `captionsPending`.
  *
  * Lifecycle events: `media.deleted` removes the record; `media.changed` patches its `lock` and `etag`. One older than
- * the last one applied (the record's `lifecycleEventAt`, ties broken by `lifecycleEventId`) is ignored. Deduplicating by the event's `id` is the caller's.
+ * the last one applied (the record's `lifecycleEventAt`, ties broken by `lifecycleEventId`) is ignored. Deduplicating
+ * by the event's `id` is the caller's. A `webhook.test` applies nothing.
  */
 export async function handleWebhook(options: HandleWebhookOptions): Promise<void> {
 	const { event } = options;
+	if (isWebhookTestEvent(event)) return;
 	if (isMediaLifecycleEvent(event)) return applyLifecycleEvent(event, options);
 	const mediaEvent = isWebhookEvent(event) ? (event.data as MediaEvent) : (event as MediaEvent);
 	await applyMediaEvent(mediaEvent, options);

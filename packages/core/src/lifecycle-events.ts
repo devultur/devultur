@@ -84,12 +84,25 @@ export type MediaLifecycleEvent = MediaDeletedEvent | MediaChangedEvent;
 /** A transcode or captions event, in the same envelope (only when the endpoint opts in to it). */
 export type ProcessingWebhookEvent = WebhookEnvelope<MediaEventType, MediaEvent>;
 
-export type WebhookEvent = MediaLifecycleEvent | ProcessingWebhookEvent;
+export const WEBHOOK_TEST_EVENT = "webhook.test";
+
+/** Nothing: a `webhook.test` is about the endpoint, not about any media. */
+export type WebhookTestData = Record<string, never>;
+
+/**
+ * Sent on request to check an endpoint: that it's reachable, verifies the signature and answers 2xx. No media changed:
+ * acknowledge it and apply nothing. An endpoint gets it whatever event types it takes.
+ */
+export type WebhookTestEvent = WebhookEnvelope<typeof WEBHOOK_TEST_EVENT, WebhookTestData>;
+
+export type WebhookEvent = MediaLifecycleEvent | ProcessingWebhookEvent | WebhookTestEvent;
 export type WebhookEventType = WebhookEvent["type"];
 
-/** The event of a given type: a lifecycle event's own shape, or a processing event's envelope. */
-export type WebhookEventOf<Type extends WebhookEventType> = Type extends MediaLifecycleEventType
-	? Extract<MediaLifecycleEvent, { type: Type }>
+/** The event of a given type: a lifecycle or test event's own shape, or a processing event's envelope. */
+export type WebhookEventOf<Type extends WebhookEventType> = Type extends
+	| MediaLifecycleEventType
+	| typeof WEBHOOK_TEST_EVENT
+	? Extract<MediaLifecycleEvent | WebhookTestEvent, { type: Type }>
 	: WebhookEnvelope<Type, MediaEvent>;
 
 const EVENT_ID_PREFIX = "evt_";
@@ -121,6 +134,10 @@ export function isWebhookEvent(value: unknown): value is WebhookEvent {
 
 export function isMediaLifecycleEvent(value: unknown): value is MediaLifecycleEvent {
 	return isWebhookEvent(value) && (value.type === "media.deleted" || value.type === "media.changed");
+}
+
+export function isWebhookTestEvent(value: unknown): value is WebhookTestEvent {
+	return isWebhookEvent(value) && value.type === WEBHOOK_TEST_EVENT;
 }
 
 /** The last event applied to a record: its `occurredAt`, and its `id` to break a tie between equal times. */

@@ -106,7 +106,7 @@ async function logDelivery(
 	message: WebhookMessage,
 	entry: LogEntry,
 	report?: DeliveryReporter,
-): Promise<void> {
+): Promise<DeliveryRecord> {
 	const { result } = entry;
 	const record: DeliveryRecord = {
 		eventId: message.event.id,
@@ -127,6 +127,7 @@ async function logDelivery(
 		console.error("[media-webhook] delivery log write failed:", error);
 	}
 	await report?.({ event: message.event, record });
+	return record;
 }
 
 /** The delivery record of an event, while the log keeps it. */
@@ -140,12 +141,11 @@ export async function deliverOnce(
 	event: WebhookEvent,
 	target: WebhookTarget,
 	report?: DeliveryReporter,
-): Promise<boolean> {
+): Promise<DeliveryRecord> {
 	const result = await postSigned(event, target);
 	if (!result.ok) console.error(`[media-webhook] ${event.id} to ${target.url} failed: ${result.error}`);
 	const status = result.ok ? "delivered" : "failed";
-	await logDelivery(env, { event, scope: target.scope }, { attempts: 1, status, result, url: target.url }, report);
-	return result.ok;
+	return logDelivery(env, { event, scope: target.scope }, { attempts: 1, status, result, url: target.url }, report);
 }
 
 /** An event whose target can't be signed or reached (no secret resolves, an unsafe URL): never attempted. */
@@ -155,10 +155,10 @@ export async function logUndeliverable(
 	target: WebhookTarget,
 	reason: string,
 	report?: DeliveryReporter,
-): Promise<void> {
+): Promise<DeliveryRecord> {
 	const result: AttemptResult = { ok: false, error: reason };
 	const entry: LogEntry = { attempts: 0, status: "undeliverable", result, url: target.url };
-	await logDelivery(env, { event, scope: target.scope }, entry, report);
+	return logDelivery(env, { event, scope: target.scope }, entry, report);
 }
 
 /** An event past the direct-delivery cap: never attempted, recorded as `dropped`. */

@@ -73,6 +73,12 @@ endpoint, in the same envelope, with `data` set to the event a job's `callbackUr
 to the `callbackUrl`, not instead of it. The `callbackUrl` gets them signed with the same secret (see
 [Receiving the webhook](video-processing.md#receiving-the-webhook)).
 
+### `webhook.test`
+
+Sent only when you test the endpoint (see [Testing an endpoint](#testing-an-endpoint)), whatever `events` lists. Its
+`data` is empty (`{}`). Verify it like any other event, answer `2xx` and apply nothing: `handleWebhook` ignores it, and
+so does the Convex component.
+
 ## Delivery guarantees
 
 Delivery is at least once and unordered. A receiver:
@@ -277,6 +283,33 @@ const deliveryHistory: WorkerPlugin = {
   onWebhookDelivery: (env, { event, record }) => saveAttempt(env, { eventId: event.id, ...record }),
 };
 ```
+
+### Testing an endpoint
+
+`sendTestWebhook(context)` sends a `webhook.test` to the request's webhook right away, never through the queue, and
+returns its delivery record: show it to whoever set the endpoint up. The Worker has no route for it; mount one with a
+plugin, behind the Worker's authentication. Not under `/v1/webhooks/`: those routes check their own credential and
+skip the Worker's.
+
+```typescript
+import { sendTestWebhook, type WorkerApp, type WorkerPlugin } from "@devultur/self-host";
+import { Hono } from "hono";
+
+const webhookTest: WorkerPlugin = {
+  name: "webhook-test",
+  routes: [
+    {
+      path: "/v1/webhook-test",
+      app: new Hono<WorkerApp>().post("/", async (context) => context.json(await sendTestWebhook(context))),
+    },
+  ],
+};
+```
+
+Pass `{ scope }` to test the webhook of another scope, resolved by your plugins' `resolveWebhookTarget`. It returns
+`null` when no webhook resolves. A webhook whose secret doesn't resolve, or whose URL is unsafe, comes back
+`undeliverable`, with no request made. The record goes to the delivery log and to `onWebhookDelivery` hooks like any
+other.
 
 ## Delivering events your own way
 

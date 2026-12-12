@@ -96,6 +96,23 @@ describe("component webhook receiver, signed", () => {
 		expect(runMutation).toHaveBeenCalledWith("handleWebhookEvent", data);
 	});
 
+	it("acknowledges a signed webhook.test without running anything", async () => {
+		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
+
+		const { response, runMutation } = await signed(createWebhookEvent("webhook.test", {}));
+
+		expect(response.status).toBe(200);
+		expect(runMutation).not.toHaveBeenCalled();
+	});
+
+	it("rejects a webhook.test signed with another secret", async () => {
+		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
+
+		const { response } = await signed(createWebhookEvent("webhook.test", {}), { secret: "another-secret" });
+
+		expect(response.status).toBe(401);
+	});
+
 	it("rejects a signature made with another secret", async () => {
 		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
 

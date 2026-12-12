@@ -332,6 +332,16 @@ describe("sendMediaEvents", () => {
 		expect(records.at(-1)).toMatchObject({ attempts: 0, scope: "env", url: URL });
 	});
 
+	it("sends a webhook.test whatever event types the webhook takes", async () => {
+		const { env } = envWith({ MEDIA_WEBHOOK_EVENTS: "media.changed" });
+
+		await sendMediaEvents(env, [event, createWebhookEvent("webhook.test", {})]);
+
+		expect(fetch).toHaveBeenCalledTimes(1);
+		const [, init] = vi.mocked(fetch).mock.calls[0];
+		expect(JSON.parse(String(init?.body))).toMatchObject({ type: "webhook.test" });
+	});
+
 	it("never sends to an unsafe URL", async () => {
 		const { env } = envWith({ MEDIA_WEBHOOK_URL: "https://169.254.169.254/latest" });
 
