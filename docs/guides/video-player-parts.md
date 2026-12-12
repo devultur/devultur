@@ -82,10 +82,12 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayerCaptionsMenu` | `div` around a menu of the `captions` and Off; rendered when there are any | `video-player-captions-menu` | |
 
 Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second on the seek bar; Page Up and Page
-Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". The seek bar seeks where a drag ends,
-or a held key comes up, not at every point on the way, which the storyboard preview shows instead. At volume 0 the
-mute button reads as muted, and unmuting brings back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead
-and Escape work in them, and their popups open over the page, fullscreen included.
+Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". While the seek bar is dragged, or an
+arrow key held on it, the bar and the time show where it's going and the storyboard preview its frames, and the video
+seeks there once, when it's let go; Escape, or a drag back to where it began, lets it go. A screen reader's
+adjustment, or an agent setting the bar, seeks at once. At volume 0 the mute button reads as muted, and unmuting brings
+back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead and Escape work in them, and
+their popups open over the page, fullscreen included.
 
 ### Volume, Mute, Speed and Captions
 
@@ -101,15 +103,20 @@ remember a viewer's volume:
   defaultVolume={savedVolume}
   onVolumeChange={(volume) => localStorage.setItem("volume", String(volume))}
 >
+  …
+</VideoPlayer>
 ```
 
 With the value, the player follows it, and the callback asks for another: the app decides, as with a controlled
 input. The callback's second argument says why, as `reason`: `press` (the mute button), `item-press` (a menu),
 `shortcut` (a key on the player), the volume slider's `drag`, `track-press`, `step-key` or `accessibility-adjust`,
 `imperative` (the controller or an agent), or `media` (the media itself: the browser's own controls, a caption file
-that failed, a track no longer offered). `cancel()` on it keeps the setting as it was. A change the video made on its
-own that a controlled value doesn't take is undone a second later. A `<VideoPlayerVideo muted />` starts the player
-muted, as a muted autoplay needs, unless `muted` or `defaultMuted` says otherwise.
+that failed, a track no longer offered). `cancel()` on it keeps the setting as it was: a change the video made on its
+own goes back at once, and one a controlled value doesn't take goes back a second later. With a controlled `caption`,
+turning captions on (C, or `toggleCaptions`) asks for the first track: pick another in `onCaptionChange`. A
+`<VideoPlayerVideo muted />` starts the player muted, as a muted autoplay needs, unless `muted` or `defaultMuted` says
+otherwise. iPhone and iPad leave the volume to the device: there the player plays at the device's and doesn't ask for
+it with `onVolumeChange`.
 
 A new `src` starts clean: its time, length, renditions, choice of one and error don't carry over from the last, and
 `initialTime` applies to it. A new `token` or `sessionSecret` applies from the next request, hls.js's own retries
@@ -233,9 +240,9 @@ From the lightest touch to the most control:
 
 4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerSeekPreview`, `VideoPlayerVolume`,
    `VideoPlayerTime`, `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with
-   their state (`currentTime`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content of your
-   own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet places
-   over the seek bar. Call the controller (below) from it, like a speed menu with an icon of your own:
+   their state (`currentTime`, `scrub`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content
+   of your own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet
+   places over the seek bar. Call the controller (below) from it, like a speed menu with an icon of your own:
 
    ```tsx
    import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";

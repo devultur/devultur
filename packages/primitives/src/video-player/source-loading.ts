@@ -74,6 +74,7 @@ export function createSourceLoading(context: Context, { video, onLoad, onEngine 
 			playing: false,
 			idle: false,
 			currentTime: resume?.time ?? 0,
+			scrub: null,
 			duration: 0,
 			buffered: 0,
 			error: null,

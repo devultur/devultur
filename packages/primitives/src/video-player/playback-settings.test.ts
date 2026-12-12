@@ -92,7 +92,8 @@ describe("playback settings", () => {
 		try {
 			video.volume = 0.3;
 			video.playbackRate = 1.25;
-			// The media events come as tasks, as in a browser.
+			// Another change of the state before the media events, which come as tasks as in a browser, leaves them be.
+			view.api.seek(5);
 			await new Promise((resolve) => setTimeout(resolve, 0));
 
 			expect(changes).toEqual([
@@ -105,7 +106,7 @@ describe("playback settings", () => {
 		}
 	});
 
-	it("keeps a canceled change out of the video, and puts back one the video made a while later", () => {
+	it("keeps a canceled change out of the video, and puts back at once one the video made", async () => {
 		const { view, video } = mountPlayer({
 			onVolumeChange: (_volume: number, details: VideoPlayerChangeDetails) => details.cancel(),
 		});
@@ -113,9 +114,22 @@ describe("playback settings", () => {
 			view.api.setVolume(0.5);
 			expect([view.state.volume, video.volume]).toEqual([1, 1]);
 
+			video.volume = 0.2;
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect([view.state.volume, video.volume]).toEqual([1, 1]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("puts back a change the video made that a controlled option didn't take, a while later", () => {
+		const onVolumeChange = vi.fn();
+		const { view, video } = mountPlayer({ volume: 1, onVolumeChange });
+		try {
 			vi.useFakeTimers();
 			video.volume = 0.2;
 			vi.advanceTimersByTime(0);
+			expect(onVolumeChange).toHaveBeenCalledWith(0.2, expect.objectContaining({ reason: "media" }));
 			expect(view.state.volume).toBe(1);
 			vi.advanceTimersByTime(SETTLE_MS - 1);
 			expect(video.volume).toBe(0.2);
@@ -123,6 +137,25 @@ describe("playback settings", () => {
 			expect(video.volume).toBe(1);
 		} finally {
 			view.unmount();
+		}
+	});
+
+	it("leaves the volume to a device that keeps it, like an iPhone, without telling it as a change", async () => {
+		const volume = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume");
+		Object.defineProperty(HTMLMediaElement.prototype, "volume", { configurable: true, get: () => 1, set: () => {} });
+		try {
+			const { view, changes, video } = mountPlayer({ defaultVolume: 0.3 });
+			try {
+				expect(view.state.volume).toBe(1);
+				await view.click(view.part("mute") as HTMLElement);
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				expect(video.muted).toBe(true);
+				expect(changes).toEqual([["muted", true, "press"]]);
+			} finally {
+				view.unmount();
+			}
+		} finally {
+			if (volume) Object.defineProperty(HTMLMediaElement.prototype, "volume", volume);
 		}
 	});
 
