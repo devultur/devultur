@@ -34,10 +34,16 @@ interface Watched {
 export function createScrollFollow() {
 	let heldUntil = 0;
 	return {
+		/** The viewer moved through the lines another way: a press (like on the scrollbar), keys or focus. */
 		hold: () => {
 			heldUntil = Date.now() + FOLLOW_PAUSE_MS;
 		},
 		attach: (root: HTMLElement, watched: Watched) => {
+			// Scrolling the list on its own: passive, so the scroll never waits on the page's script.
+			const hold = () => {
+				heldUntil = Date.now() + FOLLOW_PAUSE_MS;
+			};
+			for (const type of ["wheel", "touchmove"]) root.addEventListener(type, hold, { passive: true });
 			let frame = 0;
 			// Once the adapter has marked the line, and unless the viewer moved the view a moment ago.
 			const revealSoon = (behavior: Behavior) => {
@@ -60,6 +66,7 @@ export function createScrollFollow() {
 				isNewList = false;
 			});
 			return () => {
+				for (const type of ["wheel", "touchmove"]) root.removeEventListener(type, hold);
 				cancelAnimationFrame(frame);
 				stopWatching();
 			};

@@ -192,6 +192,20 @@ describe("transcript scrolling", () => {
 		}
 	});
 
+	it("listens to wheel and touch scrolling passively, so they never wait on it", () => {
+		const listen = vi.spyOn(HTMLElement.prototype, "addEventListener");
+		const view = mount(transcript, { cues: LINES }, MARKUP);
+		try {
+			const scrolling = listen.mock.calls.filter(([type]) => type === "wheel" || type === "touchmove");
+			expect(scrolling.map(([type, , options]) => [type, options])).toEqual([
+				["wheel", { passive: true }],
+				["touchmove", { passive: true }],
+			]);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("leaves the view alone after a press on it, like dragging its scrollbar", async () => {
 		const controller = createTranscriptController();
 		const view = mount(transcript, { cues: LINES, currentTime: 0, controller }, MARKUP);
@@ -231,6 +245,10 @@ describe("transcript with an agent", () => {
 			const byIndex = await agent.act({ steps: [{ ref: "Transcript", action: "seekToCue", args: [0] }] });
 			expect(byIndex).toMatchObject({ ok: true });
 			expect(onSeek).toHaveBeenLastCalledWith(0);
+			// The value the snapshot lists, as text.
+			const byValue = await agent.act({ steps: [{ ref: "Transcript", action: "seekToCue", args: ["1"] }] });
+			expect(byValue).toMatchObject({ ok: true });
+			expect(onSeek).toHaveBeenLastCalledWith(4);
 		} finally {
 			view.unmount();
 		}

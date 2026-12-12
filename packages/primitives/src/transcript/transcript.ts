@@ -69,11 +69,9 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 				"data-loading": flag(state.isLoading),
 			}),
 			// The viewer reading on their own: the line playing doesn't pull the view away for a while. A press covers
-			// dragging the scrollbar.
+			// dragging the scrollbar; wheel and touch scrolling are held from `attachRoot`, with passive listeners.
 			on: {
 				pointerdown: (_event, { api }) => api.internal.hold(),
-				wheel: (_event, { api }) => api.internal.hold(),
-				touchmove: (_event, { api }) => api.internal.hold(),
 				keydown: (_event, { api }) => api.internal.hold(),
 				focusin: (_event, { api }) => api.internal.hold(),
 			},
@@ -83,7 +81,7 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 			props: { value: "number" },
 			role: "button",
 			focus: "native",
-			press: ({ api, props }) => api.seekToCue(props.value),
+			press: ({ api, props }) => api.internal.choose(props.value),
 			state: (state, { props }) => cueStateOf(state, props.value),
 			attrs: (state, { props }) => ({
 				type: "button",

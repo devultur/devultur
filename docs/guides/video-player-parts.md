@@ -250,8 +250,10 @@ const [player] = useState(() => createVideoPlayerController());
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
 them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
-the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`, and no `state` (the parts
-hand theirs to a function as `children` or `className`).
+the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. Its state is `getState()`
+(undefined until the player is on the page), `subscribe(listener)` calls back on every change, and `cuesFor(locale)`
+gives a track's cues from the file its captions load; the parts hand theirs to a function as `children` or
+`className`.
 
 ## Show a Transcript
 
@@ -277,10 +279,10 @@ function Lesson({ playlist }: { playlist: string }) {
 }
 ```
 
-It shows the captions the player shows, else its first track; `locale` picks one. It reads them from the file the
-player loads for its captions, with the same credentials and once per URL, so a transcript costs no second request
-for the captions on screen. Without a player, give it `cues` (`{ start, end, text }`, in seconds), `currentTime` and
-`onSeek(seconds)`, and it follows those instead.
+It shows the captions the player shows, else the ones it showed last, else its first track; `locale` picks one. It
+reads them from the file the player loads for its captions, with the same credentials and once per URL, so a
+transcript costs no second request for the captions on screen. Without a player, give it `cues` (`{ start, end, text
+}`, in seconds), `currentTime` and `onSeek(seconds)`, and it follows those instead.
 
 Give it a height (`h-96`, `max-height`, a grid row): it scrolls its own lines and never the page, and after the
 viewer scrolls, drags its scrollbar, uses the arrow keys or focuses a line, it leaves the view alone for 3 seconds
@@ -305,8 +307,8 @@ background. A function as `children` replaces the lines, and one on `TranscriptC
 ```
 
 An agent sees the line playing (`active`) and the lines as the transcript's items, by index and as `0:04 text`:
-listed when there are 10 or fewer, counted otherwise. `seekToCue` takes an index or a line's text and seeks there;
-`createTranscriptController()` does the same from your code.
+listed when there are 10 or fewer, counted otherwise. `seekToCue` takes an index or a line's label (`0:04 text`) and
+seeks there; `createTranscriptController()` does the same from your code with an index.
 
 ## Let an Agent Use It
 

@@ -147,6 +147,59 @@ describe("Transcript next to a player", () => {
 	});
 });
 
+describe("Transcript as the player's captions change", () => {
+	it("shows the new file's lines when a track's URL changes", async () => {
+		vi.stubGlobal("fetch", async (url: string) => {
+			const text = url.includes("v=2") ? "Nuevo" : "Viejo";
+			return new Response(`WEBVTT\n\n00:00:00.000 --> 00:00:04.000\n${text}\n`, { status: 200 });
+		});
+		const player = createVideoPlayerController();
+		const Lesson = ({ version }: { version: number }) => (
+			<>
+				<VideoPlayer
+					src={SRC}
+					captions={[{ locale: "es", label: "Español", src: `https://cdn.example.com/es.vtt?v=${version}` }]}
+					defaultCaption="es"
+					controller={player}
+				>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+				<Transcript player={player} />
+			</>
+		);
+		const view = render(<Lesson version={1} />);
+		await act(settle);
+		expect(lineTexts()).toEqual(["0:00 Viejo"]);
+
+		view.rerender(<Lesson version={2} />);
+		await act(settle);
+		expect(lineTexts()).toEqual(["0:00 Nuevo"]);
+	});
+
+	it("starts from a new player's own captions, not the ones the last player showed", async () => {
+		const first = createVideoPlayerController();
+		const second = createVideoPlayerController();
+		const Two = ({ followed }: { followed: VideoPlayerController }) => (
+			<>
+				<VideoPlayer src={SRC} captions={CAPTIONS} defaultCaption="en" controller={first}>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+				<VideoPlayer src={SRC} captions={CAPTIONS} controller={second}>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+				<Transcript player={followed} />
+			</>
+		);
+		const view = render(<Two followed={first} />);
+		await act(settle);
+		expect(lineTexts()).toEqual(["0:00 Hello", "0:04 world"]);
+
+		view.rerender(<Two followed={second} />);
+		await act(settle);
+		expect(lineTexts()).toEqual(["0:00 Hola", "0:04 mundo"]);
+	});
+});
+
 // The English file waits until the test answers it; the Spanish one comes at once.
 function holdEnglish() {
 	let answer = () => {};

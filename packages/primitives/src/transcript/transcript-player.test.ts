@@ -256,6 +256,26 @@ describe("transcript following a player", () => {
 		}
 	});
 
+	it("does nothing when a line is pressed after its player left, rather than throwing", async () => {
+		stubVttFetch();
+		const errors: unknown[] = [];
+		const onError = (event: ErrorEvent) => errors.push(event.error);
+		window.addEventListener("error", onError);
+		const { player, shown, lines } = mountBoth();
+		try {
+			player.setCaptions("es");
+			await shown.settle();
+			shown.unmount();
+			await lines.click(lines.part("cue", "1") as HTMLElement);
+
+			expect(errors).toEqual([]);
+			expect(isActive(lines, 1)).toBe(false);
+		} finally {
+			window.removeEventListener("error", onError);
+			lines.unmount();
+		}
+	});
+
 	it("shows no lines while its player hasn't come", () => {
 		const waiting = mount(transcript, { player: createVideoPlayerController() }, "<root></root>");
 		expect(waiting.state).toMatchObject({ cues: [], locale: null, active: -1, isLoading: false });

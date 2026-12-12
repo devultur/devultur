@@ -8,7 +8,7 @@ import { createScrollFollow } from "./scroll";
 import { lineAt, plainLine, resolveTranscriptLabels, type TranscriptOptions, type TranscriptState } from "./state";
 
 export interface TranscriptApi {
-	/** Seeks to the start of line `index` (0 is the first). */
+	/** Seeks to the start of line `index` (0 is the first). Throws when its player isn't on the page. */
 	seekToCue: (index: number) => void;
 	/** For the parts and the agent bridge. Not for apps. */
 	internal: {
@@ -17,6 +17,8 @@ export interface TranscriptApi {
 		hold: () => void;
 		/** Each line as an agent names it: its index, and its start and text. */
 		items: () => { value: number; label: string }[];
+		/** A line pressed: it seeks, or does nothing while the player it follows is away. */
+		choose: (index: number) => void;
 	};
 }
 
@@ -74,8 +76,10 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		const key = track ? `${track.locale} ${track.src}` : null;
 		const isShowing = track !== undefined && state.caption === track.locale && state.cues.length > 0;
 		const { isLoading, cues } = store.get();
-		// The same track: only the player starting to show it, while its file loads or after it failed, changes the lines.
-		if (key === shownTrack && !(isShowing && (isLoading || cues.length === 0))) return;
+		// The same track keeps its lines until the player shows other ones for it: while its file loads, after it
+		// failed, or once a new file for it arrives.
+		if (key === shownTrack && !isShowing) return;
+		if (key === shownTrack && !isLoading && state.cues === cues) return;
 		shownTrack = key;
 		if (!track) {
 			request++;
@@ -88,6 +92,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 
 	const follow = () => {
 		unfollow();
+		lastCaption = null;
 		unfollow = () => {};
 		shownTrack = undefined;
 		request++;
@@ -132,13 +137,15 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 	});
 	context.onDestroy(() => unfollow());
 
-	return {
-		seekToCue: (index) => {
+	const api: TranscriptApi = {
+		seekToCue: (asked) => {
 			const { cues } = store.get();
+			// The agent bridge lists a line's index as text, and passes it back that way.
+			const index = typeof asked === "string" && /^\d+$/.test(asked) ? Number(asked) : asked;
 			const cue = Number.isInteger(index) ? cues[index] : undefined;
 			if (!cue) {
 				const offered = cues.length > 0 ? `0 to ${cues.length - 1}` : "none";
-				throw new Error(`No line ${index}. Lines: ${offered}.`);
+				throw new Error(`No line ${asked}. Lines: ${offered}.`);
 			}
 			const { player, onSeek } = context.options();
 			if (player && !player.getState()) throw new Error("The transcript's player isn't on the page: nothing to seek.");
@@ -167,8 +174,14 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 				};
 			},
 			hold: scroll.hold,
+			choose: (index) => {
+				const { player } = context.options();
+				if (player && !player.getState()) return;
+				api.seekToCue(index);
+			},
 			items: () =>
 				store.get().cues.map((cue, index) => ({ value: index, label: `${formatTime(cue.start)} ${plainLine(cue)}` })),
 		},
 	};
+	return api;
 }

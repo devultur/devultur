@@ -18,7 +18,10 @@ export interface TranscriptOptions {
 	 * playing, its captions give the lines, and choosing a line seeks it.
 	 */
 	player?: VideoPlayerController;
-	/** Whose captions it shows. Default: the ones the player shows, else its first track. */
+	/**
+	 * Whose captions it shows. Default: the ones the player shows, else the ones it showed last, else its first
+	 * track.
+	 */
 	locale?: string;
 	/** Without a player: the lines it shows, … */
 	cues?: VttCue[];
