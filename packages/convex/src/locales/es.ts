@@ -1,9 +1,13 @@
 // Spanish messages for Devultur errors (`describeDevulturError(error, devulturErrorLabels)`), attachment labels
 // (`<AttachmentCard labels={attachmentLabels} />`), previews (`<PdfPreviewProvider labels={previewLabels}>`), the
 // library's (`<MediaLibrary labels={mediaLibraryLabels} />`), the media picker's
-// (`<MediaPicker labels={mediaPickerLabels} />`) and the video player's (`<VideoPlayer labels={videoPlayerLabels} />`).
+// (`<MediaPicker labels={mediaPickerLabels} />`), the video player's (`<VideoPlayer labels={videoPlayerLabels} />`),
+// the transcript's (`<Transcript labels={transcriptLabels} />`) and the upload zone's
+// (`<UploadZone labels={uploadZoneLabels} />`).
 // Informal «tú»; `@devultur/convex/locales/es-formal` has «usted».
 import type { VideoPlayerLabels } from "@devultur/react";
+import type { TranscriptLabels } from "@devultur/react/transcript";
+import type { UploadZoneLabels } from "@devultur/react/upload-zone";
 import { type AttachmentKind, type AttachmentLabels, formatDuration, formatFileSize } from "../attachment-labels";
 import type { DevulturErrorLabels } from "../error-labels";
 import { describeDevulturError, formatBytes, formatDate, labelText } from "../error-labels";
@@ -220,4 +224,26 @@ export const videoPlayerLabels: VideoPlayerLabels = {
 	speedNormal: "Normal",
 	fullscreen: "Pantalla completa",
 	exitFullscreen: "Salir de pantalla completa",
+};
+
+export const transcriptLabels: TranscriptLabels = { transcript: "Transcripción" };
+
+export const uploadZoneLabels: UploadZoneLabels = {
+	uploads: "Archivos",
+	dropzone: "Suelta archivos aquí, o",
+	browse: "Elige archivos",
+	queued: "En espera",
+	uploading: "Subiendo",
+	done: "Subido",
+	failed: "Falló",
+	canceled: "Cancelado",
+	cancel: "Cancelar",
+	retry: "Reintentar",
+	remove: "Quitar",
+	cancelFile: (name) => `Cancelar la subida de ${name}`,
+	retryFile: (name) => `Reintentar la subida de ${name}`,
+	removeFile: (name) => `Quitar ${name}`,
+	progressFile: (name) => `Subiendo ${name}`,
+	uploaded: (name) => `${name} se subió.`,
+	uploadFailed: (name) => `No se pudo subir ${name}.`,
 };

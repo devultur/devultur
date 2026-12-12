@@ -140,9 +140,10 @@
 		list-style: none;
 	}
 
+	/* A line: its name, status and buttons in a row, and its progress under them while it runs. */
 	[data-slot="upload-zone-item"] {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0.375rem 0.75rem;
 		padding: 0.5rem 0.75rem;
@@ -167,12 +168,11 @@
 
 		> [data-name="upload-zone-actions"] {
 			display: flex;
-			grid-column: 1 / -1;
-			justify-content: end;
 			gap: 0.25rem;
 		}
 
-		[data-slot="progress"] {
+		> [data-slot="upload-zone-progress"] {
+			grid-row: 2;
 			grid-column: 1 / -1;
 		}
 

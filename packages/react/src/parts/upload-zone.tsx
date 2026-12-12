@@ -138,11 +138,11 @@ type LineProps<T extends "div" | "button"> = { value?: string } & PartProps<T, U
 
 const lineContent = (upload: UploadZoneItemState) => (
 	<>
-		<span data-name="upload-zone-name">{upload.name}</span>
+		<span data-name="upload-zone-name">{upload.name}</span>{" "}
 		<span data-name="upload-zone-status">
 			{upload.status === "uploading" ? `${upload.percent}%` : upload.labels[upload.status]}
 			{` · ${formatFileSize(upload.size)}`}
-		</span>
+		</span>{" "}
 		<UploadZoneProgress />
 		<span data-name="upload-zone-actions">
 			<UploadZoneCancel />
