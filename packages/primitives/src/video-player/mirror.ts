@@ -49,7 +49,19 @@ export function createVideoMirror(mirror: MirrorOptions) {
 	};
 
 	/** Follows `element` until the returned function is called. */
-	return function follow(element: HTMLVideoElement) {
+	return {
+		/** A new source: its own `initialTime` applies, even on one it applied to before another without one. */
+		forgetInitialTime: () => {
+			initialTimeSource = undefined;
+		},
+		/** Follows `element` until the returned function is called. A new element starts at 0: `initialTime` applies. */
+		follow: (element: HTMLVideoElement) => {
+			initialTimeSource = undefined;
+			return followElement(element);
+		},
+	};
+
+	function followElement(element: HTMLVideoElement) {
 		const handlers: Record<string, () => void> = {
 			play: () => {
 				store.set({ playing: true });
@@ -93,5 +105,5 @@ export function createVideoMirror(mirror: MirrorOptions) {
 		return () => {
 			for (const [type, handler] of Object.entries(handlers)) element.removeEventListener(type, handler);
 		};
-	};
+	}
 }
