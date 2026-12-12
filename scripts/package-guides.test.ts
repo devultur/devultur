@@ -32,7 +32,7 @@ describe("the guides a package ships", () => {
 			throw new Error(`packages/${name}/docs is written by its build: run \`pnpm build\` first`);
 		const guides = guidesOf(name);
 
-		expect(readdirSync(docsDir).sort()).toEqual(guides.map((guide) => `${guide}.md`));
+		expect(readdirSync(docsDir).sort()).toEqual(guides.map((guide) => `${guide}.md`).sort());
 		for (const guide of guides) {
 			const source = readFileSync(join(ROOT, "docs", "guides", `${guide}.md`), "utf8");
 			expect(readFileSync(join(docsDir, `${guide}.md`), "utf8")).toBe(shippedGuide(source, guides));

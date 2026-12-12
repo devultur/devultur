@@ -23,5 +23,14 @@ export { parseStoryboardVtt, type StoryboardCue, storyboardCueAt, withStoryboard
 export { formatTime } from "./time";
 export type { CaptionTrack, QualityLevel, VideoPlayerError } from "./types";
 export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
+export {
+	createVideoPlayerController,
+	VIDEO_PLAYBACK_RATES,
+	type VideoPlayerApi,
+	type VideoPlayerController,
+	type VideoPlayerOptions,
+	type VideoPlayerState,
+	videoPlayer,
+} from "./video-player/video-player";
 export { defaultVideoPlayerLabels, resolveVideoPlayerLabels, type VideoPlayerLabels } from "./video-player-labels";
 export { formatCueTime, parseVtt, type VttCue } from "./vtt-parser";
