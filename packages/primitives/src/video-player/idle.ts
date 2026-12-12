@@ -19,7 +19,10 @@ export function createIdleTimer(store: Store) {
 		wake: () => {
 			stop();
 			if (store.get().idle) store.set({ idle: false });
-			if (store.get().playing) timer = setTimeout(() => store.set({ idle: true }), IDLE_TIMEOUT_MS);
+			if (!store.get().playing) return;
+			timer = setTimeout(() => {
+				if (store.get().playing) store.set({ idle: true });
+			}, IDLE_TIMEOUT_MS);
 		},
 		/** The pointer left: while playing, hide them now. */
 		sleep: () => {

@@ -8,7 +8,7 @@ import { createIdleTimer } from "./idle";
 import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
 import { createMetricsControl } from "./metrics";
 import { createVideoMirror } from "./mirror";
-import { shortcutFor } from "./shortcuts";
+import { isHeldToggle, shortcutFor } from "./shortcuts";
 import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 import { createStoryboardPreviews } from "./storyboard-previews";
 
@@ -111,10 +111,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		source?.detach();
 		source = null;
 		stopResuming();
+		idle.stop();
 		// Nothing of the previous source carries over: loading another stops the element without the events that would
-		// say so, and its renditions, choice of one and error belong to it.
+		// say so (the controls show again), and its renditions, choice of one and error belong to it.
 		store.set({
 			playing: false,
+			idle: false,
 			currentTime: resumeFrom,
 			duration: 0,
 			buffered: 0,
@@ -286,10 +288,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				const shortcut = shortcutFor(event);
 				if (!shortcut) return;
 				event.preventDefault();
+				if (isHeldToggle(event)) return;
 				const { currentTime, volume } = store.get();
 				if (shortcut.action === "seekBy") api.seek(currentTime + shortcut.seconds);
 				else if (shortcut.action === "volumeBy") api.setVolume(volume + shortcut.amount);
-				else void api[shortcut.action]();
+				// Fullscreen the browser refuses (a frame without `allow="fullscreen"`) leaves the player as it was.
+				else Promise.resolve(api[shortcut.action]()).catch(ignore);
 			},
 		},
 	};
