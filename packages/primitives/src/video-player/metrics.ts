@@ -62,8 +62,12 @@ export function attachPlaybackMetrics(
 		playing: () => collector.handlePlaying(now()),
 		waiting: () => collector.handleWaiting(now()),
 		pause: () => collector.handlePause(now()),
-		// Another file in the same view (its URL's token changed): loading it stops playback without a pause.
-		emptied: () => collector.handlePause(now()),
+		// Another file in the same view (its URL's token changed): loading it stops playback without a pause, and a seek
+		// in flight without its `seeked`.
+		emptied: () => {
+			collector.handlePause(now());
+			collector.handleSeeked();
+		},
 		seeking: () => collector.handleSeeking(now()),
 		seeked: () => collector.handleSeeked(),
 		timeupdate: () => collector.handleTimeUpdate(video.currentTime, video.duration),

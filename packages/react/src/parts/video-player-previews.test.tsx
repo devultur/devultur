@@ -125,6 +125,37 @@ describe("video player previews and metrics", () => {
 		expect(urls).toEqual(["https://storyboards.elsewhere.example/storyboard.vtt"]);
 	});
 
+	it("waits for the video's URL to load the storyboard, then sends the credentials only on its origin", async () => {
+		const urls = stubFetch();
+		const view = renderPlayer({ src: undefined, storyboard: STORYBOARD, token: "viewer-token" });
+		await act(settle);
+		expect(urls).toEqual([]);
+
+		view.rerender(
+			<VideoPlayer src={SRC} storyboard={STORYBOARD} token="viewer-token">
+				<VideoPlayerVideo />
+				<VideoPlayerSeek />
+			</VideoPlayer>,
+		);
+		await act(settle);
+		expect(urls).toEqual([`${STORYBOARD}?token=viewer-token`]);
+	});
+
+	it("loads a storyboard elsewhere once the video's URL comes, without the credentials", async () => {
+		const urls = stubFetch();
+		const elsewhere = "https://storyboards.elsewhere.example/storyboard.vtt";
+		const view = renderPlayer({ src: undefined, storyboard: elsewhere, token: "viewer-token" });
+		await act(settle);
+		view.rerender(
+			<VideoPlayer src={SRC} storyboard={elsewhere} token="viewer-token">
+				<VideoPlayerVideo />
+				<VideoPlayerSeek />
+			</VideoPlayer>,
+		);
+		await act(settle);
+		expect(urls).toEqual([elsewhere]);
+	});
+
 	it("loads the storyboard once when only the token in the video's URL changes", async () => {
 		const urls = stubFetch();
 		const view = renderPlayer({ src: `${SRC}?token=first`, storyboard: STORYBOARD });

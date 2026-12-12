@@ -81,6 +81,18 @@ describe("attachPlaybackMetrics", () => {
 		}
 	});
 
+	it("counts stalls again after a file swap that cut a seek short", () => {
+		const beacons = stubBeacons();
+		const video = document.createElement("video");
+		const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+		for (const type of ["play", "playing", "seeking", "emptied", "playing", "waiting"]) {
+			video.dispatchEvent(new Event(type));
+		}
+		metrics?.detach();
+
+		expect(beacons).toEqual([expect.objectContaining({ rebufferCount: 1 })]);
+	});
+
 	it("stops following hls.js when it goes, and counts the element's errors again", () => {
 		const beacons = stubBeacons();
 		const video = document.createElement("video");

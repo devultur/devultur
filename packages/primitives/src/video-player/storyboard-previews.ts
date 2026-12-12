@@ -38,7 +38,8 @@ export function createStoryboardPreviews(context: Context) {
 		else clear();
 		const options = context.options();
 		const { storyboard, token, sessionSecret } = options;
-		if (!isAttached || !storyboard) return;
+		// Without the video's URL there's no telling whether the storyboard may have the credentials: it waits for it.
+		if (!isAttached || !storyboard || !options.src) return;
 		const access = isTrusted(options) ? { token, sessionSecret } : {};
 		const current = new AbortController();
 		request = current;
@@ -72,7 +73,8 @@ export function createStoryboardPreviews(context: Context) {
 			// origin, and so what the storyboard is sent.
 			const isNewTrust = isTrusted(options) !== isTrusted(previous);
 			const isNewAccess = options.token !== previous.token || options.sessionSecret !== previous.sessionSecret;
-			if (options.storyboard !== previous.storyboard) load();
+			const isFirstSource = !previous.src && Boolean(options.src);
+			if (options.storyboard !== previous.storyboard || isFirstSource) load();
 			else if (isNewAccess || isNewTrust) load({ isRefresh: true });
 		},
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves. */
