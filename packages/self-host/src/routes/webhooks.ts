@@ -1,7 +1,7 @@
 import { type MediaEvent, MediaEventName, signWebhook } from "@devultur/core";
 import { type Context, Hono } from "hono";
 import { isTranscodeWebhookAuthorized, KV_JOB_TTL_SECONDS, KvPrefix } from "../helpers";
-import { emitProcessingEvent, webhookTargetFor } from "../media-events/emit";
+import { emitProcessingEvent, signingTargetFor } from "../media-events/emit";
 import { readJobTarget } from "../media-events/job-target";
 import type { WebhookTarget } from "../media-events/target";
 import { markTranscodeCompleted } from "../object-lock/transcode-marker";
@@ -73,7 +73,7 @@ webhooks.post("/transcode", async (context) => {
 	const outputBaseUrl = await loadOutputBaseUrl(context.env.MEDIA_KV, body.videoId, new URL(context.req.url).origin);
 	const clientEvent = withClientStoryboard(withoutOperatorFields(withOutputUrls(body, outputBaseUrl)));
 
-	await forwardToClientWebhook(clientEvent, webhookData, webhookTargetFor(context, jobTarget));
+	await forwardToClientWebhook(clientEvent, webhookData, await signingTargetFor(context, jobTarget));
 	// Also to the media webhook, when it opted in to the event's type.
 	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, eventTarget);
 

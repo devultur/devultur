@@ -18,7 +18,7 @@ import {
 	storageKey,
 } from "../helpers";
 import { isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
-import { emitProcessingEvent, webhookTargetFor } from "../media-events/emit";
+import { emitProcessingEvent, signingTargetFor } from "../media-events/emit";
 import { captionConflictResponse, prepareCaptionWrites } from "../object-lock/caption-writes";
 import { getRequestState } from "../request-state";
 import type {
@@ -232,7 +232,7 @@ captions.post("/", async (context) => {
 	const filename = body.key.split("/").pop() ?? "audio.mp4";
 	const webhookData = await resolveCaptionsWebhook(context, videoId, body.callbackUrl);
 	// Signed with the request's webhook, the one its `captions.*` events go to.
-	const signingTarget = webhookTargetFor(context);
+	const signingTarget = await signingTargetFor(context);
 
 	// If the raw is encrypted at rest (L4), reading it straight from R2 gives CIPHERTEXT → Groq would transcribe garbage.
 	// We decrypt it here (same pattern as delivery) before transcribing. Transcode doesn't suffer this
