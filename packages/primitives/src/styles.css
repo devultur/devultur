@@ -171,7 +171,7 @@
 			gap: 0.25rem;
 		}
 
-		> [data-slot="upload-zone-progress"] {
+		> [data-slot="upload-zone-item-progress"] {
 			grid-row: 2;
 			grid-column: 1 / -1;
 		}
@@ -187,12 +187,16 @@
 			height: 100%;
 			background: var(--dvltr-upload-accent, currentColor);
 			transition: width 0.2s ease-out;
+
+			@media (prefers-reduced-motion: reduce) {
+				transition: none;
+			}
 		}
 	}
 
-	[data-slot="upload-zone-cancel"],
-	[data-slot="upload-zone-retry"],
-	[data-slot="upload-zone-remove"] {
+	[data-slot="upload-zone-item-cancel"],
+	[data-slot="upload-zone-item-retry"],
+	[data-slot="upload-zone-item-remove"] {
 		padding: 0.125rem 0.375rem;
 		border: 0;
 		border-radius: calc(var(--dvltr-radius) / 3);

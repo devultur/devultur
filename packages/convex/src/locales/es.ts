@@ -229,6 +229,7 @@ export const videoPlayerLabels: VideoPlayerLabels = {
 export const transcriptLabels: TranscriptLabels = { transcript: "Transcripción" };
 
 export const uploadZoneLabels: UploadZoneLabels = {
+	zone: "Subida de archivos",
 	uploads: "Archivos",
 	dropzone: "Suelta archivos aquí, o",
 	browse: "Elige archivos",
@@ -244,6 +245,7 @@ export const uploadZoneLabels: UploadZoneLabels = {
 	retryFile: (name) => `Reintentar la subida de ${name}`,
 	removeFile: (name) => `Quitar ${name}`,
 	progressFile: (name) => `Subiendo ${name}`,
-	uploaded: (name) => `${name} se subió.`,
-	uploadFailed: (name) => `No se pudo subir ${name}.`,
+	uploaded: (names) => (names.length === 1 ? `${names[0]} se subió.` : `Se subieron ${names.length} archivos.`),
+	uploadFailed: (names) =>
+		names.length === 1 ? `No se pudo subir ${names[0]}.` : `No se pudieron subir ${names.length} archivos.`,
 };

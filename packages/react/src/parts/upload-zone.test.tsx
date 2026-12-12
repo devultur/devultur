@@ -3,7 +3,9 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
+import { Field } from "@ui-sdk/react/field";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "../agent";
 import { UploadZone, UploadZoneItem, UploadZoneList, UploadZoneTrigger } from "./upload-zone";
 
 // A PUT the test drives: it waits until the test reports its progress and finishes it.
@@ -104,6 +106,28 @@ describe("UploadZone", () => {
 		expect(onReject.mock.calls[0]?.[0]).toMatchObject([{ reasons: ["too-many-files"] }]);
 	});
 
+	it("replaces the file even with `maxFiles={1}`, without `multiple`", async () => {
+		const onReject = vi.fn();
+		render(<UploadZone getUploadUrl={getUploadUrl} maxFiles={1} onReject={onReject} />);
+		await choose(fileNamed("old.png"));
+		await choose(fileNamed("new.png"));
+
+		expect(onReject).not.toHaveBeenCalled();
+		expect(lineTexts()).toHaveLength(1);
+		expect(lineTexts()[0]).toContain("new.png");
+		expect(DrivenXhr.sent).toHaveLength(2);
+	});
+
+	it("takes its disabled state from a ui-sdk Field around it", async () => {
+		render(
+			<Field disabled>
+				<UploadZone getUploadUrl={getUploadUrl} />
+			</Field>,
+		);
+		expect((screen.getByRole("button", { name: "Browse files" }) as HTMLButtonElement).disabled).toBe(true);
+		expect(screen.getByRole("group", { name: "File upload" }).hasAttribute("data-disabled")).toBe(true);
+	});
+
 	it("replaces the file in the zone with a new one, without `multiple`", async () => {
 		render(<UploadZone getUploadUrl={getUploadUrl} />);
 		await choose(fileNamed("old.png"));
@@ -149,6 +173,23 @@ describe("UploadZone", () => {
 			"b.png: uploading",
 		]);
 		expect(document.querySelector(".zone")?.getAttribute("data-uploading")).toBe("");
+	});
+
+	it("lets go of its files when its file input does, like an agent clearing it", async () => {
+		const agent = createAgent();
+		render(<UploadZone getUploadUrl={getUploadUrl} multiple />);
+		await choose(fileNamed("a.png"), fileNamed("b.png"));
+		const input = agent.snapshot().find((component) => component.component === "file-input");
+
+		// The bridge checks the change took, so React renders as in a browser here, outside `act`.
+		const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+		environment.IS_REACT_ACT_ENVIRONMENT = false;
+		const result = await agent.act({ steps: [{ ref: input?.ref ?? "", action: "clear", args: [] }] }).finally(() => {
+			environment.IS_REACT_ACT_ENVIRONMENT = true;
+		});
+		expect(result).toMatchObject({ ok: true });
+		expect(DrivenXhr.sent.every((put) => put.isAborted)).toBe(true);
+		expect(lineTexts()).toEqual([]);
 	});
 
 	it("takes no files while disabled", async () => {

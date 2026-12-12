@@ -40,13 +40,13 @@ Or compose the parts:
 import {
   formatFileSize,
   UploadZone,
-  UploadZoneCancel,
+  UploadZoneItemCancel,
   UploadZoneDropzone,
   UploadZoneItem,
   UploadZoneList,
-  UploadZoneProgress,
-  UploadZoneRemove,
-  UploadZoneRetry,
+  UploadZoneItemProgress,
+  UploadZoneItemRemove,
+  UploadZoneItemRetry,
   UploadZoneTrigger,
 } from "@devultur/react/upload-zone";
 
@@ -61,10 +61,10 @@ import {
         <>
           <span>{name}</span>
           <span>{status === "failed" ? error : `${percent}% of ${formatFileSize(size)}`}</span>
-          <UploadZoneProgress />
-          <UploadZoneCancel />
-          <UploadZoneRetry />
-          <UploadZoneRemove />
+          <UploadZoneItemProgress />
+          <UploadZoneItemCancel />
+          <UploadZoneItemRetry />
+          <UploadZoneItemRemove />
         </>
       )}
     </UploadZoneItem>
@@ -88,14 +88,18 @@ import {
 - **`UploadZoneItem`** is one upload, with `data-status`: `queued`, `uploading`, `done`, `failed` or `canceled`.
   - A function as `children` gets `{ id, name, size, type, status, percent, key, error, file, isActive, labels }`.
   - `file` is there for a preview: create an object URL and revoke it when the item goes.
-- **`UploadZoneProgress`** is ui-sdk's `Progress`, named for its file. It shows while the upload waits or runs.
-- **`UploadZoneCancel`** stops the upload and keeps it listed; it shows while the upload waits or runs.
-- **`UploadZoneRetry`** uploads it again with a new URL, since a pre-signed one may have expired. It shows once the
+- **`UploadZoneItemProgress`** is ui-sdk's `Progress`, named for its file. It shows while the upload waits or runs.
+- **`UploadZoneItemCancel`** stops the upload and keeps it listed; it shows while the upload waits or runs.
+- **`UploadZoneItemRetry`** uploads it again with a new URL, since a pre-signed one may have expired. It shows once the
   upload failed or was canceled.
-- **`UploadZoneRemove`** takes it out of the list, canceling it if it runs. A stored file stays stored.
+- **`UploadZoneItemRemove`** takes it out of the list, canceling it if it runs. A stored file stays stored.
 
-The buttons are named for their file ("Cancel uploading photo.png"). When an upload ends, screen readers hear it
-("photo.png uploaded.", "photo.png failed to upload.").
+The buttons are named for their file ("Cancel uploading photo.png"). When one leaves with focus, focus moves on:
+from Cancel to Retry and back, and from a removed line to the line that took its place, else the one before it, else
+the picker button. Screen readers hear uploads as they end, the ones that end together in one message ("3 files
+uploaded. photo.png failed to upload."), a failure interrupting.
+
+Inside a ui-sdk `Field`, a disabled field disables the zone and its file input together.
 
 ## Style It
 
@@ -110,13 +114,13 @@ by default) and `--dvltr-upload-error` sets a failed line and a drop the zone wo
 
 | Part | Selector | State |
 | --- | --- | --- |
-| Zone | `[data-slot="upload-zone"]` | `data-uploading`, `data-disabled` |
+| Zone | `[data-slot="upload-zone"]`, a group named `labels.zone` | `data-uploading`, `data-disabled` |
 | Drop zone | `[data-slot="file-input-dropzone"]` | `data-dragging`, `data-drag-accept`, `data-drag-reject` |
 | Picker button | `[data-slot="file-input-trigger"]` | `data-disabled` |
 | List | `[data-slot="upload-zone-list"]` | |
 | Line | `[data-slot="upload-zone-item"]` | `data-status`, `aria-busy` while uploading |
-| Progress | `[data-slot="upload-zone-progress"]`, then ui-sdk's `progress-track` and `progress-indicator` | |
-| Buttons | `[data-slot="upload-zone-cancel"]`, `…-retry`, `…-remove` | `disabled` |
+| Progress | `[data-slot="upload-zone-item-progress"]`, then ui-sdk's `progress-track` and `progress-indicator` | |
+| Buttons | `[data-slot="upload-zone-item-cancel"]`, `…-item-retry`, `…-item-remove` | `disabled` |
 
 Every part takes `className`, `style` and `render`, like ui-sdk's.
 
@@ -134,13 +138,16 @@ const [uploads] = useState(() => createUploadZoneController());
 ```
 
 It has `add(files)`, `cancel(id)`, `retry(id)`, `remove(id)`, `clear()`, `getState()` and `subscribe(listener)`.
-A badge elsewhere on the page can count the uploads still running from `getState().uploads`.
+A badge elsewhere on the page can count the uploads still running from `getState()?.uploads`; how far each one got is
+`getState()?.progress[id]`, 0 to 100. `getState()` is undefined until the zone is on the page, and `subscribe` also
+calls back as the zone comes and goes. While the zone is disabled, its changes throw.
 
 ## Let an Agent Use It
 
-With ui-sdk's agent bridge (`createAgent()` from `@devultur/react/agent`), `agent.snapshot()` lists the zone with every
-upload's `id`, `name`, `status` and `percent`. An agent can `cancel`, `retry` and `remove` one by its id. It can't
-add files: a browser only opens the file picker for a person's own click.
+With ui-sdk's agent bridge (`createAgent()` from `@devultur/react/agent`), `agent.snapshot()` lists the zone, named
+by `labels.zone`, with every upload's `id`, `name` and `status`, and `progress` by id. An agent can `cancel`,
+`retry` and `remove` one by its id. It can't add files: a browser only opens the file picker for a person's own
+click.
 
 ```ts
 await agent.act({ steps: [{ ref: "c3", action: "retry", args: ["upload-2"] }] });

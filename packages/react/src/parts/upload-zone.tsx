@@ -1,16 +1,18 @@
 "use client";
 
-import * as React from "react";
 // The upload zone as parts: `@devultur/primitives`' uploadZone rendered in React. ui-sdk's file input takes the files
-// (the picker, drops, pastes, `accept` and size checks, announcements) and hands them to the zone, which uploads each
-// one; ui-sdk's progress shows how far it got. Style it by `data-slot` and `data-status`, or with `className` and
-// `render`.
+// (the picker, drops, pastes, `accept`, size and count checks, announcements) and holds the zone's files as its value;
+// the zone uploads each one, and ui-sdk's progress shows how far it got. Style it by `data-slot` and `data-status`, or
+// with `className` and `render`.
+
+import * as React from "react";
 import {
 	type UploadZoneItemState,
 	type UploadZoneOptions,
 	type UploadZoneState,
 	uploadZone,
 } from "@devultur/primitives";
+import { useFieldControl } from "@ui-sdk/react/field";
 import { FileInput, FileInputDropzone, FileInputTrigger, formatFileSize } from "@ui-sdk/react/file-input";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
@@ -27,9 +29,6 @@ type UploadZoneProps = UploadZoneOptions &
 	FileRules &
 	Omit<PartProps<"div", UploadZoneState>, keyof UploadZoneOptions | keyof FileRules>;
 
-// The file input only takes files in: the zone holds them, so its own value stays empty.
-const NO_FILES: File[] = [];
-
 const UploadId = React.createContext<string | null>(null);
 
 function useUploadId(part: string, own: string | undefined): string {
@@ -39,9 +38,9 @@ function useUploadId(part: string, own: string | undefined): string {
 	return id;
 }
 
-// `maxFiles` counts the files in the zone, as ui-sdk's does for the files it holds.
-const roomFor = (maxFiles: number | undefined, { uploads }: UploadZoneState) =>
-	maxFiles === undefined ? undefined : Math.max(0, maxFiles - uploads.length);
+// The zone's files, in order: the file input's value, so its `maxFiles` and single-file replacement count them.
+const filesIn = (state: UploadZoneState, fileOf: (id: string) => File | undefined) =>
+	state.uploads.flatMap((upload) => fileOf(upload.id) ?? []);
 
 /**
  * The zone's root: holds its uploads, and ui-sdk's file input for `UploadZoneDropzone` and `UploadZoneTrigger`.
@@ -69,30 +68,42 @@ function UploadZone({
 	...props
 }: UploadZoneProps) {
 	const isMultiple = Boolean(multiple || directory);
+	// Inside a ui-sdk `Field`, a disabled field disables the zone, as it does the file input.
+	const field = useFieldControl();
+	const isDisabled = Boolean(disabled || field?.disabled);
 	const handle = usePrimitive(uploadZone, {
 		getUploadUrl,
 		onComplete,
 		onError,
 		multiple: isMultiple,
 		concurrency,
-		disabled,
+		disabled: isDisabled,
 		labels,
 		controller,
 	});
+	const { api } = handle;
+	// Files the file input lets go of (replaced without `multiple`, or removed through its controller) leave the zone.
+	const handleFilesChange = (_files: File[], { added, removed }: { added: File[]; removed: File[] }) => {
+		for (const file of removed) {
+			const id = api.internal.idOf(file);
+			if (id) api.remove(id);
+		}
+		if (added.length > 0) api.add(added);
+	};
 	const content = (state: UploadZoneState) => (
 		<FileInput
-			value={NO_FILES}
-			onValueChange={(_files, { added }) => handle.api.add(added)}
+			value={filesIn(state, api.fileOf)}
+			onValueChange={handleFilesChange}
 			multiple={isMultiple}
 			directory={directory}
 			accept={accept}
-			maxFiles={roomFor(maxFiles, state)}
+			maxFiles={maxFiles}
 			maxSize={maxSize}
 			minSize={minSize}
 			validate={validate}
 			onReject={onReject}
 			capture={capture}
-			disabled={disabled}
+			disabled={isDisabled}
 			announcement={announcement}
 		>
 			{typeof children === "function" ? children(state) : (children ?? <ZoneContent state={state} />)}
@@ -143,11 +154,11 @@ const lineContent = (upload: UploadZoneItemState) => (
 			{upload.status === "uploading" ? `${upload.percent}%` : upload.labels[upload.status]}
 			{` · ${formatFileSize(upload.size)}`}
 		</span>{" "}
-		<UploadZoneProgress />
+		<UploadZoneItemProgress />
 		<span data-name="upload-zone-actions">
-			<UploadZoneCancel />
-			<UploadZoneRetry />
-			<UploadZoneRemove />
+			<UploadZoneItemCancel />
+			<UploadZoneItemRetry />
+			<UploadZoneItemRemove />
 		</span>
 	</>
 );
@@ -171,30 +182,30 @@ const progressBar = ({ percent, name, labels }: UploadZoneItemState) => (
 );
 
 /** The upload's progress, while it waits or uploads: ui-sdk's `Progress`. A function as `children` replaces it. */
-function UploadZoneProgress({ value, children, ...props }: LineProps<"div">) {
-	const id = useUploadId("UploadZoneProgress", value);
-	return usePart(uploadZone, "progress", { value: id }, { ...props, children: children ?? progressBar }, "div");
+function UploadZoneItemProgress({ value, children, ...props }: LineProps<"div">) {
+	const id = useUploadId("UploadZoneItemProgress", value);
+	return usePart(uploadZone, "item-progress", { value: id }, { ...props, children: children ?? progressBar }, "div");
 }
 
 /** Stops the upload, keeping it listed; present while it waits or uploads. */
-function UploadZoneCancel({ value, children, ...props }: LineProps<"button">) {
-	const id = useUploadId("UploadZoneCancel", value);
+function UploadZoneItemCancel({ value, children, ...props }: LineProps<"button">) {
+	const id = useUploadId("UploadZoneItemCancel", value);
 	const content = children ?? (({ labels }: UploadZoneItemState) => labels.cancel);
-	return usePart(uploadZone, "cancel", { value: id }, { ...props, children: content }, "button");
+	return usePart(uploadZone, "item-cancel", { value: id }, { ...props, children: content }, "button");
 }
 
 /** Uploads it again, with a new URL; present once it failed or was canceled. */
-function UploadZoneRetry({ value, children, ...props }: LineProps<"button">) {
-	const id = useUploadId("UploadZoneRetry", value);
+function UploadZoneItemRetry({ value, children, ...props }: LineProps<"button">) {
+	const id = useUploadId("UploadZoneItemRetry", value);
 	const content = children ?? (({ labels }: UploadZoneItemState) => labels.retry);
-	return usePart(uploadZone, "retry", { value: id }, { ...props, children: content }, "button");
+	return usePart(uploadZone, "item-retry", { value: id }, { ...props, children: content }, "button");
 }
 
 /** Takes it out of the list, canceling it if it's uploading. A stored file stays stored. */
-function UploadZoneRemove({ value, children, ...props }: LineProps<"button">) {
-	const id = useUploadId("UploadZoneRemove", value);
+function UploadZoneItemRemove({ value, children, ...props }: LineProps<"button">) {
+	const id = useUploadId("UploadZoneItemRemove", value);
 	const content = children ?? (({ labels }: UploadZoneItemState) => labels.remove);
-	return usePart(uploadZone, "remove", { value: id }, { ...props, children: content }, "button");
+	return usePart(uploadZone, "item-remove", { value: id }, { ...props, children: content }, "button");
 }
 
 export {
@@ -212,12 +223,12 @@ export {
 export { formatFileSize } from "@ui-sdk/react/file-input";
 export {
 	UploadZone,
-	UploadZoneCancel,
 	UploadZoneDropzone,
 	UploadZoneItem,
+	UploadZoneItemCancel,
+	UploadZoneItemProgress,
+	UploadZoneItemRemove,
+	UploadZoneItemRetry,
 	UploadZoneList,
-	UploadZoneProgress,
-	UploadZoneRemove,
-	UploadZoneRetry,
 	UploadZoneTrigger,
 };

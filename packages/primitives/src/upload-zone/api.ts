@@ -1,7 +1,9 @@
 // The upload zone's api: files wait in line and upload a few at a time, each one cancelable, and retried with a fresh
 // URL since a pre-signed one may have expired.
-import { announce, type PrimitiveContext } from "@ui-sdk/core";
+import type { FocusRecovery, PrimitiveContext } from "@ui-sdk/core";
 import { uploadFileWithProgress } from "../upload-file";
+import { createEndAnnouncer } from "./announce-ended";
+import { createLineFocus } from "./line-focus";
 import {
 	DEFAULT_CONCURRENCY,
 	isActive,
@@ -29,6 +31,14 @@ export interface UploadZoneApi {
 	subscribe: (listener: () => void) => () => void;
 	/** The file behind an upload, for a preview. */
 	fileOf: (id: string) => File | undefined;
+	/** For the parts. Not for apps or agents. */
+	internal: {
+		/** The upload a file in the zone is, for the file input's removals. */
+		idOf: (file: File) => string | undefined;
+		/** Where focus goes when a line, or the button that had it, leaves. */
+		lines: FocusRecovery;
+		buttons: FocusRecovery;
+	};
 }
 
 type Context = PrimitiveContext<UploadZoneOptions, UploadZoneState, string>;
@@ -42,7 +52,6 @@ const newUpload = (id: string, file: File): UploadZoneUpload => ({
 	size: file.size,
 	type: file.type,
 	status: "queued",
-	percent: 0,
 	key: null,
 	error: null,
 });
@@ -52,17 +61,21 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 	const files = new Map<string, File>();
 	// The attempt each uploading file is on: canceling aborts it, and an attempt that isn't current anymore is ignored.
 	const attempts = new Map<string, AbortController>();
+	const ends = createEndAnnouncer(() => store.get().labels);
+	const focus = createLineFocus(context);
 	let nextId = 0;
 	let isDestroyed = false;
 
-	const labels = () => store.get().labels;
 	const uploadOf = (id: string) => store.get().uploads.find((upload) => upload.id === id);
 	const patch = (id: string, changes: Partial<UploadZoneUpload>) =>
 		store.set({
 			uploads: store.get().uploads.map((upload) => (upload.id === id ? { ...upload, ...changes } : upload)),
 		});
+	const setProgress = (id: string, percent: number) =>
+		store.set({ progress: { ...store.get().progress, [id]: percent } });
 
 	const requireUpload = (id: string) => {
+		if (store.get().disabled) throw new Error("The upload zone is disabled.");
 		const upload = uploadOf(id);
 		if (upload) return upload;
 		const listed = store.get().uploads.map((other) => `${other.id} (${other.name})`);
@@ -72,12 +85,22 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 		attempts.get(id)?.abort();
 		attempts.delete(id);
 	};
+	const drop = (ids: readonly string[]) => {
+		focus.leaving(ids);
+		for (const id of ids) {
+			stop(id);
+			files.delete(id);
+		}
+		const progress = Object.fromEntries(Object.entries(store.get().progress).filter(([id]) => !ids.includes(id)));
+		store.set({ uploads: store.get().uploads.filter((upload) => !ids.includes(upload.id)), progress });
+	};
 
 	const send = async (file: File, signal: AbortSignal, onProgress: (percent: number) => void) => {
 		const { getUploadUrl } = context.options();
 		if (!getUploadUrl) throw new Error("The upload zone needs getUploadUrl to know where to upload.");
 		const target = await getUploadUrl(file, { signal });
 		if (typeof target?.url !== "string") throw new Error("getUploadUrl resolved without a url.");
+		// An aborted signal refuses the PUT before it opens.
 		await uploadFileWithProgress(target.url, file, { signal, onProgress });
 		return target;
 	};
@@ -85,26 +108,28 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 	const finish = (id: string, file: File, outcome: Outcome) => {
 		const { onComplete, onError } = context.options();
 		if ("target" in outcome) {
-			patch(id, { status: "done", percent: 100, key: outcome.target.key ?? null });
+			patch(id, { status: "done", key: outcome.target.key ?? null });
+			setProgress(id, 100);
 			pump();
-			announce(labels().uploaded(file.name));
+			ends.ended(file.name, true);
 			onComplete?.({ id, file, target: outcome.target });
 			return;
 		}
 		const error = asError(outcome.error);
 		patch(id, { status: "failed", error: error.message });
 		pump();
-		announce(labels().uploadFailed(file.name));
+		ends.ended(file.name, false);
 		onError?.({ id, file, error });
 	};
 
 	const run = async (id: string, file: File) => {
 		const attempt = new AbortController();
 		attempts.set(id, attempt);
-		patch(id, { status: "uploading", percent: 0, error: null, key: null });
+		patch(id, { status: "uploading", error: null, key: null });
+		setProgress(id, 0);
 		const isCurrent = () => attempts.get(id) === attempt;
 		const outcome: Outcome = await send(file, attempt.signal, (percent) => {
-			if (isCurrent()) patch(id, { percent });
+			if (isCurrent()) setProgress(id, percent);
 		}).then(
 			(target) => ({ target }),
 			(error: unknown) => ({ error }),
@@ -128,14 +153,16 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 
 	let previous = context.options();
 	context.onOptions((options) => {
+		// Labels are an object an app may pass inline, so they're compared here rather than in `sync`, which would
+		// see a new one on every render.
 		if (options.labels !== previous.labels) store.set({ labels: resolveUploadZoneLabels(options.labels) });
-		if (options.disabled !== previous.disabled) store.set({ disabled: options.disabled ?? false });
 		const isNewLimit = options.concurrency !== previous.concurrency;
 		previous = options;
 		if (isNewLimit) pump();
 	});
 	context.onDestroy(() => {
 		isDestroyed = true;
+		ends.stop();
 		for (const id of [...attempts.keys()]) stop(id);
 	});
 
@@ -144,15 +171,13 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 			const picked = [...incoming];
 			if (store.get().disabled || picked.length === 0) return;
 			const isMultiple = context.options().multiple ?? false;
-			const kept = isMultiple ? store.get().uploads : [];
-			if (!isMultiple) for (const upload of store.get().uploads) stop(upload.id);
-			if (!isMultiple) files.clear();
+			if (!isMultiple) drop(store.get().uploads.map((upload) => upload.id));
 			const added = (isMultiple ? picked : picked.slice(0, 1)).map((file) => {
 				const id = `upload-${++nextId}`;
 				files.set(id, file);
 				return newUpload(id, file);
 			});
-			store.set({ uploads: [...kept, ...added] });
+			store.set({ uploads: [...store.get().uploads, ...added] });
 			pump();
 		},
 		cancel: (id) => {
@@ -163,7 +188,8 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 				);
 			}
 			stop(id);
-			patch(id, { status: "canceled", percent: 0 });
+			patch(id, { status: "canceled" });
+			setProgress(id, 0);
 			pump();
 		},
 		retry: (id) => {
@@ -173,23 +199,26 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 					`Upload "${id}" (${upload.name}) is ${upload.status}: only a failed or canceled one can be retried.`,
 				);
 			}
-			patch(id, { status: "queued", percent: 0, error: null });
+			patch(id, { status: "queued", error: null });
+			setProgress(id, 0);
 			pump();
 		},
 		remove: (id) => {
 			requireUpload(id);
-			stop(id);
-			files.delete(id);
-			store.set({ uploads: store.get().uploads.filter((upload) => upload.id !== id) });
+			drop([id]);
 			pump();
 		},
 		clear: () => {
-			for (const id of [...attempts.keys()]) stop(id);
-			files.clear();
-			store.set({ uploads: [] });
+			if (store.get().disabled) throw new Error("The upload zone is disabled.");
+			drop(store.get().uploads.map((upload) => upload.id));
 		},
 		getState: () => store.get(),
 		subscribe: (listener) => store.subscribe(listener),
 		fileOf: (id) => files.get(id),
+		internal: {
+			idOf: (file) => [...files].find(([, held]) => held === file)?.[0],
+			lines: focus.lines,
+			buttons: focus.buttons,
+		},
 	};
 }

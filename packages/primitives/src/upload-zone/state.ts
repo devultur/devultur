@@ -19,8 +19,6 @@ export interface UploadZoneUpload {
 	size: number;
 	type: string;
 	status: UploadStatus;
-	/** Sent so far, 0 to 100. */
-	percent: number;
 	/** The stored key, once it's done. */
 	key: string | null;
 	/** Why it failed. */
@@ -28,6 +26,8 @@ export interface UploadZoneUpload {
 }
 
 export interface UploadZoneLabels {
+	/** Accessible name of the zone. */
+	zone: string;
 	/** Accessible name of the list of uploads. */
 	uploads: string;
 	/** The default drop zone's text, before its button. */
@@ -50,12 +50,13 @@ export interface UploadZoneLabels {
 	removeFile: (name: string) => string;
 	/** The progress bar's accessible name. */
 	progressFile: (name: string) => string;
-	/** What screen readers hear when an upload ends. */
-	uploaded: (name: string) => string;
-	uploadFailed: (name: string) => string;
+	/** What screen readers hear as uploads end: the files that ended together, in one message. */
+	uploaded: (names: string[]) => string;
+	uploadFailed: (names: string[]) => string;
 }
 
 export const defaultUploadZoneLabels: UploadZoneLabels = {
+	zone: "File upload",
 	uploads: "Uploads",
 	dropzone: "Drop files here, or",
 	browse: "Browse files",
@@ -71,8 +72,9 @@ export const defaultUploadZoneLabels: UploadZoneLabels = {
 	retryFile: (name) => `Retry uploading ${name}`,
 	removeFile: (name) => `Remove ${name}`,
 	progressFile: (name) => `Uploading ${name}`,
-	uploaded: (name) => `${name} uploaded.`,
-	uploadFailed: (name) => `${name} failed to upload.`,
+	uploaded: (names) => (names.length === 1 ? `${names[0]} uploaded.` : `${names.length} files uploaded.`),
+	uploadFailed: (names) =>
+		names.length === 1 ? `${names[0]} failed to upload.` : `${names.length} files failed to upload.`,
 };
 
 export interface UploadZoneOptions {
@@ -95,7 +97,7 @@ export interface UploadZoneOptions {
 	 * @defaultValue 3
 	 */
 	concurrency?: number;
-	/** Takes no files, and its buttons do nothing. Uploads under way go on. */
+	/** Takes no files, and its buttons and api change nothing. Uploads under way go on. */
 	disabled?: boolean;
 	labels?: Partial<UploadZoneLabels>;
 	/** Drives it from outside its parts: `createUploadZoneController()`. */
@@ -105,12 +107,16 @@ export interface UploadZoneOptions {
 export interface UploadZoneState {
 	/** In the order they were added. */
 	uploads: UploadZoneUpload[];
+	/** How much of each upload was sent, 0 to 100, by id. Live: a tick renders only that upload's line. */
+	progress: Record<string, number>;
 	disabled: boolean;
 	labels: UploadZoneLabels;
 }
 
 /** What a line's parts render from: its upload, its file for a preview, and the zone's labels. */
 export interface UploadZoneItemState extends UploadZoneUpload {
+	/** Sent so far, 0 to 100. */
+	percent: number;
 	file: File | null;
 	/** Waiting or uploading: it can be canceled. */
 	isActive: boolean;
@@ -128,6 +134,7 @@ export const resolveUploadZoneLabels = (labels?: Partial<UploadZoneLabels>): Upl
 
 export const initialUploadZoneState = (options: UploadZoneOptions): UploadZoneState => ({
 	uploads: [],
+	progress: {},
 	disabled: options.disabled ?? false,
 	labels: resolveUploadZoneLabels(options.labels),
 });
