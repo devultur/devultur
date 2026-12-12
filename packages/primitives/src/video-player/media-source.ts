@@ -5,6 +5,7 @@ import { SESSION_HEADER } from "@devultur/core";
 import type Hls from "hls.js";
 import { videoPlayerErrorOf } from "../hls-error";
 import type { QualityLevel, VideoPlayerError } from "../types";
+import { isSameOrigin } from "./origin";
 
 const HLS_EXTENSION = ".m3u8";
 
@@ -40,13 +41,12 @@ export interface AttachedSource {
 }
 
 function hlsConfig(src: string, access: () => MediaAccess) {
-	const playlistOrigin = new URL(src, location.href).origin;
 	return {
 		xhrSetup: (xhr: XMLHttpRequest, url: string) => {
 			xhr.open("GET", url, true);
 			const { token, sessionSecret } = access();
 			// Only to the playlist's origin: a segment or key a playlist points at elsewhere never sees the token.
-			if (!token || new URL(url, location.href).origin !== playlistOrigin) return;
+			if (!token || !isSameOrigin(url, src)) return;
 			xhr.setRequestHeader("Authorization", `Bearer ${token}`);
 			// Session binding: the secret goes in a header (never the URL), so the playlist and segments pass the
 			// session gate like the token.

@@ -13,7 +13,7 @@ export interface VideoPlayerOptions {
 	token?: string;
 	/** Session secret sent with the token when the token is session-bound. */
 	sessionSecret?: string;
-	/** Where playback starts, in seconds, once the metadata loads. */
+	/** Where playback starts, in seconds, once the metadata loads: once per source. */
 	initialTime?: number;
 	/** Minimum milliseconds between `onProgress` calls. */
 	progressInterval?: number;
@@ -42,7 +42,7 @@ export interface VideoPlayerState {
 	qualities: QualityLevel[];
 	/** Index in `qualities`, or -1 for automatic. */
 	quality: number;
-	/** The last playlist or segment error, until playback recovers. */
+	/** The last playlist or segment error, until frames play again or another source loads. */
 	error: VideoPlayerError | null;
 	labels: VideoPlayerLabels;
 }

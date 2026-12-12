@@ -2,7 +2,7 @@
 // Changing what the player plays: its source and its credentials, with hls.js mocked (jsdom has no Media Source
 // Extensions). And the root's callbacks, typed as the player's, not the <div>'s.
 
-import type { VideoPlayerError } from "@devultur/primitives";
+import type { VideoPlayerError, VideoPlayerState } from "@devultur/primitives";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,25 +70,38 @@ async function renderPlayer(props: Partial<React.ComponentProps<typeof VideoPlay
 }
 
 describe("video player sources", () => {
-	it("starts a new source clean: no error left from the one before", async () => {
+	it("starts a new source clean: no time, length, renditions or error left from the one before", async () => {
 		const onError = vi.fn((error: VideoPlayerError) => error.status);
-		const view = await renderPlayer({ onError });
-		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
-		expect(player().hasAttribute("data-error")).toBe(true);
+		const states: VideoPlayerState[] = [];
+		const className = (state: VideoPlayerState) => {
+			states.push(state);
+			return "player";
+		};
+		const view = await renderPlayer({ onError, className });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		Object.defineProperty(video, "duration", { configurable: true, value: 120 });
+		act(() => {
+			latestEngine().emit("hlsManifestParsed");
+			video.dispatchEvent(new Event("durationchange"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+		expect(states.at(-1)).toMatchObject({ duration: 120, error: { status: 401 } });
+		expect(states.at(-1)?.qualities).toHaveLength(2);
 		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ status: 401, fatal: true }));
 
 		view.rerender(
-			<VideoPlayer src={OTHER_PLAYLIST} onError={onError}>
+			<VideoPlayer src={OTHER_PLAYLIST} onError={onError} className={className}>
 				<VideoPlayerVideo />
 			</VideoPlayer>,
 		);
 		await act(settle);
 
+		expect(states.at(-1)).toMatchObject({ duration: 0, currentTime: 0, error: null, qualities: [], quality: -1 });
 		expect(player().hasAttribute("data-error")).toBe(false);
 		expect(engines[0]?.isDestroyed).toBe(true);
 	});
 
-	it("takes a refreshed token without reloading, and reloads with it a source the old one failed", async () => {
+	it("takes a refreshed token without reloading, even after a refusal hls.js retries itself", async () => {
 		const view = await renderPlayer({ token: "first-token" });
 		const rerenderWith = (token: string) =>
 			view.rerender(
@@ -98,13 +111,71 @@ describe("video player sources", () => {
 			);
 
 		rerenderWith("refreshed-token");
-		await act(settle);
-		expect(engines).toHaveLength(1);
-
-		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+		act(() => latestEngine().emit("hlsError", { ...UNAUTHORIZED, fatal: false, details: "fragLoadError" }));
 		rerenderWith("third-token");
+		await act(settle);
+
+		expect(engines).toHaveLength(1);
+	});
+
+	it("loads a stopped source again with a refreshed token, from where it was", async () => {
+		const view = await renderPlayer({ token: "first-token" });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.currentTime = 42;
+			video.dispatchEvent(new Event("timeupdate"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+
+		view.rerender(
+			<VideoPlayer src={PLAYLIST} token="refreshed-token">
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
 		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		act(() => {
+			video.currentTime = 0;
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		expect(video.currentTime).toBe(42);
 		expect(player().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("keeps a stopped source's error through a play that doesn't start it, and clears it once frames play", async () => {
+		const view = await renderPlayer({});
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+
+		act(() => {
+			video.dispatchEvent(new Event("play"));
+		});
+		expect(player().hasAttribute("data-error")).toBe(true);
+
+		act(() => {
+			video.dispatchEvent(new Event("playing"));
+		});
+		expect(player().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("starts each source at its own initialTime", async () => {
+		const view = await renderPlayer({ src: "https://cdn.example.com/lesson-1.mp4", initialTime: 42 });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+		expect(video.currentTime).toBe(42);
+
+		view.rerender(
+			<VideoPlayer src="https://cdn.example.com/lesson-2.mp4" initialTime={90}>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		act(() => {
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		expect(video.currentTime).toBe(90);
 	});
 });
 

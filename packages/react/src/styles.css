@@ -1,6 +1,11 @@
 /*
- * The default look of the media parts. Import it at the top of your global stylesheet (above `@import "tailwindcss"`
- * if you use it): it declares ui-sdk's cascade layer first, then Devultur's, so your own styles win over both.
+ * The default look of the media parts. Import it at the top of your global stylesheet: it declares ui-sdk's cascade
+ * layer first, then Devultur's, so your own styles win over both. With Tailwind CSS v4, name the order of all the
+ * layers before the imports, so Tailwind's reset comes before this look and its utilities after:
+ *
+ *   @layer theme, base, ui-sdk, devultur, components, utilities;
+ *   @import "tailwindcss";
+ *   @import "@devultur/react/styles.css";
  */
 @import "@ui-sdk/core/layer.css";
 @import "@devultur/primitives/styles.css";

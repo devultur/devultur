@@ -61,20 +61,30 @@ Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second o
 Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". At volume 0 the mute button reads as
 muted, and unmuting brings back the last volume the viewer heard.
 
-A new `src` starts clean: no renditions, choice of one or error carry over from the last. A new `token` or
-`sessionSecret` applies from the next request, without reloading, unless the last one was refused; then the source
-loads again with it. The credentials only go to the playlist's own origin.
+A new `src` starts clean: its time, length, renditions, choice of one and error don't carry over from the last, and
+`initialTime` applies to it. A new `token` or `sessionSecret` applies from the next request, hls.js's own retries
+included, without reloading; only a source that stopped (a fatal error, like a refused token) loads again with it,
+from where it was. The credentials only go to the playlist's own origin.
 
 ## Style It
 
-Import the default look once, at the top of your global stylesheet (above `@import "tailwindcss"` if you use it):
+Import the default look once, at the top of your global stylesheet:
 
 ```css
 @import "@devultur/react/styles.css";
 ```
 
 It sits in a cascade layer named `devultur`, after ui-sdk's, so any style of yours that isn't in a layer wins, with
-no specificity to fight. From the lightest touch to the most control:
+no specificity to fight. With Tailwind CSS v4, name the layers' order first, so its reset (`base`) comes before the
+player's look and its utilities after:
+
+```css
+@layer theme, base, ui-sdk, devultur, components, utilities;
+@import "tailwindcss";
+@import "@devultur/react/styles.css";
+```
+
+From the lightest touch to the most control:
 
 1. **Variables.** Set any of them on `:root` or on one player:
 

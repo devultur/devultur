@@ -7,6 +7,9 @@
  *
  *   @import "@ui-sdk/core/layer.css";
  *   @import "@devultur/primitives/styles.css";
+ *
+ * With Tailwind CSS v4, an app names the order of all the layers first, so Tailwind's reset comes before this look:
+ * `@layer theme, base, ui-sdk, devultur, components, utilities;`.
  */
 @layer ui-sdk, devultur;
 

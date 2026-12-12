@@ -47,17 +47,39 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let root: HTMLElement | null = null;
 	let source: AttachedSource | null = null;
 	let lastProgressAt = 0;
-	let hasAppliedInitialTime = false;
+	// The source `initialTime` was applied to: it applies once per source.
+	let initialTimeSource: string | undefined;
+	let stopResuming = () => {};
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = 1;
 
-	const load = () => {
+	// Picks up at `seconds` once the reloaded source's metadata is in.
+	const resumeAt = (element: HTMLVideoElement, seconds: number) => {
+		const resume = () => {
+			element.currentTime = seconds;
+		};
+		element.addEventListener("loadedmetadata", resume, { once: true });
+		stopResuming = () => element.removeEventListener("loadedmetadata", resume);
+	};
+
+	const load = ({ resumeFrom = 0 } = {}) => {
 		source?.detach();
 		source = null;
-		// Nothing of the previous source carries over: its renditions, its choice of one, its error.
-		store.set({ error: null, qualities: [], quality: -1 });
+		stopResuming();
+		// Nothing of the previous source carries over: loading another stops the element without the events that would
+		// say so, and its renditions, choice of one and error belong to it.
+		store.set({
+			playing: false,
+			currentTime: resumeFrom,
+			duration: 0,
+			buffered: 0,
+			error: null,
+			qualities: [],
+			quality: -1,
+		});
 		const { src } = context.options();
 		if (!video || !src) return;
+		if (resumeFrom > 0) resumeAt(video, resumeFrom);
 		source = attachSource(video, {
 			src,
 			access: () => context.options(),
@@ -70,23 +92,31 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		});
 	};
 
-	let loaded = context.options();
+	let previousOptions = context.options();
 	context.onOptions((options) => {
 		// Compared by content: an inline `labels={{…}}` is a new object on every render.
-		if (JSON.stringify(options.labels) !== JSON.stringify(loaded.labels)) {
+		if (JSON.stringify(options.labels) !== JSON.stringify(previousOptions.labels)) {
 			store.set({ labels: resolveVideoPlayerLabels(options.labels) });
 		}
-		const isNewAccess = options.token !== loaded.token || options.sessionSecret !== loaded.sessionSecret;
-		const isNewSource = options.src !== loaded.src;
-		loaded = options;
-		// New credentials apply at the next request; only a source that failed (a 401) loads again with them.
-		if (isNewSource || (isNewAccess && store.get().error)) load();
+		const isNewAccess =
+			options.token !== previousOptions.token || options.sessionSecret !== previousOptions.sessionSecret;
+		const isNewSource = options.src !== previousOptions.src;
+		previousOptions = options;
+		if (isNewSource) return load();
+		// New credentials apply at hls.js's next request, its own retries included. Only a source that stopped (a fatal
+		// error, like a refused token) loads again with them, from where it was.
+		if (isNewAccess && store.get().error?.fatal) load({ resumeFrom: store.get().currentTime });
 	});
-	context.onDestroy(() => source?.detach());
+	context.onDestroy(() => {
+		stopResuming();
+		source?.detach();
+	});
 
 	const mirror = (element: HTMLVideoElement) => {
 		const handlers: Record<string, () => void> = {
-			play: () => store.set({ playing: true, error: null }),
+			play: () => store.set({ playing: true }),
+			// Frames are coming again: whatever failed has recovered.
+			playing: () => store.set({ error: null }),
 			pause: () => store.set({ playing: false }),
 			ended: () => {
 				store.set({ playing: false });
@@ -114,9 +144,9 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			loadedmetadata: () => {
 				store.set({ duration: element.duration || 0 });
-				const { initialTime } = context.options();
-				if (!initialTime || hasAppliedInitialTime) return;
-				hasAppliedInitialTime = true;
+				const { initialTime, src } = context.options();
+				if (!initialTime || initialTimeSource === src) return;
+				initialTimeSource = src;
 				element.currentTime = initialTime;
 			},
 		};
@@ -195,9 +225,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				load();
 				return () => {
 					stopMirroring();
+					// Another element may have taken its place already: its source stays.
+					if (video !== element) return;
 					source?.detach();
 					source = null;
-					if (video === element) video = null;
+					video = null;
 				};
 			},
 			attachRoot: (element) => {
