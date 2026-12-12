@@ -10,6 +10,7 @@ export default defineConfig({
 		alias: [
 			{ find: /^@devultur\/core$/, replacement: source("core/src/index.ts") },
 			{ find: /^@devultur\/server$/, replacement: source("server/src/index.ts") },
+			{ find: /^@devultur\/primitives$/, replacement: source("primitives/src/index.ts") },
 			{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
 			{ find: /^@devultur\/convex$/, replacement: source("convex/src/index.ts") },
 			{ find: /^@devultur\/convex\/react$/, replacement: source("convex/src/react.tsx") },

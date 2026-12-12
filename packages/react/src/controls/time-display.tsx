@@ -1,8 +1,8 @@
 "use client";
 
 import type React from "react";
+import { formatTime } from "@devultur/primitives";
 import type { VideoPlayerRenderProps } from "../types";
-import { formatTime } from "./utils";
 
 interface TimeDisplayProps {
 	state: VideoPlayerRenderProps["state"];

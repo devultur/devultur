@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { uploadFileWithProgress } from "./upload-file";
+import { uploadFileWithProgress } from "@devultur/primitives";
 
 interface UseUploadOptions {
 	onUploadUrl: (file: File) => Promise<{ url: string; key: string }>;

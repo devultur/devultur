@@ -1,0 +1,53 @@
+{
+	"name": "@devultur/primitives",
+	"version": "1.7.0",
+	"description": "Framework-free media UI for Devultur: HLS errors, captions and storyboard parsing, uploads with progress, image baking and playback metrics, shared by every framework adapter",
+	"keywords": [
+		"media",
+		"video",
+		"hls",
+		"captions",
+		"upload",
+		"headless"
+	],
+	"private": false,
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/devultur/devultur",
+		"directory": "packages/primitives"
+	},
+	"homepage": "https://github.com/devultur/devultur#readme",
+	"bugs": {
+		"url": "https://github.com/devultur/devultur/issues"
+	},
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsup src/index.ts --format esm --dts",
+		"dev": "tsup src/index.ts --format esm --dts --watch",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@devultur/core": "workspace:*"
+	},
+	"devDependencies": {
+		"tsup": "^8.0.0",
+		"typescript": "^5.8.0"
+	},
+	"publishConfig": {
+		"access": "public"
+	}
+}

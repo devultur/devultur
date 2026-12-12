@@ -2,7 +2,7 @@
 
 import React from "react";
 import { SESSION_HEADER } from "@devultur/core";
-import { parseStoryboardVtt, type StoryboardCue, withStoryboardToken } from "./storyboard";
+import { parseStoryboardVtt, type StoryboardCue, withStoryboardToken } from "@devultur/primitives";
 
 interface UseStoryboardOptions {
 	/** Storyboard VTT URL (`buildStoryboardUrl` from `@devultur/core`). Undefined disables it. */

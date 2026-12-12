@@ -2,8 +2,8 @@
 
 import React from "react";
 import { SESSION_HEADER } from "@devultur/core";
+import { parseVtt, type VttCue } from "@devultur/primitives";
 import type { CaptionTrack } from "./types";
-import { parseVtt, type VttCue } from "./vtt-parser";
 
 interface UseVttFetchOptions {
 	captions?: CaptionTrack[];
