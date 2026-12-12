@@ -250,10 +250,11 @@ const [player] = useState(() => createVideoPlayerController());
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
 them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
-the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. Its state is `getState()`
-(undefined until the player is on the page), `subscribe(listener)` calls back on every change, and `cuesFor(locale)`
-gives a track's cues from the file its captions load; the parts hand theirs to a function as `children` or
-`className`.
+the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. Its state is `getState()`,
+undefined until the player is on the page and once it leaves; `subscribe(listener)` calls back on every change, and
+as the player comes and goes. `cuesFor(locale)` resolves with a track's cues from the file its captions load (it
+rejects for a locale the player has no captions in, and is undefined with no player). The parts hand their state to a
+function as `children` or `className`.
 
 ## Show a Transcript
 

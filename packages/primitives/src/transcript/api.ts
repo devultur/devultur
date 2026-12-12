@@ -62,9 +62,11 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 
 	const load = (player: VideoPlayerController, locale: string) => {
 		const current = ++request;
+		// Undefined once the player has gone; it shows no lines until one comes.
+		const loading = player.cuesFor(locale);
+		if (!loading) return show([], locale);
 		store.set({ isLoading: true, locale });
-		player
-			.cuesFor(locale)
+		loading
 			.then((cues) => {
 				if (current === request) show(cues, locale);
 			})
@@ -115,7 +117,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		const sync = () => {
 			// Undefined until the player attaches, and once it goes: a player that left keeps its lines, and one that
 			// hasn't come yet shows none.
-			const state = player.getState() as VideoPlayerState | undefined;
+			const state = player.getState();
 			const wasFirst = isFirst;
 			isFirst = false;
 			if (!state) {

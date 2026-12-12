@@ -219,18 +219,21 @@ describe("transcript scrolling", () => {
 		}
 	});
 
-	it("listens to wheel and touch scrolling passively, so they never wait on it", () => {
+	it("listens to wheel and touch scrolling passively, so they never wait on it, and stops when it goes", () => {
 		const listen = vi.spyOn(HTMLElement.prototype, "addEventListener");
+		const unlisten = vi.spyOn(HTMLElement.prototype, "removeEventListener");
 		const view = mount(transcript, { cues: LINES }, MARKUP);
-		try {
-			const scrolling = listen.mock.calls.filter(([type]) => type === "wheel" || type === "touchmove");
-			expect(scrolling.map(([type, , options]) => [type, options])).toEqual([
-				["wheel", { passive: true }],
-				["touchmove", { passive: true }],
-			]);
-		} finally {
-			view.unmount();
-		}
+		const isScroll = ([type]: unknown[]) => type === "wheel" || type === "touchmove";
+		const scrolling = listen.mock.calls.filter(isScroll);
+		expect(scrolling.map(([type, , options]) => [type, options])).toEqual([
+			["wheel", { passive: true }],
+			["touchmove", { passive: true }],
+		]);
+
+		view.unmount();
+		expect(unlisten.mock.calls.filter(isScroll).map(([type, handler]) => [type, handler])).toEqual(
+			scrolling.map(([type, handler]) => [type, handler]),
+		);
 	});
 
 	it("leaves the view alone after a press on it, like dragging its scrollbar", async () => {
