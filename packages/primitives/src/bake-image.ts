@@ -1,4 +1,4 @@
-/** Crop rectangle in pixels of the **source** (what `react-easy-crop` returns as `croppedAreaPixels`). */
+/** Crop rectangle in pixels of the **source** (the `croppedAreaPixels` a cropper UI reports). */
 export interface CropRect {
 	x: number;
 	y: number;

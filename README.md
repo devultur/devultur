@@ -153,5 +153,5 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); co
 
 ## License
 
-The SDKs (`core`, `server`, `react`, `convex`) are MIT. The media Worker (`self-host`) is AGPL-3.0-only. See
-[LICENSE](LICENSE).
+The SDKs (`core`, `server`, `primitives`, `react`, `convex`) are MIT. The media Worker (`self-host`) is
+AGPL-3.0-only. See [LICENSE](LICENSE).
