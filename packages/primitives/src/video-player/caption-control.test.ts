@@ -81,6 +81,7 @@ describe("plainCueText", () => {
 		expect(plainCueText("<v Ana>Tom &amp; <i>Jerry</i>")).toBe("Tom & Jerry");
 		expect(plainCueText("x &lt; y &gt; z")).toBe("x < y > z");
 		expect(plainCueText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
+		expect(plainCueText("&#38;lt;b&#38;gt;")).toBe("&lt;b&gt;");
 		expect(plainCueText("&lt;script&gt;alert(1)&lt;/script&gt;")).toBe("<script>alert(1)</script>");
 		expect(plainCueText("caf&#233; &#x2014; ok")).toBe("café — ok");
 		expect(plainCueText("one\ntwo")).toBe("one\ntwo");

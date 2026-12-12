@@ -2,6 +2,7 @@
 import type { CaptionTrack, QualityLevel, VideoPlayerError } from "../types";
 import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
+import type { VideoPlayerController } from "./video-player";
 
 /** The speeds offered when `playbackRates` isn't set. */
 export const VIDEO_PLAYBACK_RATES: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -25,7 +26,7 @@ export interface VideoPlayerOptions {
 	playbackRates?: number[];
 	labels?: Partial<VideoPlayerLabels>;
 	/** Drives the player from outside its parts: `createVideoPlayerController()`. */
-	controller?: unknown;
+	controller?: VideoPlayerController;
 	onError?: (error: VideoPlayerError) => void;
 	onEnded?: () => void;
 	onProgress?: (currentTime: number, percent: number) => void;

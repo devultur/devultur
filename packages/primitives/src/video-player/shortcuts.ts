@@ -42,6 +42,8 @@ function ownsKey(target: EventTarget | null, key: string): boolean {
 export function shortcutFor(event: KeyboardEvent): Shortcut | null {
 	if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null;
 	if (ownsKey(event.target, event.key)) return null;
+	// A held key repeats: the arrows keep seeking or changing the volume, a toggle acts once.
+	if (event.repeat && !SLIDER_KEYS.has(event.key)) return null;
 	switch (event.key) {
 		case " ":
 		case "k":

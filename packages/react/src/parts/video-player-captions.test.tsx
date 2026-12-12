@@ -49,19 +49,30 @@ describe("video player captions across renders", () => {
 		expect(requested).toEqual(["https://cdn.example.com/es.vtt?v=1"]);
 	});
 
-	it("loads the file again when its URL or the token changes", async () => {
+	it("loads a file again when its URL changes, and keeps a loaded one through a new token", async () => {
 		const view = render(<Player captions={tracksFor(1)} defaultCaption="es" token="first" />);
 		await act(settle);
 		view.rerender(<Player captions={tracksFor(2)} defaultCaption="es" token="first" />);
 		await act(settle);
 		view.rerender(<Player captions={tracksFor(2)} defaultCaption="es" token="second" />);
 		await act(settle);
+		expect(view.container.querySelector("[data-slot='video-player-caption']")?.textContent).toBe("Hola");
 
 		expect(requested).toEqual([
 			"https://cdn.example.com/es.vtt?v=1&token=first",
 			"https://cdn.example.com/es.vtt?v=2&token=first",
-			"https://cdn.example.com/es.vtt?v=2&token=second",
 		]);
+	});
+
+	it("sends the token only with tracks on the source's own origin", async () => {
+		const tracks = [
+			{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
+			{ locale: "en", label: "English", src: "https://captions.elsewhere.example/en.vtt" },
+		];
+		render(<Player captions={tracks} defaultCaption="en" token="viewer-token" />);
+		await act(settle);
+
+		expect(requested).toEqual(["https://captions.elsewhere.example/en.vtt"]);
 	});
 
 	it("shows the default captions once their track arrives, after the player", async () => {

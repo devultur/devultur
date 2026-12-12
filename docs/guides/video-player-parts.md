@@ -6,7 +6,9 @@ behavior lives in `@devultur/primitives` (the `videoPlayer` primitive, built on
 agent can drive it.
 
 Not in the parts yet: storyboard previews and playback metrics. The all-in-one `VideoPlayer` from
-`@devultur/react` keeps them meanwhile (see the [video player guide](video-player.md)). Both exist side by side:
+`@devultur/react` keeps them meanwhile (see the [video player guide](video-player.md)), along with what composing
+parts leaves to you: a big play button over the video (a `VideoPlayerPlay` of your own placed there), the previous
+caption kept on screen under the current one, and `aspectRatio` (size the root with CSS). Both exist side by side:
 import the parts from the `/video-player` entry.
 
 ## Put It Together
@@ -58,7 +60,7 @@ function Lesson({ playlist, token }: { playlist: string; token?: string }) {
 `captions`, `defaultCaption`, `playbackRates`, `labels`, `controller`, `onError`, `onEnded` and `onProgress`, as in
 the all-in-one player. Each button is named for screen readers from `labels` ("Play" or "Pause", "Mute" or
 "Unmute"…), so its content can be an icon alone. A menu's button is named after the menu and its current choice
-("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or "CC" for captions; for an icon of
+("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or a captions icon; for an icon of
 your own, give the menu part your own menu (see Style It, 4).
 
 | Part | Element | `data-slot` | State attributes |
@@ -94,9 +96,11 @@ source is stopped, even if what it had buffered plays on; a lesser one clears on
 announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
 root's state.
 
-A caption file (WebVTT) loads the first time its track is chosen, once per player and URL, with the `token` as
-`?token=` for private media; `defaultCaption` shows as soon as its track is offered, even when the tracks arrive after
-the player. If a file fails to load, captions turn off, and choosing the track again tries once more.
+A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
+own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.
+A new `token` keeps the files already loaded. `defaultCaption` shows as soon as its track is offered, even when the
+tracks arrive after the player. If a file fails to load, captions turn off, and choosing the track again tries once
+more.
 
 While a video plays, the controls hide 3 seconds after the pointer last moved, and at once when a mouse leaves the
 player (`data-idle` on the root and the controls); moving it, a tap, a key or focus brings them back. They stay while
@@ -145,7 +149,7 @@ From the lightest touch to the most control:
    | Variable | Default | What it sets |
    | --- | --- | --- |
    | `--dvltr-accent` | white | Played part of the seek bar, the checked menu item's dot |
-   | `--dvltr-thumb` | `var(--dvltr-accent)` | Slider thumbs |
+   | `--dvltr-thumb` | the accent | Slider thumbs |
    | `--dvltr-track-bg`, `--dvltr-buffered` | translucent white | The sliders' track, the buffered range |
    | `--dvltr-player-background`, `--dvltr-text` | black, white | Behind the video, text and icons |
    | `--dvltr-bar-bg` | dark gradient | Behind the controls |
@@ -168,18 +172,13 @@ From the lightest touch to the most control:
    }
    ```
 
-   ```css
-   [data-slot="video-player"] {
-     --dvltr-accent: #d97706;
-     --dvltr-radius: 0;
-   }
-   ```
-
 2. **Rules.** Select a part by its `data-slot` and its state, like
    `[data-slot="video-player"][data-paused] [data-slot="video-player-controls"]`. Inside seek and volume, the
    slider's own parts are `slider-control`, `slider-track`, `slider-indicator` and `slider-thumb`. A menu's button
    is its `menu-trigger`, and its popup is `[data-name="video-player-menu"]`, with `menu-radio-item` and
-   `menu-item-indicator` inside.
+   `menu-item-indicator` inside. `data-idle` stays on while a menu is open or the keyboard is in the controls (the
+   stylesheet keeps them visible then), so a rule of your own on it needs the same guard:
+   `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 
@@ -191,7 +190,29 @@ From the lightest touch to the most control:
 
 4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerVolume`, `VideoPlayerTime`,
    `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with their state
-   (`currentTime`, `duration`, `buffered`, `text`, `rates`, `captions`…). Call the controller (below) from it.
+   (`currentTime`, `duration`, `buffered`, `text`, `rates`, `captions`…). Call the controller (below) from it, like
+   a speed menu with an icon of your own:
+
+   ```tsx
+   import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+
+   <VideoPlayerSpeedMenu>
+     {({ rates, labels }) => (
+       <Menu>
+         <MenuTrigger aria-label={labels.speed}>
+           <GaugeIcon />
+         </MenuTrigger>
+         <MenuContent side="top">
+           {rates.map((rate) => (
+             <MenuItem key={rate} value={String(rate)} onSelect={() => player.setPlaybackRate(rate)}>
+               {`${rate}x`}
+             </MenuItem>
+           ))}
+         </MenuContent>
+       </Menu>
+     )}
+   </VideoPlayerSpeedMenu>
+   ```
 
 Or leave the stylesheet out and style every part from scratch.
 

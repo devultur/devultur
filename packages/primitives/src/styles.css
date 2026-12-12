@@ -23,7 +23,6 @@
 		--dvltr-accent: oklch(0.985 0 0);
 		--dvltr-track-bg: oklch(0.985 0 0 / 0.28);
 		--dvltr-buffered: oklch(0.985 0 0 / 0.5);
-		--dvltr-thumb: var(--dvltr-accent);
 		--dvltr-radius: var(--ui-radius, 0.625rem);
 		--dvltr-focus-ring: oklch(0.985 0 0 / 0.9);
 		--dvltr-font: var(--ui-font-sans, system-ui, sans-serif);
@@ -192,7 +191,8 @@
 			width: var(--dvltr-thumb-size);
 			height: var(--dvltr-thumb-size);
 			border-radius: 50%;
-			background: var(--dvltr-thumb);
+			/* Unset, the thumb follows the accent of the player it's in. */
+			background: var(--dvltr-thumb, var(--dvltr-accent));
 
 			&:has(:focus-visible) {
 				outline: 2px solid var(--dvltr-focus-ring);

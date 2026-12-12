@@ -2,6 +2,7 @@
 // Captions, menus, keyboard shortcuts, idle controls and the video's click: what the all-in-one player did.
 import { checkServer, mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadMetadata, stubMediaPlayback } from "./jsdom-media";
 import { shortcutFor } from "./shortcuts";
 import { IDLE_TIMEOUT_MS, type VideoPlayerOptions, videoPlayer } from "./video-player";
 
@@ -14,26 +15,7 @@ const VTT =
 	"WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Ana>Hola <i>mundo</i>\n\n00:00:05.000 --> 00:00:07.000\nAdiós\n";
 const MARKUP = `<root><video as="video"></video><caption text></caption><controls><play>Play</play><quality-menu></quality-menu><speed-menu></speed-menu><captions-menu></captions-menu></controls></root>`;
 
-const paused = new WeakMap<HTMLMediaElement, boolean>();
-
-beforeEach(() => {
-	HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
-		paused.set(this, false);
-		this.dispatchEvent(new Event("play"));
-		return Promise.resolve();
-	};
-	HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
-		paused.set(this, true);
-		this.dispatchEvent(new Event("pause"));
-	};
-	Object.defineProperty(HTMLMediaElement.prototype, "paused", {
-		configurable: true,
-		get(this: HTMLMediaElement) {
-			return paused.get(this) ?? true;
-		},
-	});
-	Object.defineProperty(HTMLMediaElement.prototype, "duration", { configurable: true, get: () => 120 });
-});
+beforeEach(stubMediaPlayback);
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -44,7 +26,7 @@ afterEach(() => {
 function mountPlayer(options: VideoPlayerOptions = {}) {
 	const view = mount(videoPlayer, { src: SRC, captions: CAPTIONS, ...options }, MARKUP);
 	const video = view.part("video") as HTMLVideoElement;
-	video.dispatchEvent(new Event("durationchange"));
+	loadMetadata(video, 120);
 	return { view, video };
 }
 
@@ -208,6 +190,15 @@ describe("keyboard and pointer", () => {
 
 	it("leaves keys alone while an input method composes text", () => {
 		expect(shortcutFor(new KeyboardEvent("keydown", { key: "k", isComposing: true }))).toBeNull();
+	});
+
+	it("acts once on a held toggle key, and keeps seeking on a held arrow", () => {
+		expect(shortcutFor(new KeyboardEvent("keydown", { key: "k", repeat: true }))).toBeNull();
+		expect(shortcutFor(new KeyboardEvent("keydown", { key: "m", repeat: true }))).toBeNull();
+		expect(shortcutFor(new KeyboardEvent("keydown", { key: "ArrowRight", repeat: true }))).toEqual({
+			action: "seekBy",
+			seconds: 10,
+		});
 	});
 
 	it("plays and pauses with a click on the video", async () => {

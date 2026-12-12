@@ -242,6 +242,25 @@ describe("video player captions and menus", () => {
 		expect(player.hasAttribute("data-playing")).toBe(true);
 	});
 
+	it("hides the controls when a mouse leaves while playing, not when a finger lifts, and shows them on a move", async () => {
+		renderFullPlayer();
+		const player = screen.getByRole("group", { name: "Video player" });
+		const leave = (pointerType: string) =>
+			act(() => {
+				player.dispatchEvent(new PointerEvent("pointerleave", { pointerType }));
+			});
+		await act(async () => fireEvent.keyDown(player, { key: "k" }));
+
+		leave("touch");
+		expect(player.hasAttribute("data-idle")).toBe(false);
+		leave("mouse");
+		expect(player.hasAttribute("data-idle")).toBe(true);
+		act(() => {
+			fireEvent.pointerMove(player);
+		});
+		expect(player.hasAttribute("data-idle")).toBe(false);
+	});
+
 	it("keeps Space and M working with the focus left on the seek slider, and its arrows for itself", async () => {
 		const { video, loadMetadata } = renderPlayer();
 		loadMetadata(120);

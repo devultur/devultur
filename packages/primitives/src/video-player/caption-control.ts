@@ -2,6 +2,7 @@
 import type { PrimitiveContext } from "@ui-sdk/core";
 import type { CaptionTrack } from "../types";
 import { createCueFiles } from "./captions";
+import { isSameOrigin } from "./origin";
 import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 
 type Context = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>;
@@ -19,7 +20,11 @@ function isSameTracks(next: CaptionTrack[] = [], previous: CaptionTrack[] = []):
 
 export function createCaptionControl(context: Context) {
 	const { store } = context;
-	const cueFiles = createCueFiles(() => context.options());
+	// Credentials only go to tracks on the source's own origin, as the source's own requests do.
+	const cueFiles = createCueFiles((track) => {
+		const { src, token, sessionSecret } = context.options();
+		return src && isSameOrigin(track.src, src) ? { token, sessionSecret } : {};
+	});
 	let request = 0;
 	let isAttached = false;
 	let hasAppliedDefault = false;
@@ -31,18 +36,18 @@ export function createCaptionControl(context: Context) {
 			const offered = captions.map((caption) => `${caption.locale} (${caption.label})`);
 			throw new Error(`No captions "${locale}". Captions: ${listOf(offered)}; null hides them.`);
 		}
-		const current = ++request;
+		const requestId = ++request;
 		const file = track && cueFiles.fileFor(track);
 		store.set({ caption: locale, cues: file?.cues ?? [] });
 		if (!file || file.cues) return;
 		file.loading
 			.then((cues) => {
-				if (current === request) store.set({ cues });
+				if (requestId === request) store.set({ cues });
 			})
 			.catch((error: unknown) => {
 				console.warn("[devultur] captions:", error);
 				// Nothing to show: the menu says so instead of a track that shows nothing.
-				if (current === request) store.set({ caption: null, cues: [] });
+				if (requestId === request) store.set({ caption: null, cues: [] });
 			});
 	};
 
@@ -68,12 +73,11 @@ export function createCaptionControl(context: Context) {
 			isAttached = true;
 			applyDefault();
 		},
+		// New credentials keep the files already loaded: they stay valid, and the next download uses them.
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
 			const isNewTracks = !isSameTracks(options.captions, previous.captions);
-			const isNewAccess = options.token !== previous.token || options.sessionSecret !== previous.sessionSecret;
-			if (isNewAccess) cueFiles.reset();
-			if (isNewTracks) store.set({ captions: options.captions ?? [] });
-			if (isNewTracks || isNewAccess) {
+			if (isNewTracks) {
+				store.set({ captions: options.captions ?? [] });
 				// The track showing stays if it's still offered, from its file as it is now.
 				const { caption } = store.get();
 				const isStillOffered = options.captions?.some((track) => track.locale === caption);

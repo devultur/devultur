@@ -190,7 +190,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		if (isNewLabels && JSON.stringify(options.labels) !== JSON.stringify(previousOptions.labels)) {
 			store.set({ labels: resolveVideoPlayerLabels(options.labels) });
 		}
-		if (options.playbackRates !== previousOptions.playbackRates) {
+		// Compared by content: an inline `playbackRates={[…]}` is a new array on every render.
+		if (JSON.stringify(options.playbackRates) !== JSON.stringify(previousOptions.playbackRates)) {
 			store.set({ rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)] });
 		}
 		captions.handleOptions(options, previousOptions);
