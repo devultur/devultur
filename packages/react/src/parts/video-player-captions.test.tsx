@@ -75,6 +75,28 @@ describe("video player captions across renders", () => {
 		expect(requested).toEqual(["https://captions.elsewhere.example/en.vtt"]);
 	});
 
+	it("turns captions off when their track is no longer offered, and says so", async () => {
+		const onCaptionChange = vi.fn();
+		const view = render(<Player captions={tracksFor()} defaultCaption="en" onCaptionChange={onCaptionChange} />);
+		await act(settle);
+		expect(view.container.querySelector("[data-slot='video-player-caption']")?.textContent).toBe("Hola");
+
+		view.rerender(<Player captions={tracksFor().slice(0, 1)} defaultCaption="en" onCaptionChange={onCaptionChange} />);
+		await act(settle);
+		expect(onCaptionChange).toHaveBeenCalledWith(null, expect.objectContaining({ reason: "media" }));
+		expect(view.container.querySelector("[data-slot='video-player-caption']")).toBeNull();
+	});
+
+	it("leaves `defaultCaption` aside while `caption` controls the captions", async () => {
+		// ui-sdk warns about passing both in development; the controlled one wins.
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const view = render(<Player captions={tracksFor()} caption={null} defaultCaption="es" />);
+		await act(settle);
+
+		expect(requested).toEqual([]);
+		expect(view.container.querySelector("[data-slot='video-player-caption']")).toBeNull();
+	});
+
 	it("shows the default captions once their track arrives, after the player", async () => {
 		const view = render(<Player defaultCaption="es" />);
 		await act(settle);
