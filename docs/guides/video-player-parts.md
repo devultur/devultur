@@ -162,8 +162,10 @@ From the lightest touch to the most control:
 
    The ones the all-in-one player also has (`--dvltr-accent`, `--dvltr-text`, `--dvltr-bar-bg`, `--dvltr-menu-bg`,
    `--dvltr-track-bg`, `--dvltr-buffered`, `--dvltr-thumb`, `--dvltr-track-height`, `--dvltr-font-size`,
-   `--dvltr-btn-size`, `--dvltr-caption-size`) mean the same in both. The all-in-one player sets its defaults on its
-   own controls (`[data-dvltr-controls]`), so a theme for both goes on both selectors:
+   `--dvltr-btn-size`) mean the same in both. The all-in-one player sets its defaults on its own controls
+   (`[data-dvltr-controls]`), so a theme for both goes on both selectors. `--dvltr-caption-size` sizes both players'
+   captions too, but the all-in-one player's captions sit outside its controls: for both, set it on an ancestor of
+   the players, like `:root`.
 
    ```css
    [data-dvltr-controls],

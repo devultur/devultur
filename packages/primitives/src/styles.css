@@ -27,7 +27,6 @@
 		--dvltr-focus-ring: oklch(0.985 0 0 / 0.9);
 		--dvltr-font: var(--ui-font-sans, system-ui, sans-serif);
 		--dvltr-font-size: 0.875rem;
-		--dvltr-caption-size: 1.125rem;
 		--dvltr-btn-size: 2.25rem;
 		--dvltr-track-height: 0.25rem;
 		--dvltr-thumb-size: 0.875rem;
@@ -84,7 +83,9 @@
 		padding: 0.125em 0.5em;
 		border-radius: 0.25rem;
 		background: oklch(0 0 0 / 0.75);
-		font-size: var(--dvltr-caption-size);
+		/* A default here, not on the root: the all-in-one player's captions read the same variable outside its controls,
+		   and a page with both would size them too. */
+		font-size: var(--dvltr-caption-size, 1.125rem);
 		line-height: 1.4;
 		text-align: center;
 		white-space: pre-line;
