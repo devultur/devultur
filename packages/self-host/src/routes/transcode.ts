@@ -24,7 +24,6 @@ import {
 	storageKey,
 } from "../helpers";
 import { isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
-import { rememberJobTarget } from "../media-events/job-target";
 import { webhookTargetOf } from "../media-events/target";
 import { assertRetranscodable } from "../object-lock/overwrite";
 import { cappedExpiry, decideCredential, withPluginClaims } from "../plugin-hooks";
@@ -197,11 +196,13 @@ transcode.post("/", async (context) => {
 		encrypt: shouldEncrypt,
 	});
 
-	// Echoed by the runner on every callback: which job, whose request and where its video is, with nothing stored.
+	// Echoed by the runner on every callback: which job, whose request, where its video is and which webhook gets its
+	// events, with nothing stored.
 	const { ticket: jobTicket } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
 		videoId,
 		...(scope.context ? { context: scope.context } : {}),
 		location: { root: scope.storagePrefix, folder: video.folder },
+		webhookScope: webhookTargetOf(scope.config, context.env)?.scope ?? null,
 	});
 
 	const runner = createRunner(context.env);
@@ -256,7 +257,6 @@ transcode.post("/", async (context) => {
 		writeQueuedStatus(context.env.MEDIA_KV, videoId, { jobRef: jobId, runner: runner.name }),
 		// Webhook URLs from `outputBaseUrl` (or the request's origin), fixed when the job is queued.
 		saveOutputBaseUrl(context.env.MEDIA_KV, videoId, transcodeConfig?.outputBaseUrl ?? workerBaseUrl),
-		rememberJobTarget(context.env.MEDIA_KV, videoId, webhookTargetOf(scope.config, context.env)),
 		rememberRawDisposal(context.env.MEDIA_KV, videoId, {
 			storageKey: fullKey,
 			deleteOnComplete: transcodeConfig?.deleteOriginalOnSuccess === true,

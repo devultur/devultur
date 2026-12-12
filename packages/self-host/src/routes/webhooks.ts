@@ -35,10 +35,14 @@ webhooks.post("/transcode", async (context) => {
 	const body = await context.req.json();
 
 	await publishTranscodeJob(context, body);
-	// The launching scope's webhook (the callback has no scope of its own). None stored: this request's.
+	// The launching scope's webhook, from the job ticket (the callback has no scope of its own). None named: this
+	// request's.
 	const resolvers = getPluginHooks(context).resolveWebhookTarget;
+	const ticket = context.req.header(JOB_TICKET_HEADER);
 	const jobTarget =
-		typeof body.videoId === "string" ? await readJobTarget(context.env, body.videoId, resolvers) : undefined;
+		typeof body.videoId === "string"
+			? await readJobTarget(context.env, { videoId: body.videoId, ticket }, resolvers)
+			: undefined;
 	const eventTarget = jobTarget === undefined ? {} : { target: jobTarget };
 
 	if (body.event === "transcode.complete" && body.videoId) {
@@ -47,7 +51,6 @@ webhooks.post("/transcode", async (context) => {
 		const disposal = await disposeRawAfterTranscode(context, body.videoId, eventTarget);
 		if (disposal === "deleted") addRouteResult(context, { originalDeleted: true });
 		if (disposal === "retained") addRouteResult(context, { originalRetained: true });
-		const ticket = context.req.header(JOB_TICKET_HEADER);
 		const location = await verifyJobLocation(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
 		await markTranscodeCompleted(context.env, body.videoId, location);
 		await context.env.MEDIA_KV.put(
