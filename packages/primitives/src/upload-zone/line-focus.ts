@@ -1,5 +1,6 @@
 // Where focus goes when what had it leaves: a canceled upload's Cancel becomes its Retry (and back), and a removed
-// line hands focus to the line that took its place, else the one before it, else the file picker's button.
+// line hands focus to the Remove of the line that took its place, else of the one before it, else to the file picker's
+// button. Remove, like the button pressed: Enter again keeps removing, and never cancels an upload by surprise.
 import { createFocusRecovery, type PrimitiveContext } from "@ui-sdk/core";
 import type { UploadZoneOptions, UploadZoneState } from "./state";
 
@@ -17,7 +18,7 @@ export function createLineFocus(context: Context) {
 		leftAt.delete(id);
 		const { uploads } = context.store.get();
 		const next = uploads[index] ?? uploads[index - 1];
-		if (next) return firstButton(context.element("item", next.id));
+		if (next) return context.element("item-remove", next.id) ?? firstButton(context.element("item", next.id));
 		return context.element("root")?.querySelector<HTMLElement>('[data-slot="file-input-trigger"]') ?? undefined;
 	};
 
@@ -45,6 +46,10 @@ export function createLineFocus(context: Context) {
 					id,
 					uploads.findIndex((upload) => upload.id === id),
 				);
+			// Lines that left without focus: forgotten once the framework is done removing them.
+			setTimeout(() => {
+				for (const id of ids) leftAt.delete(id);
+			}, 0);
 		},
 	};
 }

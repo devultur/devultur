@@ -6,7 +6,13 @@ import { settle } from "@ui-sdk/core/testing";
 import { Field } from "@ui-sdk/react/field";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "../agent";
-import { UploadZone, UploadZoneItem, UploadZoneList, UploadZoneTrigger } from "./upload-zone";
+import {
+	createUploadZoneController,
+	UploadZone,
+	UploadZoneItem,
+	UploadZoneList,
+	UploadZoneTrigger,
+} from "./upload-zone";
 
 // A PUT the test drives: it waits until the test reports its progress and finishes it.
 class DrivenXhr extends EventTarget {
@@ -198,5 +204,51 @@ describe("UploadZone", () => {
 		await choose(fileNamed("photo.png"));
 
 		expect(lineTexts()).toEqual([]);
+	});
+});
+
+// Lines unmount through React here, which is the path focus recovery takes in an app.
+describe("UploadZone focus", () => {
+	async function press(button: HTMLElement) {
+		act(() => button.focus());
+		fireEvent.click(button);
+		await act(settle);
+	}
+	const focusedName = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+
+	it("moves focus from Cancel to Retry and back", async () => {
+		render(<UploadZone getUploadUrl={getUploadUrl} />);
+		await choose(fileNamed("photo.png"));
+		await press(screen.getByRole("button", { name: "Cancel uploading photo.png" }));
+		expect(focusedName()).toBe("Retry uploading photo.png");
+
+		await press(screen.getByRole("button", { name: "Retry uploading photo.png" }));
+		expect(focusedName()).toBe("Cancel uploading photo.png");
+	});
+
+	it("hands a removed line's focus to the next Remove, the one before it, then the picker", async () => {
+		render(<UploadZone getUploadUrl={getUploadUrl} multiple />);
+		await choose(fileNamed("a.png"), fileNamed("b.png"), fileNamed("c.png"));
+
+		await press(screen.getByRole("button", { name: "Remove b.png" }));
+		expect(focusedName()).toBe("Remove c.png");
+		await press(screen.getByRole("button", { name: "Remove c.png" }));
+		expect(focusedName()).toBe("Remove a.png");
+		await press(screen.getByRole("button", { name: "Remove a.png" }));
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Browse files" }));
+	});
+
+	it("is driven by a controller, and clearing it hands focus to the picker", async () => {
+		const controller = createUploadZoneController();
+		render(<UploadZone getUploadUrl={getUploadUrl} multiple controller={controller} />);
+		act(() => controller.add([fileNamed("a.png"), fileNamed("b.png")]));
+		await act(settle);
+		expect(controller.getState()?.uploads.map((upload) => upload.name)).toEqual(["a.png", "b.png"]);
+
+		act(() => screen.getByRole("button", { name: "Remove a.png" }).focus());
+		act(() => controller.clear());
+		await act(settle);
+		expect(lineTexts()).toEqual([]);
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Browse files" }));
 	});
 });

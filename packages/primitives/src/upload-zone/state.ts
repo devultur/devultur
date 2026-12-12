@@ -50,9 +50,10 @@ export interface UploadZoneLabels {
 	removeFile: (name: string) => string;
 	/** The progress bar's accessible name. */
 	progressFile: (name: string) => string;
-	/** What screen readers hear as uploads end: the files that ended together, in one message. */
+	/** What screen readers hear as uploads end or leave: the files that did together, in one message. */
 	uploaded: (names: string[]) => string;
 	uploadFailed: (names: string[]) => string;
+	removed: (names: string[]) => string;
 }
 
 export const defaultUploadZoneLabels: UploadZoneLabels = {
@@ -75,6 +76,7 @@ export const defaultUploadZoneLabels: UploadZoneLabels = {
 	uploaded: (names) => (names.length === 1 ? `${names[0]} uploaded.` : `${names.length} files uploaded.`),
 	uploadFailed: (names) =>
 		names.length === 1 ? `${names[0]} failed to upload.` : `${names.length} files failed to upload.`,
+	removed: (names) => (names.length === 1 ? `${names[0]} removed.` : `${names.length} files removed.`),
 };
 
 export interface UploadZoneOptions {

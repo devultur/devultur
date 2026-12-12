@@ -35,6 +35,8 @@ export interface UploadZoneApi {
 	internal: {
 		/** The upload a file in the zone is, for the file input's removals. */
 		idOf: (file: File) => string | undefined;
+		/** Takes out a file the file input let go of, which told screen readers itself. */
+		forget: (id: string) => void;
 		/** Where focus goes when a line, or the button that had it, leaves. */
 		lines: FocusRecovery;
 		buttons: FocusRecovery;
@@ -204,19 +206,27 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 			pump();
 		},
 		remove: (id) => {
-			requireUpload(id);
+			const upload = requireUpload(id);
 			drop([id]);
 			pump();
+			ends.removed([upload.name]);
 		},
 		clear: () => {
 			if (store.get().disabled) throw new Error("The upload zone is disabled.");
-			drop(store.get().uploads.map((upload) => upload.id));
+			const { uploads } = store.get();
+			drop(uploads.map((upload) => upload.id));
+			ends.removed(uploads.map((upload) => upload.name));
 		},
 		getState: () => store.get(),
 		subscribe: (listener) => store.subscribe(listener),
 		fileOf: (id) => files.get(id),
 		internal: {
 			idOf: (file) => [...files].find(([, held]) => held === file)?.[0],
+			forget: (id) => {
+				if (!files.has(id)) return;
+				drop([id]);
+				pump();
+			},
 			lines: focus.lines,
 			buttons: focus.buttons,
 		},

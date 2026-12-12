@@ -254,7 +254,7 @@ describe("upload zone cancel, retry and remove", () => {
 });
 
 describe("upload zone focus and announcements", () => {
-	it("moves focus from Cancel to Retry, and from a removed line to the one that took its place", async () => {
+	it("moves focus from Cancel to Retry, and from a removed line to the Remove of the one that took its place", async () => {
 		const { view, controller } = mountZone({ multiple: true });
 		try {
 			controller.add([fileNamed("a.png"), fileNamed("b.png")]);
@@ -267,7 +267,7 @@ describe("upload zone focus and announcements", () => {
 			(view.part("item-remove", "upload-1") as HTMLElement).focus();
 			await view.keys("Enter");
 			await view.settle();
-			expect(document.activeElement).toBe(view.part("item-cancel", "upload-2"));
+			expect(document.activeElement).toBe(view.part("item-remove", "upload-2"));
 		} finally {
 			view.unmount();
 		}
@@ -285,6 +285,25 @@ describe("upload zone focus and announcements", () => {
 			await waitForAnnouncement();
 
 			expect(view.announced.at(-1)).toBe("2 files uploaded. c.png failed to upload.");
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("tells the files it removes, and leaves the ones the file input let go of to the file input", async () => {
+		const { view, controller } = mountZone({ multiple: true });
+		try {
+			controller.add([fileNamed("a.png"), fileNamed("b.png"), fileNamed("c.png")]);
+			await flush();
+			controller.remove("upload-1");
+			await waitForAnnouncement();
+			expect(view.announced.at(-1)).toBe("a.png removed.");
+
+			view.api.internal.forget("upload-2");
+			controller.clear();
+			await waitForAnnouncement();
+			expect(view.state.uploads).toEqual([]);
+			expect(view.announced.at(-1)).toBe("c.png removed.");
 		} finally {
 			view.unmount();
 		}

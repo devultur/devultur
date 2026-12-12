@@ -86,7 +86,7 @@ function UploadZone({
 	const handleFilesChange = (_files: File[], { added, removed }: { added: File[]; removed: File[] }) => {
 		for (const file of removed) {
 			const id = api.internal.idOf(file);
-			if (id) api.remove(id);
+			if (id) api.internal.forget(id);
 		}
 		if (added.length > 0) api.add(added);
 	};

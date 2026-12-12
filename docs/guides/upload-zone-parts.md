@@ -95,9 +95,10 @@ import {
 - **`UploadZoneItemRemove`** takes it out of the list, canceling it if it runs. A stored file stays stored.
 
 The buttons are named for their file ("Cancel uploading photo.png"). When one leaves with focus, focus moves on:
-from Cancel to Retry and back, and from a removed line to the line that took its place, else the one before it, else
-the picker button. Screen readers hear uploads as they end, the ones that end together in one message ("3 files
-uploaded. photo.png failed to upload."), a failure interrupting.
+from Cancel to Retry and back, and from a removed line to the Remove of the line that took its place, else of the one
+before it, else to the picker button, so pressing Enter again keeps removing and never cancels an upload. Screen
+readers hear uploads as they end or are removed, what happens together in one message ("3 files uploaded. photo.png
+failed to upload."), a failure interrupting.
 
 Inside a ui-sdk `Field`, a disabled field disables the zone and its file input together.
 
@@ -138,9 +139,10 @@ const [uploads] = useState(() => createUploadZoneController());
 ```
 
 It has `add(files)`, `cancel(id)`, `retry(id)`, `remove(id)`, `clear()`, `getState()` and `subscribe(listener)`.
+`add` skips the file input's checks (`accept`, `maxSize`, `minSize`, `validate`, `maxFiles`): check the files first.
 A badge elsewhere on the page can count the uploads still running from `getState()?.uploads`; how far each one got is
 `getState()?.progress[id]`, 0 to 100. `getState()` is undefined until the zone is on the page, and `subscribe` also
-calls back as the zone comes and goes. While the zone is disabled, its changes throw.
+calls back as the zone comes and goes. While the zone is disabled, `add` does nothing and the rest throw.
 
 ## Let an Agent Use It
 
