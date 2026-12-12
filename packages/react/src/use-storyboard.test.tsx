@@ -83,6 +83,19 @@ describe("useStoryboard", () => {
 		expect(requests[0]).toEqual({ url: STORYBOARD, headers: undefined });
 	});
 
+	it("loads once when only the video's URL changes on the same origin", async () => {
+		const { requests, answerStoryboard } = stubFetch();
+		const { rerender } = renderHook((videoSrc: string) => useStoryboard({ src: STORYBOARD, videoSrc }), {
+			initialProps: "https://cdn.example.com/v1/media/private/video/v1/clip.mp4?token=first",
+		});
+		answerStoryboard();
+		await settle();
+		rerender("https://cdn.example.com/v1/media/private/video/v1/clip.mp4?token=refreshed");
+		await settle();
+
+		expect(requests.map((request) => request.url)).toEqual([STORYBOARD]);
+	});
+
 	it("stops loading when it unmounts: no sprite is requested after", async () => {
 		const { requests, answerStoryboard } = stubFetch();
 		const { unmount } = renderHook(() => useStoryboard({ src: STORYBOARD, sessionSecret: "secret" }));

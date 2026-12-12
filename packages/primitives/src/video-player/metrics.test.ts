@@ -61,6 +61,26 @@ describe("attachPlaybackMetrics", () => {
 		]);
 	});
 
+	it("stops counting watch time when another file of the same view replaces the one playing", () => {
+		vi.useFakeTimers({ now: 0 });
+		try {
+			const beacons = stubBeacons();
+			const video = document.createElement("video");
+			const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+			video.dispatchEvent(new Event("play"));
+			video.dispatchEvent(new Event("playing"));
+			vi.setSystemTime(1000);
+			// Loading the next file stops the element without a pause.
+			video.dispatchEvent(new Event("emptied"));
+			vi.setSystemTime(61_000);
+			metrics?.detach();
+
+			expect(beacons).toEqual([expect.objectContaining({ watchMs: 1000 })]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("stops following hls.js when it goes, and counts the element's errors again", () => {
 		const beacons = stubBeacons();
 		const video = document.createElement("video");

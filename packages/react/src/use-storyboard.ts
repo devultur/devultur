@@ -28,11 +28,12 @@ function isSameOrigin(url: string, reference: string): boolean {
  */
 export function useStoryboard({ src, token, sessionSecret, videoSrc }: UseStoryboardOptions): StoryboardCue[] {
 	const [cues, setCues] = React.useState<StoryboardCue[]>([]);
+	// What matters of the video's URL: a new one (or its token in the query) on the same origin loads nothing again.
+	const isTrusted = !src || !videoSrc || isSameOrigin(src, videoSrc);
 
 	React.useEffect(() => {
 		setCues([]);
 		if (!src) return;
-		const isTrusted = !videoSrc || isSameOrigin(src, videoSrc);
 		const access = isTrusted ? { token, sessionSecret } : {};
 		const request = new AbortController();
 		let release = () => {};
@@ -48,7 +49,7 @@ export function useStoryboard({ src, token, sessionSecret, videoSrc }: UseStoryb
 			request.abort();
 			release();
 		};
-	}, [src, token, sessionSecret, videoSrc]);
+	}, [src, token, sessionSecret, isTrusted]);
 
 	return cues;
 }

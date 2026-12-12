@@ -183,14 +183,15 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			options.token !== previousOptions.token || options.sessionSecret !== previousOptions.sessionSecret;
 		const isNewSource = options.src !== previousOptions.src;
 		previousOptions = options;
+		// Before the load: a view that ends here flushes with the engine it played on. The next one follows the old
+		// engine only until the load lets go of it, before destroying it.
+		metrics.update();
 		if (isNewSource) load();
 		// New credentials apply at hls.js's next request, its own retries included. Only a source that stopped (a fatal
 		// error, like a refused token) loads again with them; a lesser error is likely over with them, and hls.js
 		// reports it again if not.
 		else if (isNewAccess && isStopped) reload();
 		else if (isNewAccess && store.get().error) store.set({ error: null });
-		// After the load: the engine being replaced is gone by now, so a new view never follows it.
-		metrics.update();
 	});
 	context.onDestroy(() => {
 		stopResuming();

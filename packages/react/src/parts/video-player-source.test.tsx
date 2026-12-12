@@ -558,6 +558,30 @@ describe("video player sources", () => {
 });
 
 describe("video player metrics across sources", () => {
+	it("sends the last beacon of an hls.js view that ends on a new source as hls.js's, with its own media", async () => {
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+			requests.push(String(init?.body ?? ""));
+			return new Response(null, { status: 204 });
+		});
+		Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: () => false });
+		const view = await renderPlayer({});
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			for (const type of ["play", "playing"]) video.dispatchEvent(new Event(type));
+		});
+
+		view.rerender(
+			<VideoPlayer src={OTHER_PLAYLIST}>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		vi.unstubAllGlobals();
+
+		const beacons = requests.map((body) => JSON.parse(body) as { key: string; engine: string });
+		expect(beacons[0]).toMatchObject({ key: "video/a/hls/playlist.m3u8", engine: "hls.js" });
+	});
+
 	it("measures a file that replaces an HLS playlist as the element's own playback, not hls.js's", async () => {
 		const requests: string[] = [];
 		vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {

@@ -62,6 +62,8 @@ export function attachPlaybackMetrics(
 		playing: () => collector.handlePlaying(now()),
 		waiting: () => collector.handleWaiting(now()),
 		pause: () => collector.handlePause(now()),
+		// Another file in the same view (its URL's token changed): loading it stops playback without a pause.
+		emptied: () => collector.handlePause(now()),
 		seeking: () => collector.handleSeeking(now()),
 		seeked: () => collector.handleSeeked(),
 		timeupdate: () => collector.handleTimeUpdate(video.currentTime, video.duration),
@@ -114,7 +116,7 @@ function viewOf(options: VideoPlayerOptions): string | null {
 
 /**
  * A player's metrics over time: a view per media, started when the video is in the page, following hls.js while it
- * plays the source. Load a new source before `update`, so the view never follows the engine being replaced.
+ * plays the source. Call `update` before loading a new source, so the view that ends flushes with its own engine.
  */
 export function createMetricsControl(options: () => VideoPlayerOptions) {
 	let video: HTMLVideoElement | null = null;

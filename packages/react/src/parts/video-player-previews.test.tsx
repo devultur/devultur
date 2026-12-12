@@ -125,6 +125,27 @@ describe("video player previews and metrics", () => {
 		expect(urls).toEqual(["https://storyboards.elsewhere.example/storyboard.vtt"]);
 	});
 
+	it("loads the storyboard once when only the token in the video's URL changes", async () => {
+		const urls = stubFetch();
+		const view = renderPlayer({ src: `${SRC}?token=first`, storyboard: STORYBOARD });
+		await act(settle);
+		view.rerender(
+			<VideoPlayer src={`${SRC}?token=refreshed`} storyboard={STORYBOARD}>
+				<VideoPlayerVideo />
+				<VideoPlayerSeek />
+			</VideoPlayer>,
+		);
+		await act(settle);
+		// The new file's length, as the element reports it once it loads.
+		act(() => {
+			view.video.dispatchEvent(new Event("durationchange"));
+		});
+		await act(async () => fireEvent.pointerMove(view.seek, { clientX: 150 }));
+
+		expect(urls).toEqual([STORYBOARD]);
+		expect(view.container.querySelector("[data-slot='video-player-seek-preview']")?.textContent).toBe("1:30");
+	});
+
 	it("keeps the frames showing while a new token loads the storyboard again", async () => {
 		const urls: string[] = [];
 		let answer = (_response: Response) => {};

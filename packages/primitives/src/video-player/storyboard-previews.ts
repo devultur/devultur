@@ -7,6 +7,10 @@ import { type LoadedStoryboard, loadStoryboard } from "./storyboard-loader";
 
 type Context = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>;
 
+// Like the captions: only a storyboard on the video's own origin gets the credentials.
+const isTrusted = ({ storyboard, src }: VideoPlayerOptions) =>
+	Boolean(storyboard && src && isSameOrigin(storyboard, src));
+
 export function createStoryboardPreviews(context: Context) {
 	const { store } = context;
 	let loaded: LoadedStoryboard | null = null;
@@ -32,10 +36,10 @@ export function createStoryboardPreviews(context: Context) {
 	const load = ({ isRefresh = false } = {}) => {
 		if (isRefresh) stopLoading();
 		else clear();
-		const { storyboard, src, token, sessionSecret } = context.options();
+		const options = context.options();
+		const { storyboard, token, sessionSecret } = options;
 		if (!isAttached || !storyboard) return;
-		// Like the captions: only a storyboard on the video's own origin gets the credentials.
-		const access = src && isSameOrigin(storyboard, src) ? { token, sessionSecret } : {};
+		const access = isTrusted(options) ? { token, sessionSecret } : {};
 		const current = new AbortController();
 		request = current;
 		loadStoryboard(storyboard, { ...access, signal: current.signal })
@@ -64,11 +68,12 @@ export function createStoryboardPreviews(context: Context) {
 			clear();
 		},
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
+			// A new video's URL (or its token in the query) changes nothing unless it moves the storyboard onto or off its
+			// origin, and so what the storyboard is sent.
+			const isNewTrust = isTrusted(options) !== isTrusted(previous);
 			const isNewAccess = options.token !== previous.token || options.sessionSecret !== previous.sessionSecret;
-			// A new video can move the storyboard onto or off its origin, and so change what it's sent.
-			const isNewMedia = options.storyboard !== previous.storyboard || options.src !== previous.src;
-			if (isNewMedia) load();
-			else if (isNewAccess) load({ isRefresh: true });
+			if (options.storyboard !== previous.storyboard) load();
+			else if (isNewAccess || isNewTrust) load({ isRefresh: true });
 		},
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves. */
 		preview: (fraction: number | null) => {
