@@ -58,6 +58,25 @@ async function choose(...files: File[]) {
 	await act(settle);
 }
 
+// What screen readers hear: ui-sdk's live regions, as they're written.
+function recordAnnouncements() {
+	for (const region of document.querySelectorAll("[data-ui-sdk-announcer]")) region.textContent = "";
+	const heard: string[] = [];
+	const observer = new MutationObserver((records) => {
+		for (const { target } of records) {
+			const region = target instanceof Element ? target.closest("[data-ui-sdk-announcer]") : null;
+			if (region?.textContent) heard.push(region.textContent);
+		}
+	});
+	observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+	return {
+		removals: () => heard.filter((text) => text.includes("removed")),
+		stop: () => observer.disconnect(),
+	};
+}
+// The zone tells what ended together after 250 ms, and ui-sdk writes a message 100 ms after it's asked.
+const heardAll = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+
 const lineTexts = () =>
 	[...document.querySelectorAll("[data-slot='upload-zone-item']")].map((line) => line.textContent);
 
@@ -186,6 +205,7 @@ describe("UploadZone", () => {
 		render(<UploadZone getUploadUrl={getUploadUrl} multiple />);
 		await choose(fileNamed("a.png"), fileNamed("b.png"));
 		const input = agent.snapshot().find((component) => component.component === "file-input");
+		const announcements = recordAnnouncements();
 
 		// The bridge checks the change took, so React renders as in a browser here, outside `act`.
 		const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -196,6 +216,35 @@ describe("UploadZone", () => {
 		expect(result).toMatchObject({ ok: true });
 		expect(DrivenXhr.sent.every((put) => put.isAborted)).toBe(true);
 		expect(lineTexts()).toEqual([]);
+		// The file input tells its own removal; the zone doesn't tell it again.
+		await heardAll();
+		announcements.stop();
+		expect(announcements.removals()).toEqual(["2 files removed."]);
+	});
+
+	it("tells each removal once, whether the zone or its file input made it", async () => {
+		const controller = createUploadZoneController();
+		const view = render(<UploadZone getUploadUrl={getUploadUrl} multiple controller={controller} />);
+		await choose(fileNamed("a.png"), fileNamed("b.png"), fileNamed("c.png"));
+		const announcements = recordAnnouncements();
+		try {
+			fireEvent.click(screen.getByRole("button", { name: "Remove a.png" }));
+			await heardAll();
+			expect(announcements.removals()).toEqual(["a.png removed."]);
+
+			act(() => controller.clear());
+			await heardAll();
+			expect(announcements.removals()).toEqual(["a.png removed.", "2 files removed."]);
+
+			// Without `multiple`, a new file replaces the one in the zone: the file input tells what it took.
+			view.rerender(<UploadZone getUploadUrl={getUploadUrl} controller={controller} />);
+			await choose(fileNamed("d.png"));
+			await choose(fileNamed("e.png"));
+			await heardAll();
+			expect(announcements.removals()).toEqual(["a.png removed.", "2 files removed."]);
+		} finally {
+			announcements.stop();
+		}
 	});
 
 	it("takes no files while disabled", async () => {

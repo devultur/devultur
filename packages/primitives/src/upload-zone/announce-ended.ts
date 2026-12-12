@@ -36,7 +36,7 @@ export function createEndAnnouncer(labels: () => UploadZoneLabels) {
 			(isDone ? uploaded : failed).push(name);
 			later();
 		},
-		/** Files the zone took out of its list itself: the file input tells its own removals. */
+		/** Files the zone took out of its list itself: the file input tells its own changes. */
 		removed: (names: readonly string[]) => {
 			if (names.length === 0) return;
 			removed.push(...names);

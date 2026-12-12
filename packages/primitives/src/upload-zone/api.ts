@@ -35,7 +35,7 @@ export interface UploadZoneApi {
 	internal: {
 		/** The upload a file in the zone is, for the file input's removals. */
 		idOf: (file: File) => string | undefined;
-		/** Takes out a file the file input let go of, which told screen readers itself. */
+		/** Takes out a file the file input let go of: the file input tells screen readers about its own changes. */
 		forget: (id: string) => void;
 		/** Where focus goes when a line, or the button that had it, leaves. */
 		lines: FocusRecovery;

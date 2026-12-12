@@ -10,8 +10,10 @@ const firstButton = (line: HTMLElement | undefined) =>
 	line?.querySelector<HTMLElement>("button:not([disabled])") ?? undefined;
 
 export function createLineFocus(context: Context) {
-	// Where each line that left was, to find the one that took its place.
+	// Where each line that left was, to find the one that took its place. A line that left without focus stays until
+	// the zone goes: a timer can't tell when the framework is done removing it, and ids are never reused.
 	const leftAt = new Map<string, number>();
+	context.onDestroy(() => leftAt.clear());
 
 	const neighborOf = (id: string) => {
 		const index = leftAt.get(id) ?? 0;
@@ -46,10 +48,6 @@ export function createLineFocus(context: Context) {
 					id,
 					uploads.findIndex((upload) => upload.id === id),
 				);
-			// Lines that left without focus: forgotten once the framework is done removing them.
-			setTimeout(() => {
-				for (const id of ids) leftAt.delete(id);
-			}, 0);
 		},
 	};
 }
