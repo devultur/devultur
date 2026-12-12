@@ -176,7 +176,7 @@ export default createWorker({
 | --- | --- |
 | `scope` | Names this webhook in queued events and transcode job tickets, which carry only the scope (default `config`; `env` is the variables). See [Secrets are never stored](#secrets-are-never-stored). |
 | `url` | Where events go. It must be `https` on a public host: `http`, `localhost`, private, link-local, loopback and other special-purpose addresses (IPv4 and IPv6, including NAT64, 6to4 and IPv4-mapped forms) are refused, as are hostnames that spell a dotted IPv4 (`10.0.0.1.nip.io`). The event is logged and dropped. Redirects aren't followed. |
-| `secret` | Signing secret, or several during a rotation. |
+| `secret` | Signing secret, or several during a rotation. A webhook set per request may leave it out: see [Secrets are never stored](#secrets-are-never-stored). |
 | `events` | Types sent. Default `media.deleted` and `media.changed`. |
 | `allowUnsafeUrl` | Allows `http` and private hosts, for local development only (`MEDIA_WEBHOOK_ALLOW_UNSAFE_URL=true` with the variables). |
 
@@ -197,6 +197,11 @@ resolves its own `webhooks`; a plugin that sets `config.webhooks` per request mu
 and resolve it with `resolveWebhookTarget`. Without a `scope`, `updateRequestState` (and `sendMediaEvents`) throws:
 a queued event would otherwise resolve to another webhook than the one direct delivery uses.
 
+A webhook set per request can leave its `secret` out, so it's never in the request state: the request only needs the
+`url` and `events` to decide what to send. The secret comes from your `resolveWebhookTarget` when a delivery or a job
+callback is signed, and only then. The `env` and `config` scopes still need theirs inline, since nothing resolves them
+later.
+
 ```typescript
 const appWebhooks: WorkerPlugin = {
   name: "app-webhooks",
@@ -204,11 +209,13 @@ const appWebhooks: WorkerPlugin = {
     afterAuth: [
       async (context, next) => {
         const appId = getRequestState(context).context?.appId as string;
-        updateRequestState(context, { config: { webhooks: { scope: `app:${appId}`, ...(await webhookOf(appId)) } } });
+        const { url, events } = await webhookSettingsOf(appId); // no secret
+        updateRequestState(context, { config: { webhooks: { scope: `app:${appId}`, url, events } } });
         await next();
       },
     ],
   },
+  // URL, events and the secrets in force: called when signing.
   resolveWebhookTarget: (env, scope) => (scope.startsWith("app:") ? webhookOf(scope.slice(4)) : null),
 };
 ```

@@ -17,10 +17,11 @@ import type { WorkerEnv } from "../types";
 export const ENV_WEBHOOK_SCOPE = "env";
 export const CONFIG_WEBHOOK_SCOPE = "config";
 
-/** A resolved destination: its scope, one or more secrets, the event types it takes. */
+/** A destination: its scope, its secrets (none yet: resolved when signing), the event types it takes. */
 export interface WebhookTarget {
 	scope: string;
 	url: string;
+	/** Empty for a per-request webhook that left its secret out: `withSigningSecrets` resolves them. */
 	secrets: string[];
 	events: WebhookEventType[];
 	allowUnsafeUrl: boolean;
@@ -74,12 +75,22 @@ export function assertWebhookScope(config: WebhookConfig | null | undefined): vo
 	if (config && !config.scope) throw new WebhookScopeMissingError();
 }
 
-/** The target of a webhook config, or null when it has no URL or secret. Its `scope` is required. */
-export function toWebhookTarget(config: WebhookConfig | null | undefined): WebhookTarget | null {
+/** Scopes whose secret only the config itself can give: no resolver supplies one later. */
+const INLINE_SECRET_SCOPES = new Set([ENV_WEBHOOK_SCOPE, CONFIG_WEBHOOK_SCOPE]);
+
+/**
+ * The target of a webhook config, or null when it has no URL, or no secret and no way to resolve one (the `env` and
+ * `config` scopes, or `requireSecrets`). Its `scope` is required.
+ */
+export function toWebhookTarget(
+	config: WebhookConfig | null | undefined,
+	options: { requireSecrets?: boolean } = {},
+): WebhookTarget | null {
 	assertWebhookScope(config);
 	if (!config?.url || !config.scope) return null;
 	const secrets = (typeof config.secret === "string" ? [config.secret] : (config.secret ?? [])).filter(Boolean);
-	if (secrets.length === 0) return null;
+	const isResolvableLater = !options.requireSecrets && !INLINE_SECRET_SCOPES.has(config.scope);
+	if (secrets.length === 0 && !isResolvableLater) return null;
 	return {
 		scope: config.scope,
 		url: config.url,
@@ -96,7 +107,8 @@ export function webhookTargetOf(config: WorkerConfig | undefined, env: WebhookEn
 
 /**
  * The webhook of `scope`, resolved now: `env` from the vars, any other one from the first resolver that knows it
- * (`staticConfig` knows its `config.webhooks`; a plugin of yours, the scopes it sets). Null when none does.
+ * (`staticConfig` knows its `config.webhooks`; a plugin of yours, the scopes it sets). Null when none does, or when it
+ * comes without a secret: a resolved webhook is one that can sign.
  */
 export async function webhookTargetOfScope(
 	env: WorkerEnv,
@@ -106,9 +118,22 @@ export async function webhookTargetOfScope(
 	if (scope === ENV_WEBHOOK_SCOPE) return toWebhookTarget(fromEnv(env));
 	for (const resolve of resolvers) {
 		const config = await resolve(env, scope);
-		if (config) return toWebhookTarget({ ...config, scope });
+		if (config) return toWebhookTarget({ ...config, scope }, { requireSecrets: true });
 	}
 	return null;
+}
+
+/**
+ * `target` ready to sign: as is when it has its secrets, else resolved by its scope now (URL, events and the secrets in
+ * force). Null when the scope doesn't resolve to a webhook with a secret.
+ */
+export async function withSigningSecrets(
+	env: WorkerEnv,
+	target: WebhookTarget,
+	resolvers: readonly WebhookTargetResolver[],
+): Promise<WebhookTarget | null> {
+	if (target.secrets.length > 0) return target;
+	return webhookTargetOfScope(env, target.scope, resolvers);
 }
 
 const isIpv4 = (host: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
