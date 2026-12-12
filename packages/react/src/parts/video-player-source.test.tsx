@@ -199,20 +199,109 @@ describe("video player sources", () => {
 		expect((latestEngine() as FakeEngine & { currentLevel: number }).currentLevel).toBe(1);
 	});
 
-	it("keeps a stopped source's error through a play that doesn't start it, and clears it once frames play", async () => {
+	it("keeps a stopped source's error while its buffer plays on, and clears a lesser one once frames play", async () => {
 		const view = await renderPlayer({});
 		const video = view.container.querySelector("video") as HTMLVideoElement;
+		const fire = (type: string) =>
+			act(() => {
+				video.dispatchEvent(new Event(type));
+			});
 		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
-
-		act(() => {
-			video.dispatchEvent(new Event("play"));
-		});
+		fire("play");
+		fire("playing");
 		expect(player().hasAttribute("data-error")).toBe(true);
 
+		view.rerender(
+			<VideoPlayer src={OTHER_PLAYLIST}>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		act(() => latestEngine().emit("hlsError", { ...UNAUTHORIZED, fatal: false, details: "fragLoadError" }));
+		expect(player().hasAttribute("data-error")).toBe(true);
+		fire("playing");
+		expect(player().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("loads a stopped source again with credentials that come after its buffer played on", async () => {
+		const view = await renderPlayer({ token: "first-token" });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
 		act(() => {
+			latestEngine().emit("hlsError", UNAUTHORIZED);
 			video.dispatchEvent(new Event("playing"));
 		});
-		expect(player().hasAttribute("data-error")).toBe(false);
+
+		view.rerender(
+			<VideoPlayer src={PLAYLIST} token="refreshed-token">
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+	});
+
+	it("loads a stopped source again even when a lesser error follows the refusal, or onError throws", async () => {
+		const onError = vi.fn((error: VideoPlayerError) => {
+			if (error.fatal) throw new Error("the app's own bug");
+		});
+		const view = await renderPlayer({ token: "first-token", onError });
+		view.rerender(
+			<VideoPlayer src={PLAYLIST} token="refreshed-token" onError={onError}>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		await act(settle);
+
+		act(() => {
+			expect(() => latestEngine().emit("hlsError", UNAUTHORIZED)).toThrow("the app's own bug");
+			latestEngine().emit("hlsError", { ...UNAUTHORIZED, fatal: false, details: "fragLoadError" });
+		});
+
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+	});
+
+	it("picks a reloaded source up where it was, at a seek made meanwhile, and plays on if it was playing", async () => {
+		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const controller = createVideoPlayerController();
+		const times: number[] = [];
+		const className = ({ currentTime }: VideoPlayerState) => {
+			times.push(currentTime);
+			return "player";
+		};
+		const view = await renderPlayer({ token: "first-token", initialTime: 42, controller, className });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		const loadMetadata = () =>
+			act(() => {
+				video.currentTime = 0;
+				video.dispatchEvent(new Event("loadedmetadata"));
+			});
+		loadMetadata();
+		// Refused before any timeupdate: the reload still knows the source was at 42.
+		act(() => {
+			video.dispatchEvent(new Event("play"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+		view.rerender(
+			<VideoPlayer
+				src={PLAYLIST}
+				token="refreshed-token"
+				initialTime={42}
+				controller={controller}
+				className={className}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		expect(times.at(-1)).toBe(42);
+		play.mockClear();
+
+		act(() => controller.seek(60));
+		loadMetadata();
+
+		expect(video.currentTime).toBe(60);
+		expect(play).toHaveBeenCalledTimes(1);
+		play.mockRestore();
 	});
 
 	it("starts each source at its own initialTime", async () => {

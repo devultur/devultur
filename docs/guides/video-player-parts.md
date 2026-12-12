@@ -64,11 +64,14 @@ muted, and unmuting brings back the last volume the viewer heard.
 A new `src` starts clean: its time, length, renditions, choice of one and error don't carry over from the last, and
 `initialTime` applies to it. A new `token` or `sessionSecret` applies from the next request, hls.js's own retries
 included, without reloading; only a source that stopped (a fatal error, like a refused token) loads again with it,
-from where it was, even when the new credentials came while the refused request was on its way. The credentials only
-go to the playlist's own origin.
+from where it was (or where a seek meanwhile moved it), playing on if it was, with the rendition back to automatic,
+even when the new credentials came while the refused request was on its way. The credentials only go to the
+playlist's own origin.
 
-An error shows as `data-error` on the root, in the state's `error` and through `onError`, and nothing announces it:
-for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the root's state.
+An error shows as `data-error` on the root, in the state's `error` and through `onError`. A fatal one stays while the
+source is stopped, even if what it had buffered plays on; a lesser one clears once frames play again. Nothing
+announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
+root's state.
 
 ## Style It
 

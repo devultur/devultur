@@ -42,7 +42,10 @@ export interface VideoPlayerState {
 	qualities: QualityLevel[];
 	/** Index in `qualities`, or -1 for automatic. */
 	quality: number;
-	/** The last playlist or segment error, until frames play again or another source loads. */
+	/**
+	 * The last playlist or segment error. A fatal one stays until the source loads again (another source, or new
+	 * credentials); a lesser one until frames play again or new credentials arrive.
+	 */
 	error: VideoPlayerError | null;
 	labels: VideoPlayerLabels;
 }
