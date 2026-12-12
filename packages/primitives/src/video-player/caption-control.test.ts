@@ -4,7 +4,7 @@ import { mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plainCueText } from "./captions";
 import { stubMediaPlayback } from "./jsdom-media";
-import { videoPlayer } from "./video-player";
+import { createVideoPlayerController, videoPlayer } from "./video-player";
 
 const CAPTIONS = [
 	{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
@@ -71,6 +71,81 @@ describe("caption files", () => {
 			view.api.setCaptions("es");
 			expect(requested).toEqual(["https://cdn.example.com/es.vtt", "https://cdn.example.com/es.vtt"]);
 		} finally {
+			view.unmount();
+		}
+	});
+});
+
+describe("a track's cues for others, like a transcript", () => {
+	it("gives them from the file its captions load, once for both", async () => {
+		const { requested, answer } = stubSlowFetch();
+		const view = mountPlayer();
+		try {
+			const cues = view.api.cuesFor("en");
+			answer("https://cdn.example.com/en.vtt", new Response(vttSaying("Hello")));
+			expect((await cues).map((cue) => cue.text)).toEqual(["Hello"]);
+
+			view.api.setCaptions("en");
+			await view.settle();
+			expect(view.state.cues.map((cue) => cue.text)).toEqual(["Hello"]);
+			expect(requested).toEqual(["https://cdn.example.com/en.vtt"]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("refuses a locale it has no captions in, naming the ones it has", async () => {
+		stubSlowFetch();
+		const view = mountPlayer();
+		try {
+			await expect(view.api.cuesFor("fr")).rejects.toThrow('No captions "fr"');
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("sends the token only for a track on the video's origin", async () => {
+		const { requested } = stubSlowFetch();
+		const tracks = [
+			{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
+			{ locale: "en", label: "English", src: "https://captions.elsewhere.example/en.vtt" },
+		];
+		const view = mount(
+			videoPlayer,
+			{ src: "https://cdn.example.com/clip.mp4", token: "secret", captions: tracks },
+			'<root><video as="video"></video></root>',
+		);
+		try {
+			void view.api.cuesFor("es");
+			void view.api.cuesFor("en");
+			expect(requested).toEqual([
+				"https://cdn.example.com/es.vtt?token=secret",
+				"https://captions.elsewhere.example/en.vtt",
+			]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("reads its state and follows its changes through a controller, once it's mounted", async () => {
+		stubSlowFetch();
+		const player = createVideoPlayerController();
+		expect(player.getState()).toBeUndefined();
+		const changes = vi.fn();
+		const stop = player.subscribe(changes);
+		const view = mount(
+			videoPlayer,
+			{ src: "https://cdn.example.com/clip.mp4", captions: CAPTIONS, controller: player },
+			'<root><video as="video"></video></root>',
+		);
+		try {
+			expect(player.getState()?.captions).toHaveLength(2);
+			changes.mockClear();
+			player.setCaptions("en");
+			expect(changes).toHaveBeenCalled();
+			expect(player.getState()?.caption).toBe("en");
+		} finally {
+			stop();
 			view.unmount();
 		}
 	});

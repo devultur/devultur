@@ -12,7 +12,7 @@ package's source.
 - [Media references & delivery](guides/media-references.md)
 - [Video processing](guides/video-processing.md)
 - [Video player](guides/video-player.md) · [Video player parts](guides/video-player-parts.md): the player as
-  parts to compose and style, for apps and agents
+  parts to compose and style, with a transcript that follows it, for apps and agents
 - [Progress tracking](guides/progress-tracking.md)
 - [Security](guides/security.md)
 - [Media webhooks](guides/webhooks.md): signed events when media is deleted, replaced or its lock changes
