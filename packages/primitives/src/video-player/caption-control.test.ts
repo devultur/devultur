@@ -4,7 +4,7 @@ import { mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plainCueText } from "./captions";
 import { stubMediaPlayback } from "./jsdom-media";
-import { createVideoPlayerController, videoPlayer } from "./video-player";
+import { createVideoPlayerController, type VideoPlayerOptions, videoPlayer } from "./video-player";
 
 const CAPTIONS = [
 	{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
@@ -32,10 +32,10 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
-const mountPlayer = () =>
+const mountPlayer = (options: Partial<VideoPlayerOptions> = {}) =>
 	mount(
 		videoPlayer,
-		{ src: "https://cdn.example.com/clip.mp4", captions: CAPTIONS },
+		{ src: "https://cdn.example.com/clip.mp4", captions: CAPTIONS, ...options },
 		'<root><video as="video"></video></root>',
 	);
 
@@ -61,12 +61,17 @@ describe("caption files", () => {
 	it("turns captions off when the file fails, and tries again the next time the track is chosen", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const { requested, answer } = stubSlowFetch();
-		const view = mountPlayer();
+		const onCaptionChange = vi.fn();
+		const view = mountPlayer({ onCaptionChange });
 		try {
 			view.api.setCaptions("es");
 			answer("https://cdn.example.com/es.vtt", new Response("", { status: 404 }));
 			await view.settle();
 			expect(view.state.caption).toBeNull();
+			expect(onCaptionChange.mock.calls.map(([caption, { reason }]) => [caption, reason])).toEqual([
+				["es", "imperative"],
+				[null, "media"],
+			]);
 
 			view.api.setCaptions("es");
 			expect(requested).toEqual(["https://cdn.example.com/es.vtt", "https://cdn.example.com/es.vtt"]);
