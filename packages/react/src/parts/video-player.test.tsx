@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "../agent";
 import {
 	VideoPlayer,
+	VideoPlayerCaption,
+	VideoPlayerCaptionsMenu,
+	VideoPlayerControls,
 	VideoPlayerFullscreen,
 	VideoPlayerMute,
 	VideoPlayerPlay,
+	VideoPlayerQualityMenu,
 	VideoPlayerSeek,
+	VideoPlayerSpeedMenu,
 	VideoPlayerTime,
 	VideoPlayerVideo,
 	VideoPlayerVolume,
@@ -24,6 +29,8 @@ const durations = new WeakMap<HTMLMediaElement, number>();
 
 beforeEach(() => {
 	HTMLMediaElement.prototype.load = () => {};
+	// jsdom has no scrolling: menus scroll their highlighted item into view.
+	Element.prototype.scrollIntoView = () => {};
 	// As in a browser: `play` fires only from paused, `pause` only from playing.
 	HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
 		const wasPaused = paused.get(this) ?? true;
@@ -50,7 +57,10 @@ beforeEach(() => {
 	});
 });
 
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 function renderPlayer(props: Partial<React.ComponentProps<typeof VideoPlayer>> = {}) {
 	const view = render(
@@ -139,6 +149,88 @@ describe("video player parts", () => {
 		await act(async () => fireEvent.click(play));
 
 		expect(screen.getByRole("group").className).toBe("is-playing");
+	});
+});
+
+const CAPTIONS = [
+	{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
+	{ locale: "en", label: "English", src: "https://cdn.example.com/en.vtt" },
+];
+const VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHola <i>mundo</i>\n";
+
+function renderFullPlayer(props: Partial<React.ComponentProps<typeof VideoPlayer>> = {}) {
+	vi.stubGlobal("fetch", async () => new Response(VTT, { status: 200 }));
+	const view = render(
+		<VideoPlayer src={SRC} captions={CAPTIONS} {...props}>
+			<VideoPlayerVideo />
+			<VideoPlayerCaption />
+			<VideoPlayerControls>
+				<VideoPlayerPlay />
+				<VideoPlayerQualityMenu />
+				<VideoPlayerSpeedMenu />
+				<VideoPlayerCaptionsMenu />
+			</VideoPlayerControls>
+		</VideoPlayer>,
+	);
+	const video = view.container.querySelector("video") as HTMLVideoElement;
+	const timeTo = (seconds: number) =>
+		act(() => {
+			video.currentTime = seconds;
+			video.dispatchEvent(new Event("timeupdate"));
+		});
+	return { ...view, video, timeTo };
+}
+
+async function press(el: HTMLElement) {
+	await act(async () => {
+		fireEvent.click(el);
+		await settle();
+	});
+}
+
+async function choose(menu: string, item: string) {
+	await press(screen.getByRole("button", { name: menu }));
+	// jsdom has no popover API: it takes the open popup for hidden.
+	await press(screen.getByRole("menuitemradio", { name: item, hidden: true }));
+}
+
+describe("video player captions and menus", () => {
+	it("shows the cue playing now, in the captions picked from their menu", async () => {
+		const { container, timeTo } = renderFullPlayer();
+		const caption = () => container.querySelector("[data-slot='video-player-caption']");
+
+		await choose("Captions", "Español");
+		timeTo(2);
+		expect(caption()?.textContent).toBe("Hola mundo");
+
+		await choose("Captions", "Off");
+		expect(caption()).toBeNull();
+	});
+
+	it("changes the speed from its menu, which shows the one playing", async () => {
+		const { video } = renderFullPlayer();
+
+		await choose("Playback speed", "1.5x");
+
+		expect(video.playbackRate).toBe(1.5);
+		expect(screen.getByRole("button", { name: "Playback speed" }).textContent).toBe("1.5x");
+	});
+
+	it("leaves out the quality menu with one rendition, and the captions menu without tracks", () => {
+		const { container } = renderFullPlayer({ captions: [] });
+
+		expect(container.querySelector("[data-slot='video-player-quality-menu']")).toBeNull();
+		expect(container.querySelector("[data-slot='video-player-captions-menu']")).toBeNull();
+		expect(container.querySelector("[data-slot='video-player-speed-menu']")).toBeTruthy();
+	});
+
+	it("plays and pauses with K once the player has focus", async () => {
+		renderFullPlayer();
+		const player = screen.getByRole("group", { name: "Video player" });
+
+		await act(async () => fireEvent.keyDown(player, { key: "k" }));
+
+		expect(player.hasAttribute("data-playing")).toBe(true);
 	});
 });
 

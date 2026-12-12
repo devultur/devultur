@@ -130,15 +130,12 @@ describe("videoPlayer", () => {
 	it("is styled only through parts it has", () => {
 		const css = readFileSync(join(import.meta.dirname, "../styles.css"), "utf8");
 		const styled = new Set([...css.matchAll(/data-slot="(video-player[a-z-]*)"/g)].map(([, slot]) => slot));
-		const html = checkServer(
-			videoPlayer,
-			{},
-			`<root><video as="video"></video><controls><play></play><seek></seek><time></time><mute></mute><volume></volume><fullscreen></fullscreen></controls></root>`,
+		const parts = Object.keys(videoPlayer.slots).map((slot) =>
+			slot === "root" ? "video-player" : `video-player-${slot}`,
 		);
-		const rendered = new Set([...html.matchAll(/data-slot="([a-z-]+)"/g)].map(([, slot]) => slot));
 
 		expect(styled.size).toBeGreaterThan(5);
-		for (const slot of styled) expect(rendered, `styles.css styles ${slot}`).toContain(slot);
+		for (const slot of styled) expect(parts, `styles.css styles ${slot}`).toContain(slot);
 	});
 
 	it("renders on the server without reading browser globals", () => {
