@@ -7,11 +7,21 @@ import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 
 type Store = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>["store"];
 /** What moves the bar: a pointer dragging or pressing the track (with its id), or a held key. */
-export type ScrubGesture = { input: "pointer" | "key"; pointerId?: number };
+export type ScrubGesture = { input: "pointer"; pointerId?: number } | { input: "key"; key?: string };
 type Gesture = { isCanceled: boolean; stopListening: () => void };
 
+// Whether `event` ends `how`: its pointer coming up or going, a mouse whose release was lost (the slider ends its drag
+// on a move with no button down), or its key coming up.
+function isEnd(event: Event, how: ScrubGesture): boolean {
+	if (how.input === "key") return how.key === undefined || (event as KeyboardEvent).key === how.key;
+	const pointer = event as PointerEvent;
+	if (how.pointerId !== undefined && pointer.pointerId !== how.pointerId) return false;
+	if (event.type === "pointermove") return pointer.pointerType === "mouse" && pointer.buttons === 0;
+	return true;
+}
+
 const ENDS: Record<ScrubGesture["input"], readonly string[]> = {
-	pointer: ["pointerup", "pointercancel"],
+	pointer: ["pointerup", "pointercancel", "pointermove"],
 	key: ["keyup"],
 };
 
@@ -40,12 +50,12 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		}, 0);
 	};
 
-	const start = (doc: Document, { input, pointerId }: ScrubGesture): Gesture => {
-		const view = doc.defaultView;
-		// Another finger coming up leaves this one dragging.
+	const start = (doc: Document, how: ScrubGesture): Gesture => {
+		// On the window, which hears an event after the document: a gesture the slider's own handler starts on the
+		// document, with the move it flushes on the final pointerup, still hears that pointerup.
+		const ends: EventTarget = doc.defaultView ?? doc;
 		const handleEnd = (event: Event) => {
-			const isOtherPointer = pointerId !== undefined && "pointerId" in event && event.pointerId !== pointerId;
-			if (!isOtherPointer) end();
+			if (isEnd(event, how)) end();
 		};
 		// The slider stops Escape from going further: it's heard on the way down.
 		const handleEscape = (event: KeyboardEvent) => {
@@ -53,15 +63,15 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			gesture.isCanceled = true;
 			end();
 		};
-		if (input === "pointer") doc.addEventListener("keydown", handleEscape, true);
-		for (const type of ENDS[input]) doc.addEventListener(type, handleEnd);
-		view?.addEventListener("blur", end);
+		if (how.input === "pointer") doc.addEventListener("keydown", handleEscape, true);
+		for (const type of ENDS[how.input]) ends.addEventListener(type, handleEnd);
+		doc.defaultView?.addEventListener("blur", end);
 		return {
 			isCanceled: false,
 			stopListening: () => {
 				doc.removeEventListener("keydown", handleEscape, true);
-				for (const type of ENDS[input]) doc.removeEventListener(type, handleEnd);
-				view?.removeEventListener("blur", end);
+				for (const type of ENDS[how.input]) ends.removeEventListener(type, handleEnd);
+				doc.defaultView?.removeEventListener("blur", end);
 			},
 		};
 	};

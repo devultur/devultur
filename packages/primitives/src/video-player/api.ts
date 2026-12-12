@@ -140,8 +140,9 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	});
 	context.onDestroy(() => {
 		scrub.stop();
-		source.stop();
+		// The view's last beacon goes with the engine it played on, before the source lets go of it.
 		metrics.stop();
+		source.stop();
 		previews.release();
 		idle.stop();
 	});

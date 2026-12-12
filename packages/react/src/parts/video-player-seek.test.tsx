@@ -72,7 +72,8 @@ async function renderSeekBar({ duration = 120, at = 10 } = {}) {
 			video.dispatchEvent(new Event("timeupdate"));
 			await settle();
 		});
-	return { video, control, playTo, seek: screen.getByRole("slider", { name: "Seek" }) };
+	const thumb = view.container.querySelector("[data-slot='slider-thumb']") as HTMLElement;
+	return { video, control, thumb, playTo, seek: screen.getByRole("slider", { name: "Seek" }) };
 }
 
 const time = () => document.querySelector("[data-slot='video-player-time']")?.textContent;
@@ -165,6 +166,38 @@ describe("the seek bar's drag", () => {
 		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
 		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight", repeat: true }));
 		await act(async () => fireEvent.keyDown(seek, { key: "Escape" }));
+		await act(async () => fireEvent.keyUp(seek, { key: "ArrowRight" }));
+		await pause();
+		expect(video.currentTime).toBe(12);
+	});
+
+	it("seeks for a thumb pressed, moved and let go within one frame, as a quick flick on a phone does", async () => {
+		const { video, thumb } = await renderSeekBar({ at: 12.4 });
+		await act(async () => fireEvent.pointerDown(thumb, pointer(10.3)));
+		await act(async () => {
+			fireEvent.pointerMove(document, pointer(30));
+			fireEvent.pointerUp(document, pointer(30));
+		});
+		await pause();
+		expect(video.currentTime).toBe(36);
+	});
+
+	it("seeks when a mouse's release was lost, as the slider ends its drag", async () => {
+		const { video, control } = await renderSeekBar();
+		await act(async () => fireEvent.pointerDown(control, pointer(50)));
+		await act(async () => fireEvent.pointerMove(document, { ...pointer(50), buttons: 0 }));
+		await pause();
+		expect(video.currentTime).toBe(60);
+	});
+
+	it("seeks once, where the arrow comes up, when Shift comes up first", async () => {
+		const { video, seek } = await renderSeekBar();
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+		await act(async () => fireEvent.keyUp(seek, { key: "Shift" }));
+		await pause();
+		expect(video.currentTime).toBe(10);
+
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight", repeat: true }));
 		await act(async () => fireEvent.keyUp(seek, { key: "ArrowRight" }));
 		await pause();
 		expect(video.currentTime).toBe(12);

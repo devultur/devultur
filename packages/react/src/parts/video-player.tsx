@@ -131,6 +131,12 @@ const SCRUBS: Partial<Record<string, ScrubGesture["input"]>> = {
 	"step-key": "key",
 };
 
+// The pointer by its id, so another finger coming up doesn't end the drag; the key, so another key coming up doesn't.
+function scrubGesture(input: ScrubGesture["input"], event: Event | undefined): ScrubGesture {
+	if (input === "key") return { input, key: (event as KeyboardEvent | undefined)?.key };
+	return { input, pointerId: event && "pointerId" in event ? (event as PointerEvent).pointerId : undefined };
+}
+
 /**
  * The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. A drag,
  * or a held arrow key, moves the thumb and the time, and the video seeks where it's let go, not on every move.
@@ -152,8 +158,7 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 					onValueChange={(seconds, { reason, event }) => {
 						const input = SCRUBS[reason];
 						if (!input) return api.seek(seconds as number);
-						const pointerId = event && "pointerId" in event ? (event as PointerEvent).pointerId : undefined;
-						api.internal.scrub(seconds as number, { input, pointerId });
+						api.internal.scrub(seconds as number, scrubGesture(input, event));
 					}}
 				>
 					<SliderControl>
