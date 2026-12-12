@@ -304,24 +304,82 @@ describe("video player sources", () => {
 		play.mockRestore();
 	});
 
-	it("starts each source at its own initialTime", async () => {
+	it("starts each source at its own initialTime, again on one it came back to", async () => {
 		const view = await renderPlayer({ src: "https://cdn.example.com/lesson-1.mp4", initialTime: 42 });
 		const video = view.container.querySelector("video") as HTMLVideoElement;
+		const show = (src: string, initialTime?: number) => {
+			view.rerender(
+				<VideoPlayer src={src} initialTime={initialTime}>
+					<VideoPlayerVideo />
+				</VideoPlayer>,
+			);
+			act(() => {
+				video.currentTime = 0;
+				video.dispatchEvent(new Event("loadedmetadata"));
+			});
+			return video.currentTime;
+		};
 		act(() => {
 			video.dispatchEvent(new Event("loadedmetadata"));
 		});
 		expect(video.currentTime).toBe(42);
 
+		expect(show("https://cdn.example.com/lesson-2.mp4", 90)).toBe(90);
+		expect(show("https://cdn.example.com/lesson-3.mp4")).toBe(0);
+		expect(show("https://cdn.example.com/lesson-2.mp4", 90)).toBe(90);
+	});
+
+	it("starts a source refused before it began at its initialTime, playing if the viewer pressed play", async () => {
+		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const view = await renderPlayer({ token: "first-token", initialTime: 120 });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+			video.dispatchEvent(new Event("play"));
+		});
 		view.rerender(
-			<VideoPlayer src="https://cdn.example.com/lesson-2.mp4" initialTime={90}>
+			<VideoPlayer src={PLAYLIST} token="refreshed-token" initialTime={120}>
 				<VideoPlayerVideo />
 			</VideoPlayer>,
 		);
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		play.mockClear();
+
 		act(() => {
 			video.dispatchEvent(new Event("loadedmetadata"));
 		});
 
-		expect(video.currentTime).toBe(90);
+		expect(video.currentTime).toBe(120);
+		expect(play).toHaveBeenCalledTimes(1);
+		play.mockRestore();
+	});
+
+	it("leaves a reloaded source paused when the viewer paused while it loaded", async () => {
+		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const view = await renderPlayer({ token: "first-token" });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.currentTime = 30;
+			video.dispatchEvent(new Event("play"));
+			video.dispatchEvent(new Event("timeupdate"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+		view.rerender(
+			<VideoPlayer src={PLAYLIST} token="refreshed-token">
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		play.mockClear();
+
+		act(() => {
+			video.dispatchEvent(new Event("pause"));
+			video.dispatchEvent(new Event("loadedmetadata"));
+		});
+
+		expect(video.currentTime).toBe(30);
+		expect(play).not.toHaveBeenCalled();
+		play.mockRestore();
 	});
 });
 

@@ -62,7 +62,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let initialTimeSource: string | undefined;
 	let stopResuming = () => {};
 	// Where a reloaded source picks up, and whether it plays on, until its metadata is in.
-	let pendingResume: { time: number; shouldPlay: boolean } | null = null;
+	// `time` is unknown when it was at the start: `initialTime`, if any, decides then.
+	let pendingResume: { time?: number; shouldPlay: boolean } | null = null;
 	// The credentials the source loaded with, and whether it stopped: after a fatal error hls.js loads nothing more, and
 	// what may still play is what it had buffered.
 	let loadedAccess: MediaAccess = {};
@@ -74,12 +75,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 
 	// Picks up once the reloaded source's metadata is in: where it was, or where a seek meanwhile moved it, playing again
 	// if it was.
-	const resumeAt = (element: HTMLVideoElement, resume: { time: number; shouldPlay: boolean }) => {
+	const resumeAt = (element: HTMLVideoElement, resume: { time?: number; shouldPlay: boolean }) => {
 		pendingResume = resume;
 		const pickUp = () => {
 			const { time, shouldPlay } = pendingResume ?? resume;
 			pendingResume = null;
-			element.currentTime = time;
+			if (time !== undefined) element.currentTime = time;
 			if (shouldPlay) element.play().catch(ignore);
 		};
 		element.addEventListener("loadedmetadata", pickUp, { once: true });
@@ -109,7 +110,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		const { src, token, sessionSecret } = context.options();
 		loadedAccess = { token, sessionSecret };
 		if (!video || !src) return;
-		if (resumeFrom > 0 || shouldPlay) resumeAt(video, { time: resumeFrom, shouldPlay });
+		if (resumeFrom > 0 || shouldPlay) resumeAt(video, { time: resumeFrom > 0 ? resumeFrom : undefined, shouldPlay });
 		source = attachSource(video, {
 			src,
 			access: () => context.options(),
@@ -135,7 +136,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const reload = () => {
 		const { currentTime, playing } = store.get();
 		const { time, shouldPlay } = pendingResume ?? { time: currentTime, shouldPlay: playing };
-		load({ resumeFrom: time, shouldPlay });
+		load({ resumeFrom: time ?? 0, shouldPlay });
 	};
 
 	let previousOptions = context.options();
@@ -149,7 +150,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			options.token !== previousOptions.token || options.sessionSecret !== previousOptions.sessionSecret;
 		const isNewSource = options.src !== previousOptions.src;
 		previousOptions = options;
-		if (isNewSource) return load();
+		if (isNewSource) {
+			// Its own `initialTime` applies, even back on a source it applied to before another without one.
+			initialTimeSource = undefined;
+			return load();
+		}
 		if (!isNewAccess) return;
 		// New credentials apply at hls.js's next request, its own retries included. Only a source that stopped (a fatal
 		// error, like a refused token) loads again with them; a lesser error is likely over with them, and hls.js
@@ -164,12 +169,19 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 
 	const mirror = (element: HTMLVideoElement) => {
 		const handlers: Record<string, () => void> = {
-			play: () => store.set({ playing: true }),
+			play: () => {
+				store.set({ playing: true });
+				// The viewer's own play or pause while a reload is on its way decides whether it plays on.
+				if (pendingResume) pendingResume = { ...pendingResume, shouldPlay: true };
+			},
 			// Frames are coming again: a lesser error is over. A stopped source's stays: what plays is its buffer.
 			playing: () => {
 				if (store.get().error && !isStopped) store.set({ error: null });
 			},
-			pause: () => store.set({ playing: false }),
+			pause: () => {
+				store.set({ playing: false });
+				if (pendingResume) pendingResume = { ...pendingResume, shouldPlay: false };
+			},
 			ended: () => {
 				store.set({ playing: false });
 				context.options().onEnded?.();
@@ -282,6 +294,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		internal: {
 			attachVideo: (element) => {
 				video = element;
+				// A new element starts at 0: `initialTime` applies to it.
+				initialTimeSource = undefined;
 				const stopMirroring = mirror(element);
 				store.set({ volume: element.volume, muted: element.muted, playbackRate: element.playbackRate });
 				load();
