@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lockedFixture } from "../object-lock/worker-fixture";
 import type { WorkerPlugin } from "../plugin";
 import { updateRequestState, type WebhookConfig } from "../request-state";
+import { JOB_TICKET_HEADER, signJobTicket } from "../transcode/job-ticket";
 import type { WorkerApp } from "../types";
 import { captions } from "./captions";
 import { clientWebhookKvKey } from "./webhooks";
@@ -50,13 +51,52 @@ describe("a transcode job's callback", () => {
 		resolveWebhookTarget: (_env, scope) => (scope === "launcher" ? webhook : null),
 	};
 
-	async function completeJob(fixture: ReturnType<typeof lockedFixture>, credential: string) {
-		fixture.kv.set(clientWebhookKvKey("vid4"), JSON.stringify({ url: CALLBACK_URL, credential }));
-		await fixture.send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify(complete) });
+	interface CallbackOptions {
+		credential: string;
+		event?: Record<string, unknown>;
+		/** The scope signed into the job ticket (null: launched without a webhook). Unset: no ticket. */
+		ticketScope?: string | null;
+	}
+
+	async function sendCallback(fixture: ReturnType<typeof lockedFixture>, options: CallbackOptions) {
+		fixture.kv.set(clientWebhookKvKey("vid4"), JSON.stringify({ url: CALLBACK_URL, credential: options.credential }));
+		const headers: Record<string, string> = {};
+		if (options.ticketScope !== undefined) {
+			const { ticket } = await signJobTicket(fixture.env.DELIVERY_SIGN_SECRET, {
+				videoId: "vid4",
+				webhookScope: options.ticketScope,
+			});
+			headers[JOB_TICKET_HEADER] = ticket;
+		}
+		const body = JSON.stringify(options.event ?? complete);
+		await fixture.send("/v1/webhooks/transcode", { method: "POST", body, headers });
 		await fixture.settle();
 	}
 
-	it("is signed with the launching scope's webhook secret and keeps its bearer", async () => {
+	const completeJob = (fixture: ReturnType<typeof lockedFixture>, credential: string) =>
+		sendCallback(fixture, { credential });
+
+	it("is signed with the secret of the scope its ticket names, on every event, with no record per video", async () => {
+		const fixture = lockedFixture({ plugins: [launcherScopes] });
+		const started = { event: "transcode.started", videoId: "vid4", totalSegments: 3, duration: 6 };
+
+		await sendCallback(fixture, { credential: "", event: started, ticketScope: "launcher" });
+
+		expect(JSON.parse(callbacks[0]?.body ?? "")).toMatchObject(started);
+		expect(await isSignedWith(callbacks[0], SECRET)).toBe(true);
+	});
+
+	it("ignores a per-video record when its ticket says the job was launched without a webhook", async () => {
+		const fixture = lockedFixture({ plugins: [launcherScopes] });
+		// Another job of the same video id, launched by an older Worker, left its scope here.
+		fixture.kv.set("webhook-target:vid4", JSON.stringify({ scope: "launcher" }));
+
+		await sendCallback(fixture, { credential: "app-secret", ticketScope: null });
+
+		expect(callbacks[0]?.headers).not.toHaveProperty("webhook-signature");
+	});
+
+	it("of a job launched by an older Worker (no scope in its ticket) still finds the scope it kept per video", async () => {
 		const fixture = lockedFixture({ plugins: [launcherScopes] });
 		fixture.kv.set("webhook-target:vid4", JSON.stringify({ scope: "launcher" }));
 
