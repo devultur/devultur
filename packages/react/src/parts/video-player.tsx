@@ -7,7 +7,7 @@
 // `on<Key>Change`, like any ui-sdk component's controlled state.
 import {
 	formatTime,
-	type ScrubInput,
+	type ScrubGesture,
 	type VideoPlayerOptions,
 	type VideoPlayerSeekPreviewState,
 	type VideoPlayerSeekState,
@@ -125,7 +125,11 @@ function VideoPlayerSeekPreview({ children, ...props }: PartProps<"div", VideoPl
 
 // Gestures that move the bar until they end, by what moves it: the player seeks once they do. A screen reader's
 // adjustment or a call, like an agent's, is no gesture, so it seeks at once.
-const SCRUBS: Partial<Record<string, ScrubInput>> = { drag: "pointer", "track-press": "pointer", "step-key": "key" };
+const SCRUBS: Partial<Record<string, ScrubGesture["input"]>> = {
+	drag: "pointer",
+	"track-press": "pointer",
+	"step-key": "key",
+};
 
 /**
  * The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. A drag,
@@ -145,10 +149,11 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 					largeStep={10}
 					disabled={!(duration > 0)}
 					format={(seconds) => `${formatTime(seconds)} / ${formatTime(duration)}`}
-					onValueChange={(seconds, { reason }) => {
+					onValueChange={(seconds, { reason, event }) => {
 						const input = SCRUBS[reason];
-						if (input) api.internal.scrub(seconds as number, input);
-						else api.seek(seconds as number);
+						if (!input) return api.seek(seconds as number);
+						const pointerId = event && "pointerId" in event ? (event as PointerEvent).pointerId : undefined;
+						api.internal.scrub(seconds as number, { input, pointerId });
 					}}
 				>
 					<SliderControl>

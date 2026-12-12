@@ -16,10 +16,19 @@ type Context = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>;
 /** How long the element keeps a change of its own that a controlled option didn't take, before it goes back. */
 export const SETTLE_MS = 1000;
 
-const SETTINGS: readonly string[] = ["volume", "muted", "playbackRate"];
+type Setting = "volume" | "muted" | "playbackRate";
+const SETTINGS: readonly Setting[] = ["volume", "muted", "playbackRate"];
+const isSetting = (key: string): key is Setting => (SETTINGS as readonly string[]).includes(key);
 
 // Within a rounding: an engine may keep the volume in less precision than it was given.
 const isSameVolume = (a: number, b: number) => Math.abs(a - b) < 0.001;
+
+// Where the element differs from the state.
+function differences(element: HTMLVideoElement, state: VideoPlayerState): Setting[] {
+	return SETTINGS.filter((setting) =>
+		setting === "volume" ? !isSameVolume(element.volume, state.volume) : element[setting] !== state[setting],
+	);
+}
 
 export function createPlaybackSettings(context: Context) {
 	const { store } = context;
@@ -32,58 +41,55 @@ export function createPlaybackSettings(context: Context) {
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = store.get().volume > 0 ? store.get().volume : 1;
 
-	const applyVolume = (element: HTMLVideoElement, volume: number) => {
-		if (isSameVolume(element.volume, volume)) return;
-		element.volume = volume;
-		// iPhone and iPad leave the volume to the device, and the element keeps 1: the state shows what plays, with no
-		// `onVolumeChange` to overwrite what the app kept.
-		if (!isSameVolume(element.volume, volume)) store.set({ volume: element.volume });
+	const write: Record<Setting, (element: HTMLVideoElement, state: VideoPlayerState) => void> = {
+		volume: (element, { volume }) => {
+			if (isSameVolume(element.volume, volume)) return;
+			element.volume = volume;
+			// iPhone and iPad leave the volume to the device, and the element keeps 1: the state shows what plays, with
+			// no `onVolumeChange` to overwrite what the app kept.
+			if (!isSameVolume(element.volume, volume)) store.set({ volume: element.volume });
+		},
+		muted: (element, { muted }) => {
+			if (element.muted !== muted) element.muted = muted;
+		},
+		// The default too: loading a source again resets the speed to it.
+		playbackRate: (element, { playbackRate }) => {
+			if (element.defaultPlaybackRate !== playbackRate) element.defaultPlaybackRate = playbackRate;
+			if (element.playbackRate !== playbackRate) element.playbackRate = playbackRate;
+		},
 	};
 
-	const apply = () => {
-		const { volume, muted, playbackRate } = store.get();
-		if (volume > 0) audibleVolume = volume;
+	const apply = (settings: readonly Setting[] = SETTINGS) => {
+		const state = store.get();
+		if (state.volume > 0) audibleVolume = state.volume;
 		if (!video || isTakingElementChange) return;
-		applyVolume(video, volume);
-		if (video.muted !== muted) video.muted = muted;
-		// The default too: loading a source again resets the speed to it.
-		if (video.defaultPlaybackRate !== playbackRate) video.defaultPlaybackRate = playbackRate;
-		if (video.playbackRate !== playbackRate) video.playbackRate = playbackRate;
+		for (const setting of settings) write[setting](video, state);
 	};
 	// Only the settings: other writes, like each `timeupdate`, leave the element alone.
 	const unsubscribe = store.subscribe((_liveOnly, _delivered, changed) => {
-		if (changed.some((key) => SETTINGS.includes(key))) apply();
+		if (changed.some(isSetting)) apply();
 	});
-
-	const isFollowing = (element: HTMLVideoElement) => {
-		const { volume, muted, playbackRate } = store.get();
-		return isSameVolume(element.volume, volume) && element.muted === muted && element.playbackRate === playbackRate;
-	};
-
-	const isControlled = () => {
-		const { volume, muted, playbackRate } = context.options();
-		return volume !== undefined || muted !== undefined || playbackRate !== undefined;
-	};
 
 	// The element changed on its own, like from the browser's controls or an extension. A change the state didn't take
 	// goes back: a canceled one at once, one a controlled option didn't take once the option had time to follow.
 	const handleElementChange = (event: Event) => {
 		const element = video;
-		if (!element || isFollowing(element)) return;
+		if (!element) return;
+		const changed = differences(element, store.get());
+		if (changed.length === 0) return;
 		const details = { reason: "media" as const, event };
-		const { volume, muted, playbackRate } = store.get();
 		isTakingElementChange = true;
 		try {
-			if (!isSameVolume(element.volume, volume)) change("volume", element.volume, details);
-			if (element.muted !== muted) change("muted", element.muted, details);
-			if (element.playbackRate !== playbackRate) change("playbackRate", element.playbackRate, details);
+			for (const setting of changed) change(setting, element[setting], details);
 		} finally {
 			isTakingElementChange = false;
 		}
-		if (isFollowing(element)) return;
+		const options = context.options();
+		const left = differences(element, store.get());
+		apply(left.filter((setting) => options[setting] === undefined));
+		if (!left.some((setting) => options[setting] !== undefined)) return;
 		clearTimeout(settleTimer);
-		if (!isControlled()) return apply();
-		settleTimer = setTimeout(apply, SETTLE_MS);
+		settleTimer = setTimeout(() => apply(), SETTLE_MS);
 	};
 
 	const setMuted = (muted: boolean, options?: VideoPlayerChangeOptions) => {

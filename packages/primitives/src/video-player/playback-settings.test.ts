@@ -122,6 +122,20 @@ describe("playback settings", () => {
 		}
 	});
 
+	it("puts back at once a canceled change of a setting the app doesn't control, while another is controlled", async () => {
+		const { view, video } = mountPlayer({
+			volume: 1,
+			onPlaybackRateChange: (_rate: number, details: VideoPlayerChangeDetails) => details.cancel(),
+		});
+		try {
+			video.playbackRate = 2;
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect([view.state.playbackRate, video.playbackRate]).toEqual([1, 1]);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("puts back a change the video made that a controlled option didn't take, a while later", () => {
 		const onVolumeChange = vi.fn();
 		const { view, video } = mountPlayer({ volume: 1, onVolumeChange });

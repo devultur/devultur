@@ -84,7 +84,7 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second on the seek bar; Page Up and Page
 Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". While the seek bar is dragged, or an
 arrow key held on it, the bar and the time show where it's going and the storyboard preview its frames, and the video
-seeks there once, when it's let go; Escape, or a drag back to where it began, lets it go. A screen reader's
+seeks there once, when it's let go; Escape during a drag puts the thumb back and seeks nothing. A screen reader's
 adjustment, or an agent setting the bar, seeks at once. At volume 0 the mute button reads as muted, and unmuting brings
 back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead and Escape work in them, and
 their popups open over the page, fullscreen included.
@@ -242,7 +242,8 @@ From the lightest touch to the most control:
    `VideoPlayerTime`, `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with
    their state (`currentTime`, `scrub`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content
    of your own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet
-   places over the seek bar. Call the controller (below) from it, like a speed menu with an icon of your own:
+   places over the seek bar. It seeks with the controller's `seek`, on every move unless it keeps the drag itself:
+   `scrub` is the default seek bar's. Call the controller (below) from it, like a speed menu with an icon of your own:
 
    ```tsx
    import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
