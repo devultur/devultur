@@ -4,6 +4,7 @@
 // surfaced to the caller.
 import {
 	createWebhookEvent,
+	isWebhookTestEvent,
 	type MediaChangedData,
 	type MediaDeletedData,
 	type MediaEvent,
@@ -83,7 +84,8 @@ export async function sendToTarget(
 		console.error(`[media-webhook] not sent to ${target.url}: ${unsafe}`);
 		return;
 	}
-	const wanted = events.filter((event) => target.events.includes(event.type));
+	// A test goes to any endpoint: it checks the endpoint, whatever event types it takes.
+	const wanted = events.filter((event) => isWebhookTestEvent(event) || target.events.includes(event.type));
 	if (wanted.length === 0) return;
 	const queue = env.WEBHOOK_QUEUE;
 	if (queue) {
