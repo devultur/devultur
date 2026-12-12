@@ -37,7 +37,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const lineTexts = () => screen.getAllByRole("button").map((line) => line.textContent);
+const lineTexts = () => screen.getAllByRole("option").map((line) => line.textContent);
 const activeLine = () => document.querySelector("[data-slot='transcript-cue'][data-active]")?.textContent;
 const videoOf = (view: ReturnType<typeof render>) => view.container.querySelector("video") as HTMLVideoElement;
 
@@ -62,7 +62,7 @@ describe("Transcript next to a player", () => {
 		await act(settle);
 
 		expect(lineTexts()).toEqual(["0:00 Hola", "0:04 mundo"]);
-		expect(screen.getByRole("group", { name: "Transcript" })).toBeTruthy();
+		expect(screen.getByRole("listbox", { name: "Transcript" })).toBeTruthy();
 		expect(requested).toEqual(["https://cdn.example.com/es.vtt"]);
 	});
 
@@ -77,7 +77,7 @@ describe("Transcript next to a player", () => {
 		});
 		expect(activeLine()).toBe("0:04 mundo");
 
-		fireEvent.click(screen.getByRole("button", { name: "0:00 Hola" }));
+		fireEvent.click(screen.getByRole("option", { name: "0:00 Hola" }));
 		expect(video.currentTime).toBe(0);
 		expect(activeLine()).toBe("0:00 Hola");
 	});
@@ -105,13 +105,13 @@ describe("Transcript next to a player", () => {
 		const view = render(<Page player={player} />);
 		await act(settle);
 		view.rerender(<Page player={player} locale="en" />);
-		expect(screen.getByRole("group", { name: "Transcript" }).getAttribute("aria-busy")).toBe("true");
+		expect(screen.getByRole("listbox", { name: "Transcript" }).getAttribute("aria-busy")).toBe("true");
 
 		view.rerender(<Page player={player} locale="fr" />);
 		await act(answerEnglish);
 		await act(settle);
-		expect(screen.queryAllByRole("button")).toEqual([]);
-		expect(screen.getByRole("group", { name: "Transcript" }).hasAttribute("aria-busy")).toBe(false);
+		expect(screen.queryAllByRole("option")).toEqual([]);
+		expect(screen.getByRole("listbox", { name: "Transcript" }).hasAttribute("aria-busy")).toBe(false);
 	});
 
 	it("ignores a file that arrives after `locale` moved on", async () => {
@@ -143,7 +143,7 @@ describe("Transcript next to a player", () => {
 
 		view.rerender(<Swap followed={createVideoPlayerController()} />);
 		await act(settle);
-		expect(screen.queryAllByRole("button")).toEqual([]);
+		expect(screen.queryAllByRole("option")).toEqual([]);
 	});
 });
 
@@ -227,13 +227,13 @@ describe("Transcript on its own", () => {
 		expect(activeLine()).toBe("0:00 Tres");
 
 		view.rerender(<Transcript cues={LINES} currentTime={5} labels={{ transcript: "Líneas" }} />);
-		expect(screen.getByRole("group", { name: "Líneas" })).toBeTruthy();
+		expect(screen.getByRole("listbox", { name: "Líneas" })).toBeTruthy();
 	});
 
 	it("keeps a chosen line through a render with the same lines and time", async () => {
 		const view = render(<Transcript cues={[...LINES]} currentTime={1} />);
 		await act(settle);
-		fireEvent.click(screen.getByRole("button", { name: "0:04 Dos" }));
+		fireEvent.click(screen.getByRole("option", { name: "0:04 Dos" }));
 		view.rerender(<Transcript cues={[...LINES]} currentTime={1} />);
 
 		expect(activeLine()).toBe("0:04 Dos");
@@ -244,7 +244,7 @@ describe("Transcript on its own", () => {
 		render(<Transcript cues={LINES} onSeek={onSeek} />);
 		await act(settle);
 
-		fireEvent.click(screen.getByRole("button", { name: "0:04 Dos" }));
+		fireEvent.click(screen.getByRole("option", { name: "0:04 Dos" }));
 		expect(onSeek).toHaveBeenCalledWith(4);
 	});
 

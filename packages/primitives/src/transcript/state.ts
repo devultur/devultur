@@ -43,6 +43,8 @@ export interface TranscriptState {
 	locale: string | null;
 	/** Their file is loading. */
 	isLoading: boolean;
+	/** The line that holds the list's one Tab stop once focus has been in it, by index as text; null before. */
+	focused: string | null;
 	labels: TranscriptLabels;
 }
 
@@ -78,6 +80,7 @@ export const initialTranscriptState = (options: TranscriptOptions): TranscriptSt
 	active: options.player ? -1 : lineAt(options.cues ?? [], options.currentTime ?? 0),
 	locale: null,
 	isLoading: false,
+	focused: null,
 	labels: resolveTranscriptLabels(options.labels),
 });
 

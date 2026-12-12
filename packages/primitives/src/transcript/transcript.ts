@@ -1,6 +1,6 @@
 // A transcript as a primitive: the lines of a video's captions, the one playing marked and kept in view, each a button
 // that seeks to it. It follows a player through its controller, or the time and lines it's given.
-import { createController, definePrimitive } from "@ui-sdk/core";
+import { createController, definePrimitive, selects } from "@ui-sdk/core";
 import { formatTime } from "../time";
 import { createTranscriptApi, type TranscriptApi } from "./api";
 import {
@@ -60,8 +60,11 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 	state: (options: TranscriptOptions) => initialTranscriptState(options),
 	api: (context): TranscriptApi => createTranscriptApi(context),
 	slots: (slot) => ({
+		// A list of the lines to choose from, the one playing selected: a listbox, one Tab stop, arrows between lines.
 		root: slot<object, TranscriptState>({
-			role: "group",
+			role: "listbox",
+			focus: { none: "its lines take focus, one at a time" },
+			keys: { none: "its lines handle the arrows" },
 			state: (state) => state,
 			attrs: (state) => ({
 				"aria-label": state.labels.transcript,
@@ -79,15 +82,24 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 		}),
 		cue: slot<{ value: number }, TranscriptCueState>({
 			props: { value: "number" },
-			role: "button",
-			focus: "native",
+			role: "option",
+			focus: "roving",
+			keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+			// A new line playing renders the two lines it moves between, not all of them.
+			selects: selects({
+				active: ({ props }) => [props.value],
+				focused: ({ key }) => [key, null],
+			}),
 			press: ({ api, props }) => api.internal.choose(props.value),
 			state: (state, { props }) => cueStateOf(state, props.value),
-			attrs: (state, { props }) => ({
+			attrs: (state, part) => ({
 				type: "button",
-				"aria-current": props.value === state.active ? "true" : undefined,
-				"data-active": flag(props.value === state.active),
+				tabindex: part.api.internal.roving.tabIndex(state, part),
+				"aria-selected": String(part.props.value === state.active),
+				"data-active": flag(part.props.value === state.active),
 			}),
+			on: { keydown: (event, { el, api }) => el && api.internal.roving.keydown(event as KeyboardEvent, el) },
+			bind: (el, part) => part.api.internal.roving.bind(el, part),
 		}),
 	}),
 	agent: { actions: ["seekToCue"], items: (api) => api.internal.items() },

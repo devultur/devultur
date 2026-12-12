@@ -31,7 +31,10 @@ describe("transcript on its own", () => {
 		try {
 			expect(view.root.getAttribute("aria-label")).toBe("Transcript");
 			expect(isActive(view, 1)).toBe(true);
-			expect(view.part("cue", "1")?.getAttribute("aria-current")).toBe("true");
+			expect(view.root.getAttribute("role")).toBe("listbox");
+			expect(view.part("cue", "1")?.getAttribute("role")).toBe("option");
+			expect(view.part("cue", "1")?.getAttribute("aria-selected")).toBe("true");
+			expect(view.part("cue", "0")?.getAttribute("aria-selected")).toBe("false");
 			expect(isActive(view, 0)).toBe(false);
 			expect(view.state.active).toBe(1);
 		} finally {
@@ -68,6 +71,28 @@ describe("transcript on its own", () => {
 		}
 	});
 
+	it("is one Tab stop, on the line playing, and the arrows move between lines", async () => {
+		const onSeek = vi.fn();
+		const view = mount(transcript, { cues: LINES, currentTime: 5, onSeek }, MARKUP);
+		try {
+			const stops = [0, 1, 2].filter((index) => view.part("cue", String(index))?.getAttribute("tabindex") === "0");
+			expect(stops).toEqual([1]);
+
+			await view.keys("Tab");
+			expect(document.activeElement).toBe(view.part("cue", "1"));
+			await view.keys("ArrowDown");
+			expect(document.activeElement).toBe(view.part("cue", "2"));
+			await view.keys("Home");
+			expect(document.activeElement).toBe(view.part("cue", "0"));
+			expect(onSeek).not.toHaveBeenCalled();
+
+			await view.keys("Enter");
+			expect(onSeek).toHaveBeenCalledWith(0);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("refuses a line that isn't there, naming the ones that are", () => {
 		const controller = createTranscriptController();
 		const view = mount(transcript, { cues: LINES, controller }, MARKUP);
@@ -82,7 +107,9 @@ describe("transcript on its own", () => {
 	it("renders on the server without reading browser globals", () => {
 		const html = checkServer(transcript, { cues: LINES, currentTime: 5 }, MARKUP);
 		expect(html).toContain('aria-label="Transcript"');
-		expect(html).toContain('aria-current="true"');
+		expect(html).toContain('aria-selected="true"');
+		// One Tab stop, on the line playing.
+		expect(html.match(/tabindex="0"/g)).toHaveLength(1);
 	});
 
 	it("is styled only through parts it has", () => {
