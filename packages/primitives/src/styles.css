@@ -77,6 +77,22 @@
 		transition: opacity 200ms ease;
 	}
 
+	[data-slot="video-player-caption"] {
+		align-self: end;
+		justify-self: center;
+		max-width: 80%;
+		margin-bottom: 5rem;
+		padding: 0.125em 0.5em;
+		border-radius: 0.25rem;
+		background: oklch(0 0 0 / 0.75);
+		font-size: var(--dvltr-caption-size);
+		line-height: 1.4;
+		text-align: center;
+		white-space: pre-line;
+		pointer-events: none;
+		transition: margin-bottom 200ms ease;
+	}
+
 	/*
 	 * Idle while playing, with no menu open and the keyboard elsewhere: the controls go out of sight with the pointer,
 	 * and the captions move down into their place.
@@ -92,22 +108,6 @@
 		& [data-slot="video-player-caption"] {
 			margin-bottom: 1.5rem;
 		}
-	}
-
-	[data-slot="video-player-caption"] {
-		align-self: end;
-		justify-self: center;
-		max-width: 80%;
-		margin-bottom: 5rem;
-		padding: 0.125em 0.5em;
-		border-radius: 0.25rem;
-		background: oklch(0 0 0 / 0.75);
-		font-size: var(--dvltr-caption-size);
-		line-height: 1.4;
-		text-align: center;
-		white-space: pre-line;
-		pointer-events: none;
-		transition: margin-bottom 200ms ease;
 	}
 
 	:is(
