@@ -203,6 +203,23 @@ describe("the seek bar's drag", () => {
 		expect(video.currentTime).toBe(12);
 	});
 
+	it("seeks when ⌘ comes up during a held key, which macOS sends no keyup for", async () => {
+		const { video, seek } = await renderSeekBar();
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight", metaKey: true }));
+		await act(async () => fireEvent.keyUp(seek, { key: "Meta" }));
+		await pause();
+		expect(video.currentTime).toBe(11);
+	});
+
+	it("lets a pointer move the bar after a held key whose keyup never came", async () => {
+		const { video, seek, control } = await renderSeekBar();
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+		await act(async () => fireEvent.pointerDown(control, pointer(80)));
+		await act(async () => fireEvent.pointerUp(document, pointer(80)));
+		await pause();
+		expect(video.currentTime).toBe(96);
+	});
+
 	it("seeks along a clip shorter than two seconds", async () => {
 		const { video, control } = await renderSeekBar({ duration: 1.9, at: 0.4 });
 		await act(async () => fireEvent.pointerDown(control, pointer(99)));

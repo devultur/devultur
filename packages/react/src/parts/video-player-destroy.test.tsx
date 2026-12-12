@@ -6,6 +6,7 @@ import { VideoPlayer, VideoPlayerVideo } from "./video-player";
 
 const calls: string[] = [];
 
+// The mocks reach the player through the root vitest config, which resolves `@devultur/primitives` to its source.
 // The source plays through an engine until it's detached, as hls.js does.
 vi.mock("../../../primitives/src/video-player/media-source", () => ({
 	attachSource: (_video: HTMLVideoElement, options: { onEngine?: (engine: object | null) => void }) => {

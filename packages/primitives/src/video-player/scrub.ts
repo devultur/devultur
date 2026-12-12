@@ -8,12 +8,19 @@ import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 type Store = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>["store"];
 /** What moves the bar: a pointer dragging or pressing the track (with its id), or a held key. */
 export type ScrubGesture = { input: "pointer"; pointerId?: number } | { input: "key"; key?: string };
-type Gesture = { isCanceled: boolean; stopListening: () => void };
+type Gesture = { how: ScrubGesture; isCanceled: boolean; stopListening: () => void };
+
+// Whether one gesture goes on in the next move: the same input, and the same pointer.
+const isSameGesture = (a: ScrubGesture, b: ScrubGesture) =>
+	a.input === "key" ? b.input === "key" : b.input === "pointer" && a.pointerId === b.pointerId;
 
 // Whether `event` ends `how`: its pointer coming up or going, a mouse whose release was lost (the slider ends its drag
-// on a move with no button down), or its key coming up.
+// on a move with no button down), or its key coming up. Or ⌘ coming up: macOS sends no keyup for a key held with it.
 function isEnd(event: Event, how: ScrubGesture): boolean {
-	if (how.input === "key") return how.key === undefined || (event as KeyboardEvent).key === how.key;
+	if (how.input === "key") {
+		const { key } = event as KeyboardEvent;
+		return how.key === undefined || key === how.key || key === "Meta";
+	}
 	const pointer = event as PointerEvent;
 	if (how.pointerId !== undefined && pointer.pointerId !== how.pointerId) return false;
 	if (event.type === "pointermove") return pointer.pointerType === "mouse" && pointer.buttons === 0;
@@ -67,6 +74,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		for (const type of ENDS[how.input]) ends.addEventListener(type, handleEnd);
 		doc.defaultView?.addEventListener("blur", end);
 		return {
+			how,
 			isCanceled: false,
 			stopListening: () => {
 				doc.removeEventListener("keydown", handleEscape, true);
@@ -79,6 +87,8 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 	return {
 		/** The seek bar is moved to `seconds`. */
 		to: (seconds: number, how: ScrubGesture) => {
+			// Another input or pointer moves it: the gesture before lost its end, like a keyup that never came.
+			if (gesture && !isSameGesture(gesture.how, how)) finish();
 			const doc = documentOf();
 			if (!gesture && doc) gesture = start(doc, how);
 			store.set({ scrub: seconds });
