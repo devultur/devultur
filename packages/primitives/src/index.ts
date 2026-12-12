@@ -35,6 +35,20 @@ export {
 } from "./transcript/transcript";
 export type { CaptionTrack, QualityLevel, VideoPlayerError } from "./types";
 export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
+export {
+	createUploadZoneController,
+	defaultUploadZoneLabels,
+	type UploadStatus,
+	type UploadTarget,
+	type UploadZoneApi,
+	type UploadZoneController,
+	type UploadZoneItemState,
+	type UploadZoneLabels,
+	type UploadZoneOptions,
+	type UploadZoneState,
+	type UploadZoneUpload,
+	uploadZone,
+} from "./upload-zone/upload-zone";
 export { type AttachedMetrics, attachPlaybackMetrics, type PlaybackMetricsOptions } from "./video-player/metrics";
 export { type LoadedStoryboard, type LoadStoryboardOptions, loadStoryboard } from "./video-player/storyboard-loader";
 export {
