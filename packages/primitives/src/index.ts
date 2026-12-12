@@ -23,7 +23,6 @@ export { parseStoryboardVtt, type StoryboardCue, storyboardCueAt, withStoryboard
 export { formatTime } from "./time";
 export type { CaptionTrack, QualityLevel, VideoPlayerError } from "./types";
 export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
-export { type AttachedSource, attachSource, isHlsUrl, type MediaSourceOptions } from "./video-player/media-source";
 export {
 	createVideoPlayerController,
 	VIDEO_PLAYBACK_RATES,

@@ -121,6 +121,19 @@ describe("tree-shaking @devultur/convex/react", () => {
 	});
 });
 
+describe("tree-shaking @devultur/react", () => {
+	// The parts' primitive lives in @devultur/primitives next to helpers the all-in-one player imports (`formatTime`…):
+	// an app that never renders the parts must not carry ui-sdk.
+	it("leaves ui-sdk out of an app that only renders the all-in-one <VideoPlayer>", async () => {
+		const { code, inputs } = await bundleApp(
+			'import { VideoPlayer } from "@devultur/react"; console.log(VideoPlayer);',
+		);
+
+		expect(code).toMatch(/function VideoPlayer\b/);
+		expect(inputs.filter((input) => input.includes("@ui-sdk"))).toEqual([]);
+	});
+});
+
 describe("tree-shaking @devultur/convex/react/hooks", () => {
 	it("keeps an app that only reads the context to the context and its hook", async () => {
 		const { code, inputs, gzipBytes } = await bundleApp(

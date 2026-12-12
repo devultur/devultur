@@ -17,11 +17,13 @@ import {
 
 const SRC = "https://cdn.example.com/clip.mp4";
 
-// jsdom has no media playback: play() and pause() fire the events a browser would, and the duration is set here.
+// jsdom has no media playback: play() and pause() fire the events a browser would, load() does nothing, and the
+// duration is set here.
 const paused = new WeakMap<HTMLMediaElement, boolean>();
 const durations = new WeakMap<HTMLMediaElement, number>();
 
 beforeEach(() => {
+	HTMLMediaElement.prototype.load = () => {};
 	HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
 		paused.set(this, false);
 		this.dispatchEvent(new Event("play"));

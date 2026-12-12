@@ -23,7 +23,8 @@ function usePlayerApi(part: string): VideoPlayerApi {
 	return api;
 }
 
-type VideoPlayerProps = VideoPlayerOptions & PartProps<"div", VideoPlayerState>;
+// The player's options win over the <div>'s props of the same name (`onProgress`, `onError` are media events there).
+type VideoPlayerProps = VideoPlayerOptions & Omit<PartProps<"div", VideoPlayerState>, keyof VideoPlayerOptions>;
 
 /** The player's root: holds its state, and is the element fullscreen shows. */
 function VideoPlayer({
@@ -90,7 +91,7 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", SeekState>) {
 				value={Math.min(currentTime, duration)}
 				min={0}
 				max={duration > 0 ? duration : 1}
-				step={0.1}
+				step={1}
 				largeStep={10}
 				disabled={!(duration > 0)}
 				format={(seconds) => `${formatTime(seconds)} / ${formatTime(duration)}`}
@@ -110,7 +111,7 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", SeekState>) {
 
 type VolumeState = { volume: number; muted: boolean; label: string };
 
-/** The volume slider, 0–100%; at 0 the video reads as muted. */
+/** The volume slider, 0–100%; at 0 the mute button reads as muted, and unmuting brings the volume back. */
 function VideoPlayerVolume({ children, ...props }: PartProps<"div", VolumeState>) {
 	const api = usePlayerApi("VideoPlayerVolume");
 	const content =

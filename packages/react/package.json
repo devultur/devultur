@@ -50,7 +50,7 @@
 	],
 	"scripts": {
 		"build": "tsup src/index.ts src/parts/video-player.tsx src/agent.ts --format esm --dts && node -e \"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\" && node ../../scripts/copy-guides.mts",
-		"dev": "tsup src/index.ts src/parts/video-player.tsx src/agent.ts --format esm --dts --watch",
+		"dev": "tsup src/index.ts src/parts/video-player.tsx src/agent.ts --format esm --dts --watch --onSuccess \"node -e \\\"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\\\"\"",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {

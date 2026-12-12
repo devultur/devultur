@@ -47,18 +47,23 @@ screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its 
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
-| `VideoPlayer` | `div`, a named group; fullscreen shows it | `video-player` | `data-playing`, `data-paused`, `data-muted`, `data-fullscreen`, `data-error` |
+| `VideoPlayer` | `div`, a named group; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-muted`, `data-fullscreen`, `data-error` |
 | `VideoPlayerVideo` | `video` | `video-player-video` | |
 | `VideoPlayerControls` | `div`, a named group | `video-player-controls` | |
 | `VideoPlayerPlay` | `button` | `video-player-play` | `data-playing` |
-| `VideoPlayerMute` | `button` | `video-player-mute` | `data-muted` |
+| `VideoPlayerMute` | `button` | `video-player-mute` | `data-muted`, also at volume 0 |
 | `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
-| `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) | `video-player-seek` | |
+| `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`); a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
 
-Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (Page Up and Page Down jump 10 seconds), and
-a screen reader announces the time as "1:05 / 4:30".
+Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second on the seek bar; Page Up and Page
+Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". At volume 0 the mute button reads as
+muted, and unmuting brings back the last volume the viewer heard.
+
+A new `src` starts clean: no renditions, choice of one or error carry over from the last. A new `token` or
+`sessionSecret` applies from the next request, without reloading, unless the last one was refused; then the source
+loads again with it. The credentials only go to the playlist's own origin.
 
 ## Style It
 

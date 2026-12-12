@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+// Fullscreen, sound at volume 0, and what the browser refuses: the edges of the player's buttons.
+import { mount } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubMediaPlayback } from "./jsdom-media";
+import { videoPlayer } from "./video-player";
+
+const SRC = "https://cdn.example.com/clip.mp4";
+const MARKUP = `<root><video as="video"></video><play>Play</play><mute>Mute</mute><fullscreen>Full</fullscreen></root>`;
+
+let fullscreenElement: Element | null = null;
+
+// jsdom has no fullscreen: entering and leaving set `document.fullscreenElement` and fire `fullscreenchange`.
+function stubFullscreen() {
+	fullscreenElement = null;
+	Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fullscreenElement });
+	const change = (element: Element | null) => {
+		fullscreenElement = element;
+		document.dispatchEvent(new Event("fullscreenchange"));
+		return Promise.resolve();
+	};
+	const requestFullscreen = vi.fn(function requestFullscreen(this: Element) {
+		return change(this);
+	});
+	const exitFullscreen = vi.fn(() => change(null));
+	Object.assign(HTMLElement.prototype, { requestFullscreen });
+	Object.assign(document, { exitFullscreen });
+	return { requestFullscreen, exitFullscreen };
+}
+
+beforeEach(stubMediaPlayback);
+
+afterEach(() => {
+	Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
+	Reflect.deleteProperty(document, "exitFullscreen");
+	vi.restoreAllMocks();
+	document.body.innerHTML = "";
+});
+
+const mountPlayer = () => mount(videoPlayer, { src: SRC }, MARKUP);
+
+describe("fullscreen", () => {
+	it("enters and leaves fullscreen from its button, with the root as the fullscreen element", async () => {
+		const { requestFullscreen } = stubFullscreen();
+		const view = mountPlayer();
+		try {
+			await view.click(view.part("fullscreen") as HTMLElement);
+			expect(requestFullscreen.mock.contexts).toEqual([view.root]);
+			expect(view.root.hasAttribute("data-fullscreen")).toBe(true);
+			expect(view.part("fullscreen")?.getAttribute("aria-label")).toBe("Exit fullscreen");
+
+			await view.click(view.part("fullscreen") as HTMLElement);
+			expect(view.root.hasAttribute("data-fullscreen")).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("goes by its own element with two players: one doesn't exit the other's fullscreen", async () => {
+		const { requestFullscreen, exitFullscreen } = stubFullscreen();
+		const first = mountPlayer();
+		const second = mountPlayer();
+		try {
+			await first.api.setFullscreen(true);
+			await second.api.setFullscreen(false);
+			expect(exitFullscreen).not.toHaveBeenCalled();
+			expect(first.state.fullscreen).toBe(true);
+
+			await second.api.setFullscreen(true);
+			expect(requestFullscreen.mock.contexts).toEqual([first.root, second.root]);
+			expect([first.state.fullscreen, second.state.fullscreen]).toEqual([false, true]);
+		} finally {
+			first.unmount();
+			second.unmount();
+		}
+	});
+
+	it("puts the video in the system player where elements can't go fullscreen (iPhone Safari)", async () => {
+		const view = mountPlayer();
+		try {
+			const video = view.part("video") as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+			video.webkitEnterFullscreen = vi.fn();
+			await view.click(view.part("fullscreen") as HTMLElement);
+			expect(video.webkitEnterFullscreen).toHaveBeenCalledOnce();
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("leaves the state as it was when the browser refuses, without an unhandled rejection", async () => {
+		stubFullscreen();
+		Object.assign(HTMLElement.prototype, {
+			requestFullscreen: () => Promise.reject(new DOMException("Not allowed", "NotAllowedError")),
+		});
+		const view = mountPlayer();
+		try {
+			await view.click(view.part("fullscreen") as HTMLElement);
+			await view.settle();
+			expect(view.root.hasAttribute("data-fullscreen")).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+});
+
+describe("sound", () => {
+	it("reads as muted at volume 0, and unmuting brings the last audible volume back", async () => {
+		const view = mountPlayer();
+		const video = view.part("video") as HTMLVideoElement;
+		try {
+			view.api.setVolume(0.6);
+			view.api.setVolume(0);
+			await view.settle();
+			expect(view.part("mute")?.getAttribute("aria-label")).toBe("Unmute");
+			expect(view.root.hasAttribute("data-muted")).toBe(true);
+
+			await view.click(view.part("mute") as HTMLElement);
+			await view.settle();
+			expect(video.volume).toBe(0.6);
+			expect(view.part("mute")?.getAttribute("aria-label")).toBe("Mute");
+		} finally {
+			view.unmount();
+		}
+	});
+});
+
+describe("a play the browser refuses", () => {
+	it("leaves the player paused, without an unhandled rejection", async () => {
+		HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("Autoplay", "NotAllowedError"));
+		const view = mountPlayer();
+		try {
+			await view.click(view.part("play") as HTMLElement);
+			await view.settle();
+			expect(view.state.playing).toBe(false);
+			expect(view.part("play")?.getAttribute("aria-label")).toBe("Play");
+		} finally {
+			view.unmount();
+		}
+	});
+});

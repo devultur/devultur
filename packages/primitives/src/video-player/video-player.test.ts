@@ -5,49 +5,17 @@ import { join } from "node:path";
 import { createAgent } from "@ui-sdk/core/agent";
 import { checkServer, mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadMetadata, stubMediaPlayback } from "./jsdom-media";
 import { createVideoPlayerController, type VideoPlayerOptions, videoPlayer } from "./video-player";
 
 const SRC = "https://cdn.example.com/clip.mp4";
 const MARKUP = `<root><video as="video"></video><play>Play</play><mute>Mute</mute><fullscreen>Full</fullscreen></root>`;
 
-// jsdom has no media playback: play() and pause() fire the events a browser would, and the media's own clock is set
-// through these properties.
-const paused = new WeakMap<HTMLMediaElement, boolean>();
-const durations = new WeakMap<HTMLMediaElement, number>();
-
-beforeEach(() => {
-	HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
-		paused.set(this, false);
-		this.dispatchEvent(new Event("play"));
-		return Promise.resolve();
-	};
-	HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
-		paused.set(this, true);
-		this.dispatchEvent(new Event("pause"));
-	};
-	Object.defineProperty(HTMLMediaElement.prototype, "paused", {
-		configurable: true,
-		get(this: HTMLMediaElement) {
-			return paused.get(this) ?? true;
-		},
-	});
-	Object.defineProperty(HTMLMediaElement.prototype, "duration", {
-		configurable: true,
-		get(this: HTMLMediaElement) {
-			return durations.get(this) ?? Number.NaN;
-		},
-	});
-});
+beforeEach(stubMediaPlayback);
 
 afterEach(() => {
 	document.body.innerHTML = "";
 });
-
-function loadMetadata(video: HTMLVideoElement, duration: number) {
-	durations.set(video, duration);
-	video.dispatchEvent(new Event("loadedmetadata"));
-	video.dispatchEvent(new Event("durationchange"));
-}
 
 function mountPlayer(options: VideoPlayerOptions = {}) {
 	const view = mount(videoPlayer, { src: SRC, ...options }, MARKUP);

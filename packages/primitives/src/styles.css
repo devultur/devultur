@@ -2,10 +2,11 @@
  * Default look of Devultur's media parts, the same for every framework adapter: each rule selects a part by its
  * `data-slot` and its state attributes. Everything sits in the `devultur` cascade layer, after ui-sdk's, so any
  * style of your own that isn't in a layer wins without a fight over specificity. Theme it with the `--dvltr-*`
- * variables, override any rule, or leave this file out and style the parts from scratch.
+ * variables, override any rule, or leave this file out and style the parts from scratch. Each adapter's own
+ * `styles.css` imports it after ui-sdk's layer:
  *
  *   @import "@ui-sdk/core/layer.css";
- *   @import "@devultur/react/styles.css";
+ *   @import "@devultur/primitives/styles.css";
  */
 @layer ui-sdk, devultur;
 
@@ -91,9 +92,9 @@
 		white-space: nowrap;
 	}
 
+	/* A row of its own; put it first among the controls to have it on top, in focus order too. */
 	[data-slot="video-player-seek"] {
 		flex: 1 0 100%;
-		order: -1;
 	}
 
 	[data-slot="video-player-volume"] {
