@@ -102,13 +102,19 @@ describe("storyboard previews", () => {
 
 	it("previews nothing without a storyboard, or while it loads", () => {
 		stubFetch();
-		const { view, pointAt } = mountPlayer();
+		const withoutStoryboard = mountPlayer();
+		withoutStoryboard.pointAt(100);
+		expect(withoutStoryboard.view.state.preview).toBeNull();
+		withoutStoryboard.view.unmount();
+
+		vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
+		const loading = mountPlayer({ storyboard: STORYBOARD });
 		try {
-			pointAt(100);
-			expect(view.state.preview).toBeNull();
-			expect(view.part("seek-preview")?.isConnected).toBe(false);
+			loading.pointAt(100);
+			expect(loading.view.state.preview).toBeNull();
+			expect(loading.view.part("seek-preview")?.isConnected).toBe(false);
 		} finally {
-			view.unmount();
+			loading.view.unmount();
 		}
 	});
 });

@@ -5,10 +5,11 @@ behavior lives in `@devultur/primitives` (the `videoPlayer` primitive, built on
 [ui-sdk](https://github.com/vercel-labs/ui)), so keyboard, focus and screen reader support come with it, and an
 agent can drive it.
 
-The parts do what the all-in-one `VideoPlayer` from `@devultur/react` does (see the
-[video player guide](video-player.md)), except what composing parts leaves to you: a big play button over the video
-(a `VideoPlayerPlay` of your own placed there), the previous caption kept on screen under the current one, and
-`aspectRatio` (size the root with CSS). Both exist side by side: import the parts from the `/video-player` entry.
+The parts have the features of the all-in-one `VideoPlayer` from `@devultur/react` (see the
+[video player guide](video-player.md)), save what composing parts leaves to you: `aspectRatio` (size the root with
+CSS, like `aspect-ratio: 16 / 9`), a function as `children` (put your own elements among the parts), a big play
+button over the video (a `VideoPlayerPlay` of your own placed there), and the previous caption kept on screen under
+the current one. Both exist side by side: import the parts from the `/video-player` entry.
 
 ## Put It Together
 
@@ -99,11 +100,12 @@ root's state.
 With a `storyboard` (`buildStoryboardUrl` from `@devultur/core`), the seek bar previews the frame under the
 pointer. The player writes the frame and its place on the preview as CSS variables (`--dvltr-preview-image`,
 `--dvltr-preview-position`, `--dvltr-preview-width`, `--dvltr-preview-height`, and `--dvltr-preview-x` along the
-bar), and the stylesheet draws it.
+bar), and the stylesheet draws it. With a `sessionSecret`, the sprite sheets on the storyboard's own origin load with
+it and show as blobs, freed when the storyboard changes or the player goes away.
 
 Playback metrics (startup time, rebuffering, errors, bitrate, watch time) go to the delivery host in small batched
-beacons when the source is a Devultur delivery URL: no cookies and no personal data, a random id per view.
-`metrics={false}` turns them off.
+beacons when the source is a Devultur delivery URL: no cookies and no personal data, a random id per view. A view
+lasts as long as the media does: a new token, in the URL or not, keeps it. `metrics={false}` turns them off.
 
 A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
 own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.

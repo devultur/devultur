@@ -10,6 +10,7 @@ import {
 	metricsTargetFor,
 } from "../playback-metrics/session";
 import { isHlsUrl } from "./media-source";
+import type { VideoPlayerOptions } from "./state";
 
 export interface PlaybackMetricsOptions {
 	src: string;
@@ -54,6 +55,7 @@ export function attachPlaybackMetrics(
 	const session = createMetricsSession({ target, engine, viewerToken: options.token });
 	const { collector, now } = session;
 	let unfollowHls: (() => void) | null = null;
+	let isDetached = false;
 
 	const videoListeners: Record<string, () => void> = {
 		play: () => collector.handlePlayIntent(now()),
@@ -86,8 +88,12 @@ export function attachPlaybackMetrics(
 		setHls: (hls) => {
 			unfollowHls?.();
 			unfollowHls = hls ? followHls(hls, session) : null;
+			// Back to what the element plays itself, as when hls.js gives way to a file or native HLS.
+			if (!hls) collector.setEngine(engine);
 		},
 		detach: () => {
+			if (isDetached) return;
+			isDetached = true;
 			clearInterval(flushTimer);
 			unfollowHls?.();
 			unfollowHls = null;
@@ -96,5 +102,58 @@ export function attachPlaybackMetrics(
 			window.removeEventListener("pagehide", handlePageHide);
 			session.flush();
 		},
+	};
+}
+
+/** What makes a view: the media it plays, wherever its URL's query (a token) changes. Null when metrics are off. */
+function viewOf(options: VideoPlayerOptions): string | null {
+	if (!options.src) return null;
+	const target = metricsTargetFor(options.src, options.metrics);
+	return target && `${target.endpoint} ${target.key}`;
+}
+
+/**
+ * A player's metrics over time: a view per media, started when the video is in the page, following hls.js while it
+ * plays the source. Load a new source before `update`, so the view never follows the engine being replaced.
+ */
+export function createMetricsControl(options: () => VideoPlayerOptions) {
+	let video: HTMLVideoElement | null = null;
+	let hls: Hls | null = null;
+	let metrics: AttachedMetrics | null = null;
+	let view: string | null = null;
+
+	const stop = () => {
+		metrics?.detach();
+		metrics = null;
+		view = null;
+	};
+	const update = () => {
+		const next = viewOf(options());
+		if (metrics && next === view) return;
+		stop();
+		const { src, metrics: isEnabled } = options();
+		if (!video || !src || !next) return;
+		view = next;
+		metrics = attachPlaybackMetrics(video, { src, isEnabled, token: () => options().token });
+		metrics?.setHls(hls);
+	};
+
+	return {
+		/** Starts measuring on `element`; the returned function stops. */
+		attach: (element: HTMLVideoElement) => {
+			video = element;
+			update();
+			return () => {
+				stop();
+				if (video === element) video = null;
+			};
+		},
+		/** The options changed: a new view only when the media or the opt-out did. */
+		update,
+		setHls: (engine: Hls | null) => {
+			hls = engine;
+			metrics?.setHls(engine);
+		},
+		stop,
 	};
 }

@@ -56,15 +56,60 @@ describe("video player previews and metrics", () => {
 		expect(preview()).toBeNull();
 	});
 
-	it("sends no playback metrics with metrics={false}", async () => {
-		const urls = stubFetch();
-		Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: () => false });
-		const { video } = renderPlayer({ metrics: false });
-
+	it("sends a view's playback metrics for a delivery URL, and none with metrics={false}", async () => {
+		const beacons = stubBeacons();
+		const measured = renderPlayer({});
 		act(() => {
-			for (const type of ["play", "playing", "ended"]) video.dispatchEvent(new Event(type));
+			for (const type of ["play", "playing", "ended"]) measured.video.dispatchEvent(new Event(type));
+		});
+		measured.unmount();
+		expect(beacons()).toEqual([
+			expect.objectContaining({ url: "https://cdn.example.com/v1/metrics/playback", key: "public/video/v1/clip.mp4" }),
+		]);
+
+		const optedOut = renderPlayer({ metrics: false });
+		act(() => {
+			for (const type of ["play", "playing", "ended"]) optedOut.video.dispatchEvent(new Event(type));
+		});
+		expect(beacons()).toHaveLength(1);
+	});
+
+	it("keeps one view when only the token in the file's URL changes", async () => {
+		const beacons = stubBeacons();
+		const view = renderPlayer({ src: `${SRC}?token=first` });
+		act(() => {
+			view.video.dispatchEvent(new Event("play"));
+			view.video.dispatchEvent(new Event("playing"));
 		});
 
-		expect(urls).toEqual([]);
+		view.rerender(
+			<VideoPlayer src={`${SRC}?token=refreshed`}>
+				<VideoPlayerVideo />
+				<VideoPlayerSeek />
+			</VideoPlayer>,
+		);
+		// The file's URL changed, so the element loads it again and plays on.
+		act(() => {
+			for (const type of ["play", "playing", "ended"]) view.video.dispatchEvent(new Event(type));
+		});
+
+		const sent = beacons();
+		expect(sent.length).toBeGreaterThan(0);
+		expect(new Set(sent.map((beacon) => beacon.viewId)).size).toBe(1);
+		expect(sent.filter((beacon) => beacon.viewStart === 1)).toHaveLength(1);
 	});
 });
+
+// The beacons sent, read from fetch: without sendBeacon, a beacon falls back to it.
+function stubBeacons() {
+	const requests: Array<{ url: string; body: string }> = [];
+	vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+		requests.push({ url, body: String(init?.body ?? "") });
+		return new Response(STORYBOARD_VTT, { status: 200 });
+	});
+	Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: () => false });
+	return () =>
+		requests
+			.filter((request) => request.url.endsWith("/v1/metrics/playback"))
+			.map((request) => ({ url: request.url, ...JSON.parse(request.body) }));
+}

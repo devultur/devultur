@@ -557,6 +557,32 @@ describe("video player sources", () => {
 	});
 });
 
+describe("video player metrics across sources", () => {
+	it("measures a file that replaces an HLS playlist as the element's own playback, not hls.js's", async () => {
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+			requests.push(String(init?.body ?? ""));
+			return new Response(null, { status: 204 });
+		});
+		Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: () => false });
+		const view = await renderPlayer({});
+
+		view.rerender(
+			<VideoPlayer src="https://cdn.example.com/v1/media/video/c/clip.mp4">
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			for (const type of ["play", "playing", "ended"]) video.dispatchEvent(new Event(type));
+		});
+		vi.unstubAllGlobals();
+
+		const beacons = requests.map((body) => JSON.parse(body) as { key: string; engine: string });
+		expect(beacons.at(-1)).toMatchObject({ key: "video/c/clip.mp4", engine: "progressive" });
+	});
+});
+
 describe("video player quality menu", () => {
 	it("offers the playlist's renditions and Auto once it's parsed, and plays the one picked", async () => {
 		await renderPlayer({});

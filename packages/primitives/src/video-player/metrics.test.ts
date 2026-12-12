@@ -76,7 +76,37 @@ describe("attachPlaybackMetrics", () => {
 		metrics?.detach();
 
 		expect(beacons).toEqual([
-			expect.objectContaining({ renditionSwitches: 0, fatalErrors: 1, errorCode: "MEDIA_ERR_0" }),
+			expect.objectContaining({ engine: "native", renditionSwitches: 0, fatalErrors: 1, errorCode: "MEDIA_ERR_0" }),
 		]);
+	});
+
+	it("sends a view's last beacon once, however many times it's stopped", () => {
+		const beacons = stubBeacons();
+		const video = document.createElement("video");
+		const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+		video.dispatchEvent(new Event("play"));
+
+		metrics?.detach();
+		video.dispatchEvent(new Event("play"));
+		metrics?.detach();
+
+		expect(beacons).toHaveLength(1);
+	});
+
+	it("carries a viewer token (a JWT) in the beacon, read when it leaves, and no other kind of token", () => {
+		const beacons = stubBeacons();
+		const sendView = (tokens: { atStart: string; atEnd: string }) => {
+			let token = tokens.atStart;
+			const video = document.createElement("video");
+			const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => token });
+			video.dispatchEvent(new Event("play"));
+			token = tokens.atEnd;
+			metrics?.detach();
+		};
+
+		sendView({ atStart: "header.payload.signature", atEnd: "refreshed.payload.signature" });
+		sendView({ atStart: "opaque-api-key", atEnd: "opaque-api-key" });
+
+		expect(beacons.map((beacon) => beacon.token)).toEqual(["refreshed.payload.signature", undefined]);
 	});
 });

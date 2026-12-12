@@ -1,16 +1,15 @@
 // The player's api: what its parts, a controller and an agent call. It drives the <video> the video part binds, and
 // mirrors the element's events into the state.
 import type { PrimitiveContext } from "@ui-sdk/core";
-import type Hls from "hls.js";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import { createCaptionControl } from "./caption-control";
 import { createIdleTimer } from "./idle";
 import { type AttachedSource, attachSource } from "./media-source";
-import { type AttachedMetrics, attachPlaybackMetrics } from "./metrics";
-import { mirrorVideo } from "./mirror";
+import { createMetricsControl } from "./metrics";
+import { createVideoMirror } from "./mirror";
 import { shortcutFor } from "./shortcuts";
 import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
-import { type LoadedStoryboard, loadStoryboard } from "./storyboard-loader";
+import { createStoryboardPreviews } from "./storyboard-previews";
 
 export interface VideoPlayerApi {
 	play: () => Promise<void> | undefined;
@@ -63,15 +62,21 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let video: HTMLVideoElement | null = null;
 	let root: HTMLElement | null = null;
 	let source: AttachedSource | null = null;
-	let hls: Hls | null = null;
-	let metrics: AttachedMetrics | null = null;
-	let storyboard: LoadedStoryboard | null = null;
-	let storyboardRequest = 0;
-	let hasAppliedInitialTime = false;
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = 1;
 	const idle = createIdleTimer(store);
 	const captions = createCaptionControl(context);
+	const previews = createStoryboardPreviews(context);
+	const metrics = createMetricsControl(context.options);
+	const followVideo = createVideoMirror({
+		store,
+		options: context.options,
+		onPlay: idle.wake,
+		onStop: idle.stop,
+		onAudibleVolume: (volume) => {
+			audibleVolume = volume;
+		},
+	});
 
 	const load = () => {
 		source?.detach();
@@ -89,37 +94,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				store.set({ error });
 				context.options().onError?.(error);
 			},
-			onEngine: (engine) => {
-				hls = engine;
-				metrics?.setHls(engine);
-			},
+			onEngine: metrics.setHls,
 		});
-	};
-
-	// A view's metrics: one per source, kept when only the token changes.
-	const startMetrics = () => {
-		metrics?.detach();
-		metrics = null;
-		const { src, metrics: isEnabled } = context.options();
-		if (!video || !src) return;
-		metrics = attachPlaybackMetrics(video, { src, isEnabled, token: () => context.options().token });
-		metrics?.setHls(hls);
-	};
-
-	const loadPreviews = () => {
-		const request = ++storyboardRequest;
-		storyboard?.release();
-		storyboard = null;
-		store.set({ storyboard: [], preview: null });
-		const { storyboard: src, token, sessionSecret } = context.options();
-		if (!video || !src) return;
-		loadStoryboard(src, { token, sessionSecret })
-			.then((loaded) => {
-				if (request !== storyboardRequest) return loaded.release();
-				storyboard = loaded;
-				store.set({ storyboard: loaded.cues });
-			})
-			.catch((error: unknown) => console.warn("[devultur] storyboard:", error));
 	};
 
 	let loaded = context.options();
@@ -133,21 +109,19 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			store.set({ rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)] });
 		}
 		captions.handleOptions(options, loaded);
+		previews.handleOptions(options, loaded);
 		const isNewAccess = options.token !== loaded.token || options.sessionSecret !== loaded.sessionSecret;
-		const isNewView = options.src !== loaded.src || options.metrics !== loaded.metrics;
-		const isNewStoryboard = options.storyboard !== loaded.storyboard || isNewAccess;
 		const isNewSource = options.src !== loaded.src;
 		loaded = options;
-		if (isNewView) startMetrics();
 		// New credentials apply at the next request; only a source that failed (a 401) loads again with them.
 		if (isNewSource || (isNewAccess && store.get().error)) load();
-		if (isNewStoryboard) loadPreviews();
+		// After the load: the engine being replaced is gone by now, so a new view never follows it.
+		metrics.update();
 	});
 	context.onDestroy(() => {
-		metrics?.detach();
+		metrics.stop();
 		source?.detach();
-		storyboardRequest++;
-		storyboard?.release();
+		previews.release();
 		idle.stop();
 	});
 
@@ -216,29 +190,15 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		internal: {
 			attachVideo: (element) => {
 				video = element;
-				const stopMirroring = mirrorVideo(element, {
-					store,
-					options: context.options,
-					onPlay: idle.wake,
-					onStop: idle.stop,
-					onAudibleVolume: (volume) => {
-						audibleVolume = volume;
-					},
-					takeInitialTime: () => {
-						if (hasAppliedInitialTime) return undefined;
-						hasAppliedInitialTime = true;
-						return context.options().initialTime;
-					},
-				});
+				const stopFollowing = followVideo(element);
 				store.set({ volume: element.volume, muted: element.muted, playbackRate: element.playbackRate });
-				startMetrics();
+				const stopMetrics = metrics.attach(element);
 				load();
-				loadPreviews();
+				previews.attach();
 				captions.attach();
 				return () => {
-					stopMirroring();
-					metrics?.detach();
-					metrics = null;
+					stopFollowing();
+					stopMetrics();
 					source?.detach();
 					source = null;
 					if (video === element) video = null;
@@ -255,11 +215,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			wake: idle.wake,
 			sleep: idle.sleep,
-			preview: (fraction) => {
-				const { duration, storyboard: frames, preview } = store.get();
-				const time = fraction === null || frames.length === 0 || !(duration > 0) ? null : fraction * duration;
-				if (time !== preview) store.set({ preview: time });
-			},
+			preview: previews.preview,
 			handleKey: (event) => {
 				idle.wake();
 				const shortcut = shortcutFor(event);

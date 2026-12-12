@@ -1,5 +1,6 @@
-// Loads a storyboard for the seek bar's previews: its WebVTT, then, with a session secret, each sprite sheet as a blob
-// (an image or a CSS background can't send the session header). A failure leaves the previews out, never playback.
+// Loads a storyboard for the seek bar's previews: its WebVTT, then, with a session secret, each sprite sheet on the
+// storyboard's own origin as a blob (an image or a CSS background can't send the session header). A failure leaves the
+// previews out, never playback.
 import { SESSION_HEADER } from "@devultur/core";
 import { parseStoryboardVtt, type StoryboardCue, withStoryboardToken } from "../storyboard";
 
@@ -14,23 +15,41 @@ export interface LoadedStoryboard {
 	release: () => void;
 }
 
-const sessionHeaders = (sessionSecret: string | undefined) =>
-	sessionSecret ? { [SESSION_HEADER]: sessionSecret } : undefined;
+// The blob URLs of one load. A sheet that arrives after `release` (another sheet failed, or the player went away) is
+// freed at once.
+function createBlobUrls() {
+	const urls: string[] = [];
+	let isReleased = false;
+	return {
+		keep: (blob: Blob) => {
+			const url = URL.createObjectURL(blob);
+			if (isReleased) URL.revokeObjectURL(url);
+			else urls.push(url);
+			return url;
+		},
+		release: () => {
+			isReleased = true;
+			for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+		},
+	};
+}
 
-async function withBlobSheets(cues: StoryboardCue[], sessionSecret: string, blobUrls: string[]) {
-	const sheets = [...new Set(cues.map((cue) => cue.url))];
+async function sheetsAsBlobs(cues: StoryboardCue[], vttUrl: string, sessionSecret: string, blobs: BlobUrls) {
+	const storyboardOrigin = new URL(vttUrl).origin;
+	// Only the storyboard's own origin gets the secret: a sheet elsewhere keeps its URL.
+	const sheets = [...new Set(cues.map((cue) => cue.url))].filter((url) => new URL(url).origin === storyboardOrigin);
 	const resolved = new Map<string, string>();
 	await Promise.all(
 		sheets.map(async (sheetUrl) => {
-			const response = await fetch(sheetUrl, { headers: sessionHeaders(sessionSecret) });
+			const response = await fetch(sheetUrl, { headers: { [SESSION_HEADER]: sessionSecret } });
 			if (!response.ok) throw new Error(`Storyboard sprite failed to load: HTTP ${response.status}`);
-			const blobUrl = URL.createObjectURL(await response.blob());
-			blobUrls.push(blobUrl);
-			resolved.set(sheetUrl, blobUrl);
+			resolved.set(sheetUrl, blobs.keep(await response.blob()));
 		}),
 	);
 	return cues.map((cue) => ({ ...cue, url: resolved.get(cue.url) ?? cue.url }));
 }
+
+type BlobUrls = ReturnType<typeof createBlobUrls>;
 
 /** Loads the storyboard at `src` (`buildStoryboardUrl` from `@devultur/core`); the token goes in its URL. */
 export async function loadStoryboard(
@@ -38,17 +57,18 @@ export async function loadStoryboard(
 	{ token, sessionSecret }: StoryboardAccess,
 ): Promise<LoadedStoryboard> {
 	const vttUrl = new URL(withStoryboardToken(src, token), location.href).toString();
-	const response = await fetch(vttUrl, { headers: sessionHeaders(sessionSecret) });
+	const headers = sessionSecret ? { [SESSION_HEADER]: sessionSecret } : undefined;
+	const response = await fetch(vttUrl, { headers });
 	if (!response.ok) throw new Error(`Storyboard failed to load: HTTP ${response.status}`);
 	const cues = parseStoryboardVtt(await response.text(), vttUrl);
-	const blobUrls: string[] = [];
-	const release = () => {
-		for (const blobUrl of blobUrls.splice(0)) URL.revokeObjectURL(blobUrl);
-	};
+	const blobs = createBlobUrls();
 	try {
-		return { cues: sessionSecret ? await withBlobSheets(cues, sessionSecret, blobUrls) : cues, release };
+		return {
+			cues: sessionSecret ? await sheetsAsBlobs(cues, vttUrl, sessionSecret, blobs) : cues,
+			release: blobs.release,
+		};
 	} catch (error) {
-		release();
+		blobs.release();
 		throw error;
 	}
 }

@@ -40,7 +40,7 @@ export type VideoPlayerSeekPreviewState = {
 
 const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => {
 	const time = state.preview ?? 0;
-	const fraction = state.duration > 0 ? time / state.duration : 0;
+	const fraction = Number.isFinite(state.duration) && state.duration > 0 ? time / state.duration : 0;
 	return { time, fraction, frame: state.preview === null ? null : storyboardCueAt(state.storyboard, time) };
 };
 
@@ -214,7 +214,10 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			attrs: () => ({ "aria-hidden": "true" }),
 			bind: (el, { props, store }) => {
 				const write = () => {
-					const preview = seekPreviewOf(store.get());
+					const state = store.get();
+					// The pointer just left: the element goes away as it is, without a last "0:00".
+					if (state.preview === null) return;
+					const preview = seekPreviewOf(state);
 					writePreview(el, preview);
 					if (props.text) el.textContent = formatTime(preview.time);
 				};
