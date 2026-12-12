@@ -2,6 +2,7 @@
 // mirrors the element's events into the state.
 import type { PrimitiveContext } from "@ui-sdk/core";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
+import type { VttCue } from "../vtt-parser";
 import { createCaptionControl } from "./caption-control";
 import { createIdleTimer } from "./idle";
 import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
@@ -30,6 +31,15 @@ export interface VideoPlayerApi {
 	toggleCaptions: () => void;
 	setFullscreen: (fullscreen: boolean) => Promise<void> | undefined;
 	toggleFullscreen: () => Promise<void> | undefined;
+	/** The player's state now. Through a controller, undefined until the player attaches. */
+	getState: () => VideoPlayerState;
+	/**
+	 * Calls `listener` on every change of the state, until the returned function is called. A controller's own
+	 * `subscribe` follows the player as it attaches and goes, like a transcript next to it does.
+	 */
+	subscribe: (listener: () => void) => () => void;
+	/** The cues of the track for `locale`, from the file the captions load (once per URL, with the same credentials). */
+	cuesFor: (locale: string) => Promise<VttCue[]>;
 	/** For the parts: connects the elements and the pointer and keyboard. Not for apps or agents. */
 	internal: {
 		attachVideo: (video: HTMLVideoElement) => () => void;
@@ -298,6 +308,9 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		},
 		setCaptions: captions.set,
 		toggleCaptions: captions.toggle,
+		getState: () => store.get(),
+		subscribe: (listener) => store.subscribe(listener),
+		cuesFor: captions.cuesFor,
 		setFullscreen: (fullscreen) => setFullscreen(requireBoolean("setFullscreen", fullscreen)),
 		toggleFullscreen: () => setFullscreen(!store.get().fullscreen),
 		internal: {

@@ -1,0 +1,92 @@
+// A transcript as a primitive: the lines of a video's captions, the one playing marked and kept in view, each a button
+// that seeks to it. It follows a player through its controller, or the time and lines it's given.
+import { createController, definePrimitive } from "@ui-sdk/core";
+import { formatTime } from "../time";
+import { createTranscriptApi, type TranscriptApi } from "./api";
+import {
+	initialTranscriptState,
+	plainLine,
+	type TranscriptCueState,
+	type TranscriptOptions,
+	type TranscriptState,
+} from "./state";
+
+export { FOLLOW_PAUSE_MS, type TranscriptApi } from "./api";
+export {
+	defaultTranscriptLabels,
+	type TranscriptCueState,
+	type TranscriptLabels,
+	type TranscriptOptions,
+	type TranscriptState,
+} from "./state";
+
+export type TranscriptController = Omit<TranscriptApi, "internal">;
+
+/** A handle to drive a transcript from outside its parts. Pass it as the root's `controller`. */
+export function createTranscriptController(): TranscriptController {
+	return createController<TranscriptController>();
+}
+
+const flag = (isOn: boolean) => (isOn ? "" : undefined);
+
+const cueStateOf = (state: TranscriptState, index: number): TranscriptCueState => {
+	const cue = state.cues[index];
+	return {
+		index,
+		start: cue?.start ?? 0,
+		end: cue?.end ?? 0,
+		text: cue ? plainLine(cue) : "",
+		time: formatTime(cue?.start ?? 0),
+		isActive: index === state.active,
+	};
+};
+
+// Pure: an app that imports something else from this package leaves the primitive out.
+export const transcript = /* @__PURE__ */ definePrimitive({
+	name: "transcript",
+	options: {
+		player: "value",
+		locale: "string",
+		cues: "value",
+		currentTime: "number",
+		onSeek: "callback",
+		labels: "value",
+		controller: "value",
+	},
+	// What an agent's snapshot shows: the lines, and the one playing.
+	controlled: ["cues", "active", "locale"],
+	state: (options: TranscriptOptions) => initialTranscriptState(options),
+	api: (context): TranscriptApi => createTranscriptApi(context),
+	slots: (slot) => ({
+		root: slot<object, TranscriptState>({
+			role: "group",
+			state: (state) => state,
+			attrs: (state) => ({
+				"aria-label": state.labels.transcript,
+				"aria-busy": state.isLoading ? "true" : undefined,
+				"data-loading": flag(state.isLoading),
+			}),
+			// The viewer reading on their own: the line playing doesn't pull the view away for a while.
+			on: {
+				wheel: (_event, { api }) => api.internal.hold(),
+				touchmove: (_event, { api }) => api.internal.hold(),
+				keydown: (_event, { api }) => api.internal.hold(),
+				focusin: (_event, { api }) => api.internal.hold(),
+			},
+			bind: (el, { api }) => api.internal.attachRoot(el),
+		}),
+		cue: slot<{ value: number }, TranscriptCueState>({
+			props: { value: "number" },
+			role: "button",
+			focus: "native",
+			press: ({ api, props }) => api.seekToCue(props.value),
+			state: (state, { props }) => cueStateOf(state, props.value),
+			attrs: (state, { props }) => ({
+				type: "button",
+				"aria-current": props.value === state.active ? "true" : undefined,
+				"data-active": flag(props.value === state.active),
+			}),
+		}),
+	}),
+	agent: { actions: ["seekToCue"] },
+});

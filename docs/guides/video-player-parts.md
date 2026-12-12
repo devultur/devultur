@@ -253,6 +253,60 @@ them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the p
 the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`, and no `state` (the parts
 hand theirs to a function as `children` or `className`).
 
+## Show a Transcript
+
+`@devultur/react/transcript` lists a video's captions as lines next to the player: the line playing is marked and
+kept in view, and choosing one seeks the video to it. Give it the player's controller, and it follows that player
+wherever each sits on the page:
+
+```tsx
+import { Transcript } from "@devultur/react/transcript";
+import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo } from "@devultur/react/video-player";
+
+function Lesson({ playlist }: { playlist: string }) {
+  const [player] = useState(() => createVideoPlayerController());
+  return (
+    <div className="lesson">
+      <VideoPlayer src={playlist} captions={captions} defaultCaption="es" controller={player}>
+        <VideoPlayerVideo />
+        …
+      </VideoPlayer>
+      <Transcript player={player} className="h-96" />
+    </div>
+  );
+}
+```
+
+It shows the captions the player shows, else its first track; `locale` picks one. It reads them from the file the
+player loads for its captions, with the same credentials and once per URL, so a transcript costs no second request
+for the captions on screen. Without a player, give it `cues` (`{ start, end, text }`, in seconds), `currentTime` and
+`onSeek(seconds)`, and it follows those instead.
+
+Give it a height (`h-96`, `max-height`, a grid row): it scrolls its own lines and never the page, and after the
+viewer scrolls, uses the arrow keys or focuses a line, it leaves the view alone for 3 seconds (`FOLLOW_PAUSE_MS`).
+Each line is a `TranscriptCue`, a button with `data-active` and `aria-current` on the line playing; the default look
+uses the page's text color and takes `--dvltr-transcript-active` for the marked line's background. A function as
+`children` replaces the lines, and one on `TranscriptCue` replaces a line's content:
+
+```tsx
+<Transcript player={player} labels={{ transcript: "Transcripción" }}>
+  {({ cues }) =>
+    cues.map((cue, index) => (
+      <TranscriptCue key={cue.start} value={index}>
+        {({ time, text, isActive }) => (
+          <>
+            <span className="tabular-nums">{time}</span> {isActive ? <strong>{text}</strong> : text}
+          </>
+        )}
+      </TranscriptCue>
+    ))
+  }
+</Transcript>
+```
+
+An agent sees the transcript's lines and the one playing (`cues`, `active`, `locale`), and `seekToCue(index)` seeks
+to a line; `createTranscriptController()` does the same from your code.
+
 ## Let an Agent Use It
 
 The player joins ui-sdk's agent bridge. Create the bridge once, before the page renders:

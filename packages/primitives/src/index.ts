@@ -21,6 +21,18 @@ export {
 } from "./playback-metrics/session";
 export { parseStoryboardVtt, type StoryboardCue, storyboardCueAt, withStoryboardToken } from "./storyboard";
 export { formatTime } from "./time";
+export {
+	createTranscriptController,
+	defaultTranscriptLabels,
+	FOLLOW_PAUSE_MS,
+	type TranscriptApi,
+	type TranscriptController,
+	type TranscriptCueState,
+	type TranscriptLabels,
+	type TranscriptOptions,
+	type TranscriptState,
+	transcript,
+} from "./transcript/transcript";
 export type { CaptionTrack, QualityLevel, VideoPlayerError } from "./types";
 export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
 export { type AttachedMetrics, attachPlaybackMetrics, type PlaybackMetricsOptions } from "./video-player/metrics";

@@ -38,6 +38,10 @@
 			"import": "./dist/parts/video-player.js",
 			"types": "./dist/parts/video-player.d.ts"
 		},
+		"./transcript": {
+			"import": "./dist/parts/transcript.js",
+			"types": "./dist/parts/transcript.d.ts"
+		},
 		"./agent": {
 			"import": "./dist/agent.js",
 			"types": "./dist/agent.d.ts"
@@ -49,8 +53,8 @@
 		"docs"
 	],
 	"scripts": {
-		"build": "tsup src/index.ts src/parts/video-player.tsx src/agent.ts --format esm --dts && node -e \"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\" && node ../../scripts/copy-guides.mts",
-		"dev": "tsup src/index.ts src/parts/video-player.tsx src/agent.ts --format esm --dts --watch --onSuccess \"node -e \\\"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\\\"\"",
+		"build": "tsup src/index.ts src/parts/video-player.tsx src/parts/transcript.tsx src/agent.ts --format esm --dts && node -e \"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\" && node ../../scripts/copy-guides.mts",
+		"dev": "tsup src/index.ts src/parts/video-player.tsx src/parts/transcript.tsx src/agent.ts --format esm --dts --watch --onSuccess \"node -e \\\"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\\\"\"",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
