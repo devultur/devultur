@@ -7,14 +7,22 @@ import { formatTime } from "../time";
 import type { CaptionTrack, QualityLevel } from "../types";
 import type { VideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
-import { createVideoPlayerApi, isSilent, type VideoPlayerApi } from "./api";
+import { createVideoPlayerApi, type VideoPlayerApi } from "./api";
 import { cueAt, plainCueText } from "./captions";
-import { initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+import { isSilent } from "./playback-settings";
+import { clampVolume, initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export type { VideoPlayerApi } from "./api";
 export { IDLE_TIMEOUT_MS } from "./idle";
 export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
-export { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+export {
+	VIDEO_PLAYBACK_RATES,
+	type VideoPlayerChangeDetails,
+	type VideoPlayerChangeOptions,
+	type VideoPlayerChangeReason,
+	type VideoPlayerOptions,
+	type VideoPlayerState,
+} from "./state";
 
 /**
  * The player's api, as a controller holds it: `getState` and `cuesFor` are undefined until the player is on the page,
@@ -53,6 +61,7 @@ const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => 
 };
 
 // The preview's frame and place, as CSS variables: every adapter's markup gets them, and styles.css draws the frame.
+// Written with `setProperty`, not ui-sdk's `live()`: its `style` splits on ";", which a sprite's URL may hold.
 function writePreview(el: HTMLElement, { fraction, frame }: VideoPlayerSeekPreviewState) {
 	el.style.setProperty("--dvltr-preview-x", `${fraction * 100}%`);
 	if (!frame) return;
@@ -78,8 +87,19 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		initialTime: "number",
 		progressInterval: "number",
 		captions: "value",
+		caption: "value",
 		defaultCaption: "string",
+		onCaptionChange: "callback",
 		playbackRates: "value",
+		volume: "number",
+		defaultVolume: "number",
+		onVolumeChange: "callback",
+		muted: "boolean",
+		defaultMuted: "boolean",
+		onMutedChange: "callback",
+		playbackRate: "number",
+		defaultPlaybackRate: "number",
+		onPlaybackRateChange: "callback",
 		storyboard: "string",
 		metrics: "boolean",
 		labels: "value",
@@ -88,7 +108,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		onEnded: "callback",
 		onProgress: "callback",
 	},
-	// The state an agent's snapshot shows (the bridge reads `controlled`; no option controls these).
+	// The options control volume, muted, playbackRate and caption. The rest is here for an agent's snapshot, which the
+	// bridge reads from `controlled`.
 	controlled: [
 		"playing",
 		"currentTime",
@@ -101,6 +122,12 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		"fullscreen",
 	],
 	state: (options: VideoPlayerOptions) => initialState(options),
+	sync: (options) => ({
+		...(options.volume !== undefined && { volume: clampVolume(options.volume) }),
+		...(options.muted !== undefined && { muted: options.muted }),
+		...(options.playbackRate !== undefined && { playbackRate: options.playbackRate }),
+		...(options.caption !== undefined && { caption: options.caption }),
+	}),
 	live: ["currentTime", "buffered", "preview"],
 	api: (context): VideoPlayerApi => createVideoPlayerApi(context),
 	slots: (slot) => ({
@@ -161,37 +188,35 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			role: "group",
 			attrs: (state) => ({ "aria-label": state.labels.controls, "data-idle": flag(state.idle) }),
 		}),
+		// Native buttons: no role or focus to add. Each names the player's key that does the same.
 		play: slot<object, { playing: boolean }>({
-			role: "button",
-			focus: "native",
 			press: ({ api }) => api.togglePlay(),
 			state: (state) => ({ playing: state.playing }),
 			attrs: (state) => ({
 				type: "button",
 				"aria-label": state.playing ? state.labels.pause : state.labels.play,
+				"aria-keyshortcuts": "K",
 				"data-playing": flag(state.playing),
 			}),
 		}),
 		mute: slot<object, { muted: boolean }>({
-			role: "button",
-			focus: "native",
-			press: ({ api }) => api.toggleMuted(),
+			press: ({ api }, event) => api.toggleMuted({ reason: "press", event }),
 			state: (state) => ({ muted: isSilent(state) }),
 			attrs: (state) => ({
 				type: "button",
 				"aria-label": isSilent(state) ? state.labels.unmute : state.labels.mute,
+				"aria-keyshortcuts": "M",
 				"data-muted": flag(isSilent(state)),
 			}),
 		}),
 		fullscreen: slot<object, { fullscreen: boolean }>({
-			role: "button",
-			focus: "native",
 			// A request the browser refuses (no user gesture, a policy) leaves the state as it was.
 			press: ({ api }) => api.toggleFullscreen()?.catch(ignore),
 			state: (state) => ({ fullscreen: state.fullscreen }),
 			attrs: (state) => ({
 				type: "button",
 				"aria-label": state.fullscreen ? state.labels.exitFullscreen : state.labels.fullscreen,
+				"aria-keyshortcuts": "F",
 				"data-fullscreen": flag(state.fullscreen),
 			}),
 		}),

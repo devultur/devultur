@@ -6,6 +6,7 @@ import type React from "react";
 // with two renditions or more, captions with a track). Their popups open in the top layer, fullscreen included.
 import {
 	type VideoPlayerCaptionsMenuState,
+	type VideoPlayerChangeOptions,
 	type VideoPlayerQualityMenuState,
 	type VideoPlayerSpeedMenuState,
 	videoPlayer,
@@ -45,7 +46,8 @@ interface ChoiceMenuProps {
 	value: string;
 	/** How the current value shows when it isn't among the choices. */
 	format?: (value: string) => string;
-	onChoose: (value: string) => void;
+	/** With why, for the player's `on<Key>Change`. */
+	onChoose: (value: string, change: VideoPlayerChangeOptions) => void;
 }
 
 // The button's name says the menu and its current choice ("Playback speed: 1.5x"), so a screen reader announces both.
@@ -56,7 +58,10 @@ function ChoiceMenu({ label, trigger, choices, value, format = (raw) => raw, onC
 		<Menu>
 			<MenuTrigger aria-label={`${label}: ${current}`}>{trigger ?? current}</MenuTrigger>
 			<MenuContent side="top" align="end" data-name="video-player-menu">
-				<MenuRadioGroup value={value} onValueChange={(picked) => onChoose(picked as string)}>
+				<MenuRadioGroup
+					value={value}
+					onValueChange={(picked, { reason, event }) => onChoose(picked as string, { reason, event })}
+				>
 					{choices.map((choice) => (
 						<MenuRadioItem key={choice.value} value={choice.value} closeOnSelect>
 							<MenuItemIndicator />
@@ -103,7 +108,7 @@ function VideoPlayerSpeedMenu({ children, ...props }: PartProps<"div", VideoPlay
 				}))}
 				value={String(playbackRate)}
 				format={(rate) => `${rate}x`}
-				onChoose={(rate) => api.setPlaybackRate(Number(rate))}
+				onChoose={(rate, change) => api.setPlaybackRate(Number(rate), change)}
 			/>
 		));
 	return usePart(videoPlayer, "speed-menu", {}, { ...props, children: content }, "div");
@@ -123,7 +128,7 @@ function VideoPlayerCaptionsMenu({ children, ...props }: PartProps<"div", VideoP
 					...captions.map((track) => ({ value: track.locale, label: track.label })),
 				]}
 				value={caption ?? CAPTIONS_OFF}
-				onChoose={(locale) => api.setCaptions(locale === CAPTIONS_OFF ? null : locale)}
+				onChoose={(locale, change) => api.setCaptions(locale === CAPTIONS_OFF ? null : locale, change)}
 			/>
 		));
 	return usePart(videoPlayer, "captions-menu", {}, { ...props, children: content }, "div");

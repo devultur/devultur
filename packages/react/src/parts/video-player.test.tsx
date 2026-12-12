@@ -126,14 +126,33 @@ describe("video player parts", () => {
 
 		loadMetadata(120);
 		expect(screen.getByText("0:00 / 2:00")).toBeTruthy();
+		await act(async () => fireEvent.keyDown(seek(), { key: "PageUp" }));
 		await act(async () => {
-			fireEvent.keyDown(seek(), { key: "PageUp" });
+			fireEvent.keyUp(seek(), { key: "PageUp" });
 			await settle();
 		});
 
 		expect(video.currentTime).toBe(10);
 		expect(seek().getAttribute("aria-valuetext")).toBe("0:10 / 2:00");
 		await checkPattern(container.querySelector("[data-slot='video-player-seek']") as HTMLElement, "slider");
+	});
+
+	it("moves the seek thumb while a key is held, and seeks once where it's let go", async () => {
+		const { video, loadMetadata } = renderPlayer();
+		loadMetadata(120);
+		const seek = screen.getByRole("slider", { name: "Seek" });
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight" }));
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight", repeat: true }));
+		await act(async () => fireEvent.keyDown(seek, { key: "ArrowRight", repeat: true }));
+		expect(seek.getAttribute("aria-valuetext")).toBe("0:03 / 2:00");
+		expect(video.currentTime).toBe(0);
+
+		await act(async () => {
+			fireEvent.keyUp(seek, { key: "ArrowRight" });
+			await settle();
+		});
+		expect(video.currentTime).toBe(3);
+		expect(seek.getAttribute("aria-valuetext")).toBe("0:03 / 2:00");
 	});
 
 	it("takes classes from its state, and an element of the app's own through render", async () => {
@@ -335,6 +354,9 @@ describe("video player captions and menus", () => {
 			fireEvent.keyDown(seek, { key: " " });
 			fireEvent.keyDown(seek, { key: "m" });
 			fireEvent.keyDown(seek, { key: "ArrowRight" });
+		});
+		await act(async () => {
+			fireEvent.keyUp(seek, { key: "ArrowRight" });
 			await settle();
 		});
 

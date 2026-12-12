@@ -1,4 +1,5 @@
 // What the video player primitive takes and keeps.
+import type { ChangeDetails, ChangeOptions } from "@ui-sdk/core";
 import type { StoryboardCue } from "../storyboard";
 import type { CaptionTrack, QualityLevel, VideoPlayerError } from "../types";
 import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
@@ -7,6 +8,35 @@ import type { VideoPlayerController } from "./video-player";
 
 /** The speeds offered when `playbackRates` isn't set. */
 export const VIDEO_PLAYBACK_RATES: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/**
+ * Why the volume, mute, speed or captions changed, in their `on<Key>Change`:
+ * - `press`: the mute button;
+ * - `item-press`: an item of the speed or captions menu;
+ * - `shortcut`: a key on the player (M, C, Up and Down);
+ * - `drag`, `track-press`, `step-key`, `accessibility-adjust`: the volume slider (`reset` and `restore` too, as any
+ *   ui-sdk slider reports them);
+ * - `imperative`: a call to the api, from a controller or an agent;
+ * - `media`: the media itself, like the browser's own controls, a caption file that failed, or a track no longer offered.
+ */
+export type VideoPlayerChangeReason =
+	| "press"
+	| "item-press"
+	| "shortcut"
+	| "drag"
+	| "track-press"
+	| "step-key"
+	| "accessibility-adjust"
+	| "reset"
+	| "restore"
+	| "imperative"
+	| "media";
+export type VideoPlayerChangeDetails = ChangeDetails<VideoPlayerChangeReason>;
+/** Why the api changes a setting: `imperative` unless a part says otherwise. */
+export type VideoPlayerChangeOptions = ChangeOptions<VideoPlayerChangeReason>;
+
+/** A volume the element takes: 0–1. */
+export const clampVolume = (volume: number) => Math.max(0, Math.min(1, volume));
 
 export interface VideoPlayerOptions {
 	/** HLS playlist (`.m3u8`) or a file the browser plays itself. */
@@ -21,10 +51,28 @@ export interface VideoPlayerOptions {
 	progressInterval?: number;
 	/** Caption tracks, by locale. Their WebVTT files load when chosen. */
 	captions?: CaptionTrack[];
-	/** The locale whose captions show from the start. */
+	/** The locale whose captions show, or null for none: the player follows it, and asks for another with `onCaptionChange`. */
+	caption?: string | null;
+	/** The locale whose captions show from the start, as soon as its track is offered; captions also turn back on to it. */
 	defaultCaption?: string;
+	onCaptionChange?: (caption: string | null, details: VideoPlayerChangeDetails) => void;
 	/** The speeds offered. Default: `VIDEO_PLAYBACK_RATES`. */
 	playbackRates?: number[];
+	/** 0–1: the player follows it, and asks for another with `onVolumeChange`. */
+	volume?: number;
+	/** The volume from the start. Default 1, or the `<video>`'s own. */
+	defaultVolume?: number;
+	onVolumeChange?: (volume: number, details: VideoPlayerChangeDetails) => void;
+	/** Whether it's muted: the player follows it, and asks for another with `onMutedChange`. */
+	muted?: boolean;
+	/** Muted from the start, as a muted autoplay needs. Default false, or the `<video>`'s own `muted`. */
+	defaultMuted?: boolean;
+	onMutedChange?: (muted: boolean, details: VideoPlayerChangeDetails) => void;
+	/** The speed: the player follows it, and asks for another with `onPlaybackRateChange`. */
+	playbackRate?: number;
+	/** The speed from the start. Default 1. */
+	defaultPlaybackRate?: number;
+	onPlaybackRateChange?: (rate: number, details: VideoPlayerChangeDetails) => void;
 	/**
 	 * Storyboard WebVTT URL (`buildStoryboardUrl` from `@devultur/core`): the seek bar previews the frame under the
 	 * pointer. `token` is added for private media.
@@ -88,15 +136,15 @@ export const initialState = (options: VideoPlayerOptions): VideoPlayerState => (
 	currentTime: 0,
 	duration: 0,
 	buffered: 0,
-	volume: 1,
-	muted: false,
-	playbackRate: 1,
+	volume: clampVolume(options.volume ?? options.defaultVolume ?? 1),
+	muted: options.muted ?? options.defaultMuted ?? false,
+	playbackRate: options.playbackRate ?? options.defaultPlaybackRate ?? 1,
 	rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)],
 	fullscreen: false,
 	qualities: [],
 	quality: -1,
 	captions: options.captions ?? [],
-	caption: null,
+	caption: options.caption ?? null,
 	cues: [],
 	idle: false,
 	storyboard: [],

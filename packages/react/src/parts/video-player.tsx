@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 // The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Put the parts together and style
 // them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
 // Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
-// screen readers work out of the box.
+// screen readers work out of the box. Volume, mute, speed and captions take `<key>`, `default<Key>` and
+// `on<Key>Change`, like any ui-sdk component's controlled state.
 import {
 	formatTime,
 	type VideoPlayerOptions,
@@ -15,7 +17,8 @@ import { createParts, type PartProps, usePart, usePrimitive } from "@ui-sdk/reac
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
 import { PlayerApi, usePlayerApi } from "./player-context";
 
-// The player's options win over the <div>'s props of the same name (`onProgress`, `onError` are media events there).
+// The player's options win over the <div>'s props of the same name (`onProgress`, `onError`, `onVolumeChange` are media
+// events there).
 type VideoPlayerProps = VideoPlayerOptions & Omit<PartProps<"div", VideoPlayerState>, keyof VideoPlayerOptions>;
 
 /** The player's root: holds its state, and is the element fullscreen shows. */
@@ -26,8 +29,19 @@ function VideoPlayer({
 	initialTime,
 	progressInterval,
 	captions,
+	caption,
 	defaultCaption,
+	onCaptionChange,
 	playbackRates,
+	volume,
+	defaultVolume,
+	onVolumeChange,
+	muted,
+	defaultMuted,
+	onMutedChange,
+	playbackRate,
+	defaultPlaybackRate,
+	onPlaybackRateChange,
 	storyboard,
 	metrics,
 	labels,
@@ -44,8 +58,19 @@ function VideoPlayer({
 		initialTime,
 		progressInterval,
 		captions,
+		caption,
 		defaultCaption,
+		onCaptionChange,
 		playbackRates,
+		volume,
+		defaultVolume,
+		onVolumeChange,
+		muted,
+		defaultMuted,
+		onMutedChange,
+		playbackRate,
+		defaultPlaybackRate,
+		onPlaybackRateChange,
 		storyboard,
 		metrics,
 		labels,
@@ -99,22 +124,31 @@ function VideoPlayerSeekPreview({ children, ...props }: PartProps<"div", VideoPl
 
 type SeekState = { currentTime: number; duration: number; buffered: number; label: string };
 
-/** The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. */
+/**
+ * The seek bar: a slider over the video's length, with how much is buffered behind it and a storyboard preview. A drag
+ * moves the thumb and the video seeks where it's let go, not on every move; each arrow key seeks at once.
+ */
 function VideoPlayerSeek({ children, ...props }: PartProps<"div", SeekState>) {
 	const api = usePlayerApi("VideoPlayerSeek");
+	// Where the thumb is while it's dragged.
+	const [draft, setDraft] = useState<number | null>(null);
 	const content =
 		children ??
 		(({ currentTime, duration, buffered, label }: SeekState) => (
 			<>
 				<Slider
-					value={Math.min(currentTime, duration)}
+					value={draft ?? Math.min(currentTime, duration)}
 					min={0}
 					max={duration > 0 ? duration : 1}
 					step={1}
 					largeStep={10}
 					disabled={!(duration > 0)}
 					format={(seconds) => `${formatTime(seconds)} / ${formatTime(duration)}`}
-					onValueChange={(seconds) => api.seek(seconds as number)}
+					onValueChange={(seconds) => setDraft(seconds as number)}
+					onValueCommit={(seconds) => {
+						api.seek(seconds as number);
+						setDraft(null);
+					}}
 				>
 					<SliderControl>
 						<SliderTrack>
@@ -144,7 +178,7 @@ function VideoPlayerVolume({ children, ...props }: PartProps<"div", VolumeState>
 				max={1}
 				step={0.05}
 				format={{ style: "percent" }}
-				onValueChange={(level) => api.setVolume(level as number)}
+				onValueChange={(level, { reason, event }) => api.setVolume(level as number, { reason, event })}
 			>
 				<SliderControl>
 					<SliderTrack>
@@ -161,6 +195,9 @@ export {
 	createVideoPlayerController,
 	IDLE_TIMEOUT_MS,
 	VIDEO_PLAYBACK_RATES,
+	type VideoPlayerChangeDetails,
+	type VideoPlayerChangeOptions,
+	type VideoPlayerChangeReason,
 	type VideoPlayerController,
 	type VideoPlayerOptions,
 	type VideoPlayerState,
