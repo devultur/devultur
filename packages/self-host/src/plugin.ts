@@ -9,6 +9,7 @@ import type {
 	IssueCredentialHook,
 	OnLockAuditHook,
 	OnMediaEventHook,
+	OnWebhookDeliveryHook,
 	PluginHooks,
 } from "./plugin-hooks";
 
@@ -58,6 +59,8 @@ export interface WorkerPlugin {
 	 * one, or a transcode's): its URL and current secrets. Return null for a scope that isn't yours.
 	 */
 	resolveWebhookTarget?: WebhookTargetResolver;
+	/** After each webhook delivery record (attempt, drop), with its event: a delivery history of your own. */
+	onWebhookDelivery?: OnWebhookDeliveryHook;
 }
 
 export interface ComposedPlugins {
@@ -98,6 +101,7 @@ export function composePlugins(plugins: readonly WorkerPlugin[]): ComposedPlugin
 			resolveWebhookTarget: plugins.flatMap((plugin) =>
 				plugin.resolveWebhookTarget ? [plugin.resolveWebhookTarget] : [],
 			),
+			onWebhookDelivery: plugins.flatMap((plugin) => (plugin.onWebhookDelivery ? [plugin.onWebhookDelivery] : [])),
 		},
 	};
 }

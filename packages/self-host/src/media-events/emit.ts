@@ -14,7 +14,14 @@ import { inBackground } from "../background";
 import { getPluginHooks } from "../plugin-hooks";
 import { getRequestState, type WebhookConfig } from "../request-state";
 import type { WorkerApp, WorkerEnv } from "../types";
-import { deliverOnce, logDropped, logUndeliverable, type WebhookMessage } from "./delivery";
+import {
+	type DeliveryReporter,
+	deliverOnce,
+	deliveryReporter,
+	logDropped,
+	logUndeliverable,
+	type WebhookMessage,
+} from "./delivery";
 import {
 	toWebhookTarget,
 	unsafeUrlReason,
@@ -56,6 +63,8 @@ interface SendOptions {
 	budget?: DirectBudget;
 	/** Resolve the secrets of a target that has none yet (a per-request webhook that left them out). */
 	resolvers?: readonly WebhookTargetResolver[];
+	/** Gets each record a direct delivery logs (the plugins' `onWebhookDelivery`). */
+	report?: DeliveryReporter;
 }
 
 /**
@@ -98,10 +107,10 @@ export async function sendToTarget(
 	await Promise.all([
 		...now.map((event) =>
 			signing && !unsendable
-				? deliverOnce(env, event, signing)
-				: logUndeliverable(env, event, target, unsendable ?? ""),
+				? deliverOnce(env, event, signing, options.report)
+				: logUndeliverable(env, event, target, unsendable ?? "", options.report),
 		),
-		...dropped.map((event) => logDropped(env, event, target)),
+		...dropped.map((event) => logDropped(env, event, target, options.report)),
 	]);
 }
 
@@ -133,10 +142,13 @@ async function deliver(context: EmitContext, pending: PendingMediaEvent[]): Prom
 			return;
 		}
 		const budget = { remaining: MAX_DIRECT_DELIVERIES };
-		const resolvers = getPluginHooks(context).resolveWebhookTarget;
-		for (const { target, events } of byTarget(pending)) {
-			await sendToTarget(context.env, target, events, { budget, resolvers });
-		}
+		const hooks = getPluginHooks(context);
+		const options = {
+			budget,
+			resolvers: hooks.resolveWebhookTarget,
+			report: deliveryReporter(context.env, hooks.onWebhookDelivery),
+		};
+		for (const { target, events } of byTarget(pending)) await sendToTarget(context.env, target, events, options);
 	} catch (error) {
 		console.error("[media-webhook] delivery failed:", error);
 	}

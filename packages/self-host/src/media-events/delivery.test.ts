@@ -1,5 +1,7 @@
 import { createWebhookEvent, verifyWebhookSignature } from "@devultur/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkerPlugin } from "../plugin";
+import type { OnWebhookDeliveryHook } from "../plugin-hooks";
 import { staticConfig } from "../plugins";
 import { signJobTicket, verifyJobWebhookScope } from "../transcode/job-ticket";
 import type { WorkerEnv } from "../types";
@@ -8,6 +10,7 @@ import {
 	deliverWebhooks,
 	MAX_WEBHOOK_ATTEMPTS,
 	readDeliveryRecord,
+	type WebhookDelivery,
 	type WebhookMessage,
 } from "./delivery";
 import { MAX_DIRECT_DELIVERIES, sendMediaEvents } from "./emit";
@@ -211,6 +214,50 @@ describe("the queue consumer", () => {
 
 		expect(queued.retry).toHaveBeenCalledWith({ delaySeconds: 30 });
 		expect(await readDeliveryRecord(env.MEDIA_KV, event.id)).toMatchObject({ error: "connection reset" });
+	});
+});
+
+describe("onWebhookDelivery", () => {
+	const reporting = (hook: OnWebhookDeliveryHook): WorkerPlugin => ({
+		name: "delivery-history",
+		onWebhookDelivery: hook,
+	});
+
+	it("gets each record the consumer logs, with its event: delivered, retrying, undeliverable", async () => {
+		const deliveries: WebhookDelivery[] = [];
+		const consumer = createWebhookConsumer({
+			plugins: [reporting((_env, delivery) => void deliveries.push(delivery))],
+		});
+		const { env } = envWith();
+
+		await consumer(batchOf(queueMessage(1)), env);
+		status = 503;
+		await consumer(batchOf(queueMessage(2)), env);
+		await consumer(batchOf(queueMessage(1, { event, scope: "gone" })), env);
+
+		expect(deliveries.map(({ event: delivered, record }) => [delivered.id, record.status, record.attempts])).toEqual([
+			[event.id, "delivered", 1],
+			[event.id, "retrying", 2],
+			[event.id, "undeliverable", 1],
+		]);
+		expect(deliveries[1]?.record).toMatchObject({ scope: "env", url: URL, responseStatus: 503 });
+	});
+
+	it("never changes the delivery when it throws", async () => {
+		const consumer = createWebhookConsumer({
+			plugins: [
+				reporting(() => {
+					throw new Error("history store down");
+				}),
+			],
+		});
+		const { env } = envWith();
+		const queued = queueMessage(1);
+
+		await consumer(batchOf(queued), env);
+
+		expect(queued.ack).toHaveBeenCalled();
+		expect(await readDeliveryRecord(env.MEDIA_KV, event.id)).toMatchObject({ status: "delivered" });
 	});
 });
 

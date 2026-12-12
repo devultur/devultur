@@ -38,6 +38,7 @@ const noHooks: PluginHooks = {
 	onLockAudit: [],
 	onMediaEvent: [],
 	resolveWebhookTarget: [],
+	onWebhookDelivery: [],
 };
 
 async function uploadAsset(worker: Worker, body: Record<string, unknown>): Promise<string> {

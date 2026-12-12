@@ -421,6 +421,26 @@ describe("a per-request webhook without its secret", () => {
 	});
 });
 
+describe("onWebhookDelivery in the routes", () => {
+	it("gets the record of each direct delivery, with its event", async () => {
+		const deliveries: Array<{ type: string; status: string }> = [];
+		const fixture = fixtureWith({
+			plugins: [
+				{
+					name: "delivery-history",
+					onWebhookDelivery: (_env, { event, record }) =>
+						void deliveries.push({ type: event.type, status: record.status }),
+				},
+			],
+		});
+
+		await fixture.send(`/v1/media/${IMAGE_KEY}`, { method: "DELETE" });
+		await fixture.settle();
+
+		expect(deliveries).toEqual([{ type: "media.deleted", status: "delivered" }]);
+	});
+});
+
 describe("onMediaEvent", () => {
 	it("replaces the built-in delivery: the hook gets the event, the webhook nothing", async () => {
 		const seen: WebhookEvent[] = [];
