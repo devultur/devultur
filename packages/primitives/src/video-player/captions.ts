@@ -25,14 +25,15 @@ export interface CueFile {
 }
 
 /**
- * Each track's file, downloaded once per player: choosing a track again, even mid-download, reuses it. A failed
- * download is forgotten, so the next choice tries again; `reset` forgets them all (new tracks or a new token).
+ * Each track's file, downloaded once per player and kept by its URL: choosing a track again, even mid-download, or
+ * getting the same tracks again reuses it, and a track whose URL changes loads anew. A failed download is forgotten, so
+ * the next choice tries again; `reset` forgets them all (new credentials).
  */
 export function createCueFiles(access: () => CaptionAccess) {
 	let files = new Map<string, CueFile>();
 	return {
 		fileFor(track: CaptionTrack): CueFile {
-			const known = files.get(track.locale);
+			const known = files.get(track.src);
 			if (known) return known;
 			const owner = files;
 			const file: CueFile = { loading: fetchCaptionCues(track, access()) };
@@ -40,9 +41,9 @@ export function createCueFiles(access: () => CaptionAccess) {
 				(cues) => {
 					file.cues = cues;
 				},
-				() => owner.delete(track.locale),
+				() => owner.delete(track.src),
 			);
-			files.set(track.locale, file);
+			files.set(track.src, file);
 			return file;
 		},
 		reset() {
@@ -56,7 +57,25 @@ export function cueAt(cues: readonly VttCue[], time: number): VttCue | null {
 	return cues.find((cue) => time >= cue.start && time < cue.end) ?? null;
 }
 
-/** A cue's text without WebVTT tags (`<v Ana>`, `<i>`, timestamps), its lines kept. Never parsed as HTML. */
+// The character references WebVTT text may hold, and numeric ones. `&amp;` goes last, so `&amp;lt;` stays `&lt;`.
+const NAMED_REFERENCES: Record<string, string> = { lt: "<", gt: ">", nbsp: "\u00a0", lrm: "\u200e", rlm: "\u200f" };
+
+function decodeReferences(text: string): string {
+	return text
+		.replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => fromCodePoint(Number.parseInt(hex, 16), match))
+		.replace(/&#(\d+);/g, (match, decimal: string) => fromCodePoint(Number(decimal), match))
+		.replace(/&(lt|gt|nbsp|lrm|rlm);/g, (_match, name: string) => NAMED_REFERENCES[name] ?? "")
+		.replace(/&amp;/g, "&");
+}
+
+function fromCodePoint(codePoint: number, fallback: string): string {
+	return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : fallback;
+}
+
+/**
+ * A cue's text without WebVTT tags (`<v Ana>`, `<i>`, timestamps) and with its character references decoded (`&amp;`
+ * is `&`), its lines kept. For text content only: never parse it as HTML.
+ */
 export function plainCueText(text: string): string {
-	return text.replace(/<[^>]*>/g, "").trim();
+	return decodeReferences(text.replace(/<[^>]*>/g, "")).trim();
 }

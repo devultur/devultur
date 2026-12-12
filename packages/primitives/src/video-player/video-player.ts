@@ -87,7 +87,11 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				keydown: (event, { api }) => api.internal.handleKey(event),
 				pointermove: (_event, { api }) => api.internal.wake(),
 				pointerdown: (_event, { api }) => api.internal.wake(),
-				pointerleave: (_event, { api }) => api.internal.sleep(),
+				// A finger lifting off the screen leaves too, after every tap: only a mouse or a pen moving away hides
+				// the controls at once; on touch they hide after the timeout.
+				pointerleave: (event, { api }) => {
+					if (event.pointerType !== "touch") api.internal.sleep();
+				},
 				focusin: (_event, { api }) => api.internal.wake(),
 			},
 			bind: (el, { api }) => api.internal.attachRoot(el),

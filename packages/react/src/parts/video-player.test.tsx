@@ -188,10 +188,14 @@ async function press(el: HTMLElement) {
 	});
 }
 
+// A menu's button is named after the menu and its current choice: "Playback speed: 1x".
+const menuButton = (menu: string) => screen.getByRole("button", { name: new RegExp(`^${menu}: `) });
+// jsdom has no popover API: it takes the open popup for hidden.
+const menuItem = (item: string) => screen.getByRole("menuitemradio", { name: item, hidden: true });
+
 async function choose(menu: string, item: string) {
-	await press(screen.getByRole("button", { name: menu }));
-	// jsdom has no popover API: it takes the open popup for hidden.
-	await press(screen.getByRole("menuitemradio", { name: item, hidden: true }));
+	await press(menuButton(menu));
+	await press(menuItem(item));
 }
 
 describe("video player captions and menus", () => {
@@ -207,13 +211,18 @@ describe("video player captions and menus", () => {
 		expect(caption()).toBeNull();
 	});
 
-	it("changes the speed from its menu, which shows the one playing", async () => {
+	it("changes the speed from its menu, which checks the one playing, closes, and names the new one", async () => {
 		const { video } = renderFullPlayer();
+		expect(menuButton("Playback speed").getAttribute("aria-label")).toBe("Playback speed: 1x");
 
-		await choose("Playback speed", "1.5x");
+		await press(menuButton("Playback speed"));
+		expect(menuItem("Normal").getAttribute("aria-checked")).toBe("true");
+		await press(menuItem("1.5x"));
 
 		expect(video.playbackRate).toBe(1.5);
-		expect(screen.getByRole("button", { name: "Playback speed" }).textContent).toBe("1.5x");
+		expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+		expect(menuButton("Playback speed").getAttribute("aria-label")).toBe("Playback speed: 1.5x");
+		expect(menuButton("Playback speed").textContent).toBe("1.5x");
 	});
 
 	it("leaves out the quality menu with one rendition, and the captions menu without tracks", () => {
@@ -231,6 +240,26 @@ describe("video player captions and menus", () => {
 		await act(async () => fireEvent.keyDown(player, { key: "k" }));
 
 		expect(player.hasAttribute("data-playing")).toBe(true);
+	});
+
+	it("keeps Space and M working with the focus left on the seek slider, and its arrows for itself", async () => {
+		const { video, loadMetadata } = renderPlayer();
+		loadMetadata(120);
+		const seek = screen.getByRole("slider", { name: "Seek" });
+		const player = screen.getByRole("group", { name: "Video player" });
+
+		await act(async () => {
+			seek.focus();
+			fireEvent.keyDown(seek, { key: " " });
+			fireEvent.keyDown(seek, { key: "m" });
+			fireEvent.keyDown(seek, { key: "ArrowRight" });
+			await settle();
+		});
+
+		expect(player.hasAttribute("data-playing")).toBe(true);
+		expect(video.muted).toBe(true);
+		// The slider's own step, not the player's 10 s.
+		expect(video.currentTime).toBe(1);
 	});
 });
 

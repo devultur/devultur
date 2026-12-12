@@ -56,8 +56,10 @@ function Lesson({ playlist, token }: { playlist: string; token?: string }) {
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
 `captions`, `defaultCaption`, `playbackRates`, `labels`, `controller`, `onError`, `onEnded` and `onProgress`, as in
-the all-in-one player. Each button and menu is named for screen readers from `labels` ("Play" or "Pause", "Mute" or
-"Unmute", "Playback speed"…), so its content can be an icon alone.
+the all-in-one player. Each button is named for screen readers from `labels` ("Play" or "Pause", "Mute" or
+"Unmute"…), so its content can be an icon alone. A menu's button is named after the menu and its current choice
+("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or "CC" for captions; for an icon of
+your own, give the menu part your own menu (see Style It, 4).
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
@@ -92,9 +94,13 @@ source is stopped, even if what it had buffered plays on; a lesser one clears on
 announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
 root's state.
 
-A caption file (WebVTT) loads the first time its track is chosen, once per player, with the `token` as `?token=` for
-private media. While a video plays, the controls hide 3 seconds after the pointer last moved, and at once when it
-leaves the player (`data-idle`); moving it, a key or focus brings them back.
+A caption file (WebVTT) loads the first time its track is chosen, once per player and URL, with the `token` as
+`?token=` for private media; `defaultCaption` shows as soon as its track is offered, even when the tracks arrive after
+the player. If a file fails to load, captions turn off, and choosing the track again tries once more.
+
+While a video plays, the controls hide 3 seconds after the pointer last moved, and at once when a mouse leaves the
+player (`data-idle` on the root and the controls); moving it, a tap, a key or focus brings them back. They stay while
+a menu is open or the keyboard is in them.
 
 ### Keyboard
 
@@ -109,8 +115,10 @@ Once the player has focus (a click on it or Tab), these keys work anywhere insid
 | C | Show or hide captions |
 | F | Fullscreen |
 
-A key that belongs to the focused control stays with it: a slider's arrows, a menu's keys, Space on a button, and
-anything typed in a text field. Keys with Ctrl, Alt or ⌘ are left to the browser.
+A key that belongs to the focused control stays with it: a slider's arrows, Home, End, Page Up and Page Down, every
+key in a menu or a text field, and Space or Enter on a button. Every other key is the player's, so M still mutes
+after a drag on the seek bar left the focus there. Keys with Ctrl, Alt or ⌘, and keys while an input method composes
+text, are left to the browser.
 
 ## Style It
 
@@ -150,7 +158,15 @@ From the lightest touch to the most control:
 
    The ones the all-in-one player also has (`--dvltr-accent`, `--dvltr-text`, `--dvltr-bar-bg`, `--dvltr-menu-bg`,
    `--dvltr-track-bg`, `--dvltr-buffered`, `--dvltr-thumb`, `--dvltr-track-height`, `--dvltr-font-size`,
-   `--dvltr-btn-size`, `--dvltr-caption-size`) mean the same in both, so one theme fits either.
+   `--dvltr-btn-size`, `--dvltr-caption-size`) mean the same in both. The all-in-one player sets its defaults on its
+   own controls (`[data-dvltr-controls]`), so a theme for both goes on both selectors:
+
+   ```css
+   [data-dvltr-controls],
+   [data-slot="video-player"] {
+     --dvltr-accent: #d97706;
+   }
+   ```
 
    ```css
    [data-slot="video-player"] {
@@ -250,7 +266,8 @@ await agent.act({
 
 A step that asks for something the player doesn't offer fails with what it does, so the agent can correct itself:
 `No speed 3. Speeds: 0.5, 0.75, 1, 1.25, 1.5, 2.` or
-`No captions "fr". Captions: es (Español), en (English); null hides them.` The `label` is the player's `labels.player` ("Video player" by
-default); with more than one player on a page, give each its own. ui-sdk's agent docs cover the rest: approving
-actions with `allow`, and registering the tools with the browser through WebMCP
-(`node_modules/@ui-sdk/react/docs/agents.md`).
+`No captions "fr". Captions: es (Español), en (English); null hides them.`
+
+The `label` is the player's `labels.player` ("Video player" by default); with more than one player on a page, give
+each its own. ui-sdk's agent docs cover the rest: approving actions with `allow`, and registering the tools with the
+browser through WebMCP (`node_modules/@ui-sdk/react/docs/agents.md`).

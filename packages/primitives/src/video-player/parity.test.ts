@@ -182,10 +182,32 @@ describe("keyboard and pointer", () => {
 		const item = document.createElement("div");
 		item.setAttribute("role", "menuitemradio");
 
+		const field = Object.assign(document.createElement("input"), { type: "text" });
+
 		expect(keydown(slider, "ArrowRight")).toBeNull();
+		expect(keydown(slider, "End")).toBeNull();
 		expect(keydown(item, "ArrowDown")).toBeNull();
+		expect(keydown(item, "m")).toBeNull();
 		expect(keydown(button, " ")).toBeNull();
+		expect(keydown(field, "m")).toBeNull();
 		expect(keydown(button, "ArrowRight")).toEqual({ action: "seekBy", seconds: 10 });
+	});
+
+	it("keeps the player's other keys working on a focused slider, as after a drag on the seek bar", () => {
+		const slider = Object.assign(document.createElement("input"), { type: "range" });
+		const keydown = (key: string) => {
+			const event = new KeyboardEvent("keydown", { key, bubbles: true });
+			Object.defineProperty(event, "target", { value: slider });
+			return shortcutFor(event);
+		};
+
+		expect(keydown(" ")).toEqual({ action: "togglePlay" });
+		expect(keydown("m")).toEqual({ action: "toggleMuted" });
+		expect(keydown("f")).toEqual({ action: "toggleFullscreen" });
+	});
+
+	it("leaves keys alone while an input method composes text", () => {
+		expect(shortcutFor(new KeyboardEvent("keydown", { key: "k", isComposing: true }))).toBeNull();
 	});
 
 	it("plays and pauses with a click on the video", async () => {
@@ -215,6 +237,21 @@ describe("keyboard and pointer", () => {
 			view.api.pause();
 			vi.advanceTimersByTime(IDLE_TIMEOUT_MS);
 			expect(view.state.idle).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("hides the controls at once when a mouse leaves, but not when a finger lifts after a tap", async () => {
+		const { view } = mountPlayer();
+		const leave = (pointerType: string) => view.root.dispatchEvent(new PointerEvent("pointerleave", { pointerType }));
+		try {
+			await view.api.play();
+			leave("touch");
+			expect(view.state.idle).toBe(false);
+
+			leave("mouse");
+			expect(view.state.idle).toBe(true);
 		} finally {
 			view.unmount();
 		}

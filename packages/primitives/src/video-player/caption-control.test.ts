@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+// Which captions show when their files load out of order or fail, and what a cue's text becomes.
+import { mount } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { plainCueText } from "./captions";
+import { stubMediaPlayback } from "./jsdom-media";
+import { videoPlayer } from "./video-player";
+
+const CAPTIONS = [
+	{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
+	{ locale: "en", label: "English", src: "https://cdn.example.com/en.vtt" },
+];
+const vttSaying = (text: string) => `WEBVTT\n\n00:00:00.000 --> 00:00:10.000\n${text}\n`;
+
+// Each request waits until the test answers it, in any order.
+function stubSlowFetch() {
+	const pending = new Map<string, (response: Response) => void>();
+	const requested: string[] = [];
+	vi.stubGlobal("fetch", (url: string) => {
+		requested.push(url);
+		return new Promise<Response>((resolve) => pending.set(url, resolve));
+	});
+	const answer = (url: string, response: Response) => pending.get(url)?.(response);
+	return { requested, answer };
+}
+
+beforeEach(stubMediaPlayback);
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+	document.body.innerHTML = "";
+});
+
+const mountPlayer = () =>
+	mount(
+		videoPlayer,
+		{ src: "https://cdn.example.com/clip.mp4", captions: CAPTIONS },
+		'<root><video as="video"></video></root>',
+	);
+
+describe("caption files", () => {
+	it("shows the track chosen last when an earlier choice's file arrives after it", async () => {
+		const { answer } = stubSlowFetch();
+		const view = mountPlayer();
+		try {
+			view.api.setCaptions("es");
+			view.api.setCaptions("en");
+			answer("https://cdn.example.com/en.vtt", new Response(vttSaying("Hello")));
+			await view.settle();
+			answer("https://cdn.example.com/es.vtt", new Response(vttSaying("Hola")));
+			await view.settle();
+
+			expect(view.state.caption).toBe("en");
+			expect(view.state.cues.map((cue) => cue.text)).toEqual(["Hello"]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("turns captions off when the file fails, and tries again the next time the track is chosen", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const { requested, answer } = stubSlowFetch();
+		const view = mountPlayer();
+		try {
+			view.api.setCaptions("es");
+			answer("https://cdn.example.com/es.vtt", new Response("", { status: 404 }));
+			await view.settle();
+			expect(view.state.caption).toBeNull();
+
+			view.api.setCaptions("es");
+			expect(requested).toEqual(["https://cdn.example.com/es.vtt", "https://cdn.example.com/es.vtt"]);
+		} finally {
+			view.unmount();
+		}
+	});
+});
+
+describe("plainCueText", () => {
+	it("drops WebVTT tags and decodes character references, as text", () => {
+		expect(plainCueText("<v Ana>Tom &amp; <i>Jerry</i>")).toBe("Tom & Jerry");
+		expect(plainCueText("x &lt; y &gt; z")).toBe("x < y > z");
+		expect(plainCueText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
+		expect(plainCueText("&lt;script&gt;alert(1)&lt;/script&gt;")).toBe("<script>alert(1)</script>");
+		expect(plainCueText("caf&#233; &#x2014; ok")).toBe("café — ok");
+		expect(plainCueText("one\ntwo")).toBe("one\ntwo");
+	});
+});

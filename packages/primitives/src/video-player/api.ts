@@ -2,7 +2,7 @@
 // mirrors the element's events into the state.
 import type { PrimitiveContext } from "@ui-sdk/core";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
-import { createCueFiles } from "./captions";
+import { createCaptionControl } from "./caption-control";
 import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
 import { shortcutFor } from "./shortcuts";
 import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
@@ -68,7 +68,6 @@ type Resume = { time?: number; shouldPlay: boolean };
 
 const isSameAccess = (options: VideoPlayerOptions, access: MediaAccess) =>
 	options.token === access.token && options.sessionSecret === access.sessionSecret;
-const listOf = (items: string[]) => (items.length > 0 ? items.join(", ") : "none");
 
 export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const { store } = context;
@@ -87,12 +86,10 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	let isStopped = false;
 	// The load that's current: a reload scheduled for an earlier one doesn't run.
 	let loadId = 0;
-	let hasAppliedDefaultCaption = false;
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = 1;
 	let idleTimer: ReturnType<typeof setTimeout> | undefined;
-	let captionRequest = 0;
-	const cueFiles = createCueFiles(() => context.options());
+	const captions = createCaptionControl(context);
 
 	// The viewer's play or pause while a reload is on its way decides whether it plays on: from the element's events,
 	// and from the api, since a pause of the element the load already paused fires none.
@@ -186,24 +183,6 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		if (store.get().playing) store.set({ idle: true });
 	};
 
-	const setCaptions = (locale: string | null) => {
-		const { captions } = store.get();
-		const track = locale === null ? undefined : captions.find((caption) => caption.locale === locale);
-		if (locale !== null && !track) {
-			const offered = captions.map((caption) => `${caption.locale} (${caption.label})`);
-			throw new Error(`No captions "${locale}". Captions: ${listOf(offered)}; null hides them.`);
-		}
-		const request = ++captionRequest;
-		const file = track && cueFiles.fileFor(track);
-		store.set({ caption: locale, cues: file?.cues ?? [] });
-		if (!file || file.cues) return;
-		file.loading
-			.then((cues) => {
-				if (request === captionRequest) store.set({ cues });
-			})
-			.catch((error: unknown) => console.warn("[devultur] captions:", error));
-	};
-
 	let previousOptions = context.options();
 	context.onOptions((options) => {
 		// Compared by content: an inline `labels={{…}}` is a new object on every render.
@@ -214,13 +193,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		if (options.playbackRates !== previousOptions.playbackRates) {
 			store.set({ rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)] });
 		}
-		if (options.captions !== previousOptions.captions || options.token !== previousOptions.token) {
-			cueFiles.reset();
-			store.set({ captions: options.captions ?? [] });
-			const { caption } = store.get();
-			const isStillOffered = options.captions?.some((track) => track.locale === caption);
-			setCaptions(caption && isStillOffered ? caption : null);
-		}
+		captions.handleOptions(options, previousOptions);
 		const isNewAccess =
 			options.token !== previousOptions.token || options.sessionSecret !== previousOptions.sessionSecret;
 		const isNewSource = options.src !== previousOptions.src;
@@ -372,13 +345,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			source?.setQuality(level);
 			store.set({ quality: level });
 		},
-		setCaptions,
-		toggleCaptions: () => {
-			const { caption, captions } = store.get();
-			if (caption) return setCaptions(null);
-			const preferred = captions.find((track) => track.locale === context.options().defaultCaption) ?? captions[0];
-			if (preferred) setCaptions(preferred.locale);
-		},
+		setCaptions: captions.set,
+		toggleCaptions: captions.toggle,
 		setFullscreen: (fullscreen) => setFullscreen(requireBoolean("setFullscreen", fullscreen)),
 		toggleFullscreen: () => setFullscreen(!store.get().fullscreen),
 		internal: {
@@ -389,11 +357,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				const stopMirroring = mirror(element);
 				store.set({ volume: element.volume, muted: element.muted, playbackRate: element.playbackRate });
 				load();
-				const { defaultCaption } = context.options();
-				if (defaultCaption && !hasAppliedDefaultCaption) {
-					hasAppliedDefaultCaption = true;
-					if (store.get().captions.some((track) => track.locale === defaultCaption)) setCaptions(defaultCaption);
-				}
+				captions.attach();
 				return () => {
 					stopMirroring();
 					// Another element may have taken its place already: its source stays.

@@ -16,20 +16,25 @@ import { usePlayerApi } from "./player-context";
 
 const CAPTIONS_OFF = "off";
 
-type Choice = { value: string; label: string };
+/** A menu item; `short` is how the button shows it when it's the current choice (`1x` for "Normal"). */
+type Choice = { value: string; label: string; short?: string };
 
 interface ChoiceMenuProps {
 	label: string;
-	trigger: React.ReactNode;
+	/** What the button shows; the current choice unless given. */
+	trigger?: React.ReactNode;
 	choices: Choice[];
 	value: string;
 	onChoose: (value: string) => void;
 }
 
+// The button's name says the menu and its current choice ("Playback speed: 1.5x"), so a screen reader announces both.
 function ChoiceMenu({ label, trigger, choices, value, onChoose }: ChoiceMenuProps) {
+	const chosen = choices.find((choice) => choice.value === value);
+	const current = chosen?.short ?? chosen?.label ?? value;
 	return (
 		<Menu>
-			<MenuTrigger aria-label={label}>{trigger}</MenuTrigger>
+			<MenuTrigger aria-label={`${label}: ${current}`}>{trigger ?? current}</MenuTrigger>
 			<MenuContent side="top" align="end" data-name="video-player-menu">
 				<MenuRadioGroup value={value} onValueChange={(chosen) => onChoose(chosen as string)}>
 					{choices.map((choice) => (
@@ -52,7 +57,6 @@ function VideoPlayerQualityMenu({ children, ...props }: PartProps<"div", VideoPl
 		(({ qualities, quality, labels }: VideoPlayerQualityMenuState) => (
 			<ChoiceMenu
 				label={labels.quality}
-				trigger={quality >= 0 && qualities[quality] ? `${qualities[quality].height}p` : labels.qualityAuto}
 				choices={[
 					{ value: "-1", label: labels.qualityAuto },
 					...qualities.map((level, index) => ({ value: String(index), label: `${level.height}p` })),
@@ -72,8 +76,11 @@ function VideoPlayerSpeedMenu({ children, ...props }: PartProps<"div", VideoPlay
 		(({ rates, playbackRate, labels }: VideoPlayerSpeedMenuState) => (
 			<ChoiceMenu
 				label={labels.speed}
-				trigger={`${playbackRate}x`}
-				choices={rates.map((rate) => ({ value: String(rate), label: rate === 1 ? labels.speedNormal : `${rate}x` }))}
+				choices={rates.map((rate) => ({
+					value: String(rate),
+					label: rate === 1 ? labels.speedNormal : `${rate}x`,
+					short: `${rate}x`,
+				}))}
 				value={String(playbackRate)}
 				onChoose={(rate) => api.setPlaybackRate(Number(rate))}
 			/>

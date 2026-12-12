@@ -54,10 +54,6 @@
 			outline-offset: -2px;
 		}
 
-		&[data-idle] {
-			cursor: none;
-		}
-
 		& > * {
 			grid-area: 1 / 1;
 		}
@@ -79,11 +75,22 @@
 		padding: 2rem 0.75rem 0.5rem;
 		background: var(--dvltr-bar-bg);
 		transition: opacity 200ms ease;
+	}
 
-		/* Idle while playing: out of sight, unless the keyboard is in them. */
-		&[data-idle]:not(:has(:focus-visible)) {
+	/*
+	 * Idle while playing, with no menu open and the keyboard elsewhere: the controls go out of sight with the pointer,
+	 * and the captions move down into their place.
+	 */
+	[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open)) {
+		cursor: none;
+
+		& [data-slot="video-player-controls"] {
 			opacity: 0;
 			pointer-events: none;
+		}
+
+		& [data-slot="video-player-caption"] {
+			margin-bottom: 1.5rem;
 		}
 	}
 
@@ -103,16 +110,11 @@
 		transition: margin-bottom 200ms ease;
 	}
 
-	/* With the controls hidden, captions move down into their place. */
-	[data-slot="video-player"][data-idle] [data-slot="video-player-caption"] {
-		margin-bottom: 1.5rem;
-	}
-
 	:is(
 		[data-slot="video-player-play"],
 		[data-slot="video-player-mute"],
 		[data-slot="video-player-fullscreen"],
-		[data-slot$="-menu"] > [data-slot="menu-trigger"]
+		[data-slot^="video-player-"][data-slot$="-menu"] > [data-slot="menu-trigger"]
 	) {
 		display: inline-grid;
 		place-items: center;
@@ -205,6 +207,9 @@
 
 	/* The quality, speed and captions menus' popups, where they render: in place in the top layer, or in a portal. */
 	[data-name="video-player-menu"] {
+		/* Usable whatever the controls around it inherit. */
+		pointer-events: auto;
+		cursor: default;
 		min-width: 8rem;
 		padding: 0.25rem;
 		/* Over the browser's own popover border. */
