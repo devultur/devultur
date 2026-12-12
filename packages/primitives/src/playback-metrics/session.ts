@@ -1,4 +1,4 @@
-// Batching around one collector: everything recorded between two flushes leaves in a single beacon. The hook
+// Batching around one collector: everything recorded between two flushes leaves in a single beacon. A player
 // flushes every FLUSH_INTERVAL_MS, when the tab is hidden, on pagehide, and when the view ends (unmount / src
 // change). Pure apart from the injected `send` and `now`, so tests drive it without timers.
 

@@ -1,8 +1,7 @@
 "use client";
 
 import React from "react";
-import type { StoryboardCue } from "@devultur/primitives";
-import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "@devultur/primitives";
+import { resolveVideoPlayerLabels, type StoryboardCue, type VideoPlayerLabels } from "@devultur/primitives";
 import type { CaptionTrack, VideoPlayerRenderProps } from "../types";
 import { CaptionButton } from "./caption-button";
 import { FullscreenButton } from "./fullscreen-button";
