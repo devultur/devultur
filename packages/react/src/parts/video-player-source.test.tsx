@@ -6,7 +6,7 @@ import type { VideoPlayerError, VideoPlayerState } from "@devultur/primitives";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { VideoPlayer, VideoPlayerVideo, VideoPlayerVolume } from "./video-player";
+import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo, VideoPlayerVolume } from "./video-player";
 
 type Handler = (event: string, data: unknown) => void;
 type FakeEngine = { emit: (event: string, data?: unknown) => void; isDestroyed: boolean };
@@ -116,6 +116,8 @@ describe("video player sources", () => {
 		await act(settle);
 
 		expect(engines).toHaveLength(1);
+		// Playing on from its buffer, it may never stall: the new token likely ended the error.
+		expect(player().hasAttribute("data-error")).toBe(false);
 	});
 
 	it("loads a stopped source again with a refreshed token, from where it was", async () => {
@@ -140,6 +142,61 @@ describe("video player sources", () => {
 
 		expect(video.currentTime).toBe(42);
 		expect(player().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("loads a source again with a token that arrived before its refusal did", async () => {
+		const view = await renderPlayer({ token: "first-token" });
+		view.rerender(
+			<VideoPlayer src={PLAYLIST} token="refreshed-token">
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		await act(settle);
+		expect(engines).toHaveLength(1);
+
+		// The request sent with the first token comes back refused.
+		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+		expect(engines[0]?.isDestroyed).toBe(true);
+	});
+
+	it("holds the time it resumes at while the reloaded source loads", async () => {
+		const times: number[] = [];
+		const className = ({ currentTime }: VideoPlayerState) => {
+			times.push(currentTime);
+			return "player";
+		};
+		const view = await renderPlayer({ token: "first-token", className });
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.currentTime = 42;
+			video.dispatchEvent(new Event("timeupdate"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+		view.rerender(
+			<VideoPlayer src={PLAYLIST} token="refreshed-token" className={className}>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+
+		// Loading again puts the element back at 0 before its metadata is in.
+		act(() => {
+			video.currentTime = 0;
+			video.dispatchEvent(new Event("timeupdate"));
+		});
+		expect(times.at(-1)).toBe(42);
+	});
+
+	it("takes a rendition by its index only", async () => {
+		const controller = createVideoPlayerController();
+		await renderPlayer({ controller });
+		act(() => latestEngine().emit("hlsManifestParsed"));
+
+		expect(() => controller.setQuality("1" as never)).toThrow("No quality 1.");
+		act(() => controller.setQuality(1));
+		expect((latestEngine() as FakeEngine & { currentLevel: number }).currentLevel).toBe(1);
 	});
 
 	it("keeps a stopped source's error through a play that doesn't start it, and clears it once frames play", async () => {

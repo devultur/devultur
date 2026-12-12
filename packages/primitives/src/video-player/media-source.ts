@@ -91,6 +91,7 @@ export function attachSource(video: HTMLVideoElement, options: MediaSourceOption
 				return;
 			}
 			const engine = new HlsConstructor(hlsConfig(options.src, options.access));
+			hls = engine;
 			engine.on(HlsConstructor.Events.MANIFEST_PARSED, () => {
 				const qualities = engine.levels.map(({ height, width, bitrate }) => ({ height, width, bitrate }));
 				options.onQualities(qualities, chosenLevel(engine, engine.currentLevel));
@@ -104,11 +105,15 @@ export function attachSource(video: HTMLVideoElement, options: MediaSourceOption
 			});
 			engine.loadSource(options.src);
 			engine.attachMedia(video);
-			hls = engine;
 			options.onEngine?.(engine);
 		})
 		.catch(() => {
-			if (!isDetached) playNatively();
+			if (isDetached) return;
+			// hls.js didn't load, or its engine failed to start: that engine goes, and the browser plays the playlist
+			// itself if it can.
+			hls?.destroy();
+			hls = null;
+			playNatively();
 		});
 
 	return {

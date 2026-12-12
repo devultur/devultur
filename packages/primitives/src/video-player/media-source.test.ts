@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // Loading a source: hls.js for a playlist (mocked here; jsdom has no Media Source Extensions), the element otherwise.
+import Hls from "hls.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachSource, type MediaAccess, type MediaSourceOptions } from "./media-source";
 
@@ -132,6 +133,15 @@ describe("attachSource", () => {
 		source.detach();
 		expect(engines[0]?.isDestroyed).toBe(true);
 		expect(onEngine.mock.calls.map(([engine]) => engine === null)).toEqual([false, true]);
+	});
+
+	it("destroys an engine that fails to start, and lets the browser play the playlist itself", async () => {
+		vi.spyOn(Hls.prototype, "attachMedia").mockImplementation(() => {
+			throw new Error("No Media Source Extensions");
+		});
+		const { video } = attach(PLAYLIST);
+		await vi.waitFor(() => expect(video.getAttribute("src")).toBe(PLAYLIST));
+		expect(engines[0]?.isDestroyed).toBe(true);
 	});
 
 	it("plays a file in the element, and lets go of it when detached", () => {

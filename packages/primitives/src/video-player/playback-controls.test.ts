@@ -138,3 +138,54 @@ describe("a play the browser refuses", () => {
 		}
 	});
 });
+
+describe("what a controller or an agent sends", () => {
+	it("refuses a mute or fullscreen that isn't true or false", () => {
+		const view = mountPlayer();
+		try {
+			expect(() => view.api.setMuted("false" as never)).toThrow("setMuted must be true or false.");
+			expect(() => view.api.setFullscreen("false" as never)).toThrow("setFullscreen must be true or false.");
+			expect(view.state.muted).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("keeps the speed picked through a reload, which resets the element to its default", () => {
+		const view = mountPlayer();
+		try {
+			view.api.setPlaybackRate(1.5);
+			const video = view.part("video") as HTMLVideoElement;
+			expect([video.playbackRate, video.defaultPlaybackRate]).toEqual([1.5, 1.5]);
+		} finally {
+			view.unmount();
+		}
+	});
+});
+
+describe("the element", () => {
+	it("gives a live stream no length", () => {
+		const view = mountPlayer();
+		try {
+			const video = view.part("video") as HTMLVideoElement;
+			Object.defineProperty(video, "duration", { configurable: true, value: Number.POSITIVE_INFINITY });
+			video.dispatchEvent(new Event("durationchange"));
+			expect(view.state.duration).toBe(0);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("keeps the source of an element that took another's place before the other let go", () => {
+		const view = mountPlayer();
+		try {
+			const [first, second] = [document.createElement("video"), document.createElement("video")];
+			const releaseFirst = view.api.internal.attachVideo(first);
+			view.api.internal.attachVideo(second);
+			releaseFirst();
+			expect(second.getAttribute("src")).toBe(SRC);
+		} finally {
+			view.unmount();
+		}
+	});
+});

@@ -1,8 +1,9 @@
 // The player's api: what its parts, a controller and an agent call. It drives the <video> the video part binds, and
 // mirrors the element's events into the state.
 import type { PrimitiveContext } from "@ui-sdk/core";
+import type { VideoPlayerError } from "../types";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
-import { type AttachedSource, attachSource } from "./media-source";
+import { type AttachedSource, attachSource, type MediaAccess } from "./media-source";
 import { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export interface VideoPlayerApi {
@@ -41,6 +42,17 @@ function requireNumber(name: string, value: unknown): number {
 	return value;
 }
 
+function requireBoolean(name: string, value: unknown): boolean {
+	if (typeof value !== "boolean") throw new Error(`${name} must be true or false.`);
+	return value;
+}
+
+// A live stream's duration is Infinity: no length to seek within or show.
+const durationOf = (element: HTMLVideoElement) => (Number.isFinite(element.duration) ? element.duration : 0);
+
+const isSameAccess = (options: VideoPlayerOptions, access: MediaAccess) =>
+	options.token === access.token && options.sessionSecret === access.sessionSecret;
+
 export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const { store } = context;
 	let video: HTMLVideoElement | null = null;
@@ -50,16 +62,25 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	// The source `initialTime` was applied to: it applies once per source.
 	let initialTimeSource: string | undefined;
 	let stopResuming = () => {};
+	// Where a reloaded source picks up, until its metadata is in.
+	let resumeTarget: number | null = null;
+	// The credentials the source loaded with.
+	let loadedAccess: MediaAccess = {};
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = 1;
 
 	// Picks up at `seconds` once the reloaded source's metadata is in.
 	const resumeAt = (element: HTMLVideoElement, seconds: number) => {
+		resumeTarget = seconds;
 		const resume = () => {
+			resumeTarget = null;
 			element.currentTime = seconds;
 		};
 		element.addEventListener("loadedmetadata", resume, { once: true });
-		stopResuming = () => element.removeEventListener("loadedmetadata", resume);
+		stopResuming = () => {
+			resumeTarget = null;
+			element.removeEventListener("loadedmetadata", resume);
+		};
 	};
 
 	const load = ({ resumeFrom = 0 } = {}) => {
@@ -77,7 +98,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			qualities: [],
 			quality: -1,
 		});
-		const { src } = context.options();
+		const { src, token, sessionSecret } = context.options();
+		loadedAccess = { token, sessionSecret };
 		if (!video || !src) return;
 		if (resumeFrom > 0) resumeAt(video, resumeFrom);
 		source = attachSource(video, {
@@ -88,14 +110,25 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			onError: (error) => {
 				store.set({ error });
 				context.options().onError?.(error);
+				// Credentials that arrived while the refused request was on its way: load again with them, once it's
+				// out of hls.js's own error handling.
+				if (error.fatal && !isSameAccess(context.options(), loadedAccess)) queueMicrotask(() => reloadAfter(error));
 			},
 		});
+	};
+
+	// Loads the stopped source again with the newest credentials, from where it was (or was about to pick up).
+	const reload = () => load({ resumeFrom: resumeTarget ?? store.get().currentTime });
+	// Unless another load came first: its own error, if any, is another one.
+	const reloadAfter = (error: VideoPlayerError) => {
+		if (store.get().error === error) reload();
 	};
 
 	let previousOptions = context.options();
 	context.onOptions((options) => {
 		// Compared by content: an inline `labels={{…}}` is a new object on every render.
-		if (JSON.stringify(options.labels) !== JSON.stringify(previousOptions.labels)) {
+		const isNewLabels = options.labels !== previousOptions.labels;
+		if (isNewLabels && JSON.stringify(options.labels) !== JSON.stringify(previousOptions.labels)) {
 			store.set({ labels: resolveVideoPlayerLabels(options.labels) });
 		}
 		const isNewAccess =
@@ -103,9 +136,13 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		const isNewSource = options.src !== previousOptions.src;
 		previousOptions = options;
 		if (isNewSource) return load();
+		if (!isNewAccess) return;
 		// New credentials apply at hls.js's next request, its own retries included. Only a source that stopped (a fatal
-		// error, like a refused token) loads again with them, from where it was.
-		if (isNewAccess && store.get().error?.fatal) load({ resumeFrom: store.get().currentTime });
+		// error, like a refused token) loads again with them; the error of one that plays on is likely over with them,
+		// and hls.js reports it again if not.
+		const { error } = store.get();
+		if (error?.fatal) reload();
+		else if (error) store.set({ error: null });
 	});
 	context.onDestroy(() => {
 		stopResuming();
@@ -122,7 +159,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				store.set({ playing: false });
 				context.options().onEnded?.();
 			},
-			durationchange: () => store.set({ duration: element.duration || 0 }),
+			durationchange: () => store.set({ duration: durationOf(element) }),
 			volumechange: () => {
 				if (element.volume > 0) audibleVolume = element.volume;
 				store.set({ volume: element.volume, muted: element.muted });
@@ -134,6 +171,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				store.set({ buffered: (buffered.end(buffered.length - 1) / element.duration) * 100 });
 			},
 			timeupdate: () => {
+				// A reloading source reports 0 until it picks up where it was.
+				if (resumeTarget !== null) return;
 				store.set({ currentTime: element.currentTime });
 				const { onProgress, progressInterval } = context.options();
 				if (!onProgress || !(element.duration > 0)) return;
@@ -143,7 +182,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				onProgress(element.currentTime, (element.currentTime / element.duration) * 100);
 			},
 			loadedmetadata: () => {
-				store.set({ duration: element.duration || 0 });
+				store.set({ duration: durationOf(element) });
 				const { initialTime, src } = context.options();
 				if (!initialTime || initialTimeSource === src) return;
 				initialTimeSource = src;
@@ -198,24 +237,27 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			if (video.volume > 0) audibleVolume = video.volume;
 			if (video.volume > 0 && video.muted) video.muted = false;
 		},
-		setMuted: (muted) => setMuted(!!muted),
+		setMuted: (muted) => setMuted(requireBoolean("setMuted", muted)),
 		toggleMuted: () => setMuted(!isSilent(store.get())),
 		setPlaybackRate: (rate) => {
 			if (!VIDEO_PLAYBACK_RATES.includes(rate)) {
 				throw new Error(`No speed ${rate}. Speeds: ${VIDEO_PLAYBACK_RATES.join(", ")}.`);
 			}
-			if (video) video.playbackRate = rate;
+			if (!video) return;
+			// The default too: loading a source again resets the speed to it.
+			video.defaultPlaybackRate = rate;
+			video.playbackRate = rate;
 		},
 		setQuality: (level) => {
 			const { qualities } = store.get();
-			if (level !== -1 && !qualities[level]) {
+			if (level !== -1 && !(Number.isInteger(level) && qualities[level])) {
 				const offered = qualities.map((quality, index) => `, ${index} (${quality.height}p)`).join("");
 				throw new Error(`No quality ${level}. Qualities: -1 (automatic)${offered}.`);
 			}
 			source?.setQuality(level);
 			store.set({ quality: level });
 		},
-		setFullscreen,
+		setFullscreen: (fullscreen) => setFullscreen(requireBoolean("setFullscreen", fullscreen)),
 		toggleFullscreen: () => setFullscreen(!store.get().fullscreen),
 		internal: {
 			attachVideo: (element) => {

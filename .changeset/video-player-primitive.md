@@ -9,4 +9,5 @@ in the `devultur` cascade layer themed with `--dvltr-*` variables. `@devultur/re
 (`VideoPlayer`, `VideoPlayerVideo`, `VideoPlayerControls`, `VideoPlayerPlay`, `VideoPlayerSeek`, `VideoPlayerTime`,
 `VideoPlayerMute`, `VideoPlayerVolume`, `VideoPlayerFullscreen`), seek and volume as accessible sliders.
 `@devultur/react/agent` creates ui-sdk's agent bridge: an agent sees the player's state and can play, pause, seek and
-change speed, quality, volume and fullscreen. The all-in-one `VideoPlayer` is unchanged.
+change speed, quality, volume and fullscreen. The all-in-one `VideoPlayer` no longer sends the viewer token or the
+session secret to URLs on another origin than the playlist's (segments or keys served elsewhere get neither).
