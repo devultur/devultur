@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+// The upload zone parts: files chosen in ui-sdk's file input upload with their progress, and each line's buttons.
+
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { settle } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UploadZone, UploadZoneItem, UploadZoneList, UploadZoneTrigger } from "./upload-zone";
+
+// A PUT the test drives: it waits until the test reports its progress and finishes it.
+class DrivenXhr extends EventTarget {
+	static sent: DrivenXhr[] = [];
+	readonly upload = new EventTarget();
+	status = 0;
+	responseText = "";
+	body: Blob | null = null;
+	isAborted = false;
+	open() {}
+	setRequestHeader() {}
+	send(body: Blob) {
+		this.body = body;
+		DrivenXhr.sent.push(this);
+	}
+	abort() {
+		this.isAborted = true;
+		this.dispatchEvent(new Event("abort"));
+	}
+	progress(fraction: number) {
+		const total = this.body?.size ?? 0;
+		this.upload.dispatchEvent(
+			new ProgressEvent("progress", { lengthComputable: true, loaded: total * fraction, total }),
+		);
+	}
+	finish(status = 200) {
+		this.status = status;
+		this.responseText = "{}";
+		this.dispatchEvent(new Event("load"));
+	}
+}
+
+const fileNamed = (name: string, type = "image/png") => new File(["0123456789"], name, { type });
+const getUploadUrl = async (file: File) => ({
+	url: `https://r2.example.com/put/${file.name}`,
+	key: `media/${file.name}`,
+});
+
+async function choose(...files: File[]) {
+	const input = document.querySelector<HTMLInputElement>("input[type='file']");
+	if (!input) throw new Error("No file input");
+	fireEvent.change(input, { target: { files } });
+	await act(settle);
+}
+
+const lineTexts = () =>
+	[...document.querySelectorAll("[data-slot='upload-zone-item']")].map((line) => line.textContent);
+
+beforeEach(() => {
+	DrivenXhr.sent = [];
+	vi.stubGlobal("XMLHttpRequest", DrivenXhr);
+});
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+
+describe("UploadZone", () => {
+	it("uploads a file chosen in the picker, shows its progress, and reports it stored", async () => {
+		const onComplete = vi.fn();
+		render(<UploadZone getUploadUrl={getUploadUrl} onComplete={onComplete} />);
+		expect(screen.getByRole("button", { name: "Browse files" })).toBeTruthy();
+
+		await choose(fileNamed("photo.png"));
+		act(() => DrivenXhr.sent[0]?.progress(0.5));
+		const bar = screen.getByRole("progressbar", { name: "Uploading photo.png" });
+		expect(bar.getAttribute("aria-valuenow")).toBe("50");
+		expect(lineTexts()[0]).toContain("50%");
+
+		act(() => DrivenXhr.sent[0]?.finish(200));
+		await act(settle);
+		expect(lineTexts()[0]).toContain("Uploaded");
+		expect(screen.queryByRole("progressbar")).toBeNull();
+		expect(onComplete).toHaveBeenCalledWith(
+			expect.objectContaining({ target: expect.objectContaining({ key: "media/photo.png" }) }),
+		);
+	});
+
+	it("uploads only what `accept` lets through, and reports the rest", async () => {
+		const onReject = vi.fn();
+		render(<UploadZone getUploadUrl={getUploadUrl} accept="image/*" multiple onReject={onReject} />);
+		await choose(fileNamed("photo.png"), fileNamed("notes.pdf", "application/pdf"));
+
+		expect(lineTexts()).toHaveLength(1);
+		expect(DrivenXhr.sent).toHaveLength(1);
+		expect(onReject.mock.calls[0]?.[0]).toMatchObject([{ file: { name: "notes.pdf" }, reasons: ["file-type"] }]);
+	});
+
+	it("counts `maxFiles` across the files already in the zone", async () => {
+		const onReject = vi.fn();
+		render(<UploadZone getUploadUrl={getUploadUrl} multiple maxFiles={2} onReject={onReject} />);
+		await choose(fileNamed("a.png"), fileNamed("b.png"));
+		await choose(fileNamed("c.png"));
+
+		expect(lineTexts()).toHaveLength(2);
+		expect(onReject.mock.calls[0]?.[0]).toMatchObject([{ reasons: ["too-many-files"] }]);
+	});
+
+	it("replaces the file in the zone with a new one, without `multiple`", async () => {
+		render(<UploadZone getUploadUrl={getUploadUrl} />);
+		await choose(fileNamed("old.png"));
+		await choose(fileNamed("new.png"));
+
+		expect(DrivenXhr.sent[0]?.isAborted).toBe(true);
+		expect(lineTexts()).toHaveLength(1);
+		expect(lineTexts()[0]).toContain("new.png");
+	});
+
+	it("cancels, retries and removes a file from its line's buttons", async () => {
+		render(<UploadZone getUploadUrl={getUploadUrl} />);
+		await choose(fileNamed("photo.png"));
+
+		fireEvent.click(screen.getByRole("button", { name: "Cancel uploading photo.png" }));
+		expect(DrivenXhr.sent[0]?.isAborted).toBe(true);
+		expect(lineTexts()[0]).toContain("Canceled");
+
+		fireEvent.click(screen.getByRole("button", { name: "Retry uploading photo.png" }));
+		await act(settle);
+		expect(DrivenXhr.sent).toHaveLength(2);
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove photo.png" }));
+		expect(DrivenXhr.sent[1]?.isAborted).toBe(true);
+		expect(screen.queryByRole("list")).toBeNull();
+	});
+
+	it("renders the parts it's given, each line from its state", async () => {
+		render(
+			<UploadZone getUploadUrl={getUploadUrl} multiple className="zone">
+				<UploadZoneTrigger>Pick photos</UploadZoneTrigger>
+				<UploadZoneList aria-label="Photos">
+					<UploadZoneItem className="line">{({ name, status }) => `${name}: ${status}`}</UploadZoneItem>
+				</UploadZoneList>
+			</UploadZone>,
+		);
+		await choose(fileNamed("a.png"), fileNamed("b.png"));
+
+		expect(screen.getByRole("button", { name: "Pick photos" })).toBeTruthy();
+		expect(screen.getByRole("list", { name: "Photos" })).toBeTruthy();
+		expect(screen.getAllByRole("listitem").map((line) => line.textContent)).toEqual([
+			"a.png: uploading",
+			"b.png: uploading",
+		]);
+		expect(document.querySelector(".zone")?.getAttribute("data-uploading")).toBe("");
+	});
+
+	it("takes no files while disabled", async () => {
+		render(<UploadZone getUploadUrl={getUploadUrl} disabled />);
+		expect((screen.getByRole("button", { name: "Browse files" }) as HTMLButtonElement).disabled).toBe(true);
+		await choose(fileNamed("photo.png"));
+
+		expect(lineTexts()).toEqual([]);
+	});
+});

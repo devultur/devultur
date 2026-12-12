@@ -109,11 +109,12 @@ export interface UploadZoneState {
 	labels: UploadZoneLabels;
 }
 
-/** What a line's parts render from: its upload, and its file for a preview. */
+/** What a line's parts render from: its upload, its file for a preview, and the zone's labels. */
 export interface UploadZoneItemState extends UploadZoneUpload {
 	file: File | null;
 	/** Waiting or uploading: it can be canceled. */
 	isActive: boolean;
+	labels: UploadZoneLabels;
 }
 
 export const DEFAULT_CONCURRENCY = 3;

@@ -37,21 +37,22 @@ type Line = { value: string };
 const uploadIn = (state: UploadZoneState, id: string) => state.uploads.find((upload) => upload.id === id);
 
 const itemStateOf = (state: UploadZoneState, id: string, api: UploadZoneApi | undefined): UploadZoneItemState => {
+	const upload = uploadIn(state, id) ?? {
+		id,
+		name: "",
+		size: 0,
+		type: "",
+		status: "canceled" as const,
+		percent: 0,
+		key: null,
+		error: null,
+	};
+	return { ...upload, file: api?.fileOf(id) ?? null, isActive: isActive(upload), labels: state.labels };
+};
+
+const isActiveIn = (state: UploadZoneState, id: string) => {
 	const upload = uploadIn(state, id);
-	if (!upload) {
-		const missing = {
-			id,
-			name: "",
-			size: 0,
-			type: "",
-			status: "canceled",
-			percent: 0,
-			key: null,
-			error: null,
-		} as const;
-		return { ...missing, file: null, isActive: false };
-	}
-	return { ...upload, file: api?.fileOf(id) ?? null, isActive: isActive(upload) };
+	return upload !== undefined && isActive(upload);
 };
 
 // A button on a line: named for its file, and disabled with the zone.
@@ -101,14 +102,17 @@ export const uploadZone = /* @__PURE__ */ definePrimitive({
 				return { "data-status": status, "aria-busy": status === "uploading" ? "true" : undefined };
 			},
 		}),
+		// The bar itself is the adapter's: ui-sdk's progress, from this part's state.
+		progress: slot<Line, UploadZoneItemState>({
+			props: { value: "string" },
+			present: (state, { props }) => isActiveIn(state, props.value),
+			state: (state, { props, api }) => itemStateOf(state, props.value, api),
+		}),
 		cancel: slot<Line, UploadZoneItemState>({
 			props: { value: "string" },
 			role: "button",
 			focus: "native",
-			present: (state, { props }) => {
-				const upload = uploadIn(state, props.value);
-				return upload !== undefined && isActive(upload);
-			},
+			present: (state, { props }) => isActiveIn(state, props.value),
 			press: ({ api, props }) => api.cancel(props.value),
 			state: (state, { props, api }) => itemStateOf(state, props.value, api),
 			attrs: (state, { props }) => lineButton(state, props.value, state.labels.cancelFile),

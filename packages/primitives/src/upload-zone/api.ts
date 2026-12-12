@@ -78,7 +78,6 @@ export function createUploadZoneApi(context: Context): UploadZoneApi {
 		if (!getUploadUrl) throw new Error("The upload zone needs getUploadUrl to know where to upload.");
 		const target = await getUploadUrl(file, { signal });
 		if (typeof target?.url !== "string") throw new Error("getUploadUrl resolved without a url.");
-		signal.throwIfAborted();
 		await uploadFileWithProgress(target.url, file, { signal, onProgress });
 		return target;
 	};

@@ -158,7 +158,13 @@ describe("upload zone cancel, retry and remove", () => {
 
 	it("doesn't PUT a file canceled while its URL was on the way", async () => {
 		let resolveUrl: (target: UploadTarget) => void = () => {};
-		const getUploadUrl = vi.fn(() => new Promise<UploadTarget>((resolve) => (resolveUrl = resolve)));
+		let urlSignal: AbortSignal | undefined;
+		const getUploadUrl = (_file: File, { signal }: { signal: AbortSignal }) => {
+			urlSignal = signal;
+			return new Promise<UploadTarget>((resolve) => {
+				resolveUrl = resolve;
+			});
+		};
 		const { view, controller } = mountZone({ getUploadUrl });
 		try {
 			controller.add([fileNamed("photo.png")]);
@@ -167,7 +173,7 @@ describe("upload zone cancel, retry and remove", () => {
 			resolveUrl(targetOf(fileNamed("photo.png")));
 			await flush();
 
-			expect(getUploadUrl.mock.calls[0]?.[1].signal.aborted).toBe(true);
+			expect(urlSignal?.aborted).toBe(true);
 			expect(DrivenXhr.sent).toHaveLength(0);
 			expect(view.state.uploads[0]?.status).toBe("canceled");
 		} finally {
