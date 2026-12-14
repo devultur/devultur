@@ -103,8 +103,10 @@ give it as children, like ui-sdk's Rotate and Flip.
   ui-sdk's own buttons, the error stays there, and in development the console says so.
 - **Another image.** Showing another image while it bakes drops that bake: neither `onCrop` nor `onError` hears of
   it, and the button can bake the new image right away.
-- **Gone.** A bake that ends once the button left the page, like a dialog closed meanwhile, calls neither `onCrop`
-  nor `onError`; `confirm()` still settles with the file or the error.
+- **Gone.** A bake still running when the button leaves the page, like a dialog closed meanwhile, is dropped the same
+  way, and an agent waiting on it hears the button left.
+- **Handed over.** Once `onCrop` has the file, the upload is the page's: another image or the button leaving doesn't
+  stop it, and `onError` still hears it fail.
 
 `bakeCroppedImage(file, crop, options)`, from `@devultur/react` or `@devultur/primitives`, bakes a crop you got
 elsewhere, like from `onCropCommit`.
@@ -172,7 +174,7 @@ const cover = await save.confirm();
 
 `confirm()` returns the file once `onCrop` is done with it, or null when there's nothing to bake yet, it's already
 confirming, it's disabled, the crop was turned down, the confirm failed and `onError` took it, or the cropper got
-another image while it baked. Without `onError`, a failed confirm rejects it. Before the button is on the page, and
+another image, or the button left the page, while it baked. Without `onError`, a failed confirm rejects it. Before the button is on the page, and
 once it's gone, it returns undefined.
 
 ## Let an Agent Use It
@@ -224,5 +226,5 @@ const size = crop && `${crop.width} por ${crop.height} píxeles`;
 </ImageCropper>
 ```
 
-Until the crop first changes, and wherever you leave `aria-valuetext` out, a screen reader hears ui-sdk's English
-("800 by 450 pixels, at 80, 120").
+Until the image loads, and wherever you leave `aria-valuetext` out, a screen reader hears ui-sdk's English ("800 by
+450 pixels, at 80, 120").
