@@ -38,45 +38,40 @@ export function computeOutputSize(
 	return { width: Math.round(cropWidth * scale), height: Math.round(cropHeight * scale) };
 }
 
-// The image turned as its EXIF says, which is how an `<img>` shows it, and what the crop counts from. An engine that
-// doesn't know the option turns it on its own, as every engine's default now does.
-async function decode(source: Blob): Promise<ImageBitmap> {
+type CropSettings = NonNullable<Parameters<typeof cropImage>[2]>;
+
+// No bitmap decodes an SVG: it's read as an `<img>`, from a URL let go once it's drawn, and named after the file.
+async function cropVector(source: Blob, crop: CropRect, settings: CropSettings): Promise<File> {
+	const url = URL.createObjectURL(source);
 	try {
-		return await createImageBitmap(source, { imageOrientation: "from-image" });
-	} catch (error) {
-		if (!(error instanceof TypeError)) throw error;
-		return createImageBitmap(source);
+		const baked = await cropImage(url, crop, settings);
+		const base = source instanceof File ? source.name.replace(/\.[^.]*$/, "") : "";
+		return base
+			? new File([baked], `${base}${baked.name.slice(baked.name.lastIndexOf("."))}`, { type: baked.type })
+			: baked;
+	} finally {
+		URL.revokeObjectURL(url);
 	}
 }
 
-const baseNameOf = (source: Blob | string) => {
-	if (typeof source === "string") return "image";
-	const name = source instanceof File ? source.name.replace(/\.[^.]*$/, "") : "";
-	return name || "image";
-};
-
 /**
  * Bakes an image's crop into a new `File` (destructive bake), named after the source with the extension of what the
- * browser wrote. The crop is what an image cropper reports, turned and flipped. Applies the **EXIF orientation**,
- * paints no background (→ **alpha preserved** when the source has it; WebP supports native alpha), and caps the width
- * at `maxWidth`. A URL `source` is read as an `<img>`, so its server has to allow it (CORS). Browser-only.
+ * browser wrote. The crop is what an image cropper reports, turned and flipped, counted on the image turned as its
+ * **EXIF orientation** says, as an `<img>` shows it. Paints no background (→ **alpha preserved** when the source has
+ * it; WebP supports native alpha), and caps the width at `maxWidth`. A URL `source` is read as an `<img>`, so its
+ * server has to allow it (CORS). Browser-only.
  */
 export async function bakeCroppedImage(source: Blob | string, crop: CropRect, options?: BakeOptions): Promise<File> {
 	const { width, height } = computeOutputSize(crop.width, crop.height, options?.maxWidth ?? 2048);
 	if (width === 0 || height === 0) throw new Error("Invalid crop region");
 
-	const image = typeof source === "string" ? source : await decode(source);
-	try {
-		const baked = await cropImage(image, crop, {
-			type: `image/${options?.outputFormat ?? "webp"}`,
-			quality: options?.quality ?? 0.82,
-			width,
-			height,
-			shape: options?.shape,
-		});
-		const extension = baked.name.slice(baked.name.lastIndexOf("."));
-		return new File([baked], `${baseNameOf(source)}${extension}`, { type: baked.type });
-	} finally {
-		if (typeof image !== "string") image.close();
-	}
+	const settings: CropSettings = {
+		type: `image/${options?.outputFormat ?? "webp"}`,
+		quality: options?.quality ?? 0.82,
+		width,
+		height,
+		shape: options?.shape,
+	};
+	if (typeof source !== "string" && source.type === "image/svg+xml") return cropVector(source, crop, settings);
+	return cropImage(source, crop, settings);
 }

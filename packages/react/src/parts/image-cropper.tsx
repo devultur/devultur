@@ -2,7 +2,7 @@
 
 // The image cropper as parts: ui-sdk's image cropper (moving and resizing the selection, or panning and zooming the
 // image under it, with the keyboard, a pinch or the wheel, turning and flipping) holds the crop, and
-// `@devultur/primitives`' confirm bakes it into a file to upload. The root takes the picked `file` and shows it. Style
+// `@devultur/primitives`' confirm bakes it into a file to upload. The root takes the picked file as its `src`. Style
 // the parts by `data-slot`, or with `className` and `render`.
 
 import * as React from "react";
@@ -22,69 +22,96 @@ import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
 type ImageCropperProps = Omit<CropperRootProps, "src"> & {
-	/** The image to crop, like the file someone picked. The root shows it, and the confirm bakes it. */
-	file?: Blob | null;
-	/** The image's URL, in place of `file`. The confirm reads it as an `<img>`, so its server has to allow it (CORS). */
-	src?: string;
+	/**
+	 * The image to crop: the file someone picked, or a URL, like the photo someone has now. The root shows it, and the
+	 * confirm bakes what it shows. A URL is read as an `<img>`, so its server has to allow it (CORS).
+	 */
+	src?: string | Blob | null;
 };
 
 type Cropping = {
 	source: Blob | string | null;
-	cropper: ImageCropperController;
-	state: ImageCropperState;
+	getCrop: ImageCropperController["getCrop"];
+	/** Whether the cropper has a crop: its image loaded. */
+	isReady: boolean;
+	isDisabled: boolean;
 	minWidth: number | undefined;
 	shape: ImageCropperConfirmOptions["shape"];
 };
 
 const CroppingContext = React.createContext<Cropping | null>(null);
 
-// An object URL for the file while it's shown, let go once it isn't.
-function useObjectUrl(file: Blob | null | undefined): string | undefined {
-	const [url, setUrl] = React.useState<string>();
+// The image shown, with the URL it's shown from: a file's object URL, let go once it isn't shown. The two change
+// together, so what's baked is always what's shown.
+function useShownImage(src: string | Blob | null | undefined): { source: Blob | string; url: string } | null {
+	const [shownFile, setShownFile] = React.useState<{ source: Blob; url: string } | null>(null);
 	React.useEffect(() => {
-		if (!file) {
-			setUrl(undefined);
+		if (!(src instanceof Blob)) {
+			setShownFile(null);
 			return;
 		}
-		const objectUrl = URL.createObjectURL(file);
-		setUrl(objectUrl);
-		return () => URL.revokeObjectURL(objectUrl);
-	}, [file]);
-	return url;
+		const url = URL.createObjectURL(src);
+		setShownFile({ source: src, url });
+		return () => URL.revokeObjectURL(url);
+	}, [src]);
+	if (typeof src === "string") return { source: src, url: src };
+	return shownFile;
+}
+
+// Booleans, not the cropper's state: a part reading `crop` would render on every step of a drag.
+function CroppingScope({ children, ...cropping }: Cropping & { children: React.ReactNode }) {
+	const { source, getCrop, isReady, isDisabled, minWidth, shape } = cropping;
+	const value = React.useMemo(
+		() => ({ source, getCrop, isReady, isDisabled, minWidth, shape }),
+		[source, getCrop, isReady, isDisabled, minWidth, shape],
+	);
+	return <CroppingContext.Provider value={value}>{children}</CroppingContext.Provider>;
 }
 
 /**
- * The root: ui-sdk's `ImageCropper`, showing `file` (or `src`), with every option of its own (`mode`, `aspectRatio`,
- * `shape`, `minWidth`, `crop`, `onCropChange`…). `minWidth` keeps the crop at least that many image pixels wide, and
- * the confirm turns down an image narrower than that.
+ * The root: ui-sdk's `ImageCropper`, showing `src`, a file or a URL, with every option of its own (`mode`,
+ * `aspectRatio`, `shape`, `minWidth`, `crop`, `onCropChange`…). `minWidth` keeps the crop at least that many image
+ * pixels wide, and the confirm turns down an image narrower than that.
  */
-function ImageCropper({ file, src, controller, children, minWidth, shape, ...props }: ImageCropperProps) {
-	const fileUrl = useObjectUrl(file);
+function ImageCropper({ src, controller, children, minWidth, shape, ...props }: ImageCropperProps) {
+	const shown = useShownImage(src);
 	const [ownController] = React.useState(createImageCropperController);
 	const cropper = controller ?? ownController;
-	const source = file ?? src ?? null;
 	const content = (state: ImageCropperState) => (
-		<CroppingContext.Provider value={{ source, cropper, state, minWidth, shape }}>
+		<CroppingScope
+			source={shown?.source ?? null}
+			getCrop={cropper.getCrop}
+			isReady={!state.loading && !state.error}
+			isDisabled={state.disabled}
+			minWidth={minWidth}
+			shape={shape}
+		>
 			{typeof children === "function" ? children(state) : children}
-		</CroppingContext.Provider>
+		</CroppingScope>
 	);
 	return (
-		<CropperRoot {...props} src={src ?? fileUrl} controller={cropper} minWidth={minWidth} shape={shape}>
+		<CropperRoot {...props} src={shown?.url} controller={cropper} minWidth={minWidth} shape={shape}>
 			{content}
 		</CropperRoot>
 	);
 }
 
-type ImageCropperConfirmProps = Pick<
+type ConfirmNamed = Pick<
 	ImageCropperConfirmOptions,
 	"outputFormat" | "maxWidth" | "quality" | "onCrop" | "onReject" | "onError" | "controller"
-> &
-	PartProps<"button", ImageCropperConfirmState>;
+> & {
+	disabled?: boolean;
+	/** What the button says, like "Save photo": there's no default, as for ui-sdk's Rotate and Flip. */
+	children: PartProps<"button", ImageCropperConfirmState>["children"];
+};
+
+type ImageCropperConfirmProps = ConfirmNamed & Omit<PartProps<"button", ImageCropperConfirmState>, keyof ConfirmNamed>;
 
 /**
  * Bakes the crop into a file for `onCrop`: the image turned as its EXIF says, cut to the crop, turned, flipped and
  * capped at `maxWidth` (2048 by default), in `outputFormat` (WebP by default). A circle crop keeps its corners clear.
- * Disabled until the image loads, and busy (`data-baking`) while it bakes. Goes inside `ImageCropper`.
+ * Disabled until the image loads, and busy (`data-pending`, `aria-busy`) while it bakes. Goes inside this package's
+ * `ImageCropper`, not ui-sdk's.
  */
 function ImageCropperConfirm({
 	outputFormat,
@@ -94,19 +121,21 @@ function ImageCropperConfirm({
 	onReject,
 	onError,
 	controller,
+	disabled,
 	children,
 	...props
 }: ImageCropperConfirmProps) {
 	const cropping = React.useContext(CroppingContext);
-	if (!cropping) throw new Error("ImageCropperConfirm must be used inside <ImageCropper>.");
-	const { source, cropper, state, minWidth, shape } = cropping;
+	if (!cropping) {
+		throw new Error("ImageCropperConfirm must be used inside <ImageCropper> from @devultur/react/image-cropper.");
+	}
 	const handle = usePrimitive(imageCropperConfirm, {
-		source,
-		getCrop: cropper.getCrop,
-		ready: state.crop !== null && !state.loading && !state.error,
-		disabled: state.disabled,
-		minWidth,
-		shape,
+		source: cropping.source,
+		getCrop: cropping.getCrop,
+		ready: cropping.isReady,
+		disabled: cropping.isDisabled || Boolean(disabled),
+		minWidth: cropping.minWidth,
+		shape: cropping.shape,
 		outputFormat,
 		maxWidth,
 		quality,
@@ -115,13 +144,15 @@ function ImageCropperConfirm({
 		onError,
 		controller,
 	});
-	return usePart(handle, "root", {}, { ...props, children: children ?? "Crop" }, "button");
+	return usePart(handle, "root", {}, { ...props, children }, "button");
 }
 
 export {
 	type BakeOutputFormat,
 	createImageCropperConfirmController,
+	type ImageCropperConfirmApi,
 	type ImageCropperConfirmController,
+	type ImageCropperConfirmOptions,
 	type ImageCropperConfirmState,
 	type ImageCropperRejectReason,
 } from "@devultur/primitives";
@@ -135,9 +166,12 @@ export {
 	type ImageCropperCropCommitDetails,
 	ImageCropperFlip,
 	type ImageCropperFlipDirection,
+	type ImageCropperFlipProps,
 	ImageCropperGrid,
 	ImageCropperHandle,
 	type ImageCropperHandlePosition,
+	type ImageCropperHandleProps,
+	type ImageCropperHandleState,
 	ImageCropperImage,
 	type ImageCropperMode,
 	ImageCropperRotate,
