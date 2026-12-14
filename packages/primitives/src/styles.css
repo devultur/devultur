@@ -90,11 +90,13 @@
 
 	/*
 	 * The image cropper sits in the page. Its viewport is a stage of a set ratio, so it holds still as the image turns:
-	 * 4 / 3 for a box, square for a frame. ui-sdk fits the whole image in it, dims it outside the selection, places the
-	 * selection and the handles, and sets their cursors and touch handling inline.
+	 * 4 / 3 for a box, square for a frame. ui-sdk fits the whole image in it, places the selection and the handles, and
+	 * sets their cursors and touch handling inline; the selection's shadow dims the image around it.
 	 */
 	[data-slot="image-cropper"] {
 		display: grid;
+		/* One column that can shrink below its content, so a wide image never widens the page. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		/* The stage has no size of its own to offer a parent that shrinks to fit, like a centered column. */
 		inline-size: 100%;
@@ -103,13 +105,13 @@
 	}
 
 	[data-slot="image-cropper-viewport"] {
-		/*
-		 * To fit the image instead, where it isn't turned, set on this element (ui-sdk puts the image's ratio here):
-		 * `--dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio)`.
-		 */
 		/* The full width, even once the height cap stops it short of its ratio: ui-sdk centers the image in it. */
 		box-sizing: border-box;
 		width: 100%;
+		/*
+		 * To fit the image instead, in a box whose image isn't turned, set on this element (ui-sdk puts the image's
+		 * ratio here): `--dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio)`.
+		 */
 		aspect-ratio: var(--dvltr-crop-aspect-ratio, 4 / 3);
 		max-height: var(--dvltr-crop-max-height, 32rem);
 		/* Keeps the image off the edges, so a handle or the selection's focus ring on its edge isn't cut off. */

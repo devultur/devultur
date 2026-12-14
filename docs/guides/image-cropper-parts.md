@@ -49,7 +49,8 @@ function CoverPhoto({ file, onDone }: { file: File; onDone: (cover: File) => voi
 
 `src` takes a file, shown through an object URL the root lets go of once the file changes or the cropper leaves, or a
 URL, like the photo someone has now: `src={picked ?? photoUrl}`. What shows is what the confirm bakes. Raster images
-and SVG work; give an SVG its own `width` and `height`, or browsers make it 300 by 150.
+and SVG work; give an SVG its own `width` and `height`: without them browsers show it at 300 by 150, and Chromium
+and Safari bake it shifted.
 
 The confirm reads a URL as an `<img>`, so its server has to allow it (CORS). Load the shown image the same way, or
 Chromium may bake from a copy it cached without CORS and fail:
@@ -95,10 +96,13 @@ give it as children, like ui-sdk's Rotate and Flip.
 - **Too small.** The root's `minWidth` keeps the selection at least that many image pixels wide. An image narrower
   than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up.
 - **Busy.** The button is disabled until the image loads, and while it bakes it has `data-pending` and `aria-busy`,
-  keeping focus. A second press then does nothing.
+  keeping focus. A second press then does nothing. `onCrop` isn't waited for: an upload it starts shows its own
+  progress.
 - **Failed.** A bake that fails, like an image the browser can't decode, goes to `onError`, and the button has
-  `data-error` until the next one. Without `onError`, as with ui-sdk's own buttons, the error stays there and the
-  console says so.
+  `data-error` until the next bake or another image. Without `onError`, as with ui-sdk's own buttons, the error
+  stays there, and in development the console says so.
+- **Another image.** Showing another image while it bakes drops that bake: neither `onCrop` nor `onError` hears of
+  it, and the button can bake the new image right away.
 - **Gone.** A bake that ends once the button left the page, like a dialog closed meanwhile, calls neither `onCrop`
   nor `onError`; `confirm()` still settles with the file or the error.
 
@@ -116,16 +120,19 @@ Import the default look once, in your global stylesheet:
 It takes the page's text color. The viewport is a stage of a set ratio, `--dvltr-crop-aspect-ratio` (4 / 3 for a box,
 square for a frame), so it holds still as the image turns, and ui-sdk fits the image in it. `--dvltr-crop-max-height`
 caps it (32rem by default), `--dvltr-crop-shade` dims the image outside the selection, and `--dvltr-crop-line` draws
-the selection's edge, the grid and the handles.
+the selection's edge, the grid and the handles. The cropper takes its column's width, so inside a box that shrinks to
+its content, like `width: fit-content`, give it one.
 
-Where the image isn't turned, the stage can fit the image instead. ui-sdk puts the image's ratio on the viewport, so set
-it there:
+In a box whose image isn't turned, the stage can fit the image instead. ui-sdk puts the image's ratio on the
+viewport, so set it there:
 
 ```css
-[data-slot="image-cropper-viewport"] {
+[data-slot="image-cropper-viewport"][data-mode="box"] {
   --dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio);
 }
 ```
+
+It changes the stage where the column's width sets its height, not `--dvltr-crop-max-height`, like on a phone.
 
 Then style the parts:
 
@@ -141,8 +148,8 @@ Then style the parts:
 | Rotate, flip | `[data-slot="image-cropper-rotate"]`, `[data-slot="image-cropper-flip"]` | `data-direction` on flip |
 | Confirm | `[data-slot="image-cropper-confirm"]` | `data-pending`, `data-error`, `data-disabled` |
 
-Every part takes `className`, `style` and `render`, like ui-sdk's. The confirm is a `<button>`: `render` can make it
-your own button component, not a link.
+Every part takes `className`, `style` and `render`, like ui-sdk's. The confirm is a native `<button>`: `render` can
+make it your own button component, as long as that renders a `<button>`, not a link.
 
 ## Drive It From Outside
 
@@ -163,7 +170,7 @@ const cover = await save.confirm();
 ```
 
 `confirm()` returns the file, or null when there's nothing to bake yet, a bake is running, it's disabled, the crop
-was turned down, or the bake failed and `onError` took it. Without `onError`, a failed bake rejects it. Before the
+was turned down, the bake failed and `onError` took it, or the cropper got another image while it baked. Without `onError`, a failed bake rejects it. Before the
 button is on the page, and once it's gone, it returns undefined.
 
 ## Let an Agent Use It
@@ -184,15 +191,28 @@ await agent.act({
 
 ## In Spanish
 
-The cropper's parts are named in English by default. Name them with `aria-label`, and the buttons with their text:
+The cropper's parts speak English by default. Name them with `aria-label`, say what the selection and the handles
+are with `aria-roledescription`, tell their size with `aria-valuetext`, built from the crop `onCropChange` hands you,
+and name the buttons with their text:
 
 ```tsx
-<ImageCropper aria-label="Foto de portada" src={file} aspectRatio={16 / 9}>
+const [crop, setCrop] = useState<ImageCrop>();
+const size = crop && `${crop.width} por ${crop.height} píxeles`;
+
+<ImageCropper aria-label="Foto de portada" src={file} aspectRatio={16 / 9} onCropChange={setCrop}>
   <ImageCropperViewport>
     <ImageCropperImage alt="Tu foto de portada" />
-    <ImageCropperSelection aria-label="Recorte" />
-    <ImageCropperHandle position="nw" aria-label="Esquina superior izquierda" />
-    <ImageCropperHandle position="se" aria-label="Esquina inferior derecha" />
+    <ImageCropperSelection
+      aria-label="Recorte"
+      aria-roledescription="área de recorte"
+      aria-valuetext={crop && `${size}, en ${crop.x}, ${crop.y}`}
+    />
+    <ImageCropperHandle
+      position="se"
+      aria-label="Esquina inferior derecha"
+      aria-roledescription="control de tamaño"
+      aria-valuetext={size}
+    />
   </ImageCropperViewport>
   <ImageCropperZoom aria-label="Zoom" />
   <ImageCropperRotate>Girar</ImageCropperRotate>
@@ -200,5 +220,5 @@ The cropper's parts are named in English by default. Name them with `aria-label`
 </ImageCropper>
 ```
 
-What a screen reader hears of the selection's size and place ("800 by 450 pixels, at 80, 120"), and what the selection
-and handles say they are ("crop area", "resize handle"), stays English.
+Until the crop first changes, and wherever you leave `aria-valuetext` out, a screen reader hears ui-sdk's English
+("800 by 450 pixels, at 80, 120").

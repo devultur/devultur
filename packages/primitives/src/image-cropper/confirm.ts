@@ -30,7 +30,7 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 export interface ImageCropperConfirmState {
 	/** Whether a bake is running. */
 	pending: boolean;
-	/** Why the last bake failed, until the next one starts. */
+	/** Why the last bake failed, until the next one starts or the cropper gets another image. */
 	error: Error | undefined;
 	/** Whether it can't confirm: the cropper's image hasn't loaded, or it's disabled. */
 	disabled: boolean;
@@ -39,7 +39,8 @@ export interface ImageCropperConfirmState {
 export interface ImageCropperConfirmApi {
 	/**
 	 * Bakes the crop and hands the file to `onCrop`, returning it too. Null when there's nothing to bake yet, a bake
-	 * is already running, it's disabled, the crop was turned down, or the bake failed and `onError` took it.
+	 * is already running, it's disabled, the crop was turned down, the bake failed and `onError` took it, or the
+	 * cropper got another image while it baked.
 	 */
 	confirm: () => Promise<File | null>;
 }
@@ -70,24 +71,32 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 		if (!isDestroyed) store.set(patch);
 	};
 
-	// A failed bake's error belongs to its image: another image clears it.
-	let errorSource = context.options().source;
+	// A bake belongs to its image: another image drops a bake still running for the old one, and clears its error.
+	let shownSource = context.options().source;
+	let imageTurn = 0;
 	context.onOptions((options) => {
-		if (options.source === errorSource) return;
-		errorSource = options.source;
-		if (store.get().error !== undefined) store.set({ error: undefined });
+		if (options.source === shownSource) return;
+		shownSource = options.source;
+		imageTurn += 1;
+		const { pending, error } = store.get();
+		if (pending || error !== undefined) store.set({ pending: false, error: undefined });
 	});
 
 	// The bake, as pending work: the callbacks are read once it ends, so a rerender meanwhile has its say.
 	const bake = async (source: Blob | string, crop: CropRect) => {
+		const turn = imageTurn;
+		const isForAnotherImage = () => turn !== imageTurn;
 		const { outputFormat, maxWidth, quality, shape } = context.options();
 		store.set({ pending: true, error: undefined });
 		try {
 			const file = await bakeCroppedImage(source, crop, { outputFormat, maxWidth, quality, shape });
+			if (isForAnotherImage()) return null;
 			settle({ pending: false });
 			return file;
 		} catch (cause) {
+			if (isForAnotherImage()) return null;
 			const error = asError(cause);
+			bakeFailures.add(error);
 			settle({ pending: false, error });
 			const { onError } = context.options();
 			// Once the button is gone, so is whoever would show it: only `confirm`'s caller hears it.
@@ -115,10 +124,25 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	};
 }
 
-// A press has nowhere to throw to: as for ui-sdk's actions, the error stays in the button's `error` state, and the
-// console says so.
-const note = (error: unknown) => {
-	console.error("[devultur] The crop didn't bake. The error is in the confirm's `error` state.", error);
+// The bakes that failed, as `confirm` throws them, so a press can tell them from an `onCrop` that threw.
+const bakeFailures = /* @__PURE__ */ new WeakSet<Error>();
+
+// A press has nowhere to throw to. A failed bake stays in the button's `error` state, as for ui-sdk's actions, and in
+// development the console says so: a bundler turns `process.env.NODE_ENV` into a string, so a build drops the warning.
+// Anything else, like an `onCrop` that threw, goes where the page hears uncaught errors, as from ui-sdk's handlers.
+const handlePressFailure = (error: unknown) => {
+	if (error instanceof Error && bakeFailures.has(error)) {
+		if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
+		console.warn("[devultur] The crop didn't bake:", error);
+		return;
+	}
+	if (typeof reportError === "function") {
+		reportError(error);
+		return;
+	}
+	setTimeout(() => {
+		throw error;
+	});
 };
 
 // Pure: an app that imports something else from this package leaves the primitive out.
@@ -152,7 +176,7 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 		// but not with the native attribute, which would drop focus.
 		root: slot<object, ImageCropperConfirmState>({
 			press: ({ api }) => {
-				api.confirm().catch(note);
+				api.confirm().catch(handlePressFailure);
 			},
 			state: (state) => state,
 			attrs: (state) => ({

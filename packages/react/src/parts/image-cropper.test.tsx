@@ -10,9 +10,11 @@ import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "../agent";
 import {
+	type ImageCrop,
 	ImageCropper,
 	ImageCropperConfirm,
 	type ImageCropperConfirmProps,
+	ImageCropperHandle,
 	ImageCropperImage,
 	type ImageCropperProps,
 	ImageCropperRotate,
@@ -75,9 +77,9 @@ async function loadImage() {
 	return image;
 }
 
-type CropperProps = Partial<ImageCropperProps> & Pick<ImageCropperConfirmProps, "onCrop" | "onReject">;
+type CropperProps = Partial<ImageCropperProps> & Pick<ImageCropperConfirmProps, "onCrop" | "onReject" | "onError">;
 
-function Cropper({ onCrop, onReject, ...rest }: CropperProps) {
+function Cropper({ onCrop, onReject, onError, ...rest }: CropperProps) {
 	return (
 		<ImageCropper aria-label="Cover photo" src={photo} aspectRatio={16 / 9} {...rest}>
 			<ImageCropperViewport>
@@ -85,7 +87,7 @@ function Cropper({ onCrop, onReject, ...rest }: CropperProps) {
 				<ImageCropperSelection />
 			</ImageCropperViewport>
 			<ImageCropperRotate>Rotate</ImageCropperRotate>
-			<ImageCropperConfirm onCrop={onCrop} onReject={onReject}>
+			<ImageCropperConfirm onCrop={onCrop} onReject={onReject} onError={onError}>
 				Save cover
 			</ImageCropperConfirm>
 		</ImageCropper>
@@ -247,6 +249,42 @@ describe("the image cropper parts", () => {
 		expect([first.mock.calls.length, latest.mock.calls.length]).toEqual([0, 1]);
 	});
 
+	it.each([
+		"ends",
+		"fails",
+	] as const)("drops a bake that %s once it shows another image, and bakes that one right away", async (outcome) => {
+		const bakes: { finish: (file: File) => void; fail: (error: Error) => void }[] = [];
+		vi.mocked(cropImage).mockImplementation(() => new Promise((finish, fail) => bakes.push({ finish, fail })));
+		const onCrop = vi.fn();
+		const onError = vi.fn();
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		const view = render(<Cropper onCrop={onCrop} onError={onError} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(confirmButton().getAttribute("aria-busy")).toBe("true");
+
+		view.rerender(<Cropper src={other} onCrop={onCrop} onError={onError} />);
+		await settle();
+		expect(confirmButton().hasAttribute("aria-busy")).toBe(false);
+		await act(async () =>
+			outcome === "ends"
+				? bakes[0]?.finish(new File(["baked"], "photo.webp", { type: "image/webp" }))
+				: bakes[0]?.fail(new Error("decode failed")),
+		);
+		await pause();
+		expect(confirmButton().hasAttribute("data-error")).toBe(false);
+
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(cropImage).toHaveBeenLastCalledWith(other, expect.anything(), expect.anything());
+		await act(async () => bakes[1]?.finish(new File(["baked"], "other.webp", { type: "image/webp" })));
+		await pause();
+		expect(onCrop.mock.calls.map(([file]) => file.name)).toEqual(["other.webp"]);
+		expect(onError).not.toHaveBeenCalled();
+	});
+
 	it("works in StrictMode: the image shown keeps its URL, and the confirm bakes it", async () => {
 		const onCrop = vi.fn();
 		render(
@@ -284,6 +322,43 @@ describe("the image cropper parts", () => {
 		}
 		expect(selection.getAttribute("aria-valuetext")).toContain("at 85,");
 		expect(renders.mock.calls.length - before).toBeLessThanOrEqual(1);
+	});
+
+	it("takes what a page in another language calls its parts, what it says they are, and how big", async () => {
+		function SpanishCropper() {
+			const [crop, setCrop] = React.useState<ImageCrop>();
+			const size = crop && `${crop.width} por ${crop.height} píxeles`;
+			return (
+				<ImageCropper aria-label="Foto de portada" src={photo} aspectRatio={16 / 9} onCropChange={setCrop}>
+					<ImageCropperViewport>
+						<ImageCropperImage alt="Tu foto de portada" />
+						<ImageCropperSelection
+							aria-label="Recorte"
+							aria-roledescription="área de recorte"
+							aria-valuetext={crop && `${size}, en ${crop.x}, ${crop.y}`}
+						/>
+						<ImageCropperHandle
+							position="se"
+							aria-label="Esquina inferior derecha"
+							aria-roledescription="control de tamaño"
+							aria-valuetext={size}
+						/>
+					</ImageCropperViewport>
+					<ImageCropperConfirm>Guardar portada</ImageCropperConfirm>
+				</ImageCropper>
+			);
+		}
+		render(<SpanishCropper />);
+		await loadImage();
+		const selection = screen.getByRole("slider", { name: "Recorte" });
+		const handle = document.querySelector("[data-slot='image-cropper-handle']");
+		await act(async () => fireEvent.keyDown(selection, { key: "ArrowRight" }));
+
+		expect(selection.getAttribute("aria-roledescription")).toBe("área de recorte");
+		expect(selection.getAttribute("aria-valuetext")).toBe("640 por 360 píxeles, en 81, 120");
+		expect(handle?.getAttribute("aria-label")).toBe("Esquina inferior derecha");
+		expect(handle?.getAttribute("aria-roledescription")).toBe("control de tamaño");
+		expect(handle?.getAttribute("aria-valuetext")).toBe("640 por 360 píxeles");
 	});
 
 	it("tells where the confirm goes when it's outside a cropper", () => {
