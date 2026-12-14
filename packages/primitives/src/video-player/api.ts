@@ -59,6 +59,8 @@ export interface VideoPlayerApi {
 		wake: () => void;
 		/** The pointer left: while playing, hide them now. */
 		sleep: () => void;
+		/** Takes the focus to the player, so its keyboard shortcuts work. */
+		focus: () => void;
 		handleKey: (event: KeyboardEvent) => void;
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
@@ -257,6 +259,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			wake: idle.wake,
 			sleep: idle.sleep,
+			focus: () => root?.focus({ preventScroll: true }),
 			preview: previews.preview,
 			watchSeek: scrub.watchControl,
 			beginScrub: scrub.beginPointer,

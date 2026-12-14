@@ -152,7 +152,8 @@ describe("tree-shaking @devultur/react", () => {
 			{ external: ["hls.js"] },
 		);
 
-		expect(code.match(/function VideoPlayer\b/g)).toHaveLength(1);
+		// A second copy would be renamed, like `VideoPlayer2`.
+		expect(code.match(/function VideoPlayer\d*\(/g)).toHaveLength(1);
 	});
 });
 
@@ -171,7 +172,7 @@ describe("@devultur/convex/styles.css", () => {
 		// esbuild drops the quotes of attribute selectors.
 		expect(css).toMatch(/@layer ui-sdk, devultur/);
 		expect(css).toContain("[data-slot=video-player]");
-		expect(css).toContain("[data-name=video-player-big-play]");
+		expect(css).toContain("[data-slot=video-player-big-play]");
 	});
 });
 

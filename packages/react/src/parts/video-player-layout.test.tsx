@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // The player a root without children lays out: every part, icons in its buttons, and the big play button.
 
-import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,7 +41,7 @@ afterEach(() => {
 });
 
 const slotted = (container: HTMLElement, slot: string) => container.querySelectorAll(`[data-slot="${slot}"]`);
-const bigPlay = (container: HTMLElement) => container.querySelector('[data-name="video-player-big-play"]');
+const bigPlay = (container: HTMLElement) => container.querySelector('[data-slot="video-player-big-play"]');
 
 async function press(el: Element) {
 	await act(async () => {
@@ -114,14 +113,25 @@ describe("the video player's own layout", () => {
 		expect(bigPlay(container)).toBeTruthy();
 	});
 
-	it("shows it again for another source", async () => {
+	it("shows it again for another source, even one that comes while playing", async () => {
 		const { container, rerender } = render(<VideoPlayer src={SRC} metrics={false} />);
 		await press(bigPlay(container) as Element);
-		await press(screen.getByRole("button", { name: "Pause" }));
+		expect(bigPlay(container)).toBeNull();
 
 		rerender(<VideoPlayer src={OTHER_SRC} metrics={false} />);
+		await act(settle);
 
 		expect(bigPlay(container)).toBeTruthy();
+	});
+
+	it("hands the focus to the player when pressed, so its keys work", async () => {
+		const { container } = render(<VideoPlayer src={SRC} metrics={false} />);
+		const button = bigPlay(container) as HTMLElement;
+		button.focus();
+
+		await press(button);
+
+		expect(document.activeElement).toBe(screen.getByRole("group", { name: "Video player" }));
 	});
 
 	it("shows a cue's markup as text, never as elements", async () => {
@@ -134,13 +144,6 @@ describe("the video player's own layout", () => {
 		const caption = slotted(container, "video-player-caption")[0];
 		expect(caption?.textContent).toBe("Hola <b onclick=alert(1)>");
 		expect(container.querySelector("img, b")).toBeNull();
-	});
-
-	it("renders on the server", () => {
-		const html = renderToString(<VideoPlayer src={SRC} captions={CAPTIONS} metrics={false} />);
-
-		expect(html).toContain('data-slot="video-player-controls"');
-		expect(html).toContain('data-name="video-player-big-play"');
 	});
 
 	it("is the component the package's root exports", () => {

@@ -5,8 +5,9 @@
 ---
 
 `VideoPlayer` from `@devultur/react` is now the player built from parts: the same component as
-`@devultur/react/video-player`'s root. Without children it lays the parts out itself, with icons and a big play button
-until the video first plays; children take the place of that layout.
+`@devultur/react/video-player`'s root. Without children it lays the parts out itself; children take the place of that
+layout. New `VideoPlayerBigPlay` covers the video until the source first plays (the player's state has `started`), and
+`VideoPlayerPlay`, `VideoPlayerMute` and `VideoPlayerFullscreen` show icons unless `children` replace them.
 
 **Import the stylesheet.** The player no longer injects its CSS at runtime. Import its look once, at the top of your
 global stylesheet: `@import "@devultur/react/styles.css";`, or `@import "@devultur/convex/styles.css";` in an app that
@@ -21,10 +22,10 @@ Removed, and what replaces them:
 | --- | --- |
 | `aspectRatio` | `style={{ aspectRatio: "16 / 9" }}` or CSS on the root |
 | `children` as a function of `VideoPlayerRenderProps` | the parts, or `children` as a function of `VideoPlayerState` |
-| `ref: VideoPlayerRef` | `controller={createVideoPlayerController()}`, with `toggleMute` as `toggleMuted`, `setCaption` as `setCaptions` and `state` as `getState()`; `ref` is the root `<div>` |
+| `ref: VideoPlayerRef` | `controller={createVideoPlayerController()}`, with `toggleMute` as `toggleMuted`, `setCaption` as `setCaptions` and `state` as `getState()`; `setPlaybackRate` and `setQuality` throw for a speed or quality the player doesn't offer; `ref` is the root `<div>` |
 | `useVideoPlayer` | the parts and a controller |
 | `useStoryboard` | `loadStoryboard` |
-| `DefaultControls` | `VideoPlayerControls` |
+| `DefaultControls` | `VideoPlayer` without children, or `VideoPlayerControls` around the parts you pick |
 | `PlayButton`, `FullscreenButton`, `TimeDisplay` | `VideoPlayerPlay`, `VideoPlayerFullscreen`, `VideoPlayerTime` |
 | `SeekBar`, `StoryboardPreview` | `VideoPlayerSeek`, `VideoPlayerSeekPreview` |
 | `VolumeControl` | `VideoPlayerMute` and `VideoPlayerVolume` |
@@ -45,12 +46,14 @@ What viewers notice:
   arrow keys, typeahead and Escape, and `menuitemradio` items.
 - Keyboard: K plays or pauses. The seek bar and the volume slider keep their own arrow keys (a second on the seek
   bar, Page Up and Page Down 10 seconds); elsewhere in the player the arrows still seek 10 seconds and change the
-  volume. C turns captions back on to `defaultCaption`, or the last ones shown.
+  volume. C turns captions on to `defaultCaption`, or the first track.
 - A new `token` applies without rebuilding hls.js, and only caption files on the video's own origin get it.
   `initialTime` applies once per source.
 - `createAgent()` snapshots now include the player.
 
 `@devultur/react` exports `createVideoPlayerController`, `loadStoryboard` and the player's option and state types from
-its root, and marks the root `"use client"`. hls.js is no longer one of its dependencies: the player's primitive
-loads it, only for an HLS source. The stylesheet adds `--dvltr-big-play-size` and a `video-player-spacer` that pushes
-the menus and fullscreen to the end of the controls' row.
+its root, and marks the root `"use client"`: a Server Component renders its components, and server code imports the
+helpers (`formatTime`, `computeOutputSize`…) from `@devultur/primitives`. hls.js is no longer one of its dependencies:
+the player's primitive loads it, only for an HLS source. The stylesheet adds the big play button
+(`--dvltr-big-play-size`) and a `video-player-spacer` that pushes the menus and fullscreen to the end of the controls'
+row.

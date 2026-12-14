@@ -97,6 +97,8 @@ export interface VideoPlayerOptions {
 
 export interface VideoPlayerState {
 	playing: boolean;
+	/** The source has played: false until its first play, and again for each source the player loads anew. */
+	started: boolean;
 	/** Seconds. */
 	currentTime: number;
 	/** Where the seek bar is dragged to, in seconds, until the drag ends: the bar and the time show it. */
@@ -138,6 +140,7 @@ export interface VideoPlayerState {
 
 export const initialState = (options: VideoPlayerOptions): VideoPlayerState => ({
 	playing: false,
+	started: false,
 	currentTime: 0,
 	scrub: null,
 	duration: 0,
