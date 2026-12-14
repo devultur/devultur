@@ -333,6 +333,11 @@
 			width: 45%;
 			height: 45%;
 		}
+
+		/* The circle is its touch target: no square one from ui-sdk's web.css on a coarse pointer. */
+		&::after {
+			content: none;
+		}
 	}
 
 	:is(
@@ -521,6 +526,11 @@
 
 			&[data-highlighted] {
 				background: oklch(0.985 0 0 / 0.14);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--dvltr-focus-ring);
+				outline-offset: -2px;
 			}
 
 			&[data-checked] {

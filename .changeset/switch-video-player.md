@@ -43,9 +43,9 @@ The render state's fields kept their meaning under the player's names: `isPlayin
 What viewers notice:
 
 - One caption at a time, shown as plain text: a cue's markup never becomes elements.
-- Selectors: `data-slot` attributes (`video-player`, `video-player-controls`…) replace `data-dvltr-*`, and the player
-  and its controls are named groups instead of an `application` and a `toolbar`. The menus are ui-sdk menus, with
-  arrow keys, typeahead and Escape, and `menuitemradio` items.
+- Selectors: the player's `data-slot` attributes (`video-player`, `video-player-controls`…) replace its `data-dvltr-*`,
+  and the player and its controls are named groups instead of an `application` and a `toolbar`. The menus are ui-sdk
+  menus, with arrow keys, typeahead and Escape, and `menuitemradio` items.
 - Keyboard: K plays or pauses. The seek bar and the volume slider keep their own arrow keys (a second on the seek
   bar, Page Up and Page Down 10 seconds); elsewhere in the player the arrows still seek 10 seconds and change the
   volume. C turns captions on to `defaultCaption`, or the first track.
