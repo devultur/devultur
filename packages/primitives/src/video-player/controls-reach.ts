@@ -2,8 +2,8 @@
  * How far the controls reach up from the player's bottom edge: from there to their top, without their top padding,
  * which only shades the video above the seek bar. Written on the player as `--dvltr-controls-reach`, so the big play
  * button and the caption keep above them however many rows they wrap to, as ui-sdk's parts write their own sizes for
- * CSS. With more than one group of controls (each its own part, by its `id`), the one nearest the bottom edge counts;
- * one hidden, or along the top half (a title bar), doesn't.
+ * CSS. With more than one group of controls (each its own part, by its `id`), the stack along the bottom edge counts:
+ * the lowest group and those touching it, not a cluster apart from them, a title bar, or a group elsewhere.
  */
 export const CONTROLS_REACH = "--dvltr-controls-reach";
 
@@ -21,8 +21,9 @@ function topWithin(group: HTMLElement, root: HTMLElement): number | undefined {
 	let element: HTMLElement = group;
 	while (element !== root) {
 		top += element.offsetTop;
-		const parent = element.offsetParent;
-		if (!(parent instanceof HTMLElement)) return undefined;
+		// Not `instanceof HTMLElement`: a player in a frame has its own window's elements.
+		const parent = element.offsetParent as HTMLElement | null;
+		if (!parent) return undefined;
 		// An offset parent outside the player (the player itself unpositioned): measure from the player's own.
 		if (parent !== root && !root.contains(parent)) {
 			return root.offsetParent === parent ? top - root.offsetTop : undefined;
@@ -33,43 +34,55 @@ function topWithin(group: HTMLElement, root: HTMLElement): number | undefined {
 }
 
 interface Placed {
+	top: number;
 	bottom: number;
-	reach: number;
+	/** Its top with its top padding: where the reach ends when it's the stack's top group. */
+	edge: number;
 }
 
-// Where a group sits in the player, or undefined when it doesn't stand in the way: hidden, or along the top half,
-// like a title bar, clear of what sits over the middle and above the bottom.
+// Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a
+// portal), parked below the bottom edge (a drawer), or along the top half, like a title bar.
 function placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {
-	// Not rendered (`display: none`).
-	if (!group.offsetParent) return undefined;
-	const style = getComputedStyle(group);
-	if (style.visibility === "hidden") return undefined;
+	if (!group.offsetParent || !root.contains(group)) return undefined;
 	const top = topWithin(group, root);
 	if (top === undefined) return undefined;
 	const height = root.clientHeight;
 	const bottom = top + group.offsetHeight;
-	if (bottom <= height / 2) return undefined;
-	return { bottom, reach: height - (top + (Number.parseFloat(style.paddingTop) || 0)) };
+	if (top >= height || bottom <= height / 2) return undefined;
+	return { top, bottom, edge: top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0) };
 }
 
-// The group nearest the bottom edge, not a cluster over the middle above it; of groups along that edge, the one
-// reaching highest.
+// The stack along the bottom edge: the lowest group, and every group touching or overlapping it, one row of seek bar
+// above a row of buttons, say. Not a cluster over the middle with a gap below it.
 function reachOf(groups: HTMLElement[], root: HTMLElement): number {
-	let nearest: Placed | undefined;
-	for (const group of groups) {
-		const placed = placeOf(group, root);
-		if (!placed) continue;
-		const isLower = !nearest || placed.bottom > nearest.bottom + 0.5;
-		const isAlongside = nearest && Math.abs(placed.bottom - nearest.bottom) <= 0.5 && placed.reach > nearest.reach;
-		if (isLower || isAlongside) nearest = placed;
+	const placed = groups.flatMap((group) => placeOf(group, root) ?? []).sort((a, b) => b.bottom - a.bottom);
+	const [lowest, ...rest] = placed;
+	if (!lowest) return 0;
+	let stackTop = lowest.top;
+	let edge = lowest.edge;
+	let pending = rest;
+	// Each group joining raises the stack, which another may now touch.
+	for (let isGrowing = true; isGrowing; ) {
+		isGrowing = false;
+		const left: Placed[] = [];
+		for (const group of pending) {
+			if (group.bottom < stackTop - 0.5) {
+				left.push(group);
+				continue;
+			}
+			isGrowing = true;
+			if (group.top < stackTop) stackTop = group.top;
+			if (group.edge < edge) edge = group.edge;
+		}
+		pending = left;
 	}
-	return Math.max(0, nearest?.reach ?? 0);
+	return Math.max(0, root.clientHeight - edge);
 }
 
 // The elements between a group and the player: one growing (a line of the app's own under the controls) moves the
 // group without resizing it.
 function boxesOf(group: HTMLElement, root: HTMLElement): HTMLElement[] {
-	// Rendered elsewhere (a portal): not measured, so nothing above it to watch.
+	// Rendered elsewhere (a portal): not counted, so nothing above it to watch.
 	if (!root.contains(group)) return [group];
 	const boxes: HTMLElement[] = [];
 	for (let element: HTMLElement | null = group; element && element !== root; element = element.parentElement) {
@@ -112,16 +125,18 @@ export function createControlsReach(): ControlsReach {
 		player.style.setProperty(CONTROLS_REACH, `${reachOf([...groups], player)}px`);
 	};
 	// Without one (a server, an old browser), the stylesheet's fallbacks apply: a single row of controls.
-	const canObserve = () => {
-		if (typeof ResizeObserver === "undefined") return false;
-		observer ??= new ResizeObserver(write);
+	// The element's own window's, as ui-sdk observes an element in a frame.
+	const canObserve = (element: HTMLElement) => {
+		const Observer = element.ownerDocument.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+		if (!Observer) return false;
+		observer ??= new Observer(write);
 		return true;
 	};
 
 	return {
 		attachRoot: (element) => {
 			root = element;
-			if (!canObserve()) return () => {};
+			if (!canObserve(element)) return () => {};
 			observer?.observe(element, { box: "border-box" });
 			write();
 			return () => {
@@ -131,7 +146,7 @@ export function createControlsReach(): ControlsReach {
 			};
 		},
 		attachControls: (controls) => {
-			if (!canObserve()) return () => {};
+			if (!canObserve(controls)) return () => {};
 			groups.add(controls);
 			write();
 			return () => {
