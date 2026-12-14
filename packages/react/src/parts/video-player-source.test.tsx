@@ -224,14 +224,22 @@ describe("video player sources", () => {
 		expect(times.at(-1)).toBe(42);
 	});
 
-	it("takes a rendition by its index only", async () => {
+	it("takes a rendition by its index, also as the string an agent's bridge passes", async () => {
 		const controller = createVideoPlayerController();
 		await renderPlayer({ controller });
 		act(() => latestEngine().emit("hlsManifestParsed"));
+		const engine = () => latestEngine() as FakeEngine & { currentLevel: number };
 
-		expect(() => controller.setQuality("1" as never)).toThrow("setQuality must be a number.");
 		act(() => controller.setQuality(1));
-		expect((latestEngine() as FakeEngine & { currentLevel: number }).currentLevel).toBe(1);
+		expect(engine().currentLevel).toBe(1);
+		act(() => controller.setQuality("0" as never));
+		expect(engine().currentLevel).toBe(0);
+		expect(controller.getState()?.quality).toBe(0);
+		// Anything else hears which qualities there are.
+		const qualities = "Qualities: -1 (automatic), 0 (360p), 1 (720p).";
+		expect(() => controller.setQuality("auto" as never)).toThrow(`No quality auto. ${qualities}`);
+		expect(() => controller.setQuality(null as never)).toThrow(`No quality null. ${qualities}`);
+		expect(() => controller.setQuality(1.5)).toThrow(`No quality 1.5. ${qualities}`);
 	});
 
 	it("keeps a stopped source's error while its buffer plays on, and clears a lesser one once frames play", async () => {

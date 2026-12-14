@@ -83,6 +83,14 @@ function requireNumber(name: string, value: unknown): number {
 	return value;
 }
 
+// Focus handed over on a press of the video or of big play: no focus ring, as ui-sdk's slider and disclosure focus on
+// a pointer's press (a script's focus would otherwise show one). Apart, since TypeScript's DOM types lack the option.
+const pointerFocus = { preventScroll: true, focusVisible: false };
+
+// A level an agent's bridge passes as a string, as it turns one into a number for the volume and the speed (options it
+// knows are numbers; no option names the quality). Anything else meets the error that lists the qualities.
+const toLevel = (level: unknown) => (typeof level === "string" && level.trim() ? Number(level) : level);
+
 function requireBoolean(name: string, value: unknown): boolean {
 	if (typeof value !== "boolean") throw new Error(`${name} must be true or false.`);
 	return value;
@@ -214,13 +222,11 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			settings.setPlaybackRate(rate, options);
 		},
 		setQuality: (input) => {
-			// Only a number, as `seek` and `setVolume` take: a "0" is turned down for not being one, not as a quality
-			// missing from the list the error names.
-			const level = requireNumber("setQuality", input);
+			const level = toLevel(input);
 			const { qualities } = store.get();
-			if (level !== -1 && !(Number.isInteger(level) && qualities[level])) {
+			if (typeof level !== "number" || (level !== -1 && !(Number.isInteger(level) && qualities[level]))) {
 				const offered = qualities.map((quality, index) => `, ${index} (${quality.height}p)`).join("");
-				throw new Error(`No quality ${level}. Qualities: -1 (automatic)${offered}.`);
+				throw new Error(`No quality ${String(input)}. Qualities: -1 (automatic)${offered}.`);
 			}
 			source.setQuality(level);
 			store.set({ quality: level });
@@ -265,7 +271,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			wake: idle.wake,
 			sleep: idle.sleep,
-			focus: () => root?.focus({ preventScroll: true }),
+			focus: () => root?.focus(pointerFocus),
 			recovery: createFocusRecovery({ fallback: () => root }),
 			preview: previews.preview,
 			watchSeek: scrub.watchControl,

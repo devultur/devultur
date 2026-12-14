@@ -40,7 +40,9 @@ export function createVideoPlayerController(): VideoPlayerController {
 
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
 const ignore = () => {};
-const keepFocus = (event: Event) => event.preventDefault();
+// ui-sdk's name for a press that keeps the focus where it is. The mouse event's only: a prevented `pointerdown` would
+// skip the player's own wake and hide the press from the page's mouse events.
+const holdFocus = (event: Event) => event.preventDefault();
 
 type Labels = { labels: VideoPlayerLabels };
 export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
@@ -179,8 +181,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				// A press leaves the video unfocused, as ui-sdk's parts keep focus where it belongs on a press, and the
 				// click gives it to the player: its keys work, and a key press doesn't light up the video as focused,
 				// which would hold the controls in sight.
-				pointerdown: keepFocus,
-				mousedown: keepFocus,
+				mousedown: holdFocus,
 				click: (_event, { api }) => {
 					api.internal.focus();
 					api.togglePlay();
@@ -234,6 +235,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				api.play()?.catch(ignore);
 			},
 			attrs: () => ({ type: "button", tabindex: "-1", "aria-hidden": "true" }),
+			// A press released off it doesn't leave the focus on it either.
+			on: { mousedown: holdFocus },
 			// Playing from elsewhere (K, a controller) takes it away, maybe with the focus a click left on it.
 			bind: (el, part) => part.api.internal.recovery.bind(el, part),
 		}),
