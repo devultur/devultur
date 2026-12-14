@@ -40,6 +40,9 @@ export function computeOutputSize(
 
 type CropSettings = NonNullable<Parameters<typeof cropImage>[2]>;
 
+// SVG, with or without parameters like `;charset=utf-8`.
+const isVector = (source: Blob) => /^image\/svg\+xml\s*(?:;|$)/i.test(source.type);
+
 // No bitmap decodes an SVG: it's read as an `<img>`, from a URL let go once it's drawn, and named after the file.
 async function cropVector(source: Blob, crop: CropRect, settings: CropSettings): Promise<File> {
 	const url = URL.createObjectURL(source);
@@ -55,8 +58,8 @@ async function cropVector(source: Blob, crop: CropRect, settings: CropSettings):
 }
 
 /**
- * Bakes an image's crop into a new `File` (destructive bake), named after the source with the extension of what the
- * browser wrote. The crop is what an image cropper reports, turned and flipped, counted on the image turned as its
+ * Bakes an image's crop into a new `File` (destructive bake), named after the source file with the extension of what
+ * the browser wrote; from a URL, or a Blob with no name, it's `image` and the extension. The crop is what an image cropper reports, turned and flipped, counted on the image turned as its
  * **EXIF orientation** says, as an `<img>` shows it. Paints no background (→ **alpha preserved** when the source has
  * it; WebP supports native alpha), and caps the width at `maxWidth`. A URL `source` is read as an `<img>`, so its
  * server has to allow it (CORS). Browser-only.
@@ -72,6 +75,6 @@ export async function bakeCroppedImage(source: Blob | string, crop: CropRect, op
 		height,
 		shape: options?.shape,
 	};
-	if (typeof source !== "string" && source.type === "image/svg+xml") return cropVector(source, crop, settings);
+	if (typeof source !== "string" && isVector(source)) return cropVector(source, crop, settings);
 	return cropImage(source, crop, settings);
 }

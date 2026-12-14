@@ -12,15 +12,17 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 	source?: Blob | string | null;
 	/** The cropper's crop now, or null until its image loads: its controller's `getCrop`. */
 	getCrop?: () => CropRect | null;
-	/** Whether the cropper has a crop: its image loaded. */
-	ready?: boolean;
+	/** Whether it can't confirm, like while the cropper's image loads. */
 	disabled?: boolean;
 	/** The narrowest crop to bake, in image pixels; a narrower one calls `onReject("too_small")`. */
 	minWidth?: number;
 	/** Receives the baked `File`, ready to upload. Not called for a bake that ends after the button left the page. */
 	onCrop?: (file: File) => void;
 	onReject?: (reason: ImageCropperRejectReason) => void;
-	/** A bake that failed, like an image the browser can't decode. Without it, `confirm` throws. */
+	/**
+	 * A bake that failed, like an image the browser can't decode. Without it, or once the button left the page,
+	 * `confirm` throws.
+	 */
 	onError?: (error: Error) => void;
 	controller?: ImageCropperConfirmController;
 }
@@ -44,6 +46,7 @@ export interface ImageCropperConfirmApi {
 
 /** The confirm's api, as a controller holds it: undefined until the button is on the page, and once it goes. */
 export type ImageCropperConfirmController = {
+	/** Bakes the crop, as a press does: the file, null when there was nothing to bake, or undefined while unmounted. */
 	confirm: () => Promise<File | null> | undefined;
 };
 
@@ -55,7 +58,6 @@ export function createImageCropperConfirmController(): ImageCropperConfirmContro
 type Context = PrimitiveContext<ImageCropperConfirmOptions, ImageCropperConfirmState, string>;
 
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
-const isDisabled = (options: ImageCropperConfirmOptions) => !options.ready || (options.disabled ?? false);
 const asError = (cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause)));
 
 function createConfirmApi(context: Context): ImageCropperConfirmApi {
@@ -67,6 +69,14 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	const settle = (patch: Partial<ImageCropperConfirmState>) => {
 		if (!isDestroyed) store.set(patch);
 	};
+
+	// A failed bake's error belongs to its image: another image clears it.
+	let errorSource = context.options().source;
+	context.onOptions((options) => {
+		if (options.source === errorSource) return;
+		errorSource = options.source;
+		if (store.get().error !== undefined) store.set({ error: undefined });
+	});
 
 	// The bake, as pending work: the callbacks are read once it ends, so a rerender meanwhile has its say.
 	const bake = async (source: Blob | string, crop: CropRect) => {
@@ -80,7 +90,8 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 			const error = asError(cause);
 			settle({ pending: false, error });
 			const { onError } = context.options();
-			if (!onError) throw error;
+			// Once the button is gone, so is whoever would show it: only `confirm`'s caller hears it.
+			if (!onError || isDestroyed) throw error;
 			onError(error);
 			return null;
 		}
@@ -104,10 +115,10 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	};
 }
 
-// A press has nowhere to throw to: an error with no `onError` goes where the page reports uncaught ones.
-const report = (error: unknown) => {
-	if (typeof reportError === "function") reportError(error);
-	else console.error(error);
+// A press has nowhere to throw to: as for ui-sdk's actions, the error stays in the button's `error` state, and the
+// console says so.
+const note = (error: unknown) => {
+	console.error("[devultur] The crop didn't bake. The error is in the confirm's `error` state.", error);
 };
 
 // Pure: an app that imports something else from this package leaves the primitive out.
@@ -116,7 +127,6 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 	options: {
 		source: "value",
 		getCrop: "action",
-		ready: "boolean",
 		disabled: "boolean",
 		minWidth: "number",
 		outputFormat: "string",
@@ -133,16 +143,16 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 	state: (options: ImageCropperConfirmOptions): ImageCropperConfirmState => ({
 		pending: false,
 		error: undefined,
-		disabled: isDisabled(options),
+		disabled: options.disabled ?? false,
 	}),
-	sync: (options: ImageCropperConfirmOptions) => ({ disabled: isDisabled(options) }),
+	sync: (options: ImageCropperConfirmOptions) => ({ disabled: options.disabled ?? false }),
 	api: (context): ImageCropperConfirmApi => createConfirmApi(context),
 	slots: (slot) => ({
 		// A native button, busy as ui-sdk's Button is: presses do nothing while it bakes, so it says it's unavailable,
 		// but not with the native attribute, which would drop focus.
 		root: slot<object, ImageCropperConfirmState>({
 			press: ({ api }) => {
-				api.confirm().catch(report);
+				api.confirm().catch(note);
 			},
 			state: (state) => state,
 			attrs: (state) => ({

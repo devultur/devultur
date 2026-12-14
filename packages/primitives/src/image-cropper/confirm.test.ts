@@ -34,7 +34,7 @@ function mountConfirm(options: ImageCropperConfirmOptions = {}) {
 	const controller = createImageCropperConfirmController();
 	const view = mount(
 		imageCropperConfirm,
-		{ source: photo, getCrop: () => crop, ready: true, controller, ...options },
+		{ source: photo, getCrop: () => crop, controller, ...options },
 		"<root as='button'>Crop</root>",
 	);
 	return { view, controller };
@@ -103,16 +103,14 @@ describe("image cropper confirm", () => {
 		}
 	});
 
-	it("can't be pressed until the cropper has a crop, nor while it's disabled", async () => {
-		for (const options of [{ ready: false }, { disabled: true }]) {
-			const { view, controller } = mountConfirm(options);
-			try {
-				expect(view.root.hasAttribute("disabled")).toBe(true);
-				expect(view.root.hasAttribute("data-disabled")).toBe(true);
-				await expect(controller.confirm()).resolves.toBeNull();
-			} finally {
-				view.unmount();
-			}
+	it("can't be pressed while it's disabled, like while the cropper's image loads", async () => {
+		const disabled = mountConfirm({ disabled: true });
+		try {
+			expect(disabled.view.root.hasAttribute("disabled")).toBe(true);
+			expect(disabled.view.root.hasAttribute("data-disabled")).toBe(true);
+			await expect(disabled.controller.confirm()).resolves.toBeNull();
+		} finally {
+			disabled.view.unmount();
 		}
 		expect(bakeCroppedImage).not.toHaveBeenCalled();
 
@@ -164,9 +162,8 @@ describe("image cropper confirm", () => {
 		}
 	});
 
-	it("without onError, throws from confirm, and reports a press's failure as the page's uncaught errors", async () => {
-		const reportError = vi.fn();
-		vi.stubGlobal("reportError", reportError);
+	it("without onError, throws from confirm, and a press's failure stays in its error state, said on the console", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 		const failure = new Error("decode failed");
 		vi.mocked(bakeCroppedImage).mockRejectedValue(failure);
 		const { view, controller } = mountConfirm();
@@ -174,9 +171,12 @@ describe("image cropper confirm", () => {
 			await expect(controller.confirm()).rejects.toBe(failure);
 			view.root.click();
 			await flush();
-			expect(reportError).toHaveBeenCalledWith(failure);
+			expect(view.state.error).toBe(failure);
+			expect(view.root.hasAttribute("data-error")).toBe(true);
+			expect(logged).toHaveBeenCalledWith(expect.stringContaining("didn't bake"), failure);
 		} finally {
 			view.unmount();
+			logged.mockRestore();
 		}
 	});
 
@@ -209,6 +209,20 @@ describe("image cropper confirm", () => {
 
 		await expect(confirming).resolves.toBe(baked);
 		expect(onCrop).not.toHaveBeenCalled();
+	});
+
+	it("leaves a bake that fails once the button left the page to confirm's caller, not onError", async () => {
+		const onError = vi.fn();
+		const bake = pendingBake();
+		const { view, controller } = mountConfirm({ onError });
+		const confirming = controller.confirm();
+		await flush();
+		view.unmount();
+		const failure = new Error("decode failed");
+		bake.fail(failure);
+
+		await expect(confirming).rejects.toBe(failure);
+		expect(onError).not.toHaveBeenCalled();
 	});
 
 	it("does nothing without an image or a crop", async () => {
@@ -244,9 +258,9 @@ describe("image cropper confirm with an agent", () => {
 		}
 	});
 
-	it("doesn't offer an agent confirm until there's a crop", () => {
+	it("doesn't offer an agent confirm while it's disabled", () => {
 		const agent = createAgent();
-		const { view } = mountConfirm({ ready: false });
+		const { view } = mountConfirm({ disabled: true });
 		try {
 			const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
 			expect(button?.actions ?? []).not.toContain("confirm");
