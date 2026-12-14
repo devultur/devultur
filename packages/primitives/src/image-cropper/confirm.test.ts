@@ -370,6 +370,25 @@ describe("image cropper confirm", () => {
 		}
 	});
 
+	it("drops a bake once its button is off the page, even before its instance is destroyed", async () => {
+		const onCrop = vi.fn();
+		const bake = pendingBake();
+		const { view, controller } = mountConfirm({ onCrop });
+		try {
+			const confirming = controller.confirm();
+			await flush();
+			view.root.remove();
+			bake.finish(baked);
+
+			await expect(confirming).resolves.toBeNull();
+			expect(onCrop).not.toHaveBeenCalled();
+			expect(view.state).toMatchObject({ pending: false, showsError: false });
+			expect(view.state.error?.message).toContain("left the page");
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("keeps what a failure that isn't an Error was, as its cause", async () => {
 		const onError = vi.fn();
 		const refusal = { status: 413 };

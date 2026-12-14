@@ -17,14 +17,15 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 	disabled?: boolean;
 	/**
 	 * The narrowest crop to bake, in image pixels. A narrower one calls `onReject("too_small")`, and its `error` says
-	 * why, for an agent, with no `data-error`: the page tells the person.
+	 * why, for an agent, without `showsError`: the page tells the person.
 	 */
 	minWidth?: number;
 	/**
 	 * Receives the baked `File`, ready to upload. A Promise it returns, like the upload's, keeps the button busy until
 	 * it settles, and a throw or a rejection fails the confirm as a failed bake does, even once the button left the page
-	 * or the cropper got another image. Then the button isn't busy for it anymore, and a failure without `onError` goes
-	 * where the page hears uncaught errors. Not called for a bake that ends after either.
+	 * or the cropper got another image. Once another image shows, the button isn't busy for the old upload. Without
+	 * `onError`, a failure the button no longer shows goes, on a press, where the page hears uncaught errors. Not called
+	 * for a bake that ends after the button left or another image showed.
 	 */
 	onCrop?: (file: File) => unknown;
 	onReject?: (reason: ImageCropperRejectReason) => void;
@@ -36,8 +37,16 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 export interface ImageCropperConfirmState {
 	/** Whether it's confirming: baking, or waiting for the Promise `onCrop` returned. */
 	pending: boolean;
-	/** Why the last confirm failed or was turned down, until the next press or the cropper gets another image. */
+	/**
+	 * Why the last confirm failed or was turned down, until the next press: what an agent hears. The button shows it
+	 * only while `showsError`.
+	 */
 	error: Error | undefined;
+	/**
+	 * Whether the button shows `error`, as `data-error`: a confirm that failed, until the next press or another image.
+	 * Not a crop turned down, which `onReject` lets the page tell the person.
+	 */
+	showsError: boolean;
 	/** Whether it can't confirm: the cropper's image hasn't loaded, or it's disabled. */
 	disabled: boolean;
 }
@@ -78,9 +87,7 @@ const asError = (cause: unknown) => {
 
 // The confirms that failed, as `confirm` throws them, so a press can tell them from an `onError` that threw.
 const confirmFailures = /* @__PURE__ */ new WeakSet<Error>();
-// Crops turned down: an agent hears why through `error`, but the button doesn't look failed, since `onReject` lets the
-// page tell the person.
-const rejections = /* @__PURE__ */ new WeakSet<Error>();
+const leftPage = () => new Error("The crop wasn't handed over: the button left the page first.");
 
 // One press's confirm. Until it hands the file over, it's the button's: another image, or the button leaving the page,
 // drops it. Once `onCrop` has the file, the upload is the page's, and its outcome is heard whatever happened since.
@@ -100,18 +107,19 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 		isDestroyed = true;
 		leave(null);
 		if (!shownRun || shownRun.isHandedOver) return;
-		store.set({ pending: false, error: new Error("The crop wasn't handed over: the button left the page first.") });
+		store.set({ pending: false, error: leftPage(), showsError: false });
 	});
 
-	// Another image drops the run shown for the old one, and clears its error.
+	// Another image drops the run shown for the old one, and stops showing its error. The error stays for an agent
+	// still reading the step that ran into it, like when `onReject` or `onError` resets the picked file.
 	let shownSource = context.options().source;
 	context.onOptions((options) => {
 		if (options.source === shownSource) return;
 		shownSource = options.source;
 		if (shownRun) shownRun.isForAnotherImage = true;
 		shownRun = undefined;
-		const { pending, error } = store.get();
-		if (pending || error !== undefined) store.set({ pending: false, error: undefined });
+		const { pending, showsError } = store.get();
+		if (pending || showsError) store.set({ pending: false, showsError: false });
 	});
 
 	// The bake, then `onCrop`, as one piece of pending work. The callbacks are read once the bake ends, so a rerender
@@ -119,7 +127,16 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	const bakeAndHandOver = async (source: Blob | string, crop: CropRect) => {
 		const run: Run = { isHandedOver: false, isForAnotherImage: false };
 		shownRun = run;
-		const isDropped = () => !run.isHandedOver && (run.isForAnotherImage || isDestroyed);
+		// The pressed button can leave the page before its instance is destroyed, which an engine may put off while the
+		// bake keeps it busy.
+		const button = context.element("root");
+		const hasLeft = () => isDestroyed || (button !== undefined && !button.isConnected);
+		const isDropped = () => !run.isHandedOver && (run.isForAnotherImage || hasLeft());
+		// Settled already by another image or the instance's destroying, else here, as destroying would.
+		const drop = () => {
+			if (!isDestroyed && !run.isForAnotherImage) store.set({ pending: false, error: leftPage(), showsError: false });
+			return null;
+		};
 		// What the button shows is its own image's: a run another image took over leaves it to that one.
 		const show = (patch: Partial<ImageCropperConfirmState>) => {
 			if (!run.isForAnotherImage) store.set(patch);
@@ -131,18 +148,18 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 				bakeCroppedImage(source, crop, { outputFormat, maxWidth, quality, shape }),
 				left,
 			]);
-			if (!file || isDropped()) return null;
+			if (!file || isDropped()) return drop();
 			run.isHandedOver = true;
 			await context.options().onCrop?.(file);
 			show({ pending: false });
 			return file;
 		} catch (cause) {
-			if (isDropped()) return null;
+			if (isDropped()) return drop();
 			const error = asError(cause);
 			// One the button shows, a press leaves in its state; one for an image it no longer shows, or once it left the
 			// page, nothing shows, so a press sends it where uncaught errors go.
 			if (!run.isForAnotherImage && !isDestroyed) confirmFailures.add(error);
-			show({ pending: false, error });
+			show({ pending: false, error, showsError: true });
 			const { onError } = context.options();
 			if (!onError) throw error;
 			onError(error);
@@ -154,10 +171,10 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 
 	return {
 		confirm: async () => {
-			const { pending, disabled, error } = store.get();
+			const { pending, disabled, error, showsError } = store.get();
 			if (pending || disabled) return null;
 			// As a ui-sdk Button's press does, each one starts without the last one's error.
-			if (error !== undefined) store.set({ error: undefined });
+			if (error !== undefined || showsError) store.set({ error: undefined, showsError: false });
 			const { source, getCrop, minWidth, onReject } = context.options();
 			const crop = getCrop?.();
 			if (!source || !crop) return null;
@@ -165,7 +182,6 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 				const rejection = new Error(
 					`The crop is ${Math.round(crop.width)} pixels wide, narrower than minWidth (${minWidth}), so it wasn't baked.`,
 				);
-				rejections.add(rejection);
 				store.set({ error: rejection });
 				onReject?.("too_small");
 				return null;
@@ -224,6 +240,7 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 	state: (options: ImageCropperConfirmOptions): ImageCropperConfirmState => ({
 		pending: false,
 		error: undefined,
+		showsError: false,
 		disabled: options.disabled ?? false,
 	}),
 	sync: (options: ImageCropperConfirmOptions) => ({ disabled: options.disabled ?? false }),
@@ -243,7 +260,7 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 				"aria-busy": state.pending ? "true" : undefined,
 				"data-disabled": flag(state.disabled),
 				"data-pending": flag(state.pending),
-				"data-error": flag(state.error !== undefined && !rejections.has(state.error)),
+				"data-error": flag(state.showsError),
 			}),
 		}),
 	}),

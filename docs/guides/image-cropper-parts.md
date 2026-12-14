@@ -101,7 +101,8 @@ give it as children, like ui-sdk's Rotate and Flip.
   second press then does nothing, so the same crop isn't uploaded twice.
 - **Failed.** A confirm that fails, a bake the browser can't decode or an `onCrop` that throws or rejects, goes to
   `onError`, and the button has `data-error` until the next press or another image. Without `onError`, as with
-  ui-sdk's own buttons, the error stays there, and in development the console says so.
+  ui-sdk's own buttons, the error stays there, and in development the console says so. The state's `error` itself
+  stays until the next press, so an agent hears it even when `onError` resets the picked file.
 - **Another image.** Showing another image while it bakes drops that bake: neither `onCrop` nor `onError` hears of
   it, and the button can bake the new image right away. An agent that confirmed hears it done, though nothing was
   handed over.
@@ -186,8 +187,10 @@ once it's gone, it returns undefined.
 With ui-sdk's agent bridge (`createAgent()` from `@devultur/react/agent`), `agent.snapshot()` lists the cropper, named
 by its `aria-label`, with its `crop`, and the confirm button, named by its text, which offers `confirm` once there's a
 crop. An agent can `setCrop`, `rotate`, `flip` and `setZoom` on the cropper, then `confirm`. The bridge waits for the
-bake and for a Promise `onCrop` returns, as for ui-sdk's own pending work, and a failed confirm fails the step with its
-error:
+bake and for a Promise `onCrop` returns, as for ui-sdk's own pending work, and a failed or turned-down confirm fails
+the step with its error. It stops waiting once another image shows, so an `onCrop` that shows the baked file before
+its upload ends leaves the agent hearing the confirm done: change `src` once the upload ends, or close the cropper, for
+it to hear how the upload went.
 
 ```ts
 await agent.act({
