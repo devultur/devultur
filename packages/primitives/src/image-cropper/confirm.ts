@@ -19,15 +19,12 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 	minWidth?: number;
 	/**
 	 * Receives the baked `File`, ready to upload. A Promise it returns, like the upload's, keeps the button busy until
-	 * it settles, and a throw or a rejection fails the confirm as a failed bake does. Not called for a bake that ends
-	 * after the button left the page.
+	 * it settles, and a throw or a rejection fails the confirm as a failed bake does, even once the button left the page
+	 * or the cropper got another image. Not called for a bake that ends after either.
 	 */
 	onCrop?: (file: File) => unknown;
 	onReject?: (reason: ImageCropperRejectReason) => void;
-	/**
-	 * A confirm that failed: a bake, like an image the browser can't decode, or `onCrop`. Without it, or once the
-	 * button left the page, `confirm` throws.
-	 */
+	/** A confirm that failed: a bake, like an image the browser can't decode, or `onCrop`. Without it, `confirm` throws. */
 	onError?: (error: Error) => void;
 	controller?: ImageCropperConfirmController;
 }
@@ -45,7 +42,7 @@ export interface ImageCropperConfirmApi {
 	/**
 	 * Bakes the crop and hands the file to `onCrop`, waiting for a Promise it returns, then returns the file too. Null
 	 * when there's nothing to bake yet, it's already confirming, it's disabled, the crop was turned down, the confirm
-	 * failed and `onError` took it, or the cropper got another image while it baked.
+	 * failed and `onError` took it, or the cropper got another image, or the button left the page, while it baked.
 	 */
 	confirm: () => Promise<File | null>;
 }
@@ -64,30 +61,34 @@ export function createImageCropperConfirmController(): ImageCropperConfirmContro
 type Context = PrimitiveContext<ImageCropperConfirmOptions, ImageCropperConfirmState, string>;
 
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
-const asError = (cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause)));
+const asError = (cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause), { cause }));
 
 // The confirms that failed, as `confirm` throws them, so a press can tell them from an `onError` that threw.
 const confirmFailures = /* @__PURE__ */ new WeakSet<Error>();
 
+// One press's confirm. Until it hands the file over, it's the button's: another image, or the button leaving the page,
+// drops it. Once `onCrop` has the file, the upload is the page's, and its outcome is heard whatever happened since.
+type Run = { isHandedOver: boolean; isForAnotherImage: boolean };
+
 function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	const { store } = context;
 	let isDestroyed = false;
-	// Nothing confirms once the button is gone: an agent waiting while it's pending hears so at once.
+	let shownRun: Run | undefined;
+	// A bake the button left drops, like a popup's `open()` its unmounting ends: an agent hears why at once. An upload
+	// `onCrop` started runs on, and settles the button as it ends, as a ui-sdk Button's action does.
 	context.onDestroy(() => {
-		if (store.get().pending) store.set({ pending: false });
 		isDestroyed = true;
+		if (!shownRun || shownRun.isHandedOver) return;
+		store.set({ pending: false, error: new Error("The crop wasn't handed over: the button left the page first.") });
 	});
-	const settle = (patch: Partial<ImageCropperConfirmState>) => {
-		if (!isDestroyed) store.set(patch);
-	};
 
-	// A confirm belongs to its image: another image drops one still running for the old one, and clears its error.
+	// Another image drops the run shown for the old one, and clears its error.
 	let shownSource = context.options().source;
-	let imageTurn = 0;
 	context.onOptions((options) => {
 		if (options.source === shownSource) return;
 		shownSource = options.source;
-		imageTurn += 1;
+		if (shownRun) shownRun.isForAnotherImage = true;
+		shownRun = undefined;
 		const { pending, error } = store.get();
 		if (pending || error !== undefined) store.set({ pending: false, error: undefined });
 	});
@@ -95,27 +96,35 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	// The bake, then `onCrop`, as one piece of pending work. The callbacks are read once the bake ends, so a rerender
 	// meanwhile has its say.
 	const bakeAndHandOver = async (source: Blob | string, crop: CropRect) => {
-		const turn = imageTurn;
-		const isForAnotherImage = () => turn !== imageTurn;
+		const run: Run = { isHandedOver: false, isForAnotherImage: false };
+		shownRun = run;
+		const isDropped = () => !run.isHandedOver && (run.isForAnotherImage || isDestroyed);
+		// What the button shows is its own image's: a run another image took over leaves it to that one.
+		const show = (patch: Partial<ImageCropperConfirmState>) => {
+			if (!run.isForAnotherImage) store.set(patch);
+		};
 		const { outputFormat, maxWidth, quality, shape } = context.options();
 		store.set({ pending: true });
 		try {
 			const file = await bakeCroppedImage(source, crop, { outputFormat, maxWidth, quality, shape });
-			if (isForAnotherImage()) return null;
-			// Once the button is gone, so is whoever would take the file: only `confirm`'s caller gets it.
-			if (!isDestroyed) await context.options().onCrop?.(file);
-			if (!isForAnotherImage()) settle({ pending: false });
+			if (isDropped()) return null;
+			run.isHandedOver = true;
+			await context.options().onCrop?.(file);
+			show({ pending: false });
 			return file;
 		} catch (cause) {
-			if (isForAnotherImage()) return null;
+			if (isDropped()) return null;
 			const error = asError(cause);
-			confirmFailures.add(error);
-			settle({ pending: false, error });
+			// One the button shows, a press leaves in its state; one for an image it no longer shows, nothing shows, so a
+			// press sends it where uncaught errors go.
+			if (!run.isForAnotherImage) confirmFailures.add(error);
+			show({ pending: false, error });
 			const { onError } = context.options();
-			// Once the button is gone, so is whoever would show it: only `confirm`'s caller hears it.
-			if (!onError || isDestroyed) throw error;
+			if (!onError) throw error;
 			onError(error);
 			return null;
+		} finally {
+			if (shownRun === run) shownRun = undefined;
 		}
 	};
 

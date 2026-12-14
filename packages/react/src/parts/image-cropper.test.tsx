@@ -274,6 +274,70 @@ describe("the image cropper parts", () => {
 		expect(confirmButton().getAttribute("aria-busy")).toBe("true");
 	});
 
+	it("hands the old image's failed upload to onError once it shows another image, leaving that one's state", async () => {
+		let failUpload: (error: Error) => void = () => {};
+		const onCrop = vi.fn(() => new Promise<void>((_resolve, reject) => (failUpload = reject)));
+		const onError = vi.fn();
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		const view = render(<Cropper onCrop={onCrop} onError={onError} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(onCrop).toHaveBeenCalledTimes(1);
+
+		view.rerender(<Cropper src={other} onCrop={onCrop} onError={onError} />);
+		await settle();
+		await loadImage();
+		const failure = new Error("upload failed");
+		await act(async () => failUpload(failure));
+		await pause();
+		expect(onError).toHaveBeenCalledWith(failure);
+		expect(confirmButton().hasAttribute("data-error")).toBe(false);
+		expect(confirmButton().hasAttribute("aria-busy")).toBe(false);
+	});
+
+	it("sends the old image's failed upload where uncaught errors go when there's no onError to hear it", async () => {
+		const reported = vi.fn();
+		vi.stubGlobal("reportError", reported);
+		let failUpload: (error: Error) => void = () => {};
+		const onCrop = vi.fn(() => new Promise<void>((_resolve, reject) => (failUpload = reject)));
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		const view = render(<Cropper onCrop={onCrop} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+
+		view.rerender(<Cropper src={other} onCrop={onCrop} />);
+		await settle();
+		const failure = new Error("upload failed");
+		await act(async () => failUpload(failure));
+		await pause();
+		expect(reported).toHaveBeenCalledWith(failure);
+		expect(confirmButton().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("still drops the newer image's bake for a third image after an older bake ended meanwhile", async () => {
+		const bakes: ((file: File) => void)[] = [];
+		vi.mocked(cropImage).mockImplementation(() => new Promise((finish) => bakes.push(finish)));
+		const onCrop = vi.fn();
+		const [second, third] = ["second.png", "third.png"].map((name) => new File(["png"], name, { type: "image/png" }));
+		const view = render(<Cropper onCrop={onCrop} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		view.rerender(<Cropper src={second} onCrop={onCrop} />);
+		await settle();
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await act(async () => bakes[0]?.(new File(["baked"], "photo.webp", { type: "image/webp" })));
+		await pause();
+
+		view.rerender(<Cropper src={third} onCrop={onCrop} />);
+		await settle();
+		await act(async () => bakes[1]?.(new File(["baked"], "second.webp", { type: "image/webp" })));
+		await pause();
+		expect(onCrop).not.toHaveBeenCalled();
+	});
+
 	it("hands the file to the onCrop of the latest render, even one that came while it baked", async () => {
 		let finish: (file: File) => void = () => {};
 		vi.mocked(cropImage).mockImplementation(() => new Promise((resolve) => (finish = resolve)));

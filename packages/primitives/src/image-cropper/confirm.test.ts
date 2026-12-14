@@ -300,31 +300,56 @@ describe("image cropper confirm", () => {
 		}
 	});
 
-	it("doesn't hand over a bake that ends once the button left the page, like a dialog closed meanwhile", async () => {
+	it.each([
+		"ends",
+		"fails",
+	] as const)("drops a bake that %s once the button left the page, like a dialog closed meanwhile", async (outcome) => {
 		const onCrop = vi.fn();
-		const bake = pendingBake();
-		const { view, controller } = mountConfirm({ onCrop });
-		const confirming = controller.confirm();
-		await flush();
-		view.unmount();
-		bake.finish(baked);
-
-		await expect(confirming).resolves.toBe(baked);
-		expect(onCrop).not.toHaveBeenCalled();
-	});
-
-	it("leaves a bake that fails once the button left the page to confirm's caller, not onError", async () => {
 		const onError = vi.fn();
 		const bake = pendingBake();
-		const { view, controller } = mountConfirm({ onError });
+		const { view, controller } = mountConfirm({ onCrop, onError });
 		const confirming = controller.confirm();
 		await flush();
 		view.unmount();
-		const failure = new Error("decode failed");
-		bake.fail(failure);
+		if (outcome === "ends") bake.finish(baked);
+		else bake.fail(new Error("decode failed"));
 
-		await expect(confirming).rejects.toBe(failure);
-		expect(onError).not.toHaveBeenCalled();
+		await expect(confirming).resolves.toBeNull();
+		expect([onCrop.mock.calls.length, onError.mock.calls.length]).toEqual([0, 0]);
+	});
+
+	it.each([
+		"ends",
+		"fails",
+	] as const)("hears how an upload onCrop started %s, even once the button left the page", async (outcome) => {
+		let endUpload: () => void = () => {};
+		const failure = new Error("upload failed");
+		const onCrop = vi.fn(
+			() => new Promise<void>((resolve, reject) => (endUpload = outcome === "ends" ? resolve : () => reject(failure))),
+		);
+		const onError = vi.fn();
+		const { view, controller } = mountConfirm({ onCrop, onError });
+		const confirming = controller.confirm();
+		await flush();
+		expect(onCrop).toHaveBeenCalledWith(baked);
+		view.unmount();
+		endUpload();
+
+		await expect(confirming).resolves.toBe(outcome === "ends" ? baked : null);
+		expect(onError.mock.calls).toEqual(outcome === "ends" ? [] : [[failure]]);
+	});
+
+	it("keeps what a failure that isn't an Error was, as its cause", async () => {
+		const onError = vi.fn();
+		const refusal = { status: 413 };
+		vi.mocked(bakeCroppedImage).mockRejectedValueOnce(refusal);
+		const { view, controller } = mountConfirm({ onError });
+		try {
+			await expect(controller.confirm()).resolves.toBeNull();
+			expect(onError.mock.calls[0]?.[0]).toMatchObject({ cause: refusal });
+		} finally {
+			view.unmount();
+		}
 	});
 
 	it("does nothing without an image or a crop", async () => {
@@ -370,7 +395,7 @@ describe("image cropper confirm with an agent", () => {
 		}
 	});
 
-	it("doesn't keep an agent waiting once the button leaves the page mid-bake", async () => {
+	it("tells an agent at once that the button left the page before handing the crop over", async () => {
 		const agent = createAgent();
 		const bake = pendingBake();
 		const { view } = mountConfirm();
@@ -380,9 +405,34 @@ describe("image cropper confirm with an agent", () => {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		view.unmount();
 
-		await acting;
+		const result = await acting;
 		expect(Date.now() - startedAt).toBeLessThan(2000);
+		expect(result).toMatchObject({ ok: false });
+		expect(JSON.stringify(result)).toContain("left the page");
 		bake.finish(baked);
+	});
+
+	it.each([
+		"ends",
+		"fails",
+	] as const)("lets an agent hear how an upload %s once the button left the page mid-upload, as for a ui-sdk Button", async (outcome) => {
+		const agent = createAgent();
+		const onCrop = vi.fn(
+			() =>
+				new Promise<void>((resolve, reject) =>
+					setTimeout(() => (outcome === "ends" ? resolve() : reject(new Error("upload failed"))), 300),
+				),
+		);
+		const { view } = mountConfirm({ onCrop, onError: () => {} });
+		const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
+		const acting = agent.act({ steps: [{ ref: button?.ref ?? "", action: "confirm" }] });
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(onCrop).toHaveBeenCalled();
+		view.unmount();
+
+		const result = await acting;
+		expect(result).toMatchObject({ ok: outcome === "ends" });
+		if (outcome === "fails") expect(JSON.stringify(result)).toContain("upload failed");
 	});
 
 	it("doesn't offer an agent confirm while it's disabled", () => {
