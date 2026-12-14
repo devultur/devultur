@@ -1,0 +1,10 @@
+/*
+ * The look of the video player `<Preview>` plays videos in: `@devultur/react`'s stylesheet, from the version this package
+ * depends on. Import it at the top of your global stylesheet. With Tailwind CSS v4, name the order of all the layers
+ * before the imports, so Tailwind's reset comes before this look and its utilities after:
+ *
+ *   @layer theme, base, ui-sdk, devultur, components, utilities;
+ *   @import "tailwindcss";
+ *   @import "@devultur/convex/styles.css";
+ */
+@import "@devultur/react/styles.css";

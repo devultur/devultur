@@ -31,16 +31,16 @@ afterAll(async () => {
 	if (appDir) await rm(appDir, { recursive: true, force: true });
 });
 
-// Only React stays external: third-party packages resolve from the linked packages' own `node_modules` and are bundled
-// too, so their `sideEffects` fields apply as in an app.
-async function bundleApp(contents: string) {
+// Only React stays external, and what `external` adds: third-party packages resolve from the linked packages' own
+// `node_modules` and are bundled too, so their `sideEffects` fields apply as in an app.
+async function bundleApp(contents: string, { external = [] }: { external?: string[] } = {}) {
 	const result = await build({
 		stdin: { contents, resolveDir: appDir, loader: "ts" },
 		bundle: true,
 		write: false,
 		format: "esm",
 		platform: "browser",
-		external: ["react", "react-dom", "react/*"],
+		external: ["react", "react-dom", "react/*", ...external],
 		metafile: true,
 		logLevel: "silent",
 	});
@@ -92,7 +92,7 @@ describe("tree-shaking @devultur/convex/react", () => {
 		expect(code).toMatch(/function Image\b/);
 		expect(code).not.toMatch(/MediaPicker|MediaLibrary/);
 		expect(code).not.toMatch(/function usePaginatedQuery\b/);
-		expect(inputs.filter((input) => /hls\.js|@aws-sdk/.test(input))).toEqual([]);
+		expect(inputs.filter((input) => /hls\.js|@aws-sdk|@ui-sdk/.test(input))).toEqual([]);
 		// Unminified and gzipped: about 9 kB, against over 190 kB minified when the picker and the player came along.
 		expect(gzipBytes).toBeLessThan(20_000);
 	});
@@ -122,15 +122,56 @@ describe("tree-shaking @devultur/convex/react", () => {
 });
 
 describe("tree-shaking @devultur/react", () => {
-	// The parts' primitive lives in @devultur/primitives next to helpers the all-in-one player imports (`formatTime`…):
-	// an app that never renders the parts must not carry ui-sdk.
-	it("leaves ui-sdk out of an app that only renders the all-in-one <VideoPlayer>", async () => {
-		const { code, inputs } = await bundleApp(
+	it("leaves ui-sdk and hls.js out of an app that only imports helpers from the root", async () => {
+		const { inputs } = await bundleApp(
+			'import { formatTime, uploadFileWithProgress } from "@devultur/react"; console.log(formatTime, uploadFileWithProgress);',
+		);
+
+		expect(inputs.filter((input) => /@ui-sdk|hls\.js/.test(input))).toEqual([]);
+	});
+
+	// hls.js stays a dynamic import, loaded apart and only for an HLS source, so the budget leaves it out.
+	it("keeps the cropper and the upload zone out of an app that only renders <VideoPlayer>", async () => {
+		const { code, inputs, gzipBytes } = await bundleApp(
 			'import { VideoPlayer } from "@devultur/react"; console.log(VideoPlayer);',
+			{ external: ["hls.js"] },
 		);
 
 		expect(code).toMatch(/function VideoPlayer\b/);
-		expect(inputs.filter((input) => input.includes("@ui-sdk"))).toEqual([]);
+		expect(code).toMatch(/import\("hls\.js"\)/);
+		expect(inputs.filter((input) => /react-easy-crop|image-cropper|upload-zone/.test(input))).toEqual([]);
+		// Unminified and gzipped: about 143 kB, most of it ui-sdk's slider, menus and popups (91 kB minified).
+		expect(gzipBytes).toBeLessThan(160_000);
+	});
+
+	it("bundles one <VideoPlayer> for an app that imports it from the root and from its subpath", async () => {
+		const { code } = await bundleApp(
+			`import { VideoPlayer } from "@devultur/react";
+			import { VideoPlayer as PartsRoot, VideoPlayerPlay } from "@devultur/react/video-player";
+			console.log(VideoPlayer === PartsRoot, VideoPlayerPlay);`,
+			{ external: ["hls.js"] },
+		);
+
+		expect(code.match(/function VideoPlayer\b/g)).toHaveLength(1);
+	});
+});
+
+// An app that depends on @devultur/convex alone imports its stylesheet, which reaches the player's look through the
+// packages this one depends on.
+describe("@devultur/convex/styles.css", () => {
+	it("bundles the video player's look, in ui-sdk's layer and Devultur's", async () => {
+		const result = await build({
+			stdin: { contents: '@import "@devultur/convex/styles.css";', resolveDir: appDir, loader: "css" },
+			bundle: true,
+			write: false,
+			logLevel: "silent",
+		});
+		const css = result.outputFiles[0]?.text ?? "";
+
+		// esbuild drops the quotes of attribute selectors.
+		expect(css).toMatch(/@layer ui-sdk, devultur/);
+		expect(css).toContain("[data-slot=video-player]");
+		expect(css).toContain("[data-name=video-player-big-play]");
 	});
 });
 

@@ -14,26 +14,9 @@ import {
 import { Menu, MenuContent, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { type PartProps, usePart } from "@ui-sdk/react/primitive";
 import { usePlayerApi } from "./player-context";
+import { CaptionsIcon } from "./video-player-icons";
 
 const CAPTIONS_OFF = "off";
-
-// The captions button's look: an icon, so its name ("Captions: Off") is the only text it has.
-function CaptionsIcon() {
-	return (
-		<svg
-			aria-hidden="true"
-			viewBox="0 0 24 24"
-			width="20"
-			height="20"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2"
-		>
-			<rect x="3" y="5" width="18" height="14" rx="2" />
-			<path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" strokeLinecap="round" />
-		</svg>
-	);
-}
 
 /** A menu item; `short` is how the button shows it when it's the current choice (`1x` for "Normal"). */
 type Choice = { value: string; label: string; short?: string };
@@ -122,6 +105,7 @@ function VideoPlayerCaptionsMenu({ children, ...props }: PartProps<"div", VideoP
 		(({ captions, caption, labels }: VideoPlayerCaptionsMenuState) => (
 			<ChoiceMenu
 				label={labels.captions}
+				// An icon, so its name ("Captions: Off") is the only text it has.
 				trigger={<CaptionsIcon />}
 				choices={[
 					{ value: CAPTIONS_OFF, label: labels.captionsOff },
