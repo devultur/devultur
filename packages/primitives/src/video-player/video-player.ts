@@ -212,6 +212,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		}),
 		controls: slot({
 			role: "group",
+			// Its own part each, as ui-sdk's toolbar groups: a layout can have more than one (a title bar), each measured.
+			props: { id: "id" },
 			attrs: (state) => ({ "aria-label": state.labels.controls, "data-idle": flag(state.idle) }),
 			bind: (el, { api }) => api.internal.attachControls(el),
 		}),

@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe("createControlsReach", () => {
-	it("writes how far the controls reach up from the player's bottom edge, without their top padding", () => {
+	it("writes how far the controls reach up from the player's bottom edge, without their top padding", async () => {
 		const { observed, options, resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
@@ -75,7 +75,10 @@ describe("createControlsReach", () => {
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("96px");
 
+		// Gone from the player: counted again once it is, and the stylesheet's fallbacks apply.
+		controls.remove();
 		detach();
+		await Promise.resolve();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
 	});
 
@@ -94,32 +97,61 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("136px");
 	});
 
-	it("counts every group of the player, ui-sdk binding only one: the one reaching highest", () => {
+	it("counts the group nearest the bottom edge, and the others again when one goes", () => {
 		const { observed, resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
 		reach.attachRoot(root);
 		const bottom = controlsIn(root, { top: 346, height: 104 });
 		const wrapped = controlsIn(root, { top: 302, height: 148 });
-		// Never one along the top, a hidden one, or a player's inside it.
-		controlsIn(root, { top: 0, height: 76 });
+		// Never a cluster over the middle above them, one along the top, a hidden one or an invisible one.
+		const cluster = controlsIn(root, { top: 160, height: 130 });
+		const topBar = controlsIn(root, { top: 0, height: 76 });
 		const hidden = controlsIn(root, { top: 0, height: 0 });
 		layOut(hidden, { parent: null });
-		controlsIn(playerOf(146, root), { top: 0, height: 146 });
-		// The last group is the one ui-sdk binds.
-		const detach = reach.attachControls(hidden);
+		const invisible = controlsIn(root, { top: 100, height: 340 });
+		invisible.style.visibility = "hidden";
+		reach.attachControls(bottom);
+		const detachWrapped = reach.attachControls(wrapped);
+		for (const group of [cluster, topBar, hidden, invisible]) reach.attachControls(group);
 		resize();
+		// Of the two along the bottom edge, the one reaching highest.
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("116px");
 		expect(observed).toContain(bottom);
 
-		// The others still count when one goes.
-		wrapped.remove();
-		resize();
+		detachWrapped();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 		expect(observed).not.toContain(wrapped);
+	});
 
-		detach();
-		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+	it("watches the elements between a group and the player, which can move it without resizing it", () => {
+		const { observed, resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const wrapper = document.createElement("div");
+		root.append(wrapper);
+		layOut(wrapper, { top: 314, height: 136, parent: root });
+		const controls = controlsIn(wrapper, { top: 0, height: 104 });
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		reach.attachControls(controls);
+		expect(observed).toContain(wrapper);
+
+		// A line of the app's own appears under the controls: the wrapper grows, they move up.
+		layOut(wrapper, { top: 250, height: 200, parent: root });
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("168px");
+	});
+
+	it("measures a group rendered as another part, which gives it its own slot", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const toolbar = controlsIn(root, { top: 346, height: 104 });
+		toolbar.dataset.slot = "toolbar";
+		reach.attachControls(toolbar);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 	});
 
 	it("clears what it wrote when the player lets go of its root before its controls", () => {
