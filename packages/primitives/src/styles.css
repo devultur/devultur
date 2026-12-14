@@ -223,6 +223,8 @@
 	}
 
 	[data-slot="video-player"] {
+		/* Each player's own, which it writes on itself: a player inside another doesn't take the outer one's. */
+		--dvltr-controls-reach: initial;
 		position: relative;
 		/* The parts' z-indexes stay within the player, under the page's own. */
 		isolation: isolate;
@@ -308,12 +310,11 @@
 	/*
 	 * In the player's own cell, out of its size, so a long cue doesn't make it taller. Its area runs from the top to
 	 * above the controls, however many rows they wrap to (the player writes their reach): a cue taller than that starts
-	 * at the top and runs over the controls, drawn over them, not off the player. In a layout's own wrapper, it stays in
-	 * the wrapper's flow, above what follows it.
+	 * at the top and runs under the controls, not off the player. In a layout's own wrapper, it stays in the wrapper's
+	 * flow, above what follows it.
 	 */
 	[data-slot="video-player"] > [data-slot="video-player-caption"] {
 		position: absolute;
-		z-index: 1;
 		inset: 0.5rem 0 calc(var(--dvltr-controls-reach, 4.5rem) + 0.5rem);
 		align-self: safe end;
 		margin-bottom: 0;
@@ -378,6 +379,12 @@
 		position: absolute;
 		inset: 0 0 var(--dvltr-controls-reach, 0px);
 		align-self: safe center;
+	}
+
+	/* Before the player measures them (server markup), a single row of controls, as for the caption: it doesn't move
+	   once it does, on a desktop. */
+	[data-slot="video-player"]:has(> [data-slot="video-player-controls"]) > [data-slot="video-player-big-play"] {
+		bottom: var(--dvltr-controls-reach, 4.5rem);
 	}
 
 	:is(
