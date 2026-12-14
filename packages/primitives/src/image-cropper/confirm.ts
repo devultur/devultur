@@ -15,12 +15,16 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 	getCrop?: () => CropRect | null;
 	/** Whether it can't confirm, like while the cropper's image loads. */
 	disabled?: boolean;
-	/** The narrowest crop to bake, in image pixels; a narrower one calls `onReject("too_small")`. */
+	/**
+	 * The narrowest crop to bake, in image pixels. A narrower one calls `onReject("too_small")`, and its `error` says
+	 * why, for an agent, with no `data-error`: the page tells the person.
+	 */
 	minWidth?: number;
 	/**
 	 * Receives the baked `File`, ready to upload. A Promise it returns, like the upload's, keeps the button busy until
 	 * it settles, and a throw or a rejection fails the confirm as a failed bake does, even once the button left the page
-	 * or the cropper got another image. Not called for a bake that ends after either.
+	 * or the cropper got another image. Then the button isn't busy for it anymore, and a failure without `onError` goes
+	 * where the page hears uncaught errors. Not called for a bake that ends after either.
 	 */
 	onCrop?: (file: File) => unknown;
 	onReject?: (reason: ImageCropperRejectReason) => void;
@@ -32,7 +36,7 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 export interface ImageCropperConfirmState {
 	/** Whether it's confirming: baking, or waiting for the Promise `onCrop` returned. */
 	pending: boolean;
-	/** Why the last confirm failed, until the next press or the cropper gets another image. */
+	/** Why the last confirm failed or was turned down, until the next press or the cropper gets another image. */
 	error: Error | undefined;
 	/** Whether it can't confirm: the cropper's image hasn't loaded, or it's disabled. */
 	disabled: boolean;
@@ -61,10 +65,22 @@ export function createImageCropperConfirmController(): ImageCropperConfirmContro
 type Context = PrimitiveContext<ImageCropperConfirmOptions, ImageCropperConfirmState, string>;
 
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
-const asError = (cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause), { cause }));
+const asError = (cause: unknown) => {
+	if (cause instanceof Error) return cause;
+	let message = "The image cropper's confirm failed.";
+	try {
+		message = String(cause);
+	} catch {
+		// A value with no way to be a string, like `Object.create(null)`: the cause still holds it.
+	}
+	return new Error(message, { cause });
+};
 
 // The confirms that failed, as `confirm` throws them, so a press can tell them from an `onError` that threw.
 const confirmFailures = /* @__PURE__ */ new WeakSet<Error>();
+// Crops turned down: an agent hears why through `error`, but the button doesn't look failed, since `onReject` lets the
+// page tell the person.
+const rejections = /* @__PURE__ */ new WeakSet<Error>();
 
 // One press's confirm. Until it hands the file over, it's the button's: another image, or the button leaving the page,
 // drops it. Once `onCrop` has the file, the upload is the page's, and its outcome is heard whatever happened since.
@@ -74,10 +90,15 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 	const { store } = context;
 	let isDestroyed = false;
 	let shownRun: Run | undefined;
-	// A bake the button left drops, like a popup's `open()` its unmounting ends: an agent hears why at once. An upload
-	// `onCrop` started runs on, and settles the button as it ends, as a ui-sdk Button's action does.
+	let leave: (dropped: null) => void = () => {};
+	const left = new Promise<null>((resolve) => {
+		leave = resolve;
+	});
+	// A bake the button left drops, as a popup's `open()` its unmounting ends: `confirm` returns at once, and an agent
+	// hears why. An upload `onCrop` started runs on, and settles the button as it ends, as a ui-sdk Button's action does.
 	context.onDestroy(() => {
 		isDestroyed = true;
+		leave(null);
 		if (!shownRun || shownRun.isHandedOver) return;
 		store.set({ pending: false, error: new Error("The crop wasn't handed over: the button left the page first.") });
 	});
@@ -106,8 +127,11 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 		const { outputFormat, maxWidth, quality, shape } = context.options();
 		store.set({ pending: true });
 		try {
-			const file = await bakeCroppedImage(source, crop, { outputFormat, maxWidth, quality, shape });
-			if (isDropped()) return null;
+			const file = await Promise.race([
+				bakeCroppedImage(source, crop, { outputFormat, maxWidth, quality, shape }),
+				left,
+			]);
+			if (!file || isDropped()) return null;
 			run.isHandedOver = true;
 			await context.options().onCrop?.(file);
 			show({ pending: false });
@@ -115,9 +139,9 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 		} catch (cause) {
 			if (isDropped()) return null;
 			const error = asError(cause);
-			// One the button shows, a press leaves in its state; one for an image it no longer shows, nothing shows, so a
-			// press sends it where uncaught errors go.
-			if (!run.isForAnotherImage) confirmFailures.add(error);
+			// One the button shows, a press leaves in its state; one for an image it no longer shows, or once it left the
+			// page, nothing shows, so a press sends it where uncaught errors go.
+			if (!run.isForAnotherImage && !isDestroyed) confirmFailures.add(error);
 			show({ pending: false, error });
 			const { onError } = context.options();
 			if (!onError) throw error;
@@ -138,6 +162,11 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 			const crop = getCrop?.();
 			if (!source || !crop) return null;
 			if (minWidth !== undefined && crop.width < minWidth) {
+				const rejection = new Error(
+					`The crop is ${Math.round(crop.width)} pixels wide, narrower than minWidth (${minWidth}), so it wasn't baked.`,
+				);
+				rejections.add(rejection);
+				store.set({ error: rejection });
 				onReject?.("too_small");
 				return null;
 			}
@@ -214,7 +243,7 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 				"aria-busy": state.pending ? "true" : undefined,
 				"data-disabled": flag(state.disabled),
 				"data-pending": flag(state.pending),
-				"data-error": flag(state.error !== undefined),
+				"data-error": flag(state.error !== undefined && !rejections.has(state.error)),
 			}),
 		}),
 	}),

@@ -94,7 +94,8 @@ give it as children, like ui-sdk's Rotate and Flip.
   default). A browser that can't write WebP writes PNG, and the file's name and `type` say so. Nothing paints a
   background, so a transparent PNG stays transparent, and a circle keeps its corners clear (JPEG fills them black).
 - **Too small.** The root's `minWidth` keeps the selection at least that many image pixels wide. An image narrower
-  than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up.
+  than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up. An agent hears why
+  through the button's `error`, which gets no `data-error`: telling the person is the page's.
 - **Busy.** The button is disabled until the image loads. While it bakes, and while a Promise `onCrop` returns
   runs, like the upload's, it has `data-pending` and `aria-busy`, keeping focus, as a ui-sdk Button's action does. A
   second press then does nothing, so the same crop isn't uploaded twice.
@@ -102,11 +103,14 @@ give it as children, like ui-sdk's Rotate and Flip.
   `onError`, and the button has `data-error` until the next press or another image. Without `onError`, as with
   ui-sdk's own buttons, the error stays there, and in development the console says so.
 - **Another image.** Showing another image while it bakes drops that bake: neither `onCrop` nor `onError` hears of
-  it, and the button can bake the new image right away.
+  it, and the button can bake the new image right away. An agent that confirmed hears it done, though nothing was
+  handed over.
 - **Gone.** A bake still running when the button leaves the page, like a dialog closed meanwhile, is dropped the same
   way, and an agent waiting on it hears the button left.
 - **Handed over.** Once `onCrop` has the file, the upload is the page's: another image or the button leaving doesn't
-  stop it, and `onError` still hears it fail.
+  stop it, and `onError` still hears it fail. Once another image shows, the button isn't busy for the old upload.
+  Without `onError`, a failed upload the button no longer shows, for an image no longer shown or once it left the
+  page, goes where the page hears uncaught errors on a press, and `confirm()` rejects.
 
 `bakeCroppedImage(file, crop, options)`, from `@devultur/react` or `@devultur/primitives`, bakes a crop you got
 elsewhere, like from `onCropCommit`.
