@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.mocked(bakeCroppedImage).mockReset();
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 	document.body.innerHTML = "";
 });
 
@@ -163,7 +164,7 @@ describe("image cropper confirm", () => {
 	});
 
 	it("without onError, throws from confirm, and a press's failure stays in its error state, said on the console", async () => {
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
 		const failure = new Error("decode failed");
 		vi.mocked(bakeCroppedImage).mockRejectedValue(failure);
 		const { view, controller } = mountConfirm();
@@ -174,6 +175,22 @@ describe("image cropper confirm", () => {
 			expect(view.state.error).toBe(failure);
 			expect(view.root.hasAttribute("data-error")).toBe(true);
 			expect(logged).toHaveBeenCalledWith(expect.stringContaining("didn't bake"), failure);
+		} finally {
+			view.unmount();
+			logged.mockRestore();
+		}
+	});
+
+	it("keeps a press's failure off the console in production, as ui-sdk does", async () => {
+		vi.stubEnv("NODE_ENV", "production");
+		const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.mocked(bakeCroppedImage).mockRejectedValue(new Error("decode failed"));
+		const { view } = mountConfirm();
+		try {
+			view.root.click();
+			await flush();
+			expect(view.state.error).toEqual(new Error("decode failed"));
+			expect(logged).not.toHaveBeenCalled();
 		} finally {
 			view.unmount();
 			logged.mockRestore();
@@ -195,6 +212,28 @@ describe("image cropper confirm", () => {
 			expect(view.state.error).toBeUndefined();
 		} finally {
 			view.unmount();
+		}
+	});
+
+	it("sends an onCrop that throws on a press where the page hears uncaught errors, not as a failed bake", async () => {
+		const reported = vi.fn();
+		vi.stubGlobal("reportError", reported);
+		const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const thrown = new Error("upload failed");
+		const { view } = mountConfirm({
+			onCrop: () => {
+				throw thrown;
+			},
+		});
+		try {
+			view.root.click();
+			await flush();
+			expect(reported).toHaveBeenCalledWith(thrown);
+			expect(logged).not.toHaveBeenCalled();
+			expect(view.state.error).toBeUndefined();
+		} finally {
+			view.unmount();
+			logged.mockRestore();
 		}
 	});
 

@@ -107,7 +107,7 @@ type ConfirmNamed = Pick<
 	children: PartProps<"button", ImageCropperConfirmState>["children"];
 };
 
-// No `type`: it's always a plain button, as ui-sdk's Button is.
+// No `type`: it's always a plain button, unlike ui-sdk's Button, which takes one.
 type ImageCropperConfirmProps = ConfirmNamed &
 	Omit<PartProps<"button", ImageCropperConfirmState>, keyof ConfirmNamed | "type">;
 

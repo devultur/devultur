@@ -59,10 +59,10 @@ async function cropVector(source: Blob, crop: CropRect, settings: CropSettings):
 
 /**
  * Bakes an image's crop into a new `File` (destructive bake), named after the source file with the extension of what
- * the browser wrote; from a URL, or a Blob with no name, it's `image` and the extension. The crop is what an image cropper reports, turned and flipped, counted on the image turned as its
- * **EXIF orientation** says, as an `<img>` shows it. Paints no background (→ **alpha preserved** when the source has
- * it; WebP supports native alpha), and caps the width at `maxWidth`. A URL `source` is read as an `<img>`, so its
- * server has to allow it (CORS). Browser-only.
+ * the browser wrote; from a URL, or a Blob with no name, it's `image` and the extension. The crop is what an image
+ * cropper reports, turned and flipped, counted on the image turned as its **EXIF orientation** says, as an `<img>`
+ * shows it. Paints no background (→ **alpha preserved** when the source has it; WebP supports native alpha), and caps
+ * the width at `maxWidth`. A URL `source` is read as an `<img>`, so its server has to allow it (CORS). Browser-only.
  */
 export async function bakeCroppedImage(source: Blob | string, crop: CropRect, options?: BakeOptions): Promise<File> {
 	const { width, height } = computeOutputSize(crop.width, crop.height, options?.maxWidth ?? 2048);
