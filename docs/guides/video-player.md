@@ -11,7 +11,14 @@ plays. Import its look once, at the top of your global stylesheet:
 ```
 
 An app that depends on `@devultur/convex` alone, whose `<Preview>` plays videos in this player, imports
-`@devultur/convex/styles.css` instead. With Tailwind CSS v4, name the layers' order first: `@layer theme, base, ui-sdk, devultur, components, utilities;`.
+`@devultur/convex/styles.css` instead. With Tailwind CSS v4, name the layers' order first:
+
+```css
+@layer theme, base, ui-sdk, devultur, components, utilities;
+```
+
+With that order, import ui-sdk's own `web.css`, if you use it, without `layer(components)`: it already sits in the
+`ui-sdk` layer, before the player's look, which would lose to it from `components`.
 
 ```tsx
 import { VideoPlayer } from "@devultur/react";

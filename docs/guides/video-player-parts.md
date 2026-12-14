@@ -192,6 +192,9 @@ player's look and its utilities after:
 @import "@devultur/react/styles.css";
 ```
 
+With that order, import ui-sdk's own `web.css`, if you use it, without `layer(components)`: it already sits in the
+`ui-sdk` layer, before the player's look, which would lose to it from `components`.
+
 From the lightest touch to the most control:
 
 1. **Variables.** Set any of them on `:root` or on one player:
