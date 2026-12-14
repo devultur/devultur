@@ -13,9 +13,10 @@ replace them.
 **Import the stylesheet.** The player no longer injects its CSS at runtime. Import its look once, at the top of your
 global stylesheet: `@import "@devultur/react/styles.css";`, or `@import "@devultur/convex/styles.css";` in an app that
 depends on `@devultur/convex` alone (its `<Preview>` plays videos in this player). With Tailwind CSS v4, name the
-layers' order first: `@layer theme, base, ui-sdk, devultur, components, utilities;`. The look sets its variables on
-`:root`; `--dvltr-thumb-width`, `--dvltr-thumb-height` and `--dvltr-thumb-shadow` are gone (`--dvltr-thumb-size`
-sizes the thumbs).
+layers' order first: `@layer theme, base, ui-sdk, devultur, components, utilities;`, and import ui-sdk's own `web.css`,
+if you use it, without `layer(components)`, or it overrides the player's look. The look sets its variables on `:root`;
+`--dvltr-thumb-width`, `--dvltr-thumb-height` and `--dvltr-thumb-shadow` are gone (`--dvltr-thumb-size` sizes the
+thumbs).
 
 Removed, and what replaces them:
 
