@@ -1,34 +1,57 @@
 // @vitest-environment jsdom
 import { mount } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CONTROLS_REACH, trackControlsReach } from "./controls-reach";
+import { CONTROLS_REACH, createControlsReach } from "./controls-reach";
 import { stubMediaPlayback } from "./jsdom-media";
 import { videoPlayer } from "./video-player";
 
-// A ResizeObserver jsdom lacks: `resize()` calls back as a browser does once the observed element lays out.
+// A ResizeObserver jsdom lacks: `resize()` calls back as a browser does once an observed element lays out.
 function stubResizeObserver() {
-	const observed: Element[] = [];
+	const observed = new Set<Element>();
+	const options: unknown[] = [];
 	let callback: () => void = () => {};
-	const disconnect = vi.fn();
 	vi.stubGlobal(
 		"ResizeObserver",
 		class {
 			constructor(listener: () => void) {
 				callback = listener;
 			}
-			observe(element: Element) {
-				observed.push(element);
+			observe(element: Element, option: unknown) {
+				observed.add(element);
+				options.push(option);
 			}
-			disconnect = disconnect;
+			unobserve(element: Element) {
+				observed.delete(element);
+			}
+			disconnect() {
+				observed.clear();
+			}
 		},
 	);
-	return { observed, disconnect, resize: () => callback() };
+	return { observed, options, resize: () => callback() };
 }
 
-function controlsOf(height: number, paddingTop: string) {
+// jsdom lays nothing out: the offsets a browser would give.
+function layOut(element: HTMLElement, box: { top?: number; height?: number; parent?: HTMLElement | null }) {
+	Object.defineProperty(element, "offsetTop", { configurable: true, value: box.top ?? 0 });
+	Object.defineProperty(element, "offsetHeight", { configurable: true, value: box.height ?? 0 });
+	Object.defineProperty(element, "offsetParent", { configurable: true, value: box.parent ?? null });
+}
+
+function playerOf(height: number, parent: HTMLElement = document.body) {
+	const root = document.createElement("div");
+	root.dataset.slot = "video-player";
+	Object.defineProperty(root, "clientHeight", { configurable: true, value: height });
+	parent.append(root);
+	return root;
+}
+
+function controlsIn(parent: HTMLElement, box: { top: number; height: number; offsetParent?: HTMLElement }) {
 	const controls = document.createElement("div");
-	controls.style.paddingTop = paddingTop;
-	Object.defineProperty(controls, "offsetHeight", { value: height });
+	controls.dataset.slot = "video-player-controls";
+	controls.style.paddingTop = "32px";
+	parent.append(controls);
+	layOut(controls, { top: box.top, height: box.height, parent: box.offsetParent ?? parent });
 	return controls;
 }
 
@@ -37,38 +60,91 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
-describe("trackControlsReach", () => {
-	it("writes how far the controls reach up the player, without their top padding, and clears it when they go", () => {
-		const { observed, disconnect, resize } = stubResizeObserver();
-		const player = document.createElement("div");
-		const controls = controlsOf(148, "32px");
-		player.append(controls);
+describe("createControlsReach", () => {
+	it("writes how far the controls reach up from the player's bottom edge, without their top padding", () => {
+		const { observed, options, resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		// A bar floating 24px over the bottom edge: 104px tall, its top at 322.
+		const controls = controlsIn(root, { top: 322, height: 104 });
+		const detach = reach.attachControls(controls);
+		expect([...observed]).toEqual([root, controls]);
+		expect(options).toEqual([{ box: "border-box" }, { box: "border-box" }]);
 
-		const stop = trackControlsReach(controls, () => player);
-		expect(observed).toEqual([controls]);
 		resize();
-		expect(player.style.getPropertyValue(CONTROLS_REACH)).toBe("116px");
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("96px");
 
-		stop();
-		expect(disconnect).toHaveBeenCalled();
-		expect(player.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+		detach();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
 	});
 
-	it("never writes a negative reach, and leaves the stylesheet's fallback without a ResizeObserver", () => {
+	it("measures controls in a wrapper of the app's own, from the wrapper's place in the player", () => {
 		const { resize } = stubResizeObserver();
-		const player = document.createElement("div");
-		trackControlsReach(controlsOf(0, "32px"), () => player);
+		const root = playerOf(450);
+		const wrapper = document.createElement("div");
+		root.append(wrapper);
+		layOut(wrapper, { top: 250, height: 200, parent: root });
+		// The controls, with a 64px line of the app's own under them.
+		const controls = controlsIn(wrapper, { top: 32, height: 104 });
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		reach.attachControls(controls);
 		resize();
-		expect(player.style.getPropertyValue(CONTROLS_REACH)).toBe("0px");
-
-		vi.stubGlobal("ResizeObserver", undefined);
-		const other = document.createElement("div");
-		const stop = trackControlsReach(controlsOf(148, "32px"), () => other);
-		expect(other.style.getPropertyValue(CONTROLS_REACH)).toBe("");
-		stop();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("136px");
 	});
 
-	it("is written on the player for its controls part", () => {
+	it("counts every group of the player, ui-sdk binding only one: the one reaching highest", () => {
+		const { observed, resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const bottom = controlsIn(root, { top: 346, height: 104 });
+		const wrapped = controlsIn(root, { top: 302, height: 148 });
+		// Never one along the top, a hidden one, or a player's inside it.
+		controlsIn(root, { top: 0, height: 76 });
+		const hidden = controlsIn(root, { top: 0, height: 0 });
+		layOut(hidden, { parent: null });
+		controlsIn(playerOf(146, root), { top: 0, height: 146 });
+		// The last group is the one ui-sdk binds.
+		const detach = reach.attachControls(hidden);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("116px");
+		expect(observed).toContain(bottom);
+
+		// The others still count when one goes.
+		wrapped.remove();
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+		expect(observed).not.toContain(wrapped);
+
+		detach();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+	});
+
+	it("clears what it wrote when the player lets go of its root before its controls", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		const detachRoot = reach.attachRoot(root);
+		const detachControls = reach.attachControls(controlsIn(root, { top: 346, height: 104 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+		detachRoot();
+		detachControls();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+	});
+
+	it("leaves the stylesheet's fallbacks without a ResizeObserver", () => {
+		vi.stubGlobal("ResizeObserver", undefined);
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root)();
+		reach.attachControls(controlsIn(root, { top: 346, height: 104 }))();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+	});
+
+	it("is written on the player for its controls part, and cleared when it unmounts", () => {
 		stubMediaPlayback();
 		const { observed, resize } = stubResizeObserver();
 		const view = mount(
@@ -79,8 +155,10 @@ describe("trackControlsReach", () => {
 		try {
 			const controls = view.part("controls") as HTMLElement;
 			expect(observed).toContain(controls);
-			Object.defineProperty(controls, "offsetHeight", { value: 104 });
+			expect(observed).toContain(view.root);
+			Object.defineProperty(view.root, "clientHeight", { configurable: true, value: 450 });
 			controls.style.paddingTop = "32px";
+			layOut(controls, { top: 346, height: 104, parent: view.root });
 			resize();
 			expect(view.root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 		} finally {

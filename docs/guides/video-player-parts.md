@@ -232,7 +232,8 @@ From the lightest touch to the most control:
    stylesheet keeps them visible then), so a rule of your own on it needs the same guard:
    `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`. The player writes how far the
    controls reach up from its bottom edge, without their top padding, as `--dvltr-controls-reach` on the root: the big
-   play button and the caption keep above it, however many rows the controls wrap to.
+   play button and the caption keep above it, however many rows the controls wrap to. With more than one
+   `VideoPlayerControls`, the one reaching highest counts, but not one along the top half, like a title bar.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 

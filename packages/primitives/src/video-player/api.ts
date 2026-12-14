@@ -4,7 +4,7 @@ import { createFocusRecovery, type FocusRecovery, type PrimitiveContext } from "
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
 import { createCaptionControl } from "./caption-control";
-import { trackControlsReach } from "./controls-reach";
+import { createControlsReach } from "./controls-reach";
 import { createIdleTimer } from "./idle";
 import { createMetricsControl } from "./metrics";
 import { createVideoMirror } from "./mirror";
@@ -103,6 +103,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const { store } = context;
 	let video: HTMLVideoElement | null = null;
 	let root: HTMLElement | null = null;
+	const reach = createControlsReach();
 	const idle = createIdleTimer(store);
 	// First: its listener sets the cues of a new caption before any other hears of it.
 	const captions = createCaptionControl(context);
@@ -267,12 +268,14 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				settings.handleRootBound();
 				const handleFullscreenChange = () => store.set({ fullscreen: document.fullscreenElement === element });
 				document.addEventListener("fullscreenchange", handleFullscreenChange);
+				const detachReach = reach.attachRoot(element);
 				return () => {
 					document.removeEventListener("fullscreenchange", handleFullscreenChange);
+					detachReach();
 					if (root === element) root = null;
 				};
 			},
-			attachControls: (controls) => trackControlsReach(controls, () => root),
+			attachControls: reach.attachControls,
 			wake: idle.wake,
 			sleep: idle.sleep,
 			focus: () => root?.focus(pointerFocus),
