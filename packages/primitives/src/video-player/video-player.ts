@@ -237,7 +237,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			attrs: () => ({ type: "button", tabindex: "-1", "aria-hidden": "true" }),
 			// A press released off it doesn't leave the focus on it either.
 			on: { mousedown: holdFocus },
-			// Playing from elsewhere (K, a controller) takes it away, maybe with the focus a click left on it.
+			// Playing from elsewhere (K, a controller) takes it away, maybe with the focus a script gave it.
 			bind: (el, part) => part.api.internal.recovery.bind(el, part),
 		}),
 		mute: slot<object, { muted: boolean }>({
