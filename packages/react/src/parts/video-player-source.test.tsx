@@ -229,7 +229,7 @@ describe("video player sources", () => {
 		await renderPlayer({ controller });
 		act(() => latestEngine().emit("hlsManifestParsed"));
 
-		expect(() => controller.setQuality("1" as never)).toThrow("No quality 1.");
+		expect(() => controller.setQuality("1" as never)).toThrow("setQuality must be a number.");
 		act(() => controller.setQuality(1));
 		expect((latestEngine() as FakeEngine & { currentLevel: number }).currentLevel).toBe(1);
 	});

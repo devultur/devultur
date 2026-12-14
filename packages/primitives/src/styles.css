@@ -250,9 +250,9 @@
 			grid-area: 1 / 1;
 		}
 
-		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. A popup
-		   composed in the player (a ui-sdk dialog's content, a <dialog>) keeps its own position. */
-		& > :not([data-slot="video-player-video"], [popover], dialog) {
+		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. The
+		   caption, and a popup composed in the player (a ui-sdk dialog's content, a <dialog>), keep their own position. */
+		& > :not([data-slot="video-player-video"], [data-slot="video-player-caption"], [popover], dialog) {
 			position: relative;
 		}
 	}
@@ -276,11 +276,14 @@
 	}
 
 	[data-slot="video-player-caption"] {
+		/* Out of the player's size, so a long cue doesn't make it taller. Its area runs from the top to above the
+		   controls: a cue taller than that starts at the top and runs over the controls, not off the player. */
+		position: absolute;
+		inset: 0.5rem 0 5rem;
 		box-sizing: border-box;
-		align-self: end;
+		align-self: safe end;
 		justify-self: center;
 		max-width: 80%;
-		margin-bottom: 5rem;
 		padding: 0.125em 0.5em;
 		border-radius: 0.25rem;
 		background: oklch(0 0 0 / 0.75);
@@ -289,7 +292,7 @@
 		text-align: center;
 		white-space: pre-line;
 		pointer-events: none;
-		transition: margin-bottom 200ms ease;
+		transition: bottom 200ms ease;
 
 		/* The captions move into the controls' place: for someone who prefers less motion, they jump there. */
 		@media (prefers-reduced-motion: reduce) {
@@ -310,7 +313,7 @@
 		}
 
 		& [data-slot="video-player-caption"] {
-			margin-bottom: 1.5rem;
+			bottom: 1.5rem;
 		}
 	}
 

@@ -62,6 +62,25 @@ describe("videoPlayer", () => {
 		}
 	});
 
+	it("plays from a click on the video and gives the focus to the player, not the video", async () => {
+		const { view, video } = mountPlayer();
+		try {
+			await view.click(video);
+			expect(view.state.playing).toBe(true);
+			// A focused video would show as focused on the next key press, and hold the controls in sight.
+			expect(document.activeElement).toBe(view.root);
+
+			// A press that ends elsewhere, with no click, doesn't focus it either.
+			for (const type of ["pointerdown", "mousedown"]) {
+				const press = new MouseEvent(type, { bubbles: true, cancelable: true });
+				video.dispatchEvent(press);
+				expect(press.defaultPrevented, type).toBe(true);
+			}
+		} finally {
+			view.unmount();
+		}
+	});
+
 	// Its tracks are a list in its state, so the action that picks one is named after `caption`: ui-sdk's agent would
 	// take a `setCaptions` for a list setter and wrap the locale in an array.
 	it("lets an agent show and hide captions by locale", async () => {
