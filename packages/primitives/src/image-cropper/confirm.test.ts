@@ -272,6 +272,7 @@ describe("image cropper confirm", () => {
 			view.root.click();
 			await flush();
 			expect(onReject).toHaveBeenCalledWith("too_small");
+			expect(view.state.error?.message).toContain("300 pixels wide, narrower than minWidth (400)");
 			expect(view.root.hasAttribute("data-error")).toBe(false);
 		} finally {
 			view.unmount();
@@ -311,10 +312,11 @@ describe("image cropper confirm", () => {
 		const confirming = controller.confirm();
 		await flush();
 		view.unmount();
+		await expect(confirming).resolves.toBeNull();
+
 		if (outcome === "ends") bake.finish(baked);
 		else bake.fail(new Error("decode failed"));
-
-		await expect(confirming).resolves.toBeNull();
+		await flush();
 		expect([onCrop.mock.calls.length, onError.mock.calls.length]).toEqual([0, 0]);
 	});
 
@@ -337,6 +339,35 @@ describe("image cropper confirm", () => {
 
 		await expect(confirming).resolves.toBe(outcome === "ends" ? baked : null);
 		expect(onError.mock.calls).toEqual(outcome === "ends" ? [] : [[failure]]);
+	});
+
+	it("sends an upload that fails once the button left the page where uncaught errors go, with no onError", async () => {
+		const reported = vi.fn();
+		vi.stubGlobal("reportError", reported);
+		let failUpload: (error: Error) => void = () => {};
+		const onCrop = vi.fn(() => new Promise<void>((_resolve, reject) => (failUpload = reject)));
+		const { view } = mountConfirm({ onCrop });
+		view.root.click();
+		await flush();
+		expect(onCrop).toHaveBeenCalled();
+		view.unmount();
+		const failure = new Error("upload failed");
+		failUpload(failure);
+		await flush();
+		expect(reported).toHaveBeenCalledWith(failure);
+	});
+
+	it("settles a failure that can't even be a string, keeping it as its cause", async () => {
+		const onError = vi.fn();
+		const shapeless = Object.create(null);
+		const { view, controller } = mountConfirm({ onError, onCrop: () => Promise.reject(shapeless) });
+		try {
+			await expect(controller.confirm()).resolves.toBeNull();
+			expect(onError.mock.calls[0]?.[0]).toMatchObject({ cause: shapeless });
+			expect(view.state.pending).toBe(false);
+		} finally {
+			view.unmount();
+		}
 	});
 
 	it("keeps what a failure that isn't an Error was, as its cause", async () => {
@@ -433,6 +464,21 @@ describe("image cropper confirm with an agent", () => {
 		const result = await acting;
 		expect(result).toMatchObject({ ok: outcome === "ends" });
 		if (outcome === "fails") expect(JSON.stringify(result)).toContain("upload failed");
+	});
+
+	it("tells an agent a crop too narrow to bake was turned down", async () => {
+		const agent = createAgent();
+		const onReject = vi.fn();
+		const { view } = mountConfirm({ minWidth: 1280, onReject });
+		try {
+			const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
+			const result = await agent.act({ steps: [{ ref: button?.ref ?? "", action: "confirm" }] });
+			expect(result).toMatchObject({ ok: false });
+			expect(JSON.stringify(result)).toContain("narrower than minWidth (1280)");
+			expect(onReject).toHaveBeenCalledWith("too_small");
+		} finally {
+			view.unmount();
+		}
 	});
 
 	it("doesn't offer an agent confirm while it's disabled", () => {
