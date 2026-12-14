@@ -95,8 +95,8 @@ give it as children, like ui-sdk's Rotate and Flip.
   default). A browser that can't write WebP writes PNG, and the file's name and `type` say so. Nothing paints a
   background, so a transparent PNG stays transparent, and a circle keeps its corners clear (JPEG fills them black).
 - **Too small.** The root's `minWidth` keeps the selection at least that many image pixels wide. An image narrower
-  than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up. An agent hears why
-  through the button's `error`, which gets no `data-error`: telling the person is the page's.
+  than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up. An agent hears why;
+  the button gets no `error` or `data-error`: telling the person is the page's.
 - **Busy.** The button is disabled until the image loads. While it bakes, and while a Promise `onCrop` returns
   runs, like the upload's, it has `data-pending` and `aria-busy`, keeping focus, as a ui-sdk Button's action does. A
   second press then does nothing, so the same crop isn't uploaded twice.
@@ -159,7 +159,8 @@ Then style the parts:
 | Confirm | `[data-slot="image-cropper-confirm"]` | `data-pending`, `data-error`, `data-disabled` |
 
 Every part takes `className`, `style` and `render`, like ui-sdk's. The confirm is a native `<button>`: `render` can
-make it your own button component, as long as that renders a `<button>`, not a link.
+make it your own button component, as long as that renders a `<button>`, not a link. Keep rendering that button while
+it's pending: swapping in something else, like a spinner, counts as the button leaving, and drops the bake.
 
 ## Drive It From Outside
 
