@@ -390,8 +390,10 @@
 	}
 
 	/* Above the big play button, where a small player wraps the controls under it, and so is its preview: only while
-	   the button is there, so a layout's own overlay after the controls still covers the bar. */
-	[data-slot="video-player"]:has([data-slot="video-player-big-play"]) [data-slot="video-player-seek"] {
+	   the button is there, before the video starts, so a layout's own overlay after the controls covers the bar once
+	   it plays, even one holding a player of its own. */
+	[data-slot="video-player"]:not([data-started]):has([data-slot="video-player-big-play"])
+		[data-slot="video-player-seek"] {
 		z-index: 2;
 	}
 
@@ -481,6 +483,12 @@
 			&[data-disabled] {
 				opacity: 0;
 			}
+
+			/* ui-sdk's web.css widens a thumb's touch target on a coarse pointer. Sideways the track takes taps already,
+			   and at the volume's start the wider target would cover the mute button. */
+			&::after {
+				inset-inline: 0;
+			}
 		}
 	}
 
@@ -529,6 +537,11 @@
 			border-radius: 50%;
 			background: var(--dvltr-accent);
 			translate: 0 -50%;
+
+			/* The dot alone: no check mark from ui-sdk's web.css. */
+			&::before {
+				content: none;
+			}
 		}
 	}
 }

@@ -18,7 +18,7 @@ if you use it, without `layer(components)`, or it overrides the player's look. T
 `--dvltr-thumb-width`, `--dvltr-thumb-height` and `--dvltr-thumb-shadow` are gone (`--dvltr-thumb-size` sizes the
 thumbs).
 
-Removed, and what replaces them:
+Removed, and what replaces them (the parts come from `@devultur/react/video-player`):
 
 | Removed | Use |
 | --- | --- |
