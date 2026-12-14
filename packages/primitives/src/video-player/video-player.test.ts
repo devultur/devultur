@@ -61,6 +61,30 @@ describe("videoPlayer", () => {
 		}
 	});
 
+	it("offers its big play button until the source first plays, and hands the focus to the player", async () => {
+		const view = mount(
+			videoPlayer,
+			{ src: SRC },
+			`<root><video as="video"></video><big-play>Play</big-play><play>Play</play></root>`,
+		);
+		try {
+			const bigPlay = view.part("big-play") as HTMLElement;
+			expect(bigPlay.getAttribute("aria-hidden")).toBe("true");
+			expect(bigPlay.getAttribute("tabindex")).toBe("-1");
+			expect(view.state.started).toBe(false);
+
+			await view.click(bigPlay);
+			expect(view.state).toMatchObject({ playing: true, started: true });
+			expect(document.activeElement).toBe(view.root);
+			expect(view.part("big-play")?.isConnected ?? false).toBe(false);
+
+			await view.click(view.part("play") as HTMLElement);
+			expect(view.state).toMatchObject({ playing: false, started: true });
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("seeks within the video and refuses what isn't a time", () => {
 		const { view, video } = mountPlayer();
 		try {

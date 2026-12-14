@@ -8,14 +8,14 @@ agent can drive it.
 `VideoPlayer` without children is the whole player, laid out for you (see the [video player guide](video-player.md));
 it's the same component that `@devultur/react` exports. Give it children and they take the place of that layout:
 the parts below, in the order and with the content you want, among elements of your own. Size the root with CSS, like
-`aspect-ratio: 16 / 9`. The big play button over the video, before it first plays, is a `VideoPlayerPlay` of your own
-placed there: with `data-name="video-player-big-play"`, the stylesheet centers and sizes it as the player's own.
+`aspect-ratio: 16 / 9`.
 
 ## Put It Together
 
 ```tsx
 import {
   VideoPlayer,
+  VideoPlayerBigPlay,
   VideoPlayerCaption,
   VideoPlayerCaptionsMenu,
   VideoPlayerControls,
@@ -40,16 +40,17 @@ function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?
     <VideoPlayer src={playlist} token={token} storyboard={storyboard} captions={captions} defaultCaption="es">
       <VideoPlayerVideo />
       <VideoPlayerCaption />
+      <VideoPlayerBigPlay />
       <VideoPlayerControls>
         <VideoPlayerSeek />
         <VideoPlayerPlay>{({ playing }) => (playing ? <PauseIcon /> : <PlayIcon />)}</VideoPlayerPlay>
         <VideoPlayerTime />
-        <VideoPlayerMute>{({ muted }) => (muted ? <MutedIcon /> : <VolumeIcon />)}</VideoPlayerMute>
+        <VideoPlayerMute />
         <VideoPlayerVolume />
         <VideoPlayerQualityMenu />
         <VideoPlayerSpeedMenu />
         <VideoPlayerCaptionsMenu />
-        <VideoPlayerFullscreen>{({ fullscreen }) => (fullscreen ? <ShrinkIcon /> : <ExpandIcon />)}</VideoPlayerFullscreen>
+        <VideoPlayerFullscreen />
       </VideoPlayerControls>
     </VideoPlayer>
   );
@@ -59,8 +60,8 @@ function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
 `captions`, `defaultCaption`, `playbackRates`, `storyboard`, `metrics`, `labels`, `onError`, `onEnded` and
 `onProgress`, the volume, mute, speed and captions as state of the app's own (see below), and a `controller` (see
-Drive It From Outside). Each button is named for
-screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's
+Drive It From Outside). Each button is named for screen readers from `labels` ("Play" or "Pause", "Mute" or
+"Unmute"…), so an icon is all it shows: its own, or yours as `children`, like the play button above. A menu's
 button is named after the menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice
 ("1.5x", "Auto"), or a captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
 
@@ -69,10 +70,11 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayer` | `div`, a named group that takes focus; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-idle`, `data-muted`, `data-captions`, `data-fullscreen`, `data-error` |
 | `VideoPlayerVideo` | `video`; a click plays or pauses | `video-player-video` | |
 | `VideoPlayerCaption` | `div` with the cue showing, as plain text; rendered only while one is | `video-player-caption` | |
+| `VideoPlayerBigPlay` | `button` over the video, rendered until the source first plays (again for each new `src`); for the pointer, so out of the tab order and hidden from screen readers, and a press hands the focus to the player | `video-player-big-play` | |
 | `VideoPlayerControls` | `div`, a named group | `video-player-controls` | `data-idle` |
-| `VideoPlayerPlay` | `button` | `video-player-play` | `data-playing` |
-| `VideoPlayerMute` | `button` | `video-player-mute` | `data-muted`, also at volume 0 |
-| `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
+| `VideoPlayerPlay` | `button`: a play or pause icon | `video-player-play` | `data-playing` |
+| `VideoPlayerMute` | `button`: a speaker icon, crossed out while silent | `video-player-mute` | `data-muted`, also at volume 0 |
+| `VideoPlayerFullscreen` | `button`: an expand or shrink icon | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
 | `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) and the storyboard preview; a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
 | `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | |

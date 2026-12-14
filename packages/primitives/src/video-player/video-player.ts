@@ -210,6 +210,17 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				"data-playing": flag(state.playing),
 			}),
 		}),
+		// Over the video until the source first plays: a wide target for the pointer. The controls' play button is the
+		// one keyboards and screen readers use, so this one is out of both, and hands the focus to the player.
+		"big-play": slot({
+			present: (state) => !state.started,
+			press: ({ api }) => {
+				api.internal.focus();
+				// A play the browser refuses leaves the video paused, which the state already shows.
+				api.play()?.catch(ignore);
+			},
+			attrs: () => ({ type: "button", tabindex: "-1", "aria-hidden": "true" }),
+		}),
 		mute: slot<object, { muted: boolean }>({
 			press: ({ api }, event) => api.toggleMuted({ reason: "press", event }),
 			state: (state) => ({ muted: isSilent(state) }),

@@ -72,6 +72,8 @@ export function createSourceLoading(context: Context, { video, onLoad, onEngine 
 		// say so (the controls show again), and its renditions, choice of one and error belong to it.
 		store.set({
 			playing: false,
+			// A source reloaded with new credentials picks up where it was; any other load starts it over.
+			...(resume ? {} : { started: false }),
 			idle: false,
 			currentTime: resume?.time ?? 0,
 			scrub: null,

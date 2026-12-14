@@ -7,7 +7,7 @@
 // screen readers work out of the box. Volume, mute, speed and captions take `<key>`, `default<Key>` and
 // `on<Key>Change`, like any ui-sdk component's controlled state.
 
-import { memo, useState } from "react";
+import { memo } from "react";
 import {
 	formatTime,
 	type ScrubGesture,
@@ -91,24 +91,44 @@ function VideoPlayer({
 		onEnded,
 		onProgress,
 	});
-	const content = children ?? (({ playing }: VideoPlayerState) => <DefaultLayout src={src} playing={playing} />);
+	const content = children ?? <DefaultLayout />;
 	const root = usePart(handle, "root", {}, { ...props, children: content }, "div");
 	return <PlayerApi.Provider value={handle.api}>{root}</PlayerApi.Provider>;
 }
 
-const {
-	Video: VideoPlayerVideo,
-	Controls: VideoPlayerControls,
-	Play: VideoPlayerPlay,
-	Mute: VideoPlayerMute,
-	Fullscreen: VideoPlayerFullscreen,
-} = createParts(videoPlayer, {
+const { Video: VideoPlayerVideo, Controls: VideoPlayerControls } = createParts(videoPlayer, {
 	video: "video",
 	controls: "div",
-	play: "button",
-	mute: "button",
-	fullscreen: "button",
 });
+
+// The buttons are named for screen readers from `labels`, so an icon is all they show; `children` replace it.
+
+/** Plays or pauses: a play or pause icon. */
+function VideoPlayerPlay({ children, ...props }: PartProps<"button", { playing: boolean }>) {
+	const content = children ?? (({ playing }: { playing: boolean }) => (playing ? <PauseIcon /> : <PlayIcon />));
+	return usePart(videoPlayer, "play", {}, { ...props, children: content }, "button");
+}
+
+/**
+ * A wide play button over the video, rendered until the source first plays. It's for the pointer: out of the tab
+ * order and hidden from screen readers, which use `VideoPlayerPlay`; a press hands the focus to the player.
+ */
+function VideoPlayerBigPlay({ children, ...props }: PartProps<"button">) {
+	return usePart(videoPlayer, "big-play", {}, { ...props, children: children ?? <PlayIcon /> }, "button");
+}
+
+/** Mutes or unmutes: a speaker icon, crossed out while silent. */
+function VideoPlayerMute({ children, ...props }: PartProps<"button", { muted: boolean }>) {
+	const content = children ?? (({ muted }: { muted: boolean }) => (muted ? <MutedIcon /> : <VolumeIcon />));
+	return usePart(videoPlayer, "mute", {}, { ...props, children: content }, "button");
+}
+
+/** Enters or leaves fullscreen: an expand or shrink icon. */
+function VideoPlayerFullscreen({ children, ...props }: PartProps<"button", { fullscreen: boolean }>) {
+	const content =
+		children ?? (({ fullscreen }: { fullscreen: boolean }) => (fullscreen ? <ShrinkIcon /> : <ExpandIcon />));
+	return usePart(videoPlayer, "fullscreen", {}, { ...props, children: content }, "button");
+}
 
 /** The cue showing now, as plain text; rendered only while one is. `children` as a function of `{ text }` replaces it. */
 function VideoPlayerCaption({ children, ...props }: PartProps<"div", { text: string }>) {
@@ -237,36 +257,24 @@ function VideoPlayerVolume({ children, ...props }: PartProps<"div", VolumeState>
 	return usePart(videoPlayer, "volume", {}, { ...props, children: content }, "div");
 }
 
-// The whole player, as a childless root shows it. Rendered again only as it plays or pauses: the parts follow the rest
-// of the player's state themselves.
-const DefaultLayout = memo(function DefaultLayout({ src, playing }: { src?: string; playing: boolean }) {
-	// The source that last played: the big play button shows until each one does, wherever `initialTime` starts it.
-	const [playedSrc, setPlayedSrc] = useState<string | undefined | null>(null);
-	if (playing && playedSrc !== src) setPlayedSrc(src);
-	const isBeforeStart = !playing && playedSrc !== src;
+// The whole player, as a childless root shows it. Memoized without props: the parts follow the player's state themselves.
+const DefaultLayout = memo(function DefaultLayout() {
 	return (
 		<>
 			<VideoPlayerVideo />
 			<VideoPlayerCaption />
-			{/* A wider target for the pointer; the controls' own Play is the one keyboards and screen readers use. */}
-			{isBeforeStart && (
-				<VideoPlayerPlay data-name="video-player-big-play" tabIndex={-1} aria-hidden="true">
-					<PlayIcon />
-				</VideoPlayerPlay>
-			)}
+			<VideoPlayerBigPlay />
 			<VideoPlayerControls>
 				<VideoPlayerSeek />
-				<VideoPlayerPlay>{({ playing }) => (playing ? <PauseIcon /> : <PlayIcon />)}</VideoPlayerPlay>
+				<VideoPlayerPlay />
 				<VideoPlayerTime />
-				<VideoPlayerMute>{({ muted }) => (muted ? <MutedIcon /> : <VolumeIcon />)}</VideoPlayerMute>
+				<VideoPlayerMute />
 				<VideoPlayerVolume />
 				<span data-name="video-player-spacer" />
 				<VideoPlayerQualityMenu />
 				<VideoPlayerSpeedMenu />
 				<VideoPlayerCaptionsMenu />
-				<VideoPlayerFullscreen>
-					{({ fullscreen }) => (fullscreen ? <ShrinkIcon /> : <ExpandIcon />)}
-				</VideoPlayerFullscreen>
+				<VideoPlayerFullscreen />
 			</VideoPlayerControls>
 		</>
 	);
@@ -285,6 +293,7 @@ export {
 } from "@devultur/primitives";
 export {
 	VideoPlayer,
+	VideoPlayerBigPlay,
 	VideoPlayerCaption,
 	VideoPlayerCaptionsMenu,
 	VideoPlayerControls,

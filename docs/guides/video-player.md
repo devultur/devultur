@@ -10,7 +10,8 @@ plays. Import its look once, at the top of your global stylesheet:
 @import "@devultur/react/styles.css";
 ```
 
-With Tailwind CSS v4, name the layers' order first: `@layer theme, base, ui-sdk, devultur, components, utilities;`.
+An app that depends on `@devultur/convex` alone, whose `<Preview>` plays videos in this player, imports
+`@devultur/convex/styles.css` instead. With Tailwind CSS v4, name the layers' order first: `@layer theme, base, ui-sdk, devultur, components, utilities;`.
 
 ```tsx
 import { VideoPlayer } from "@devultur/react";

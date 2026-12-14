@@ -244,6 +244,11 @@
 		& > * {
 			grid-area: 1 / 1;
 		}
+
+		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. */
+		& > :not([data-slot="video-player-video"]) {
+			position: relative;
+		}
 	}
 
 	[data-slot="video-player-video"] {
@@ -302,6 +307,31 @@
 		}
 	}
 
+	/* Over the middle of the video, and of the controls a small player wraps, until the source first plays. */
+	[data-slot="video-player-big-play"] {
+		z-index: 1;
+		display: grid;
+		place-self: center;
+		place-items: center;
+		width: var(--dvltr-big-play-size, 4rem);
+		height: var(--dvltr-big-play-size, 4rem);
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: oklch(0 0 0 / 0.6);
+		color: inherit;
+		cursor: pointer;
+
+		&:hover {
+			background: oklch(0 0 0 / 0.75);
+		}
+
+		& > svg {
+			width: 45%;
+			height: 45%;
+		}
+	}
+
 	:is(
 		[data-slot="video-player-play"],
 		[data-slot="video-player-mute"],
@@ -329,36 +359,20 @@
 			outline-offset: 2px;
 		}
 
-		/* An icon, as the player's own layout puts in each. */
+		/* Their icons. */
 		& > svg {
 			width: 1.25rem;
 			height: 1.25rem;
 		}
 	}
 
-	/* The player's own layout: the menus and fullscreen at the end of the row. */
+	/* The player's own layout: the menus and fullscreen at the end of the row, and of the next one when they wrap. */
 	[data-name="video-player-spacer"] {
 		flex: 1;
 	}
 
-	/* Over the middle of the video until it first plays. Its selector outweighs the buttons' rule above. */
-	[data-slot="video-player"] > [data-slot="video-player-play"][data-name="video-player-big-play"] {
-		place-self: center;
-		width: var(--dvltr-big-play-size, 4rem);
-		min-width: 0;
-		height: var(--dvltr-big-play-size, 4rem);
-		padding: 0;
-		border-radius: 50%;
-		background: oklch(0 0 0 / 0.6);
-
-		&:hover {
-			background: oklch(0 0 0 / 0.75);
-		}
-
-		& svg {
-			width: 45%;
-			height: 45%;
-		}
+	[data-slot="video-player-controls"]:has(> [data-name="video-player-spacer"]) {
+		justify-content: flex-end;
 	}
 
 	[data-slot="video-player-time"] {

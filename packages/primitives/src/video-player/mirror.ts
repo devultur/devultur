@@ -70,7 +70,7 @@ export function createVideoMirror(mirror: MirrorOptions) {
 		};
 		const handlers: Record<string, () => void> = {
 			play: () => {
-				store.set({ playing: true });
+				store.set({ playing: true, started: true });
 				onPlay();
 			},
 			// Frames are coming again: a lesser error is over. A stopped source's stays: what plays is its buffer.

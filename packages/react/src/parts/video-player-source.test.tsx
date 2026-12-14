@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createVideoPlayerController,
 	VideoPlayer,
+	VideoPlayerBigPlay,
 	VideoPlayerQualityMenu,
 	VideoPlayerVideo,
 	VideoPlayerVolume,
@@ -154,6 +155,28 @@ describe("video player sources", () => {
 
 		expect(video.currentTime).toBe(42);
 		expect(player().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("keeps the big play button away when a played source loads again with new credentials", async () => {
+		const tree = (token: string) => (
+			<VideoPlayer src={PLAYLIST} token={token}>
+				<VideoPlayerVideo />
+				<VideoPlayerBigPlay />
+			</VideoPlayer>
+		);
+		const view = render(tree("first-token"));
+		await vi.waitFor(() => expect(engines.length).toBeGreaterThan(0));
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.dispatchEvent(new Event("play"));
+			video.dispatchEvent(new Event("pause"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+
+		view.rerender(tree("refreshed-token"));
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+
+		expect(view.container.querySelector('[data-slot="video-player-big-play"]')).toBeNull();
 	});
 
 	it("loads a source again with a token that arrived before its refusal did", async () => {
