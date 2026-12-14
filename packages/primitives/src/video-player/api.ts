@@ -4,6 +4,7 @@ import { createFocusRecovery, type FocusRecovery, type PrimitiveContext } from "
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
 import { createCaptionControl } from "./caption-control";
+import { trackControlsReach } from "./controls-reach";
 import { createIdleTimer } from "./idle";
 import { createMetricsControl } from "./metrics";
 import { createVideoMirror } from "./mirror";
@@ -55,6 +56,8 @@ export interface VideoPlayerApi {
 	internal: {
 		attachVideo: (video: HTMLVideoElement) => () => void;
 		attachRoot: (root: HTMLElement) => () => void;
+		/** Writes how far the controls reach up the player, for the big play button and the caption to keep above. */
+		attachControls: (controls: HTMLElement) => () => void;
 		/** Something moved over or inside the player: show the controls again. */
 		wake: () => void;
 		/** The pointer left: while playing, hide them now. */
@@ -269,6 +272,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 					if (root === element) root = null;
 				};
 			},
+			attachControls: (controls) => trackControlsReach(controls, () => root),
 			wake: idle.wake,
 			sleep: idle.sleep,
 			focus: () => root?.focus(pointerFocus),

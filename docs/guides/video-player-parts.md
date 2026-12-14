@@ -10,6 +10,10 @@ it's the same component that `@devultur/react` exports. Give it children and the
 the parts below, in the order and with the content you want, among elements of your own. Size the root with CSS, like
 `aspect-ratio: 16 / 9`.
 
+The stylesheet lays `VideoPlayerCaption` over the video, clear of the controls, and lowers it while they're hidden. In
+an element of your own, it stays in that element's flow: put `VideoPlayerControls` after it in the same element, not
+each in an element of its own, and it sits on them.
+
 ## Put It Together
 
 ```tsx
@@ -226,7 +230,9 @@ From the lightest touch to the most control:
    is its `menu-trigger`, and its popup is `[data-name="video-player-menu"]`, with `menu-radio-item` and
    `menu-item-indicator` inside. `data-idle` stays on while a menu is open or the keyboard is in the controls (the
    stylesheet keeps them visible then), so a rule of your own on it needs the same guard:
-   `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`.
+   `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`. The player writes how far the
+   controls reach up from its bottom edge, without their top padding, as `--dvltr-controls-reach` on the root: the big
+   play button and the caption keep above it, however many rows the controls wrap to.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 

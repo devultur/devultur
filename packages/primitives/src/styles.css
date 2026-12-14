@@ -307,12 +307,14 @@
 
 	/*
 	 * In the player's own cell, out of its size, so a long cue doesn't make it taller. Its area runs from the top to
-	 * above the controls: a cue taller than that starts at the top and runs over the controls, not off the player. In a
-	 * layout's own wrapper, it stays in the wrapper's flow, above what follows it.
+	 * above the controls, however many rows they wrap to (the player writes their reach): a cue taller than that starts
+	 * at the top and runs over the controls, drawn over them, not off the player. In a layout's own wrapper, it stays in
+	 * the wrapper's flow, above what follows it.
 	 */
 	[data-slot="video-player"] > [data-slot="video-player-caption"] {
 		position: absolute;
-		inset: 0.5rem 0 5rem;
+		z-index: 1;
+		inset: 0.5rem 0 calc(var(--dvltr-controls-reach, 4.5rem) + 0.5rem);
 		align-self: safe end;
 		margin-bottom: 0;
 	}
@@ -370,6 +372,14 @@
 		}
 	}
 
+	/* The player's own: over the middle of the video above the controls, however many rows they wrap to (the player
+	   writes their reach), and out of its size. On a phone the controls would cross it, and a tap on it would seek. */
+	[data-slot="video-player"] > [data-slot="video-player-big-play"] {
+		position: absolute;
+		inset: 0 0 var(--dvltr-controls-reach, 0px);
+		align-self: safe center;
+	}
+
 	:is(
 		[data-slot="video-player-play"],
 		[data-slot="video-player-mute"],
@@ -424,14 +434,6 @@
 		flex: 1 0 100%;
 	}
 
-	/* Above the big play button, where a small player wraps the controls under it, and so is its preview: only while
-	   the button is there, before the video starts, so a layout's own overlay after the controls covers the bar once
-	   it plays, even one holding a player of its own. */
-	[data-slot="video-player"]:not([data-started]):has([data-slot="video-player-big-play"])
-		[data-slot="video-player-seek"] {
-		z-index: 2;
-	}
-
 	/* The storyboard frame under the pointer: the player writes its sprite, crop and place as --dvltr-preview-*. */
 	[data-slot="video-player-seek-preview"] {
 		position: absolute;
@@ -458,6 +460,14 @@
 			background: var(--dvltr-preview-image) var(--dvltr-preview-position) no-repeat;
 			box-shadow: 0 0 0 1px oklch(0.985 0 0 / 0.4);
 		}
+	}
+
+	/* The storyboard preview above the big play button it can rise to: only while the button is there, before the video
+	   starts, so a layout's own overlay after the controls covers it once it plays, even one holding a player of its
+	   own. The seek bar itself stays under the button, which keeps above it, except in a player too small for both. */
+	[data-slot="video-player"]:not([data-started]):has([data-slot="video-player-big-play"])
+		[data-slot="video-player-seek-preview"] {
+		z-index: 2;
 	}
 
 	[data-slot="video-player-volume"] {
