@@ -234,12 +234,15 @@
 		}
 	}
 
+	/* Busy only after 150ms, and for at least 300ms, as ui-sdk's buttons: a quick bake never flickers. */
 	[data-slot="image-cropper-confirm"] {
 		font-weight: 600;
+		transition: opacity 0s linear 0.3s;
 
 		&[data-pending] {
 			cursor: progress;
 			opacity: 0.7;
+			transition-delay: 0.15s;
 		}
 	}
 

@@ -95,12 +95,12 @@ give it as children, like ui-sdk's Rotate and Flip.
   background, so a transparent PNG stays transparent, and a circle keeps its corners clear (JPEG fills them black).
 - **Too small.** The root's `minWidth` keeps the selection at least that many image pixels wide. An image narrower
   than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up.
-- **Busy.** The button is disabled until the image loads, and while it bakes it has `data-pending` and `aria-busy`,
-  keeping focus. A second press then does nothing. `onCrop` isn't waited for: an upload it starts shows its own
-  progress.
-- **Failed.** A bake that fails, like an image the browser can't decode, goes to `onError`, and the button has
-  `data-error` until the next bake or another image. Without `onError`, as with ui-sdk's own buttons, the error
-  stays there, and in development the console says so.
+- **Busy.** The button is disabled until the image loads. While it bakes, and while a Promise `onCrop` returns
+  runs, like the upload's, it has `data-pending` and `aria-busy`, keeping focus, as a ui-sdk Button's action does. A
+  second press then does nothing, so the same crop isn't uploaded twice.
+- **Failed.** A confirm that fails, a bake the browser can't decode or an `onCrop` that throws or rejects, goes to
+  `onError`, and the button has `data-error` until the next press or another image. Without `onError`, as with
+  ui-sdk's own buttons, the error stays there, and in development the console says so.
 - **Another image.** Showing another image while it bakes drops that bake: neither `onCrop` nor `onError` hears of
   it, and the button can bake the new image right away.
 - **Gone.** A bake that ends once the button left the page, like a dialog closed meanwhile, calls neither `onCrop`
@@ -132,7 +132,8 @@ viewport, so set it there:
 }
 ```
 
-It changes the stage where the column's width sets its height, not `--dvltr-crop-max-height`, like on a phone.
+That only shows on a stage narrow enough that its width sets its height, not `--dvltr-crop-max-height`, like on a
+phone. A very wide image then makes a thin stage, so give the viewport a `min-height` too.
 
 Then style the parts:
 
@@ -169,16 +170,18 @@ const [save] = useState(() => createImageCropperConfirmController());
 const cover = await save.confirm();
 ```
 
-`confirm()` returns the file, or null when there's nothing to bake yet, a bake is running, it's disabled, the crop
-was turned down, the bake failed and `onError` took it, or the cropper got another image while it baked. Without `onError`, a failed bake rejects it. Before the
-button is on the page, and once it's gone, it returns undefined.
+`confirm()` returns the file once `onCrop` is done with it, or null when there's nothing to bake yet, it's already
+confirming, it's disabled, the crop was turned down, the confirm failed and `onError` took it, or the cropper got
+another image while it baked. Without `onError`, a failed confirm rejects it. Before the button is on the page, and
+once it's gone, it returns undefined.
 
 ## Let an Agent Use It
 
 With ui-sdk's agent bridge (`createAgent()` from `@devultur/react/agent`), `agent.snapshot()` lists the cropper, named
 by its `aria-label`, with its `crop`, and the confirm button, named by its text, which offers `confirm` once there's a
-crop. An agent can `setCrop`, `rotate`, `flip` and `setZoom` on the cropper, then `confirm`. The bridge waits for the bake, as for
-ui-sdk's own pending work, and a failed one fails the step with its error:
+crop. An agent can `setCrop`, `rotate`, `flip` and `setZoom` on the cropper, then `confirm`. The bridge waits for the
+bake and for a Promise `onCrop` returns, as for ui-sdk's own pending work, and a failed confirm fails the step with its
+error:
 
 ```ts
 await agent.act({
@@ -192,14 +195,15 @@ await agent.act({
 ## In Spanish
 
 The cropper's parts speak English by default. Name them with `aria-label`, say what the selection and the handles
-are with `aria-roledescription`, tell their size with `aria-valuetext`, built from the crop `onCropChange` hands you,
-and name the buttons with their text:
+are with `aria-roledescription`, tell their size with `aria-valuetext`, built from the crop `onCropCommit` hands you
+once the image loads and after each move, and name the buttons with their text:
 
 ```tsx
 const [crop, setCrop] = useState<ImageCrop>();
+// onCropCommit, not onCropChange: once per move, not per step of a drag.
 const size = crop && `${crop.width} por ${crop.height} píxeles`;
 
-<ImageCropper aria-label="Foto de portada" src={file} aspectRatio={16 / 9} onCropChange={setCrop}>
+<ImageCropper aria-label="Foto de portada" src={file} aspectRatio={16 / 9} onCropCommit={setCrop}>
   <ImageCropperViewport>
     <ImageCropperImage alt="Tu foto de portada" />
     <ImageCropperSelection

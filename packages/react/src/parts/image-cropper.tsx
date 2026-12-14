@@ -114,8 +114,8 @@ type ImageCropperConfirmProps = ConfirmNamed &
 /**
  * Bakes the crop into a file for `onCrop`: the image turned as its EXIF says, cut to the crop, turned, flipped and
  * capped at `maxWidth` (2048 by default), in `outputFormat` (WebP by default). A circle crop keeps its corners clear.
- * Disabled until the image loads, and busy (`data-pending`, `aria-busy`) while it bakes. Goes inside this package's
- * `ImageCropper`, not ui-sdk's.
+ * Disabled until the image loads, and busy (`data-pending`, `aria-busy`) while it bakes and while a Promise `onCrop`
+ * returns, like an upload's, runs. Goes inside this package's `ImageCropper`, not ui-sdk's.
  */
 function ImageCropperConfirm({
 	outputFormat,
