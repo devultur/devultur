@@ -248,8 +248,8 @@
 		}
 
 		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. A popup
-		   composed in the player (a ui-sdk dialog's content) keeps its own position. */
-		& > :not([data-slot="video-player-video"], [popover]) {
+		   composed in the player (a ui-sdk dialog's content, a <dialog>) keeps its own position. */
+		& > :not([data-slot="video-player-video"], [popover], dialog) {
 			position: relative;
 		}
 	}
@@ -391,7 +391,7 @@
 
 	/* Above the big play button, where a small player wraps the controls under it, and so is its preview: only while
 	   the button is there, so a layout's own overlay after the controls still covers the bar. */
-	[data-slot="video-player"]:has(> [data-slot="video-player-big-play"]) [data-slot="video-player-seek"] {
+	[data-slot="video-player"]:has([data-slot="video-player-big-play"]) [data-slot="video-player-seek"] {
 		z-index: 2;
 	}
 
@@ -428,9 +428,11 @@
 	}
 
 	:is([data-slot="video-player-seek"], [data-slot="video-player-volume"]) {
+		/* Sized by the part around it, against ui-sdk's web.css minimum, which would push past the volume's box. */
 		[data-slot="slider"] {
 			display: flex;
 			width: 100%;
+			min-width: 0;
 		}
 
 		[data-slot="slider-control"] {
@@ -466,6 +468,7 @@
 		[data-slot="slider-thumb"] {
 			width: var(--dvltr-thumb-size);
 			height: var(--dvltr-thumb-size);
+			border: 0;
 			border-radius: 50%;
 			/* Unset, the thumb follows the accent of the player it's in. */
 			background: var(--dvltr-thumb, var(--dvltr-accent));
