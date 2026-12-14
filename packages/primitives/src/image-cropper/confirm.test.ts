@@ -382,7 +382,7 @@ describe("image cropper confirm", () => {
 
 			await expect(confirming).resolves.toBeNull();
 			expect(onCrop).not.toHaveBeenCalled();
-			expect(view.state).toMatchObject({ pending: false, showsError: false });
+			expect(view.state).toMatchObject({ pending: false, errorShown: false });
 			expect(view.state.error?.message).toContain("left the page");
 		} finally {
 			view.unmount();
