@@ -48,9 +48,15 @@ function CoverPhoto({ file, onDone }: { file: File; onDone: (cover: File) => voi
 ```
 
 `src` takes a file, shown through an object URL the root lets go of once the file changes or the cropper leaves, or a
-URL, like the photo someone has now: `src={picked ?? photoUrl}`. What shows is what the confirm bakes. A URL is read
-as an `<img>`, so its server has to allow it (CORS). Raster images and SVG work. Give an SVG its own `width` and
-`height`: without them browsers make it 300 by 150, and Firefox bakes it blank.
+URL, like the photo someone has now: `src={picked ?? photoUrl}`. What shows is what the confirm bakes. Raster images
+and SVG work; give an SVG its own `width` and `height`, or browsers make it 300 by 150.
+
+The confirm reads a URL as an `<img>`, so its server has to allow it (CORS). Load the shown image the same way, or
+Chromium may bake from a copy it cached without CORS and fail:
+
+```tsx
+<ImageCropperImage alt="Your photo" crossOrigin="anonymous" />
+```
 
 For an avatar, set `mode="frame"`: the selection stays put and as large as it fits, and the image pans under it with a
 drag and zooms with the wheel, a pinch or `ImageCropperZoom`. Handles don't show in a frame.
@@ -91,8 +97,10 @@ give it as children, like ui-sdk's Rotate and Flip.
 - **Busy.** The button is disabled until the image loads, and while it bakes it has `data-pending` and `aria-busy`,
   keeping focus. A second press then does nothing.
 - **Failed.** A bake that fails, like an image the browser can't decode, goes to `onError`, and the button has
-  `data-error` until the next one. Without `onError`, it's reported as the page's uncaught errors.
-- **Gone.** A bake that ends once the button left the page, like a dialog closed meanwhile, doesn't call `onCrop`.
+  `data-error` until the next one. Without `onError`, as with ui-sdk's own buttons, the error stays there and the
+  console says so.
+- **Gone.** A bake that ends once the button left the page, like a dialog closed meanwhile, calls neither `onCrop`
+  nor `onError`; `confirm()` still settles with the file or the error.
 
 `bakeCroppedImage(file, crop, options)`, from `@devultur/react` or `@devultur/primitives`, bakes a crop you got
 elsewhere, like from `onCropCommit`.
@@ -106,10 +114,20 @@ Import the default look once, in your global stylesheet:
 ```
 
 It takes the page's text color. The viewport is a stage of a set ratio, `--dvltr-crop-aspect-ratio` (4 / 3 for a box,
-square for a frame), so it holds still as the image turns, and ui-sdk fits the image in it. Where the image isn't turned, it can
-fit the image instead: `--dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio)`. `--dvltr-crop-max-height` caps
-it (32rem by default), `--dvltr-crop-shade` dims the image outside the selection, and `--dvltr-crop-line` draws the
-selection's edge, the grid and the handles. Then style the parts:
+square for a frame), so it holds still as the image turns, and ui-sdk fits the image in it. `--dvltr-crop-max-height`
+caps it (32rem by default), `--dvltr-crop-shade` dims the image outside the selection, and `--dvltr-crop-line` draws
+the selection's edge, the grid and the handles.
+
+Where the image isn't turned, the stage can fit the image instead. ui-sdk puts the image's ratio on the viewport, so set
+it there:
+
+```css
+[data-slot="image-cropper-viewport"] {
+  --dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio);
+}
+```
+
+Then style the parts:
 
 | Part | Selector | State |
 | --- | --- | --- |
@@ -123,7 +141,8 @@ selection's edge, the grid and the handles. Then style the parts:
 | Rotate, flip | `[data-slot="image-cropper-rotate"]`, `[data-slot="image-cropper-flip"]` | `data-direction` on flip |
 | Confirm | `[data-slot="image-cropper-confirm"]` | `data-pending`, `data-error`, `data-disabled` |
 
-Every part takes `className`, `style` and `render`, like ui-sdk's.
+Every part takes `className`, `style` and `render`, like ui-sdk's. The confirm is a `<button>`: `render` can make it
+your own button component, not a link.
 
 ## Drive It From Outside
 
@@ -181,4 +200,5 @@ The cropper's parts are named in English by default. Name them with `aria-label`
 </ImageCropper>
 ```
 
-What a screen reader hears of the selection's size and place ("800 by 450 pixels, at 80, 120") stays English.
+What a screen reader hears of the selection's size and place ("800 by 450 pixels, at 80, 120"), and what the selection
+and handles say they are ("crop area", "resize handle"), stays English.

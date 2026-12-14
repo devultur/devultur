@@ -51,12 +51,16 @@ describe("bakeCroppedImage", () => {
 		expect(cropImage).toHaveBeenCalledWith("https://cdn.example.com/a.jpg", expect.anything(), expect.anything());
 	});
 
-	it("reads an SVG as an <img>, which no bitmap decodes, names it after the file, and lets its URL go", async () => {
+	it.each([
+		"image/svg+xml",
+		"image/svg+xml;charset=utf-8",
+		"IMAGE/SVG+XML",
+	])("reads an SVG (%s) as an <img>, which no bitmap decodes, names it after the file, and lets its URL go", async (type) => {
 		const createObjectURL = vi.fn(() => "blob:logo");
 		const revokeObjectURL = vi.fn();
 		vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL, revokeObjectURL }));
 		vi.mocked(cropImage).mockResolvedValue(written("image.png", "image/png"));
-		const logo = new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" });
+		const logo = new File(["<svg/>"], "logo.svg", { type });
 		const file = await bakeCroppedImage(logo, { x: 0, y: 0, width: 300, height: 300 });
 
 		expect(cropImage).toHaveBeenCalledWith("blob:logo", expect.anything(), expect.anything());

@@ -202,6 +202,20 @@ describe("the image cropper parts", () => {
 		expect(errors.map((error) => error.message)).toEqual(["decode failed"]);
 		expect(confirmButton().hasAttribute("data-error")).toBe(true);
 
+		// Another image: the error was the first one's.
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		view.rerender(
+			<ImageCropper aria-label="Cover photo" src={other}>
+				<ImageCropperViewport>
+					<ImageCropperImage alt="Your cover photo" />
+					<ImageCropperSelection />
+				</ImageCropperViewport>
+				<ImageCropperConfirm onError={(error: Error) => errors.push(error)}>Save cover</ImageCropperConfirm>
+			</ImageCropper>,
+		);
+		await settle();
+		expect(confirmButton().hasAttribute("data-error")).toBe(false);
+
 		view.rerender(
 			<ImageCropper aria-label="Cover photo" src={photo}>
 				<ImageCropperViewport>

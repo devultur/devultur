@@ -24,7 +24,9 @@ type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 type ImageCropperProps = Omit<CropperRootProps, "src"> & {
 	/**
 	 * The image to crop: the file someone picked, or a URL, like the photo someone has now. The root shows it, and the
-	 * confirm bakes what it shows. A URL is read as an `<img>`, so its server has to allow it (CORS).
+	 * confirm bakes what it shows. A URL is read as an `<img>`, so its server has to allow it (CORS); load the shown
+	 * one the same way, with `<ImageCropperImage crossOrigin="anonymous">`, or Chromium may bake from a copy it cached
+	 * without CORS.
 	 */
 	src?: string | Blob | null;
 };
@@ -105,7 +107,9 @@ type ConfirmNamed = Pick<
 	children: PartProps<"button", ImageCropperConfirmState>["children"];
 };
 
-type ImageCropperConfirmProps = ConfirmNamed & Omit<PartProps<"button", ImageCropperConfirmState>, keyof ConfirmNamed>;
+// No `type`: it's always a plain button, as ui-sdk's Button is.
+type ImageCropperConfirmProps = ConfirmNamed &
+	Omit<PartProps<"button", ImageCropperConfirmState>, keyof ConfirmNamed | "type">;
 
 /**
  * Bakes the crop into a file for `onCrop`: the image turned as its EXIF says, cut to the crop, turned, flipped and
@@ -132,8 +136,7 @@ function ImageCropperConfirm({
 	const handle = usePrimitive(imageCropperConfirm, {
 		source: cropping.source,
 		getCrop: cropping.getCrop,
-		ready: cropping.isReady,
-		disabled: cropping.isDisabled || Boolean(disabled),
+		disabled: !cropping.isReady || cropping.isDisabled || Boolean(disabled),
 		minWidth: cropping.minWidth,
 		shape: cropping.shape,
 		outputFormat,
@@ -159,6 +162,7 @@ export {
 export {
 	createImageCropperController,
 	type ImageCrop,
+	type ImageCropperApi,
 	type ImageCropperChangeOptions,
 	type ImageCropperController,
 	type ImageCropperCropChangeDetails,
@@ -174,6 +178,8 @@ export {
 	type ImageCropperHandleState,
 	ImageCropperImage,
 	type ImageCropperMode,
+	type ImageCropperOptions,
+	type ImageCropperPrimitive,
 	ImageCropperRotate,
 	ImageCropperSelection,
 	type ImageCropperShape,
