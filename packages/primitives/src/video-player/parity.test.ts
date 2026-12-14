@@ -49,7 +49,7 @@ describe("captions", () => {
 		const requests = stubVttFetch();
 		const { view } = mountPlayer({ token: "viewer-token", sessionSecret: "session-secret" });
 		try {
-			view.api.setCaptions("en");
+			view.api.setCaption("en");
 			await view.settle();
 
 			expect(requests).toEqual([
@@ -84,7 +84,7 @@ describe("captions", () => {
 	it("refuses a locale it doesn't offer, naming the ones it does", () => {
 		const { view } = mountPlayer();
 		try {
-			expect(() => view.api.setCaptions("fr")).toThrow(
+			expect(() => view.api.setCaption("fr")).toThrow(
 				'No captions "fr". Captions: es (Español), en (English); null hides them.',
 			);
 		} finally {

@@ -107,7 +107,7 @@ const [player] = useState(() => createVideoPlayerController());
 ```
 
 The controller has `play`, `pause`, `togglePlay`, `seek`, `setVolume`, `setMuted`, `toggleMuted`, `setPlaybackRate`,
-`setQuality`, `setCaptions`, `toggleCaptions`, `setFullscreen`, `toggleFullscreen`, `getState()`, `subscribe` and
+`setQuality`, `setCaption`, `toggleCaptions`, `setFullscreen`, `toggleFullscreen`, `getState()`, `subscribe` and
 `cuesFor`. See [Drive It From Outside](../../guides/video-player-parts.md#drive-it-from-outside).
 
 ## See also

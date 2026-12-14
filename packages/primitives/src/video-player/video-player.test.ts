@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createAgent } from "@ui-sdk/core/agent";
 import { checkServer, mount } from "@ui-sdk/core/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMetadata, stubMediaPlayback } from "./jsdom-media";
 import { createVideoPlayerController, type VideoPlayerOptions, videoPlayer } from "./video-player";
 
@@ -29,6 +29,7 @@ describe("videoPlayer", () => {
 		try {
 			expect(video.tagName).toBe("VIDEO");
 			expect(video.hasAttribute("playsinline")).toBe(true);
+			expect(video.getAttribute("tabindex")).toBe("-1");
 			expect(video.getAttribute("src")).toBe(SRC);
 			loadMetadata(video, 120);
 			video.currentTime = 30;
@@ -58,6 +59,31 @@ describe("videoPlayer", () => {
 			expect(view.state.playing).toBe(false);
 		} finally {
 			view.unmount();
+		}
+	});
+
+	// Its tracks are a list in its state, so the action that picks one is named after `caption`: ui-sdk's agent would
+	// take a `setCaptions` for a list setter and wrap the locale in an array.
+	it("lets an agent show and hide captions by locale", async () => {
+		vi.stubGlobal("fetch", async () => new Response("WEBVTT\n", { status: 200 }));
+		const agent = createAgent();
+		const { view } = mountPlayer({
+			captions: [
+				{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
+				{ locale: "en", label: "English", src: "https://cdn.example.com/en.vtt" },
+			],
+		});
+		try {
+			const shown = await agent.act({ steps: [{ ref: "Video player", action: "setCaption", args: ["es"] }] });
+			expect(shown).toMatchObject({ ok: true });
+			expect(view.state.caption).toBe("es");
+
+			const hidden = await agent.act({ steps: [{ ref: "Video player", action: "setCaption", args: [null] }] });
+			expect(hidden).toMatchObject({ ok: true });
+			expect(view.state.caption).toBeNull();
+		} finally {
+			view.unmount();
+			vi.unstubAllGlobals();
 		}
 	});
 

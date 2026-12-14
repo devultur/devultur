@@ -24,7 +24,7 @@ Removed, and what replaces them (the parts come from `@devultur/react/video-play
 | --- | --- |
 | `aspectRatio` | `style={{ aspectRatio: "16 / 9" }}` or CSS on the root |
 | `children` as a function of `VideoPlayerRenderProps` | the parts, or `children` as a function of `VideoPlayerState` |
-| `ref: VideoPlayerRef` | `controller={createVideoPlayerController()}`, with `toggleMute` as `toggleMuted`, `setCaption` as `setCaptions` and `state` as `getState()`; `setPlaybackRate`, `setQuality` and `setCaptions` throw for a speed, quality or locale the player doesn't offer; `ref` is the root `<div>` |
+| `ref: VideoPlayerRef` | `controller={createVideoPlayerController()}`, with `toggleMute` as `toggleMuted` and `state` as `getState()`; `setPlaybackRate`, `setQuality` and `setCaption` throw for a speed, quality or locale the player doesn't offer; `ref` is the root `<div>` |
 | `useVideoPlayer` | the parts and a controller |
 | `useStoryboard` | `loadStoryboard` |
 | `DefaultControls` | `VideoPlayer` without children, or `VideoPlayerControls` around the parts you pick |
