@@ -299,9 +299,9 @@
 		}
 	}
 
-	/* Right before the controls in a wrapper, it's above them already, and their top padding keeps it off the seek bar.
-	   It stays there while they're hidden, since they still hold their place in the flow. */
-	[data-slot="video-player-caption"]:has(+ [data-slot="video-player-controls"]) {
+	/* Before the controls in a wrapper, it's above them already, and their top padding keeps it off the seek bar. It
+	   stays there while they're hidden, since they still hold their place in the flow. */
+	[data-slot="video-player-caption"]:has(~ [data-slot="video-player-controls"]) {
 		margin-bottom: 0;
 	}
 
@@ -329,7 +329,8 @@
 			pointer-events: none;
 		}
 
-		& [data-slot="video-player-caption"]:not(:has(+ [data-slot="video-player-controls"])) {
+		/* `:where`, so the root's own caption below still wins. */
+		& [data-slot="video-player-caption"]:where(:not(:has(~ [data-slot="video-player-controls"]))) {
 			margin-bottom: 1.5rem;
 		}
 
