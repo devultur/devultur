@@ -224,6 +224,8 @@
 
 	[data-slot="video-player"] {
 		position: relative;
+		/* The parts' z-indexes stay within the player, under the page's own. */
+		isolation: isolate;
 		display: grid;
 		overflow: hidden;
 		border-radius: var(--dvltr-radius);
@@ -381,8 +383,10 @@
 	}
 
 	/* A row of its own; put it first among the controls to have it on top, in focus order too. */
+	/* Above the big play button too, where a small player wraps the controls under it, and so is its preview. */
 	[data-slot="video-player-seek"] {
 		position: relative;
+		z-index: 2;
 		flex: 1 0 100%;
 	}
 

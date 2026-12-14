@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoPlayer as RootVideoPlayer } from "../index";
-import { VideoPlayer } from "./video-player";
+import { createVideoPlayerController, VideoPlayer } from "./video-player";
 
 const SRC = "https://cdn.example.com/clip.mp4";
 const OTHER_SRC = "https://cdn.example.com/other.mp4";
@@ -122,6 +122,23 @@ describe("the video player's own layout", () => {
 		await act(settle);
 
 		expect(bigPlay(container)).toBeTruthy();
+	});
+
+	it("sends the focus to the player when it leaves with it, played from elsewhere", async () => {
+		const player = createVideoPlayerController();
+		const { container } = render(<VideoPlayer src={SRC} metrics={false} controller={player} />);
+		const root = screen.getByRole("group", { name: "Video player" });
+		expect(root.hasAttribute("data-started")).toBe(false);
+		(bigPlay(container) as HTMLElement).focus();
+
+		await act(async () => {
+			await player.play();
+			await settle();
+		});
+
+		expect(bigPlay(container)).toBeNull();
+		expect(root.hasAttribute("data-started")).toBe(true);
+		expect(document.activeElement).toBe(root);
 	});
 
 	it("hands the focus to the player when pressed, so its keys work", async () => {
