@@ -213,6 +213,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		controls: slot({
 			role: "group",
 			attrs: (state) => ({ "aria-label": state.labels.controls, "data-idle": flag(state.idle) }),
+			bind: (el, { api }) => api.internal.attachControls(el),
 		}),
 		// Native buttons: no role or focus to add. Each names the player's key that does the same.
 		play: slot<object, { playing: boolean }>({
