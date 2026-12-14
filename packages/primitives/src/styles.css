@@ -299,6 +299,12 @@
 		}
 	}
 
+	/* Right before the controls in a wrapper, it's above them already, and their top padding keeps it off the seek bar.
+	   It stays there while they're hidden, since they still hold their place in the flow. */
+	[data-slot="video-player-caption"]:has(+ [data-slot="video-player-controls"]) {
+		margin-bottom: 0;
+	}
+
 	/*
 	 * In the player's own cell, out of its size, so a long cue doesn't make it taller. Its area runs from the top to
 	 * above the controls: a cue taller than that starts at the top and runs over the controls, not off the player. In a
@@ -323,7 +329,7 @@
 			pointer-events: none;
 		}
 
-		& [data-slot="video-player-caption"] {
+		& [data-slot="video-player-caption"]:not(:has(+ [data-slot="video-player-controls"])) {
 			margin-bottom: 1.5rem;
 		}
 
