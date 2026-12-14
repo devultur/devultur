@@ -139,6 +139,8 @@ describe("tree-shaking @devultur/react", () => {
 
 		expect(code).toMatch(/function VideoPlayer\b/);
 		expect(code).toMatch(/import\("hls\.js"\)/);
+		// The root's own components are built into its entry, so the code says whether they came along.
+		expect(code).not.toMatch(/function (UploadZone|ImageCropper|TranscriptPanel)\d*\(/);
 		expect(inputs.filter((input) => /react-easy-crop|image-cropper|upload-zone/.test(input))).toEqual([]);
 		// Unminified and gzipped: about 143 kB, most of it ui-sdk's slider, menus and popups (91 kB minified).
 		expect(gzipBytes).toBeLessThan(160_000);

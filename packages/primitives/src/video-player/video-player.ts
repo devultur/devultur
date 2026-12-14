@@ -151,6 +151,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				tabindex: "0",
 				"data-playing": flag(state.playing),
 				"data-paused": flag(!state.playing),
+				"data-started": flag(state.started),
 				"data-idle": flag(state.idle),
 				"data-muted": flag(isSilent(state)),
 				"data-captions": flag(state.caption !== null),
@@ -220,6 +221,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				api.play()?.catch(ignore);
 			},
 			attrs: () => ({ type: "button", tabindex: "-1", "aria-hidden": "true" }),
+			// Playing from elsewhere (K, a controller) takes it away, maybe with the focus a click left on it.
+			bind: (el, part) => part.api.internal.recovery.bind(el, part),
 		}),
 		mute: slot<object, { muted: boolean }>({
 			press: ({ api }, event) => api.toggleMuted({ reason: "press", event }),

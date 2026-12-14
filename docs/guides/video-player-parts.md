@@ -67,10 +67,10 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
-| `VideoPlayer` | `div`, a named group that takes focus; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-idle`, `data-muted`, `data-captions`, `data-fullscreen`, `data-error` |
+| `VideoPlayer` | `div`, a named group that takes focus; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-started` (it played since its source loaded), `data-idle`, `data-muted`, `data-captions`, `data-fullscreen`, `data-error` |
 | `VideoPlayerVideo` | `video`; a click plays or pauses | `video-player-video` | |
 | `VideoPlayerCaption` | `div` with the cue showing, as plain text; rendered only while one is | `video-player-caption` | |
-| `VideoPlayerBigPlay` | `button` over the video, rendered until the source first plays (again for each new `src`); for the pointer, so out of the tab order and hidden from screen readers, and a press hands the focus to the player | `video-player-big-play` | |
+| `VideoPlayerBigPlay` | `button` over the video, rendered until the source first plays (again for each new `src`); for the pointer, so out of the tab order and hidden from screen readers, which use `VideoPlayerPlay` (keep one in the layout); a press hands the focus to the player | `video-player-big-play` | |
 | `VideoPlayerControls` | `div`, a named group | `video-player-controls` | `data-idle` |
 | `VideoPlayerPlay` | `button`: a play or pause icon | `video-player-play` | `data-playing` |
 | `VideoPlayerMute` | `button`: a speaker icon, crossed out while silent | `video-player-mute` | `data-muted`, also at volume 0 |

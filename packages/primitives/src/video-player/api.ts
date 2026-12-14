@@ -1,6 +1,6 @@
 // The player's api: what its parts, a controller and an agent call. It drives the <video> the video part binds, and
 // mirrors the element's events into the state.
-import type { PrimitiveContext } from "@ui-sdk/core";
+import { createFocusRecovery, type FocusRecovery, type PrimitiveContext } from "@ui-sdk/core";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
 import { createCaptionControl } from "./caption-control";
@@ -61,6 +61,8 @@ export interface VideoPlayerApi {
 		sleep: () => void;
 		/** Takes the focus to the player, so its keyboard shortcuts work. */
 		focus: () => void;
+		/** Sends the focus to the player when a part that hides itself, the big play button, leaves with it. */
+		recovery: FocusRecovery;
 		handleKey: (event: KeyboardEvent) => void;
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
@@ -260,6 +262,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			wake: idle.wake,
 			sleep: idle.sleep,
 			focus: () => root?.focus({ preventScroll: true }),
+			recovery: createFocusRecovery({ fallback: () => root }),
 			preview: previews.preview,
 			watchSeek: scrub.watchControl,
 			beginScrub: scrub.beginPointer,

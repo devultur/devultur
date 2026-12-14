@@ -14,12 +14,18 @@ import { TranscriptPanel } from "@devultur/react";
 ## Usage
 
 ```tsx
+import { createVideoPlayerController, TranscriptPanel, VideoPlayer } from "@devultur/react";
+
+const [player] = useState(() => createVideoPlayerController());
+const [currentTime, setCurrentTime] = useState(0);
+
+<VideoPlayer src={playlist} captions={tracks} controller={player} onProgress={setCurrentTime} />
 <TranscriptPanel
   captions={tracks}
   locale="es-CO"
   currentTime={currentTime}
   token={viewerToken}
-  onSeek={(seconds) => playerRef.current?.seek(seconds)}
+  onSeek={(seconds) => player.seek(seconds)}
 />
 ```
 
