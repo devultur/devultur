@@ -202,7 +202,9 @@ describe("image cropper confirm", () => {
 		vi.mocked(bakeCroppedImage).mockRejectedValue(new Error("decode failed"));
 		const { view } = mountConfirm();
 		try {
-			vi.stubGlobal("process", undefined);
+			// Reading `process.env.NODE_ENV` throws, as it does with no `process` at all. The global stays an object:
+			// Vitest's own RPC writes `process.nextTick` in the meantime.
+			vi.stubGlobal("process", { nextTick: process.nextTick.bind(process) });
 			view.root.click();
 			await flush();
 			vi.unstubAllGlobals();
