@@ -66,14 +66,17 @@ describe("image cropper confirm", () => {
 				quality: 0.7,
 				shape: "circle",
 			});
-			expect(view.root.hasAttribute("data-baking")).toBe(true);
+			expect(view.state.pending).toBe(true);
+			expect(view.root.hasAttribute("data-pending")).toBe(true);
+			expect(view.root.getAttribute("aria-busy")).toBe("true");
 			expect(view.root.getAttribute("aria-disabled")).toBe("true");
 			expect(view.root.hasAttribute("disabled")).toBe(false);
 
 			bake.finish(baked);
 			await flush();
 			expect(onCrop).toHaveBeenCalledWith(baked);
-			expect(view.root.hasAttribute("data-baking")).toBe(false);
+			expect(view.root.hasAttribute("data-pending")).toBe(false);
+			expect(view.root.hasAttribute("aria-busy")).toBe(false);
 			expect(view.root.hasAttribute("aria-disabled")).toBe(false);
 		} finally {
 			view.unmount();
@@ -105,6 +108,7 @@ describe("image cropper confirm", () => {
 			const { view, controller } = mountConfirm(options);
 			try {
 				expect(view.root.hasAttribute("disabled")).toBe(true);
+				expect(view.root.hasAttribute("data-disabled")).toBe(true);
 				await expect(controller.confirm()).resolves.toBeNull();
 			} finally {
 				view.unmount();
@@ -142,15 +146,19 @@ describe("image cropper confirm", () => {
 		}
 	});
 
-	it("hands a failed bake to onError, and is ready to try again", async () => {
+	it("hands a failed bake to onError, holds it as its error, and is ready to try again", async () => {
 		const onError = vi.fn();
 		vi.mocked(bakeCroppedImage).mockRejectedValueOnce("decode failed");
 		const { view, controller } = mountConfirm({ onError });
 		try {
 			await expect(controller.confirm()).resolves.toBeNull();
 			expect(onError).toHaveBeenCalledWith(new Error("decode failed"));
-			expect(view.state.isBaking).toBe(false);
+			expect(view.state).toMatchObject({ pending: false, error: new Error("decode failed") });
+			expect(view.root.hasAttribute("data-error")).toBe(true);
+
 			await expect(controller.confirm()).resolves.toBe(baked);
+			expect(view.state.error).toBeUndefined();
+			expect(view.root.hasAttribute("data-error")).toBe(false);
 		} finally {
 			view.unmount();
 		}
@@ -172,6 +180,37 @@ describe("image cropper confirm", () => {
 		}
 	});
 
+	it("lets an onCrop that throws throw, rather than calling it a failed bake", async () => {
+		const onError = vi.fn();
+		const thrown = new Error("upload failed");
+		const { view, controller } = mountConfirm({
+			onError,
+			onCrop: () => {
+				throw thrown;
+			},
+		});
+		try {
+			await expect(controller.confirm()).rejects.toBe(thrown);
+			expect(onError).not.toHaveBeenCalled();
+			expect(view.state.error).toBeUndefined();
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("doesn't hand over a bake that ends once the button left the page, like a dialog closed meanwhile", async () => {
+		const onCrop = vi.fn();
+		const bake = pendingBake();
+		const { view, controller } = mountConfirm({ onCrop });
+		const confirming = controller.confirm();
+		await flush();
+		view.unmount();
+		bake.finish(baked);
+
+		await expect(confirming).resolves.toBe(baked);
+		expect(onCrop).not.toHaveBeenCalled();
+	});
+
 	it("does nothing without an image or a crop", async () => {
 		for (const options of [{ source: null }, { getCrop: () => null }]) {
 			const { view, controller } = mountConfirm(options);
@@ -186,17 +225,47 @@ describe("image cropper confirm", () => {
 });
 
 describe("image cropper confirm with an agent", () => {
-	it("shows an agent whether there's a crop to confirm, and confirms when asked", async () => {
+	it("lets an agent confirm, waiting for the bake", async () => {
 		const agent = createAgent();
 		const onCrop = vi.fn();
+		vi.mocked(bakeCroppedImage).mockImplementation(
+			() => new Promise((resolve) => setTimeout(() => resolve(baked), 300)),
+		);
 		const { view } = mountConfirm({ onCrop });
 		try {
 			const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
-			expect(button).toMatchObject({ label: "Crop", actions: ["confirm"], isReady: true, isBaking: false });
+			expect(button).toMatchObject({ label: "Crop", actions: ["confirm"] });
 
 			const result = await agent.act({ steps: [{ ref: button?.ref ?? "", action: "confirm" }] });
 			expect(result).toMatchObject({ ok: true });
 			expect(onCrop).toHaveBeenCalledWith(baked);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("doesn't offer an agent confirm until there's a crop", () => {
+		const agent = createAgent();
+		const { view } = mountConfirm({ ready: false });
+		try {
+			const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
+			expect(button?.actions ?? []).not.toContain("confirm");
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("tells an agent a bake failed", async () => {
+		const agent = createAgent();
+		vi.mocked(bakeCroppedImage).mockImplementation(
+			() => new Promise((_resolve, reject) => setTimeout(() => reject(new Error("decode failed")), 100)),
+		);
+		const { view } = mountConfirm({ onError: () => {} });
+		try {
+			const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
+			const result = await agent.act({ steps: [{ ref: button?.ref ?? "", action: "confirm" }] });
+			expect(JSON.stringify(result)).toContain("decode failed");
+			expect(result).toMatchObject({ ok: false });
 		} finally {
 			view.unmount();
 		}

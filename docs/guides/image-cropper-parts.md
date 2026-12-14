@@ -12,7 +12,7 @@ entry.
 
 ## Put It Together
 
-Give the root the file someone picked, and confirm with `ImageCropperConfirm`:
+Give the root the file someone picked as its `src`, and confirm with `ImageCropperConfirm`:
 
 ```tsx
 import {
@@ -30,7 +30,7 @@ const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 
 function CoverPhoto({ file, onDone }: { file: File; onDone: (cover: File) => void }) {
   return (
-    <ImageCropper aria-label="Cover photo" file={file} aspectRatio={16 / 9} minWidth={1280}>
+    <ImageCropper aria-label="Cover photo" src={file} aspectRatio={16 / 9} minWidth={1280}>
       <ImageCropperViewport>
         <ImageCropperImage alt="Your cover photo" />
         <ImageCropperSelection>
@@ -47,14 +47,16 @@ function CoverPhoto({ file, onDone }: { file: File; onDone: (cover: File) => voi
 }
 ```
 
-`file` is shown through an object URL the root lets go of once the file changes or the cropper leaves. A URL works as
-`src` instead; the confirm then reads it as an `<img>`, so its server has to allow it (CORS).
+`src` takes a file, shown through an object URL the root lets go of once the file changes or the cropper leaves, or a
+URL, like the photo someone has now: `src={picked ?? photoUrl}`. What shows is what the confirm bakes. A URL is read
+as an `<img>`, so its server has to allow it (CORS). Raster images and SVG work. Give an SVG its own `width` and
+`height`: without them browsers make it 300 by 150, and Firefox bakes it blank.
 
 For an avatar, set `mode="frame"`: the selection stays put and as large as it fits, and the image pans under it with a
 drag and zooms with the wheel, a pinch or `ImageCropperZoom`. Handles don't show in a frame.
 
 ```tsx
-<ImageCropper aria-label="Profile photo" file={file} mode="frame" aspectRatio={1} shape="circle" maxZoom={4}>
+<ImageCropper aria-label="Profile photo" src={file} mode="frame" aspectRatio={1} shape="circle" maxZoom={4}>
   <ImageCropperViewport>
     <ImageCropperImage alt="Your profile photo" />
     <ImageCropperSelection />
@@ -70,6 +72,9 @@ The root takes every option of ui-sdk's: `mode`, `aspectRatio`, `shape`, `minWid
 `disabled`, `crop` or `defaultCrop` with `onCropChange` and `onCropCommit`, and `controller`. Arrows move the
 selection (ten times as far with Shift), plus and minus zoom, and R turns the image.
 
+`ImageCropperConfirm` reads this package's root: inside ui-sdk's own `ImageCropper` it throws. It says only what you
+give it as children, like ui-sdk's Rotate and Flip.
+
 ## Confirm
 
 `ImageCropperConfirm` bakes the crop with `bakeCroppedImage` and hands the file to `onCrop`:
@@ -83,12 +88,14 @@ selection (ten times as far with Shift), plus and minus zoom, and R turns the im
   background, so a transparent PNG stays transparent, and a circle keeps its corners clear (JPEG fills them black).
 - **Too small.** The root's `minWidth` keeps the selection at least that many image pixels wide. An image narrower
   than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up.
-- **Busy.** The button is disabled until the image loads, and while it bakes it has `data-baking` and
-  `aria-disabled`, keeping focus. A second press then does nothing.
-- **Failed.** A bake that fails, like an image the browser can't decode, goes to `onError`. Without one, it's
-  reported as the page's uncaught errors.
+- **Busy.** The button is disabled until the image loads, and while it bakes it has `data-pending` and `aria-busy`,
+  keeping focus. A second press then does nothing.
+- **Failed.** A bake that fails, like an image the browser can't decode, goes to `onError`, and the button has
+  `data-error` until the next one. Without `onError`, it's reported as the page's uncaught errors.
+- **Gone.** A bake that ends once the button left the page, like a dialog closed meanwhile, doesn't call `onCrop`.
 
-`bakeCroppedImage(file, crop, options)` is exported too, to bake a crop you got elsewhere, like from `onCropCommit`.
+`bakeCroppedImage(file, crop, options)`, from `@devultur/react` or `@devultur/primitives`, bakes a crop you got
+elsewhere, like from `onCropCommit`.
 
 ## Style It
 
@@ -98,9 +105,11 @@ Import the default look once, in your global stylesheet:
 @import "@devultur/react/styles.css";
 ```
 
-It takes the page's text color. `--dvltr-crop-shade` dims the image outside the selection, `--dvltr-crop-line` draws
-the selection's edge, the grid and the handles, and `--dvltr-crop-max-height` caps the viewport (32rem by default).
-Then style the parts:
+It takes the page's text color. The viewport is a stage of a set ratio, `--dvltr-crop-aspect-ratio` (4 / 3 for a box,
+square for a frame), so it holds still as the image turns, and ui-sdk fits the image in it. Where the image isn't turned, it can
+fit the image instead: `--dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio)`. `--dvltr-crop-max-height` caps
+it (32rem by default), `--dvltr-crop-shade` dims the image outside the selection, and `--dvltr-crop-line` draws the
+selection's edge, the grid and the handles. Then style the parts:
 
 | Part | Selector | State |
 | --- | --- | --- |
@@ -112,7 +121,7 @@ Then style the parts:
 | Handle | `[data-slot="image-cropper-handle"]` | `data-position` |
 | Zoom | `[data-slot="image-cropper-zoom"]`, a range input | |
 | Rotate, flip | `[data-slot="image-cropper-rotate"]`, `[data-slot="image-cropper-flip"]` | `data-direction` on flip |
-| Confirm | `[data-slot="image-cropper-confirm"]` | `data-baking`, `disabled` |
+| Confirm | `[data-slot="image-cropper-confirm"]` | `data-pending`, `data-error`, `data-disabled` |
 
 Every part takes `className`, `style` and `render`, like ui-sdk's.
 
@@ -134,14 +143,16 @@ const [save] = useState(() => createImageCropperConfirmController());
 const cover = await save.confirm();
 ```
 
-`confirm()` returns the file, or null when there's nothing to bake yet, a bake is running, the cropper is disabled,
-or the crop was turned down. Without `onError`, a failed bake rejects it.
+`confirm()` returns the file, or null when there's nothing to bake yet, a bake is running, it's disabled, the crop
+was turned down, or the bake failed and `onError` took it. Without `onError`, a failed bake rejects it. Before the
+button is on the page, and once it's gone, it returns undefined.
 
 ## Let an Agent Use It
 
 With ui-sdk's agent bridge (`createAgent()` from `@devultur/react/agent`), `agent.snapshot()` lists the cropper, named
-by its `aria-label`, with its `crop`, and the confirm button, named by its text, with `isReady` and `isBaking`. An agent can
-`setCrop`, `rotate`, `flip` and `setZoom` on the cropper, then `confirm`:
+by its `aria-label`, with its `crop`, and the confirm button, named by its text, which offers `confirm` once there's a
+crop. An agent can `setCrop`, `rotate`, `flip` and `setZoom` on the cropper, then `confirm`. The bridge waits for the bake, as for
+ui-sdk's own pending work, and a failed one fails the step with its error:
 
 ```ts
 await agent.act({
@@ -157,7 +168,7 @@ await agent.act({
 The cropper's parts are named in English by default. Name them with `aria-label`, and the buttons with their text:
 
 ```tsx
-<ImageCropper aria-label="Foto de portada" file={file} aspectRatio={16 / 9}>
+<ImageCropper aria-label="Foto de portada" src={file} aspectRatio={16 / 9}>
   <ImageCropperViewport>
     <ImageCropperImage alt="Tu foto de portada" />
     <ImageCropperSelection aria-label="Recorte" />
