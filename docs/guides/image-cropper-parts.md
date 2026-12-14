@@ -1,0 +1,173 @@
+# Image cropper parts
+
+`@devultur/react/image-cropper` is an image cropper as parts you put together and style however you like. Choosing
+the crop is ui-sdk's [image cropper](https://github.com/vercel-labs/ui): it moves and resizes a selection over the
+image, or pans and zooms the image under a still one, with the mouse, a finger, a pinch, the wheel or the keyboard,
+and turns and flips the image. `ImageCropperConfirm` bakes the crop into a file you upload. Its behavior lives in
+`@devultur/primitives` (the `imageCropperConfirm` primitive and `bakeCroppedImage`), so an agent can crop and confirm
+too.
+
+The parts work beside the all-in-one `ImageCropper` from `@devultur/react`; import them from the `/image-cropper`
+entry.
+
+## Put It Together
+
+Give the root the file someone picked, and confirm with `ImageCropperConfirm`:
+
+```tsx
+import {
+  ImageCropper,
+  ImageCropperConfirm,
+  ImageCropperGrid,
+  ImageCropperHandle,
+  ImageCropperImage,
+  ImageCropperRotate,
+  ImageCropperSelection,
+  ImageCropperViewport,
+} from "@devultur/react/image-cropper";
+
+const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+
+function CoverPhoto({ file, onDone }: { file: File; onDone: (cover: File) => void }) {
+  return (
+    <ImageCropper aria-label="Cover photo" file={file} aspectRatio={16 / 9} minWidth={1280}>
+      <ImageCropperViewport>
+        <ImageCropperImage alt="Your cover photo" />
+        <ImageCropperSelection>
+          <ImageCropperGrid />
+        </ImageCropperSelection>
+        {HANDLES.map((position) => (
+          <ImageCropperHandle key={position} position={position} />
+        ))}
+      </ImageCropperViewport>
+      <ImageCropperRotate>Rotate</ImageCropperRotate>
+      <ImageCropperConfirm onCrop={onDone}>Save cover</ImageCropperConfirm>
+    </ImageCropper>
+  );
+}
+```
+
+`file` is shown through an object URL the root lets go of once the file changes or the cropper leaves. A URL works as
+`src` instead; the confirm then reads it as an `<img>`, so its server has to allow it (CORS).
+
+For an avatar, set `mode="frame"`: the selection stays put and as large as it fits, and the image pans under it with a
+drag and zooms with the wheel, a pinch or `ImageCropperZoom`. Handles don't show in a frame.
+
+```tsx
+<ImageCropper aria-label="Profile photo" file={file} mode="frame" aspectRatio={1} shape="circle" maxZoom={4}>
+  <ImageCropperViewport>
+    <ImageCropperImage alt="Your profile photo" />
+    <ImageCropperSelection />
+  </ImageCropperViewport>
+  <ImageCropperZoom />
+  <ImageCropperConfirm onCrop={uploadAvatar} maxWidth={512} outputFormat="png">
+    Save photo
+  </ImageCropperConfirm>
+</ImageCropper>
+```
+
+The root takes every option of ui-sdk's: `mode`, `aspectRatio`, `shape`, `minWidth`, `minHeight`, `maxZoom`,
+`disabled`, `crop` or `defaultCrop` with `onCropChange` and `onCropCommit`, and `controller`. Arrows move the
+selection (ten times as far with Shift), plus and minus zoom, and R turns the image.
+
+## Confirm
+
+`ImageCropperConfirm` bakes the crop with `bakeCroppedImage` and hands the file to `onCrop`:
+
+- **The image as it shows.** A photo's EXIF orientation turns it, as the `<img>` shows it, before the crop is cut;
+  then the crop's rotation and flips apply.
+- **Its size.** The width is capped at `maxWidth` (2048 by default) at the crop's ratio, and never scaled up: serve
+  larger screens through delivery, not the file.
+- **Its format.** `outputFormat` is `webp` (the default), `png` or `jpeg`, with `quality` from 0 to 1 (0.82 by
+  default). A browser that can't write WebP writes PNG, and the file's name and `type` say so. Nothing paints a
+  background, so a transparent PNG stays transparent, and a circle keeps its corners clear (JPEG fills them black).
+- **Too small.** The root's `minWidth` keeps the selection at least that many image pixels wide. An image narrower
+  than that can't fill it, and confirming calls `onReject("too_small")` instead of scaling it up.
+- **Busy.** The button is disabled until the image loads, and while it bakes it has `data-baking` and
+  `aria-disabled`, keeping focus. A second press then does nothing.
+- **Failed.** A bake that fails, like an image the browser can't decode, goes to `onError`. Without one, it's
+  reported as the page's uncaught errors.
+
+`bakeCroppedImage(file, crop, options)` is exported too, to bake a crop you got elsewhere, like from `onCropCommit`.
+
+## Style It
+
+Import the default look once, in your global stylesheet:
+
+```css
+@import "@devultur/react/styles.css";
+```
+
+It takes the page's text color. `--dvltr-crop-shade` dims the image outside the selection, `--dvltr-crop-line` draws
+the selection's edge, the grid and the handles, and `--dvltr-crop-max-height` caps the viewport (32rem by default).
+Then style the parts:
+
+| Part | Selector | State |
+| --- | --- | --- |
+| Root | `[data-slot="image-cropper"]`, a group | `data-mode`, `data-shape`, `data-loading`, `data-error`, `data-dragging`, `data-disabled` |
+| Viewport | `[data-slot="image-cropper-viewport"]`, `--image-cropper-aspect-ratio` once the image loads | the root's |
+| Image | `[data-slot="image-cropper-image"]` | the root's |
+| Selection | `[data-slot="image-cropper-selection"]`, a slider | the root's |
+| Grid | `[data-slot="image-cropper-grid"]` | the root's |
+| Handle | `[data-slot="image-cropper-handle"]` | `data-position` |
+| Zoom | `[data-slot="image-cropper-zoom"]`, a range input | |
+| Rotate, flip | `[data-slot="image-cropper-rotate"]`, `[data-slot="image-cropper-flip"]` | `data-direction` on flip |
+| Confirm | `[data-slot="image-cropper-confirm"]` | `data-baking`, `disabled` |
+
+Every part takes `className`, `style` and `render`, like ui-sdk's.
+
+## Drive It From Outside
+
+ui-sdk's controller (`createImageCropperController()`, passed as the root's `controller`) sets the crop from anywhere:
+`getCrop()`, `setCrop(crop)`, `rotate()`, `flip()`, `getZoom()` and `setZoom(zoom)`.
+
+`ImageCropperConfirm` goes anywhere inside the root, which is a `div`: to put it in a dialog's footer, wrap the
+dialog's body and footer in the root. Its own `controller` (`createImageCropperConfirmController()`) confirms from
+code, like a wizard's Next, while the button is on the page:
+
+```tsx
+const [save] = useState(() => createImageCropperConfirmController());
+
+<ImageCropperConfirm controller={save} onCrop={upload}>Save cover</ImageCropperConfirm>
+
+// Elsewhere:
+const cover = await save.confirm();
+```
+
+`confirm()` returns the file, or null when there's nothing to bake yet, a bake is running, the cropper is disabled,
+or the crop was turned down. Without `onError`, a failed bake rejects it.
+
+## Let an Agent Use It
+
+With ui-sdk's agent bridge (`createAgent()` from `@devultur/react/agent`), `agent.snapshot()` lists the cropper, named
+by its `aria-label`, with its `crop`, and the confirm button, named by its text, with `isReady` and `isBaking`. An agent can
+`setCrop`, `rotate`, `flip` and `setZoom` on the cropper, then `confirm`:
+
+```ts
+await agent.act({
+  steps: [
+    { ref: "c4", action: "setZoom", args: [2] },
+    { ref: "c5", action: "confirm" },
+  ],
+});
+```
+
+## In Spanish
+
+The cropper's parts are named in English by default. Name them with `aria-label`, and the buttons with their text:
+
+```tsx
+<ImageCropper aria-label="Foto de portada" file={file} aspectRatio={16 / 9}>
+  <ImageCropperViewport>
+    <ImageCropperImage alt="Tu foto de portada" />
+    <ImageCropperSelection aria-label="Recorte" />
+    <ImageCropperHandle position="nw" aria-label="Esquina superior izquierda" />
+    <ImageCropperHandle position="se" aria-label="Esquina inferior derecha" />
+  </ImageCropperViewport>
+  <ImageCropperZoom aria-label="Zoom" />
+  <ImageCropperRotate>Girar</ImageCropperRotate>
+  <ImageCropperConfirm onCrop={upload}>Guardar portada</ImageCropperConfirm>
+</ImageCropper>
+```
+
+What a screen reader hears of the selection's size and place ("800 by 450 pixels, at 80, 120") stays English.

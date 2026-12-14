@@ -63,8 +63,11 @@ also shipped with the package as `node_modules/@devultur/react/docs/guides/video
 you theme with `--dvltr-*` variables. `@devultur/react/transcript` lists its captions as lines that follow it and
 seek it. `@devultur/react/upload-zone` uploads the files someone picks, drops or pastes, with progress, cancel and
 retry ([upload zone parts guide](https://github.com/devultur/devultur/blob/main/docs/guides/upload-zone-parts.md), also
-shipped as `node_modules/@devultur/react/docs/guides/upload-zone-parts.md`). `@devultur/react/agent` lets an agent read
-and drive them all. See the
+shipped as `node_modules/@devultur/react/docs/guides/upload-zone-parts.md`). `@devultur/react/image-cropper` crops a
+picked photo, in a box or a frame, and bakes the crop into a file to upload
+([image cropper parts guide](https://github.com/devultur/devultur/blob/main/docs/guides/image-cropper-parts.md), also
+shipped as `node_modules/@devultur/react/docs/guides/image-cropper-parts.md`). `@devultur/react/agent` lets an agent
+read and drive them all. See the
 [video player parts guide](https://github.com/devultur/devultur/blob/main/docs/guides/video-player-parts.md), also
 shipped as `node_modules/@devultur/react/docs/guides/video-player-parts.md`.
 
