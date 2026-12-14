@@ -64,18 +64,23 @@ describe("videoPlayer", () => {
 
 	it("plays from a click on the video and gives the focus to the player, not the video", async () => {
 		const { view, video } = mountPlayer();
+		const focus = vi.spyOn(view.root, "focus");
 		try {
 			await view.click(video);
 			expect(view.state.playing).toBe(true);
 			// A focused video would show as focused on the next key press, and hold the controls in sight.
 			expect(document.activeElement).toBe(view.root);
+			// Without a ring: a script's focus would show one after a click.
+			expect(focus).toHaveBeenCalledWith(expect.objectContaining({ focusVisible: false }));
 
-			// A press that ends elsewhere, with no click, doesn't focus it either.
-			for (const type of ["pointerdown", "mousedown"]) {
-				const press = new MouseEvent(type, { bubbles: true, cancelable: true });
-				video.dispatchEvent(press);
-				expect(press.defaultPrevented, type).toBe(true);
-			}
+			// A press that ends elsewhere, with no click, doesn't focus it either. Its pointer event goes on as it came,
+			// to the player's wake and the page.
+			const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+			video.dispatchEvent(press);
+			expect(press.defaultPrevented).toBe(true);
+			const pointer = new MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+			video.dispatchEvent(pointer);
+			expect(pointer.defaultPrevented).toBe(false);
 		} finally {
 			view.unmount();
 		}
@@ -117,6 +122,11 @@ describe("videoPlayer", () => {
 			expect(bigPlay.getAttribute("aria-hidden")).toBe("true");
 			expect(bigPlay.getAttribute("tabindex")).toBe("-1");
 			expect(view.state.started).toBe(false);
+
+			// A press released off it doesn't leave the focus on it.
+			const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+			bigPlay.dispatchEvent(press);
+			expect(press.defaultPrevented).toBe(true);
 
 			await view.click(bigPlay);
 			expect(view.state).toMatchObject({ playing: true, started: true });
