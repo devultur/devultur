@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Captions, menus, keyboard shortcuts, idle controls and the video's click: what the all-in-one player did.
+// Captions, menus, keyboard shortcuts, idle controls and the video's click.
 import { checkServer, mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMetadata, stubMediaPlayback } from "./jsdom-media";

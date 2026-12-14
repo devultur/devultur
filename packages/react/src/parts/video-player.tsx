@@ -1,9 +1,13 @@
 "use client";
-// The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Put the parts together and style
-// them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
+
+// The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Without children, the root lays the
+// parts out itself; put them together yourself to change that, and style them by `data-slot` and their state
+// attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
 // Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
 // screen readers work out of the box. Volume, mute, speed and captions take `<key>`, `default<Key>` and
 // `on<Key>Change`, like any ui-sdk component's controlled state.
+
+import { memo, useState } from "react";
 import {
 	formatTime,
 	type ScrubGesture,
@@ -18,12 +22,17 @@ import { stepBy, stepFromKey } from "@ui-sdk/core/number";
 import { createParts, type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
 import { PlayerApi, usePlayerApi } from "./player-context";
+import { ExpandIcon, MutedIcon, PauseIcon, PlayIcon, ShrinkIcon, VolumeIcon } from "./video-player-icons";
+import { VideoPlayerCaptionsMenu, VideoPlayerQualityMenu, VideoPlayerSpeedMenu } from "./video-player-menus";
 
 // The player's options win over the <div>'s props of the same name (`onProgress`, `onError`, `onVolumeChange` are media
 // events there).
 type VideoPlayerProps = VideoPlayerOptions & Omit<PartProps<"div", VideoPlayerState>, keyof VideoPlayerOptions>;
 
-/** The player's root: holds its state, and is the element fullscreen shows. */
+/**
+ * The player's root: holds its state, and is the element fullscreen shows. Without children it's the whole player, its
+ * parts laid out with icons and a big play button before the video starts; children put your own layout in its place.
+ */
 function VideoPlayer({
 	src,
 	token,
@@ -51,6 +60,7 @@ function VideoPlayer({
 	onError,
 	onEnded,
 	onProgress,
+	children,
 	...props
 }: VideoPlayerProps) {
 	const handle = usePrimitive(videoPlayer, {
@@ -81,7 +91,8 @@ function VideoPlayer({
 		onEnded,
 		onProgress,
 	});
-	const root = usePart(handle, "root", {}, props, "div");
+	const content = children ?? (({ playing }: VideoPlayerState) => <DefaultLayout src={src} playing={playing} />);
+	const root = usePart(handle, "root", {}, { ...props, children: content }, "div");
 	return <PlayerApi.Provider value={handle.api}>{root}</PlayerApi.Provider>;
 }
 
@@ -226,6 +237,41 @@ function VideoPlayerVolume({ children, ...props }: PartProps<"div", VolumeState>
 	return usePart(videoPlayer, "volume", {}, { ...props, children: content }, "div");
 }
 
+// The whole player, as a childless root shows it. Rendered again only as it plays or pauses: the parts follow the rest
+// of the player's state themselves.
+const DefaultLayout = memo(function DefaultLayout({ src, playing }: { src?: string; playing: boolean }) {
+	// The source that last played: the big play button shows until each one does, wherever `initialTime` starts it.
+	const [playedSrc, setPlayedSrc] = useState<string | undefined | null>(null);
+	if (playing && playedSrc !== src) setPlayedSrc(src);
+	const isBeforeStart = !playing && playedSrc !== src;
+	return (
+		<>
+			<VideoPlayerVideo />
+			<VideoPlayerCaption />
+			{/* A wider target for the pointer; the controls' own Play is the one keyboards and screen readers use. */}
+			{isBeforeStart && (
+				<VideoPlayerPlay data-name="video-player-big-play" tabIndex={-1} aria-hidden="true">
+					<PlayIcon />
+				</VideoPlayerPlay>
+			)}
+			<VideoPlayerControls>
+				<VideoPlayerSeek />
+				<VideoPlayerPlay>{({ playing }) => (playing ? <PauseIcon /> : <PlayIcon />)}</VideoPlayerPlay>
+				<VideoPlayerTime />
+				<VideoPlayerMute>{({ muted }) => (muted ? <MutedIcon /> : <VolumeIcon />)}</VideoPlayerMute>
+				<VideoPlayerVolume />
+				<span data-name="video-player-spacer" />
+				<VideoPlayerQualityMenu />
+				<VideoPlayerSpeedMenu />
+				<VideoPlayerCaptionsMenu />
+				<VideoPlayerFullscreen>
+					{({ fullscreen }) => (fullscreen ? <ShrinkIcon /> : <ExpandIcon />)}
+				</VideoPlayerFullscreen>
+			</VideoPlayerControls>
+		</>
+	);
+});
+
 export {
 	createVideoPlayerController,
 	IDLE_TIMEOUT_MS,
@@ -237,17 +283,19 @@ export {
 	type VideoPlayerOptions,
 	type VideoPlayerState,
 } from "@devultur/primitives";
-export { VideoPlayerCaptionsMenu, VideoPlayerQualityMenu, VideoPlayerSpeedMenu } from "./video-player-menus";
 export {
 	VideoPlayer,
 	VideoPlayerCaption,
+	VideoPlayerCaptionsMenu,
 	VideoPlayerControls,
 	VideoPlayerFullscreen,
 	VideoPlayerMute,
 	VideoPlayerPlay,
 	type VideoPlayerProps,
+	VideoPlayerQualityMenu,
 	VideoPlayerSeek,
 	VideoPlayerSeekPreview,
+	VideoPlayerSpeedMenu,
 	VideoPlayerTime,
 	VideoPlayerVideo,
 	VideoPlayerVolume,

@@ -9,7 +9,11 @@ previews, drag-and-drop uploads with progress, an image cropper, transcripts and
 pnpm add @devultur/react
 ```
 
-Requires React 19.
+Requires React 19. The player's look comes from the package's stylesheet, imported once in your global CSS:
+
+```css
+@import "@devultur/react/styles.css";
+```
 
 ## Example
 

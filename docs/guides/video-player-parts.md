@@ -5,11 +5,11 @@ behavior lives in `@devultur/primitives` (the `videoPlayer` primitive, built on
 [ui-sdk](https://github.com/vercel-labs/ui)), so keyboard, focus and screen reader support come with it, and an
 agent can drive it.
 
-The parts have the features of the all-in-one `VideoPlayer` from `@devultur/react` (see the
-[video player guide](video-player.md)), save what composing parts leaves to you: `aspectRatio` (size the root with
-CSS, like `aspect-ratio: 16 / 9`), a function as `children` (put your own elements among the parts), a big play
-button over the video (a `VideoPlayerPlay` of your own placed there), and the previous caption kept on screen under
-the current one. Both exist side by side: import the parts from the `/video-player` entry.
+`VideoPlayer` without children is the whole player, laid out for you (see the [video player guide](video-player.md));
+it's the same component that `@devultur/react` exports. Give it children and they take the place of that layout:
+the parts below, in the order and with the content you want, among elements of your own. Size the root with CSS, like
+`aspect-ratio: 16 / 9`. The big play button over the video, before it first plays, is a `VideoPlayerPlay` of your own
+placed there: with `data-name="video-player-big-play"`, the stylesheet centers and sizes it as the player's own.
 
 ## Put It Together
 
@@ -58,8 +58,8 @@ function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
 `captions`, `defaultCaption`, `playbackRates`, `storyboard`, `metrics`, `labels`, `onError`, `onEnded` and
-`onProgress`, as in the all-in-one player, the volume, mute, speed and captions as state of the app's own (see
-below), and a `controller` (see Drive It From Outside). Each button is named for
+`onProgress`, the volume, mute, speed and captions as state of the app's own (see below), and a `controller` (see
+Drive It From Outside). Each button is named for
 screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's
 button is named after the menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice
 ("1.5x", "Auto"), or a captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
@@ -206,17 +206,10 @@ From the lightest touch to the most control:
    | `--dvltr-focus-ring` | white | Focus outlines |
    | `--dvltr-font`, `--dvltr-font-size` | `var(--ui-font-sans, system-ui)`, `0.875rem` | Text |
    | `--dvltr-caption-size` | `1.125rem` | Captions |
+   | `--dvltr-big-play-size` | `4rem` | The big play button |
    | `--dvltr-btn-size`, `--dvltr-track-height`, `--dvltr-thumb-size`, `--dvltr-gap` | | Sizes |
 
-   The ones the all-in-one player also has (`--dvltr-accent`, `--dvltr-text`, `--dvltr-bar-bg`, `--dvltr-menu-bg`,
-   `--dvltr-track-bg`, `--dvltr-buffered`, `--dvltr-thumb`, `--dvltr-track-height`, `--dvltr-font-size`,
-   `--dvltr-btn-size`) mean the same in both. The all-in-one player sets its defaults on its own controls
-   (`[data-dvltr-controls]`), so a theme for both goes on both selectors. `--dvltr-caption-size` sizes both players'
-   captions too, but the all-in-one player's captions sit outside its controls: for both, set it on an ancestor of
-   the players, like `:root`.
-
    ```css
-   [data-dvltr-controls],
    [data-slot="video-player"] {
      --dvltr-accent: #d97706;
    }
@@ -284,8 +277,8 @@ const [player] = useState(() => createVideoPlayerController());
 
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
-them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
-the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. The ones that change a
+them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the `ref` the player had before
+2.0: the same actions, with `toggleMute` as `toggleMuted`, `setCaption` as `setCaptions` and `state` as `getState()`. The ones that change a
 setting take `{ reason, event }` as their last argument, for its `on<Key>Change` (`imperative` otherwise), and a
 controlled setting still decides. Its state is `getState()`,
 undefined until the player is on the page and once it leaves; `subscribe(listener)` calls back on every change, and
