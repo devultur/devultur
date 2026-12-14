@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+// The image cropper parts: the picked file shown and let go, the confirm baking what the cropper holds (turned, or
+// turned down), and an agent cropping and confirming. Drawing and encoding are the browser's: ui-sdk's `cropImage` is
+// a stub here, checked in a browser.
+
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cropImage } from "@ui-sdk/core/image";
+import { settle } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "../agent";
+import {
+	ImageCropper,
+	ImageCropperConfirm,
+	type ImageCropperConfirmProps,
+	ImageCropperImage,
+	type ImageCropperProps,
+	ImageCropperRotate,
+	ImageCropperSelection,
+	ImageCropperViewport,
+} from "./image-cropper";
+
+vi.mock("@ui-sdk/core/image", () => ({ cropImage: vi.fn() }));
+
+const photo = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
+const sizes = new WeakMap<HTMLImageElement, { width: number; height: number }>();
+let imageSize = { width: 800, height: 600 };
+let objectUrls: string[];
+
+beforeEach(() => {
+	objectUrls = [];
+	vi.stubGlobal(
+		"URL",
+		Object.assign(URL, {
+			createObjectURL: vi.fn((blob: Blob) => {
+				const url = `blob:${(blob as File).name ?? "blob"}-${objectUrls.length}`;
+				objectUrls.push(url);
+				return url;
+			}),
+			revokeObjectURL: vi.fn(),
+		}),
+	);
+	vi.stubGlobal(
+		"createImageBitmap",
+		vi.fn(async () => ({ close: vi.fn() })),
+	);
+	for (const side of ["width", "height"] as const) {
+		const key = side === "width" ? "naturalWidth" : "naturalHeight";
+		Object.defineProperty(HTMLImageElement.prototype, key, {
+			configurable: true,
+			get(this: HTMLImageElement) {
+				return sizes.get(this)?.[side] ?? 0;
+			},
+		});
+	}
+	vi.mocked(cropImage).mockImplementation(async (_image, _crop, options) => {
+		const extension = options?.type?.split("/")[1] ?? "png";
+		return new File(["baked"], `image.${extension}`, { type: options?.type ?? "image/png" });
+	});
+});
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+	vi.mocked(cropImage).mockReset();
+	imageSize = { width: 800, height: 600 };
+});
+
+// The image arriving, as a browser would load it.
+async function loadImage() {
+	const image = document.querySelector("[data-slot='image-cropper-image']") as HTMLImageElement;
+	await act(async () => {
+		sizes.set(image, imageSize);
+		image.dispatchEvent(new Event("load"));
+		await settle();
+	});
+	return image;
+}
+
+type CropperProps = Partial<ImageCropperProps> & Pick<ImageCropperConfirmProps, "onCrop" | "onReject">;
+
+function Cropper({ onCrop, onReject, ...rest }: CropperProps) {
+	return (
+		<ImageCropper aria-label="Cover photo" file={photo} aspectRatio={16 / 9} {...rest}>
+			<ImageCropperViewport>
+				<ImageCropperImage alt="Your cover photo" />
+				<ImageCropperSelection />
+			</ImageCropperViewport>
+			<ImageCropperRotate>Rotate</ImageCropperRotate>
+			<ImageCropperConfirm onCrop={onCrop} onReject={onReject}>
+				Save cover
+			</ImageCropperConfirm>
+		</ImageCropper>
+	);
+}
+
+const confirmButton = () => screen.getByRole("button", { name: "Save cover" });
+const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+describe("the image cropper parts", () => {
+	it("shows the picked file, and lets its URL go once another file or nothing is shown", async () => {
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		const view = render(<Cropper />);
+		await settle();
+		const image = () => document.querySelector("[data-slot='image-cropper-image']")?.getAttribute("src");
+		expect(image()).toBe("blob:photo.jpg-0");
+
+		view.rerender(<Cropper file={other} />);
+		await settle();
+		expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo.jpg-0");
+		expect(image()).toBe("blob:other.png-1");
+
+		view.unmount();
+		expect(URL.revokeObjectURL).toHaveBeenLastCalledWith("blob:other.png-1");
+	});
+
+	it("can't confirm until the image loads, then bakes the crop the cropper shows", async () => {
+		const onCrop = vi.fn();
+		render(<Cropper onCrop={onCrop} />);
+		await settle();
+		expect(confirmButton()).toHaveProperty("disabled", true);
+
+		await loadImage();
+		expect(confirmButton()).toHaveProperty("disabled", false);
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+
+		// Four fifths of the largest 16:9 crop of 800×600, in the middle.
+		const crop = { x: 80, y: 120, width: 640, height: 360, rotation: 0, flipX: false, flipY: false };
+		expect(cropImage).toHaveBeenCalledWith(expect.anything(), crop, expect.objectContaining({ width: 640 }));
+		expect(createImageBitmap).toHaveBeenCalledWith(photo, { imageOrientation: "from-image" });
+		expect(onCrop).toHaveBeenCalledWith(expect.objectContaining({ name: "photo.webp", type: "image/webp" }));
+	});
+
+	it("bakes the image turned and shaped, as the cropper shows it", async () => {
+		render(<Cropper shape="circle" />);
+		await loadImage();
+		await act(async () => fireEvent.click(screen.getByRole("button", { name: "Rotate" })));
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+
+		expect(cropImage).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ rotation: 90 }),
+			expect.objectContaining({ shape: "circle" }),
+		);
+	});
+
+	it("turns down an image narrower than minWidth, which no crop could fill", async () => {
+		imageSize = { width: 300, height: 200 };
+		const onReject = vi.fn();
+		const onCrop = vi.fn();
+		render(<Cropper minWidth={400} onReject={onReject} onCrop={onCrop} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+
+		expect(onReject).toHaveBeenCalledWith("too_small");
+		expect([cropImage, onCrop].map((fn) => vi.mocked(fn).mock.calls.length)).toEqual([0, 0]);
+	});
+
+	it("bakes from a URL given as src", async () => {
+		render(<Cropper file={null} src="https://cdn.example.com/cover.jpg" />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+
+		expect(cropImage).toHaveBeenCalledWith("https://cdn.example.com/cover.jpg", expect.anything(), expect.anything());
+	});
+
+	it("tells where the confirm goes when it's outside a cropper", () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		expect(() => render(<ImageCropperConfirm />)).toThrow("ImageCropperConfirm must be used inside <ImageCropper>.");
+	});
+});
+
+describe("the image cropper with an agent", () => {
+	it("lets an agent zoom the crop and confirm it", async () => {
+		const agent = createAgent();
+		const onCrop = vi.fn();
+		render(<Cropper onCrop={onCrop} />);
+		await loadImage();
+		const entries = agent.snapshot();
+		const cropper = entries.find((entry) => entry.component === "image-cropper");
+		const confirm = entries.find((entry) => entry.component === "image-cropper-confirm");
+		expect(confirm).toMatchObject({ label: "Save cover", actions: ["confirm"], isReady: true });
+
+		// The bridge checks each change took, so React renders as in a browser here, outside `act`.
+		const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+		environment.IS_REACT_ACT_ENVIRONMENT = false;
+		const result = await agent
+			.act({
+				steps: [
+					{ ref: cropper?.ref ?? "", action: "setZoom", args: [2] },
+					{ ref: confirm?.ref ?? "", action: "confirm" },
+				],
+			})
+			.finally(() => {
+				environment.IS_REACT_ACT_ENVIRONMENT = true;
+			});
+
+		expect(result).toMatchObject({ ok: true });
+		expect(cropImage).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ width: 400, height: 225 }),
+			expect.anything(),
+		);
+		expect(onCrop).toHaveBeenCalled();
+	});
+});
