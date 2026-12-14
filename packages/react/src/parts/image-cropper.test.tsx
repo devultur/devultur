@@ -477,6 +477,49 @@ describe("the image cropper parts", () => {
 });
 
 describe("the image cropper with an agent", () => {
+	it.each([
+		["turned down", "narrower than minWidth (400)"],
+		["failed", "decode failed"],
+	] as const)("tells an agent a confirm %s, even when the page then resets the picked file", async (how, heard) => {
+		imageSize = { width: 300, height: 200 };
+		if (how === "failed") vi.mocked(cropImage).mockRejectedValue(new Error("decode failed"));
+		const agent = createAgent();
+		function Picker() {
+			const [picked, setPicked] = React.useState<File | null>(photo);
+			const reset = () => setPicked(null);
+			return (
+				<ImageCropper
+					aria-label="Cover photo"
+					src={picked ?? "https://cdn.example.com/cover.jpg"}
+					minWidth={how === "turned down" ? 400 : undefined}
+				>
+					<ImageCropperViewport>
+						<ImageCropperImage alt="Your cover photo" />
+						<ImageCropperSelection />
+					</ImageCropperViewport>
+					<ImageCropperConfirm onReject={reset} onError={reset}>
+						Save cover
+					</ImageCropperConfirm>
+				</ImageCropper>
+			);
+		}
+		render(<Picker />);
+		await loadImage();
+		const confirm = agent.snapshot().find((entry) => entry.component === "image-cropper-confirm");
+		const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+		environment.IS_REACT_ACT_ENVIRONMENT = false;
+		const result = await agent.act({ steps: [{ ref: confirm?.ref ?? "", action: "confirm" }] }).finally(() => {
+			environment.IS_REACT_ACT_ENVIRONMENT = true;
+		});
+
+		expect(result).toMatchObject({ ok: false });
+		expect(JSON.stringify(result)).toContain(heard);
+		expect(document.querySelector("[data-slot='image-cropper-image']")?.getAttribute("src")).toBe(
+			"https://cdn.example.com/cover.jpg",
+		);
+		expect(confirmButton().hasAttribute("data-error")).toBe(false);
+	});
+
 	it("lets an agent zoom the crop and confirm it", async () => {
 		const agent = createAgent();
 		const onCrop = vi.fn();
