@@ -39,7 +39,7 @@ function layOut(element: HTMLElement, box: { top?: number; height?: number; pare
 }
 
 function playerOf(height: number, parent: HTMLElement = document.body) {
-	const root = document.createElement("div");
+	const root = parent.ownerDocument.createElement("div");
 	root.dataset.slot = "video-player";
 	Object.defineProperty(root, "clientHeight", { configurable: true, value: height });
 	parent.append(root);
@@ -47,7 +47,7 @@ function playerOf(height: number, parent: HTMLElement = document.body) {
 }
 
 function controlsIn(parent: HTMLElement, box: { top: number; height: number; offsetParent?: HTMLElement }) {
-	const controls = document.createElement("div");
+	const controls = parent.ownerDocument.createElement("div");
 	controls.dataset.slot = "video-player-controls";
 	controls.style.paddingTop = "32px";
 	parent.append(controls);
@@ -97,31 +97,71 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("136px");
 	});
 
-	it("counts the group nearest the bottom edge, and the others again when one goes", () => {
+	it("counts the stack along the bottom edge, and the others again when one goes", () => {
 		const { observed, resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
 		reach.attachRoot(root);
 		const bottom = controlsIn(root, { top: 346, height: 104 });
 		const wrapped = controlsIn(root, { top: 302, height: 148 });
-		// Never a cluster over the middle above them, one along the top, a hidden one or an invisible one.
+		// Never a cluster over the middle with a gap below it, one along the top, a hidden one, one parked below the
+		// bottom edge, or one rendered elsewhere.
 		const cluster = controlsIn(root, { top: 160, height: 130 });
 		const topBar = controlsIn(root, { top: 0, height: 76 });
 		const hidden = controlsIn(root, { top: 0, height: 0 });
 		layOut(hidden, { parent: null });
-		const invisible = controlsIn(root, { top: 100, height: 340 });
-		invisible.style.visibility = "hidden";
+		const parked = controlsIn(root, { top: 450, height: 104 });
+		const portaled = controlsIn(document.body, { top: 474, height: 104 });
 		reach.attachControls(bottom);
 		const detachWrapped = reach.attachControls(wrapped);
-		for (const group of [cluster, topBar, hidden, invisible]) reach.attachControls(group);
+		for (const group of [cluster, topBar, hidden, parked, portaled]) reach.attachControls(group);
 		resize();
-		// Of the two along the bottom edge, the one reaching highest.
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("116px");
 		expect(observed).toContain(bottom);
 
 		detachWrapped();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 		expect(observed).not.toContain(wrapped);
+	});
+
+	it("reaches to the top of groups stacked along the bottom, a seek row over a row of buttons", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(360);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		// The buttons' row, and the seek row right above it with its own top padding.
+		reach.attachControls(controlsIn(root, { top: 316, height: 44 }));
+		const seekRow = controlsIn(root, { top: 264, height: 52 });
+		reach.attachControls(seekRow);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("64px");
+	});
+
+	it("measures a player in a frame, whose elements are the frame window's", () => {
+		const { resize } = stubResizeObserver();
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		const frameDocument = frame.contentDocument as Document;
+		const root = playerOf(450, frameDocument.body);
+		const controls = controlsIn(root, { top: 346, height: 104 });
+		expect(controls instanceof HTMLElement).toBe(false);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+	});
+
+	it("counts a group hidden with visibility, since it can show again without a resize", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const controls = controlsIn(root, { top: 346, height: 104 });
+		controls.style.visibility = "hidden";
+		reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 	});
 
 	it("watches the elements between a group and the player, which can move it without resizing it", () => {
