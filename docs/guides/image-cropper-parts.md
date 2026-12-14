@@ -50,7 +50,8 @@ function CoverPhoto({ file, onDone }: { file: File; onDone: (cover: File) => voi
 `src` takes a file, shown through an object URL the root lets go of once the file changes or the cropper leaves, or a
 URL, like the photo someone has now: `src={picked ?? photoUrl}`. What shows is what the confirm bakes. Raster images
 and SVG work; give an SVG its own `width` and `height`: without them browsers show it at 300 by 150, and Chromium
-and Safari bake it shifted.
+and Safari bake it shifted. A hidden `<Activity>` lets a file's URL go too, so showing it again loads the image anew,
+at the default crop.
 
 The confirm reads a URL as an `<img>`, so its server has to allow it (CORS). Load the shown image the same way, or
 Chromium may bake from a copy it cached without CORS and fail:
@@ -101,8 +102,9 @@ give it as children, like ui-sdk's Rotate and Flip.
   second press then does nothing, so the same crop isn't uploaded twice.
 - **Failed.** A confirm that fails, a bake the browser can't decode or an `onCrop` that throws or rejects, goes to
   `onError`, and the button has `data-error` until the next press or another image. Without `onError`, as with
-  ui-sdk's own buttons, the error stays there, and in development the console says so. The state's `error` itself
-  stays until the next press, so an agent hears it even when `onError` resets the picked file.
+  ui-sdk's own buttons, the error stays there, and in development the console says so. The button's `render` and
+  children get it as `error` while it shows; an agent hears it until the next press, even when `onError` resets the
+  picked file.
 - **Another image.** Showing another image while it bakes drops that bake: neither `onCrop` nor `onError` hears of
   it, and the button can bake the new image right away. An agent that confirmed hears it done, though nothing was
   handed over.

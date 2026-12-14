@@ -338,6 +338,86 @@ describe("the image cropper parts", () => {
 		expect(onCrop).not.toHaveBeenCalled();
 	});
 
+	it("gives its children the error the button shows, gone once another image shows", async () => {
+		vi.mocked(cropImage).mockRejectedValue(new Error("decode failed"));
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		const label = (state: { error: Error | undefined }) => (state.error ? `Failed: ${state.error.message}` : "Save");
+		const cropper = (src: File) => (
+			<ImageCropper aria-label="Cover photo" src={src}>
+				<ImageCropperViewport>
+					<ImageCropperImage alt="Your cover photo" />
+					<ImageCropperSelection />
+				</ImageCropperViewport>
+				<ImageCropperConfirm onError={() => {}}>{label}</ImageCropperConfirm>
+			</ImageCropper>
+		);
+		const view = render(cropper(photo));
+		await loadImage();
+		await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+		await pause();
+		expect(screen.getByRole("button", { name: "Failed: decode failed" })).toBeTruthy();
+
+		view.rerender(cropper(other));
+		await settle();
+		expect(screen.getByRole("button", { name: "Save" }).hasAttribute("data-error")).toBe(false);
+	});
+
+	it("hands the file over when its render swaps the button's node while it bakes", async () => {
+		let finish: (file: File) => void = () => {};
+		vi.mocked(cropImage).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+		const onCrop = vi.fn();
+		render(
+			<ImageCropper aria-label="Cover photo" src={photo}>
+				<ImageCropperViewport>
+					<ImageCropperImage alt="Your cover photo" />
+					<ImageCropperSelection />
+				</ImageCropperViewport>
+				<ImageCropperConfirm
+					onCrop={onCrop}
+					render={(props, state) =>
+						state.pending ? (
+							<span>
+								<button {...props} />
+							</span>
+						) : (
+							<button {...props} />
+						)
+					}
+				>
+					Save cover
+				</ImageCropperConfirm>
+			</ImageCropper>,
+		);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(confirmButton().parentElement?.tagName).toBe("SPAN");
+		await act(async () => finish(new File(["baked"], "photo.webp", { type: "image/webp" })));
+		await pause();
+		expect(onCrop).toHaveBeenCalledTimes(1);
+	});
+
+	it("hands the file over when a hidden <Activity> holds the cropper while it bakes", async () => {
+		let finish: (file: File) => void = () => {};
+		vi.mocked(cropImage).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+		const onCrop = vi.fn();
+		const tree = (mode: "visible" | "hidden") => (
+			<React.Activity mode={mode}>
+				<Cropper onCrop={onCrop} />
+			</React.Activity>
+		);
+		const view = render(tree("visible"));
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+
+		view.rerender(tree("hidden"));
+		await pause();
+		await act(async () => finish(new File(["baked"], "photo.webp", { type: "image/webp" })));
+		await pause();
+		expect(onCrop).toHaveBeenCalledTimes(1);
+	});
+
 	it("hands the file to the onCrop of the latest render, even one that came while it baked", async () => {
 		let finish: (file: File) => void = () => {};
 		vi.mocked(cropImage).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
