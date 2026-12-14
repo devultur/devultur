@@ -247,8 +247,9 @@
 			grid-area: 1 / 1;
 		}
 
-		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. */
-		& > :not([data-slot="video-player-video"]) {
+		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. A popup
+		   composed in the player (a ui-sdk dialog's content) keeps its own position. */
+		& > :not([data-slot="video-player-video"], [popover]) {
 			position: relative;
 		}
 	}
@@ -383,11 +384,15 @@
 	}
 
 	/* A row of its own; put it first among the controls to have it on top, in focus order too. */
-	/* Above the big play button too, where a small player wraps the controls under it, and so is its preview. */
 	[data-slot="video-player-seek"] {
 		position: relative;
-		z-index: 2;
 		flex: 1 0 100%;
+	}
+
+	/* Above the big play button, where a small player wraps the controls under it, and so is its preview: only while
+	   the button is there, so a layout's own overlay after the controls still covers the bar. */
+	[data-slot="video-player"]:has(> [data-slot="video-player-big-play"]) [data-slot="video-player-seek"] {
+		z-index: 2;
 	}
 
 	/* The storyboard frame under the pointer: the player writes its sprite, crop and place as --dvltr-preview-*. */

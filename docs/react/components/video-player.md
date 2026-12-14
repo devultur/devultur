@@ -45,7 +45,7 @@ Its look comes from the package's stylesheet, imported once in your global CSS:
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `src` | `string` | — | HLS playlist (`.m3u8`), or a file the browser plays itself. |
-| `token` | `string` | — | Viewer token: a bearer on HLS requests, `?token=` on caption files, both only on the video's own origin. A new one applies without reloading the video. |
+| `token` | `string` | — | Viewer token: a bearer on HLS requests, `?token=` on caption files, both only on the video's own origin. A new one applies without reloading the video; a token inside `src` makes a new source, which loads anew. |
 | `sessionSecret` | `string` | — | Sent with the token when the token is session-bound. |
 | `captions` | `CaptionTrack[]` | — | Caption tracks for the captions menu. Their WebVTT files load when chosen. |
 | `defaultCaption` | `string` | — | Locale whose captions show from the start, as soon as its track is offered; C turns captions back on to it. |

@@ -48,7 +48,8 @@ What viewers notice:
 - Keyboard: K plays or pauses. The seek bar and the volume slider keep their own arrow keys (a second on the seek
   bar, Page Up and Page Down 10 seconds); elsewhere in the player the arrows still seek 10 seconds and change the
   volume. C turns captions on to `defaultCaption`, or the first track.
-- A new `token` applies without rebuilding hls.js, and only caption files on the video's own origin get it.
+- A new `token` prop applies without rebuilding hls.js (a token inside `src` makes a new source, which loads anew),
+  and only caption files on the video's own origin get it.
   `initialTime` applies once per source.
 - `createAgent()` snapshots now include the player.
 

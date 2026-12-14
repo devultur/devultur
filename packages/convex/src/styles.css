@@ -6,5 +6,8 @@
  *   @layer theme, base, ui-sdk, devultur, components, utilities;
  *   @import "tailwindcss";
  *   @import "@devultur/convex/styles.css";
+ *
+ * ui-sdk's own `web.css`, if you use it too, goes in without `layer(components)`: it sits in the `ui-sdk` layer
+ * already, before this look, which would lose to it from `components`.
  */
 @import "@devultur/react/styles.css";
