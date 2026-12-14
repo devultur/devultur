@@ -327,8 +327,8 @@ receives it), and `<DownloadLink onDownloadError>` receives it on click. They lo
 cookies, sent to the media host (see [Playback metrics](https://github.com/devultur/devultur/blob/main/docs/guides/video-player.md#playback-metrics),
 also in `node_modules/@devultur/convex/docs/guides/video-player.md`).
 `<Preview metrics={false}>` turns them off. A private video shows `loading` until its viewer token is issued. The
-player's look is a stylesheet: import it once, at the top of your global CSS, with `@import "@devultur/convex/styles.css";`
-(the same as `@devultur/react/styles.css`).
+player's look is a stylesheet: import it once, at the top of your global CSS, with
+`@import "@devultur/convex/styles.css";` (the same as `@devultur/react/styles.css`).
 
 `<Preview>`'s video re-issues the token once when the delivery answers the playlist or a segment with a 401
 `session_mismatch`; after that, or on any other 401, it renders its `fallback` with `session_mismatch` or
