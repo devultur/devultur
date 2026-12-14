@@ -174,7 +174,7 @@ describe("image cropper confirm", () => {
 			await flush();
 			expect(view.state.error).toBe(failure);
 			expect(view.root.hasAttribute("data-error")).toBe(true);
-			expect(logged).toHaveBeenCalledWith(expect.stringContaining("didn't bake"), failure);
+			expect(logged).toHaveBeenCalledWith(expect.stringContaining("confirm failed"), failure);
 		} finally {
 			view.unmount();
 			logged.mockRestore();
@@ -197,31 +197,95 @@ describe("image cropper confirm", () => {
 		}
 	});
 
-	it("lets an onCrop that throws throw, rather than calling it a failed bake", async () => {
-		const onError = vi.fn();
-		const thrown = new Error("upload failed");
-		const { view, controller } = mountConfirm({
-			onError,
-			onCrop: () => {
-				throw thrown;
-			},
-		});
+	it("keeps a press's failure off the console where there's no process and no bundler said what it is", async () => {
+		const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.mocked(bakeCroppedImage).mockRejectedValue(new Error("decode failed"));
+		const { view } = mountConfirm();
 		try {
-			await expect(controller.confirm()).rejects.toBe(thrown);
-			expect(onError).not.toHaveBeenCalled();
-			expect(view.state.error).toBeUndefined();
+			vi.stubGlobal("process", undefined);
+			view.root.click();
+			await flush();
+			vi.unstubAllGlobals();
+			expect(view.state.error).toEqual(new Error("decode failed"));
+			expect(logged).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+			view.unmount();
+			logged.mockRestore();
+		}
+	});
+
+	it("stays busy while the Promise onCrop returns runs, like an upload, as a ui-sdk Button's action", async () => {
+		let finishUpload: () => void = () => {};
+		const onCrop = vi.fn(() => new Promise<void>((resolve) => (finishUpload = resolve)));
+		const { view, controller } = mountConfirm({ onCrop });
+		try {
+			const confirming = controller.confirm();
+			await flush();
+			expect(onCrop).toHaveBeenCalledWith(baked);
+			expect(view.state.pending).toBe(true);
+			expect(view.root.getAttribute("aria-busy")).toBe("true");
+			await expect(controller.confirm()).resolves.toBeNull();
+
+			finishUpload();
+			await expect(confirming).resolves.toBe(baked);
+			expect(view.state.pending).toBe(false);
+			expect(bakeCroppedImage).toHaveBeenCalledTimes(1);
 		} finally {
 			view.unmount();
 		}
 	});
 
-	it("sends an onCrop that throws on a press where the page hears uncaught errors, not as a failed bake", async () => {
+	it.each([
+		[
+			"throws",
+			(error: Error) => () => {
+				throw error;
+			},
+		],
+		["rejects", (error: Error) => () => Promise.reject(error)],
+	] as const)("fails the confirm when onCrop %s, as a failed bake does", async (_how, failingWith) => {
+		const onError = vi.fn();
+		const thrown = new Error("upload failed");
+		const { view, controller } = mountConfirm({ onError, onCrop: failingWith(thrown) });
+		try {
+			await expect(controller.confirm()).resolves.toBeNull();
+			expect(onError).toHaveBeenCalledWith(thrown);
+			expect(view.state).toMatchObject({ pending: false, error: thrown });
+			expect(view.root.hasAttribute("data-error")).toBe(true);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("starts each press without the last one's error, as a ui-sdk Button does, even one turned down", async () => {
+		let shownCrop = crop;
+		vi.mocked(bakeCroppedImage).mockRejectedValueOnce(new Error("decode failed"));
+		const onReject = vi.fn();
+		const { view } = mountConfirm({ minWidth: 400, onReject, onError: () => {}, getCrop: () => shownCrop });
+		try {
+			view.root.click();
+			await flush();
+			expect(view.root.hasAttribute("data-error")).toBe(true);
+
+			shownCrop = { ...crop, width: 300 };
+			view.root.click();
+			await flush();
+			expect(onReject).toHaveBeenCalledWith("too_small");
+			expect(view.root.hasAttribute("data-error")).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("sends an onError that throws on a press where the page hears uncaught errors, not as a failed confirm", async () => {
 		const reported = vi.fn();
 		vi.stubGlobal("reportError", reported);
 		const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
-		const thrown = new Error("upload failed");
+		const thrown = new Error("toast failed");
+		vi.mocked(bakeCroppedImage).mockRejectedValue(new Error("decode failed"));
 		const { view } = mountConfirm({
-			onCrop: () => {
+			onError: () => {
 				throw thrown;
 			},
 		});
@@ -230,7 +294,6 @@ describe("image cropper confirm", () => {
 			await flush();
 			expect(reported).toHaveBeenCalledWith(thrown);
 			expect(logged).not.toHaveBeenCalled();
-			expect(view.state.error).toBeUndefined();
 		} finally {
 			view.unmount();
 			logged.mockRestore();
@@ -278,9 +341,18 @@ describe("image cropper confirm", () => {
 });
 
 describe("image cropper confirm with an agent", () => {
-	it("lets an agent confirm, waiting for the bake", async () => {
+	it("lets an agent confirm, waiting for the bake and the upload onCrop starts", async () => {
 		const agent = createAgent();
-		const onCrop = vi.fn();
+		let isUploaded = false;
+		const onCrop = vi.fn(
+			() =>
+				new Promise<void>((resolve) =>
+					setTimeout(() => {
+						isUploaded = true;
+						resolve();
+					}, 200),
+				),
+		);
 		vi.mocked(bakeCroppedImage).mockImplementation(
 			() => new Promise((resolve) => setTimeout(() => resolve(baked), 300)),
 		);
@@ -292,9 +364,25 @@ describe("image cropper confirm with an agent", () => {
 			const result = await agent.act({ steps: [{ ref: button?.ref ?? "", action: "confirm" }] });
 			expect(result).toMatchObject({ ok: true });
 			expect(onCrop).toHaveBeenCalledWith(baked);
+			expect(isUploaded).toBe(true);
 		} finally {
 			view.unmount();
 		}
+	});
+
+	it("doesn't keep an agent waiting once the button leaves the page mid-bake", async () => {
+		const agent = createAgent();
+		const bake = pendingBake();
+		const { view } = mountConfirm();
+		const [button] = agent.snapshot().filter((entry) => entry.component === "image-cropper-confirm");
+		const startedAt = Date.now();
+		const acting = agent.act({ steps: [{ ref: button?.ref ?? "", action: "confirm" }] });
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		view.unmount();
+
+		await acting;
+		expect(Date.now() - startedAt).toBeLessThan(2000);
+		bake.finish(baked);
 	});
 
 	it("doesn't offer an agent confirm while it's disabled", () => {
@@ -326,6 +414,11 @@ describe("image cropper confirm with an agent", () => {
 });
 
 describe("image cropper rendering", () => {
+	it("tells renderers onCrop's return matters, as ui-sdk's Button tells them of its action", () => {
+		// Vue then passes it as a prop, not an emit, and a custom element as a property, so its Promise keeps it pending.
+		expect(imageCropperConfirm.options).toMatchObject({ onCrop: "action", getCrop: "value" });
+	});
+
 	it("renders on the server without reading browser globals", () => {
 		const html = checkServer(imageCropperConfirm, {}, "<root as='button'>Crop</root>");
 		expect(html).toContain('data-slot="image-cropper-confirm"');

@@ -232,6 +232,48 @@ describe("the image cropper parts", () => {
 		expect(confirmButton().hasAttribute("data-disabled")).toBe(true);
 	});
 
+	it("stays busy while the upload onCrop starts runs, so the crop isn't uploaded twice", async () => {
+		let finishUpload: () => void = () => {};
+		const onCrop = vi.fn(() => new Promise<void>((resolve) => (finishUpload = resolve)));
+		render(<Cropper onCrop={onCrop} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(onCrop).toHaveBeenCalledTimes(1);
+		expect(confirmButton().getAttribute("aria-busy")).toBe("true");
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(cropImage).toHaveBeenCalledTimes(1);
+
+		await act(async () => finishUpload());
+		await pause();
+		expect(confirmButton().hasAttribute("aria-busy")).toBe(false);
+	});
+
+	it("keeps baking another image busy when the old image's upload ends meanwhile", async () => {
+		const bakes: ((file: File) => void)[] = [];
+		vi.mocked(cropImage).mockImplementation(() => new Promise((finish) => bakes.push(finish)));
+		let finishUpload: () => void = () => {};
+		const onCrop = vi.fn(() => new Promise<void>((resolve) => (finishUpload = resolve)));
+		const other = new File(["png"], "other.png", { type: "image/png" });
+		const view = render(<Cropper onCrop={onCrop} />);
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await act(async () => bakes[0]?.(new File(["baked"], "photo.webp", { type: "image/webp" })));
+		await pause();
+		expect(onCrop).toHaveBeenCalledTimes(1);
+
+		view.rerender(<Cropper src={other} onCrop={onCrop} />);
+		await settle();
+		await loadImage();
+		await act(async () => fireEvent.click(confirmButton()));
+		await pause();
+		expect(confirmButton().getAttribute("aria-busy")).toBe("true");
+		await act(async () => finishUpload());
+		await pause();
+		expect(confirmButton().getAttribute("aria-busy")).toBe("true");
+	});
+
 	it("hands the file to the onCrop of the latest render, even one that came while it baked", async () => {
 		let finish: (file: File) => void = () => {};
 		vi.mocked(cropImage).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
@@ -329,7 +371,7 @@ describe("the image cropper parts", () => {
 			const [crop, setCrop] = React.useState<ImageCrop>();
 			const size = crop && `${crop.width} por ${crop.height} píxeles`;
 			return (
-				<ImageCropper aria-label="Foto de portada" src={photo} aspectRatio={16 / 9} onCropChange={setCrop}>
+				<ImageCropper aria-label="Foto de portada" src={photo} aspectRatio={16 / 9} onCropCommit={setCrop}>
 					<ImageCropperViewport>
 						<ImageCropperImage alt="Tu foto de portada" />
 						<ImageCropperSelection
@@ -352,6 +394,7 @@ describe("the image cropper parts", () => {
 		await loadImage();
 		const selection = screen.getByRole("slider", { name: "Recorte" });
 		const handle = document.querySelector("[data-slot='image-cropper-handle']");
+		expect(selection.getAttribute("aria-valuetext")).toBe("640 por 360 píxeles, en 80, 120");
 		await act(async () => fireEvent.keyDown(selection, { key: "ArrowRight" }));
 
 		expect(selection.getAttribute("aria-roledescription")).toBe("área de recorte");
