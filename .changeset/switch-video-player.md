@@ -1,6 +1,6 @@
 ---
-"@devultur/react": major
-"@devultur/convex": major
+"@devultur/react": minor
+"@devultur/convex": minor
 "@devultur/primitives": minor
 ---
 
