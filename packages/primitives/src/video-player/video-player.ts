@@ -40,6 +40,7 @@ export function createVideoPlayerController(): VideoPlayerController {
 
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
 const ignore = () => {};
+const keepFocus = (event: Event) => event.preventDefault();
 
 type Labels = { labels: VideoPlayerLabels };
 export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
@@ -174,7 +175,17 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		video: slot({
 			// Out of the tab order, where some browsers put a media element: the player's keys and controls drive it.
 			attrs: () => ({ tabindex: "-1" }),
-			on: { click: (_event, { api }) => api.togglePlay() },
+			on: {
+				// A press leaves the video unfocused, as ui-sdk's parts keep focus where it belongs on a press, and the
+				// click gives it to the player: its keys work, and a key press doesn't light up the video as focused,
+				// which would hold the controls in sight.
+				pointerdown: keepFocus,
+				mousedown: keepFocus,
+				click: (_event, { api }) => {
+					api.internal.focus();
+					api.togglePlay();
+				},
+			},
 			bind: (el, { api }) => {
 				// Plays inline on iOS instead of going fullscreen. Set here: each framework spells the attribute its
 				// own way (React's `playsInline`), the DOM takes this one everywhere.

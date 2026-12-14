@@ -213,7 +213,10 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			if (!rates.includes(rate)) throw new Error(`No speed ${rate}. Speeds: ${rates.join(", ")}.`);
 			settings.setPlaybackRate(rate, options);
 		},
-		setQuality: (level) => {
+		setQuality: (input) => {
+			// Only a number, as `seek` and `setVolume` take: a "0" is turned down for not being one, not as a quality
+			// missing from the list the error names.
+			const level = requireNumber("setQuality", input);
 			const { qualities } = store.get();
 			if (level !== -1 && !(Number.isInteger(level) && qualities[level])) {
 				const offered = qualities.map((quality, index) => `, ${index} (${quality.height}p)`).join("");
