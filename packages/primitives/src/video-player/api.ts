@@ -38,7 +38,7 @@ export interface VideoPlayerApi {
 	/** An index in `qualities`, or -1 for automatic. */
 	setQuality: (level: number) => void;
 	/** A track's locale, or null to hide captions. */
-	setCaptions: (locale: string | null, options?: VideoPlayerChangeOptions) => void;
+	setCaption: (locale: string | null, options?: VideoPlayerChangeOptions) => void;
 	toggleCaptions: (options?: VideoPlayerChangeOptions) => void;
 	setFullscreen: (fullscreen: boolean) => Promise<void> | undefined;
 	toggleFullscreen: () => Promise<void> | undefined;
@@ -222,7 +222,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			source.setQuality(level);
 			store.set({ quality: level });
 		},
-		setCaptions: captions.set,
+		setCaption: captions.set,
 		toggleCaptions: captions.toggle,
 		getState: () => store.get(),
 		subscribe: (listener) => store.subscribe(listener),

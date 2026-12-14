@@ -172,6 +172,8 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			bind: (el, { api }) => api.internal.attachRoot(el),
 		}),
 		video: slot({
+			// Out of the tab order, where some browsers put a media element: the player's keys and controls drive it.
+			attrs: () => ({ tabindex: "-1" }),
 			on: { click: (_event, { api }) => api.togglePlay() },
 			bind: (el, { api }) => {
 				// Plays inline on iOS instead of going fullscreen. Set here: each framework spells the attribute its
@@ -314,7 +316,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			"setMuted",
 			"setPlaybackRate",
 			"setQuality",
-			"setCaptions",
+			"setCaption",
 			"setFullscreen",
 		],
 	},

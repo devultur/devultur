@@ -65,7 +65,7 @@ describe("transcript following a player", () => {
 		const urls = stubVttFetch();
 		const { player, shown, lines } = mountBoth();
 		try {
-			player.setCaptions("es");
+			player.setCaption("es");
 			await shown.settle();
 			await lines.settle();
 
@@ -81,7 +81,7 @@ describe("transcript following a player", () => {
 		stubVttFetch();
 		const player = createVideoPlayerController();
 		const shown = mount(videoPlayer, { src: SRC, captions: CAPTIONS, controller: player }, PLAYER_MARKUP);
-		player.setCaptions("es");
+		player.setCaption("es");
 		await shown.settle();
 		const lines = mount(transcript, { player }, `<root><cue value="0"></cue></root>`);
 		try {
@@ -113,7 +113,7 @@ describe("transcript following a player", () => {
 			await lines.settle();
 			expect(lines.state).toMatchObject({ locale: "en", cues: [{ text: "Hello" }, { text: "world" }] });
 
-			player.setCaptions("en");
+			player.setCaption("en");
 			await shown.settle();
 			expect(urls).toEqual(["https://cdn.example.com/en.vtt"]);
 		} finally {
@@ -208,7 +208,7 @@ describe("transcript following a player", () => {
 			await lines.settle();
 			expect(texts(lines)).toEqual([]);
 
-			player.setCaptions("es");
+			player.setCaption("es");
 			await shown.settle();
 			await lines.settle();
 			expect(texts(lines)).toEqual(["Hola", "mundo"]);
@@ -222,9 +222,9 @@ describe("transcript following a player", () => {
 		stubVttFetch();
 		const { player, shown, lines } = mountBoth();
 		try {
-			player.setCaptions("en");
+			player.setCaption("en");
 			await shown.settle();
-			player.setCaptions(null);
+			player.setCaption(null);
 			await shown.settle();
 			await lines.settle();
 
@@ -240,7 +240,7 @@ describe("transcript following a player", () => {
 		stubVttFetch();
 		const { player, shown, lines } = mountBoth();
 		try {
-			player.setCaptions("es");
+			player.setCaption("es");
 			await shown.settle();
 			shown.unmount();
 			expect(texts(lines)).toEqual(["Hola", "mundo"]);
@@ -263,7 +263,7 @@ describe("transcript following a player", () => {
 		window.addEventListener("error", onError);
 		const { player, shown, lines } = mountBoth();
 		try {
-			player.setCaptions("es");
+			player.setCaption("es");
 			await shown.settle();
 			shown.unmount();
 			await lines.click(lines.part("cue", "1") as HTMLElement);

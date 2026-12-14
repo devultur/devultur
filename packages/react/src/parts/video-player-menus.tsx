@@ -112,7 +112,7 @@ function VideoPlayerCaptionsMenu({ children, ...props }: PartProps<"div", VideoP
 					...captions.map((track) => ({ value: track.locale, label: track.label })),
 				]}
 				value={caption ?? CAPTIONS_OFF}
-				onChoose={(locale, change) => api.setCaptions(locale === CAPTIONS_OFF ? null : locale, change)}
+				onChoose={(locale, change) => api.setCaption(locale === CAPTIONS_OFF ? null : locale, change)}
 			/>
 		));
 	return usePart(videoPlayer, "captions-menu", {}, { ...props, children: content }, "div");
