@@ -14,12 +14,14 @@ import {
 	type ImageCropperController,
 	ImageCropperGrid,
 	ImageCropperImage,
+	ImageCropperSelection,
 	type ImageCropperState,
+	ImageCropperViewport,
 	ImageCropperZoom,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { CropperContext, useBoundedCropper } from "./crop-bounds";
-import { ImageCropperHandle, ImageCropperSelection, ImageCropperViewport } from "./crop-handle";
+import { ImageCropperHandle } from "./crop-handle";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -149,7 +151,7 @@ function ImageCropper({
 		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
 		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
 	);
-	const { handle, getImageSize, hasSelection, captureStart } = useBoundedCropper({
+	const { handle, getImageSize, hasSelection } = useBoundedCropper({
 		src: shown?.url,
 		controller: cropper,
 		crop,
@@ -187,16 +189,11 @@ function ImageCropper({
 		{
 			"aria-label": children == null ? text.image : undefined,
 			...props,
-			// Direct SDK parts need this fallback. Devultur parts refresh it after the app handles the press.
-			onPointerDownCapture(event) {
-				props.onPointerDownCapture?.(event);
-				if (!event.defaultPrevented) captureStart(event.nativeEvent, true);
-			},
 			children: content,
 		},
 		"div",
 	);
-	return <CropperContext.Provider value={{ instance: handle.instance, captureStart }}>{root}</CropperContext.Provider>;
+	return <CropperContext.Provider value={handle.instance}>{root}</CropperContext.Provider>;
 }
 
 type ConfirmNamed = ConfirmDefaults &

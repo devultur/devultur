@@ -1,38 +1,12 @@
-import { type PointerEventHandler, useCallback, useContext, useSyncExternalStore } from "react";
-import {
-	ImageCropperHandle as Handle,
-	ImageCropperSelection as Selection,
-	ImageCropperViewport as Viewport,
-} from "@ui-sdk/react/image-cropper";
+import { useCallback, useContext, useSyncExternalStore } from "react";
+import { ImageCropperHandle as Handle } from "@ui-sdk/react/image-cropper";
 import { mergeProps } from "@ui-sdk/react/primitive";
 import { CropperContext, handleMinimum } from "./crop-bounds";
 
 const subscribeToNothing = () => () => {};
 
-// UI SDK runs the part's onPointerDown immediately before starting the drag.
-// Snapshot the crop after the application has made any synchronous edits.
-function usePress(
-	mode: "box" | "frame",
-	onPointerDown?: PointerEventHandler<HTMLDivElement>,
-): PointerEventHandler<HTMLDivElement> {
-	const scope = useContext(CropperContext);
-	return (event) => {
-		onPointerDown?.(event);
-		if (!event.defaultPrevented && scope?.instance.get().mode === mode) scope.captureStart(event.nativeEvent);
-	};
-}
-
-export const ImageCropperSelection: typeof Selection = ({ onPointerDown, ...props }) => (
-	<Selection {...props} onPointerDown={usePress("box", onPointerDown)} />
-);
-
-export const ImageCropperViewport: typeof Viewport = ({ onPointerDown, ...props }) => (
-	<Viewport {...props} onPointerDown={usePress("frame", onPointerDown)} />
-);
-
-export const ImageCropperHandle: typeof Handle = ({ ref, onPointerDown, ...props }) => {
-	const instance = useContext(CropperContext)?.instance ?? null;
-	const press = usePress("box", onPointerDown);
+export const ImageCropperHandle: typeof Handle = ({ ref, ...props }) => {
+	const instance = useContext(CropperContext);
 	const vertical = props.position === "n" || props.position === "s";
 	const minimum = useSyncExternalStore(
 		instance?.subscribe ?? subscribeToNothing,
@@ -67,7 +41,5 @@ export const ImageCropperHandle: typeof Handle = ({ ref, onPointerDown, ...props
 		},
 		[instance, vertical, override],
 	);
-	return (
-		<Handle aria-valuemin={minimum} {...props} onPointerDown={press} ref={mergeProps({ ref }, { ref: bind }).ref} />
-	);
+	return <Handle aria-valuemin={minimum} {...props} ref={mergeProps({ ref }, { ref: bind }).ref} />;
 };

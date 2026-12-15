@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ImageCrop, imageCropper } from "@ui-sdk/core/image-cropper";
 
 type Instance = ReturnType<typeof imageCropper>;
@@ -10,16 +10,39 @@ export function useCropGesture() {
 	const dragStart = useRef<Required<ImageCrop> | null>(null);
 	const pointer = useRef(new Map<string, PointerStart>());
 	const lastMoves = useRef(new Map<string, PointerEvent>());
-	const pendingPress = useRef<WeakRef<PointerEvent> | null>(null);
-	function captureStart(event: PointerEvent, instance: Instance, fallback: boolean) {
-		// Match the SDK's press guards. Each pointer type can have a primary contact.
+	return { dragStart, pointer, lastMoves };
+}
+
+// The SDK reads its origin as the part starts the gesture. The application’s part handler
+// has already run, and a bubbling ancestor can still edit the selection later.
+// Capture at that boundary for both direct SDK parts and Devultur parts.
+function pressFeature(
+	instance: Instance,
+	pointer: ReturnType<typeof useCropGesture>["pointer"],
+): Parameters<Instance["use"]>[0] {
+	function capture(event: PointerEvent) {
 		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
 		if (event.button !== 0 || event.defaultPrevented) return;
 		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
-		pendingPress.current = fallback ? new WeakRef(event) : null;
 		pointer.current.set(pointerType, { pointerId, clientX, clientY, crop: instance.get().crop });
 	}
-	return { dragStart, pointer, lastMoves, pendingPress, captureStart };
+	return {
+		slots: {},
+		extend({ internal }) {
+			const { selectionPointerdown, viewportPointerdown } = internal;
+			internal.selectionPointerdown = (event, element, handle) => {
+				// A nested handle's press also reaches the surrounding selection.
+				const target = event.target as Element | null;
+				const fromHandle = handle === "move" && target?.closest?.('[data-slot="image-cropper-handle"]');
+				if (!fromHandle && instance.get().mode === "box") capture(event);
+				selectionPointerdown(event, element, handle);
+			};
+			internal.viewportPointerdown = (event, element) => {
+				if (instance.get().mode === "frame") capture(event);
+				viewportPointerdown(event, element);
+			};
+		},
+	};
 }
 
 // Several pointer positions can clamp to one rectangle, so the SDK may skip
@@ -43,20 +66,15 @@ function trackMoves(
 
 export function useDragTracking(
 	instance: Instance,
-	{ dragStart, pointer, lastMoves, pendingPress }: ReturnType<typeof useCropGesture>,
+	{ dragStart, pointer, lastMoves }: ReturnType<typeof useCropGesture>,
 ) {
+	const feature = useMemo(() => pressFeature(instance, pointer), [instance, pointer]);
 	useLayoutEffect(() => {
+		instance.use(feature);
 		let active = false;
 		let stop: (() => void) | undefined;
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
-			// Direct SDK parts can change the crop during pointer-down without
-			// bubbling to the root. A later keyboard edit is a separate event.
-			const press = pendingPress.current?.deref();
-			if (press?.eventPhase) {
-				const start = pointer.current.get(press.pointerType);
-				if (start?.pointerId === press.pointerId) start.crop = crop;
-			} else pendingPress.current = null;
 			if (dragging && !active) {
 				dragStart.current = crop;
 				if (dragging === "move") stop = trackMoves(instance, { pointer, lastMoves });
@@ -74,5 +92,5 @@ export function useDragTracking(
 			// React detaches before the SDK rolls back an unfinished drag.
 			// Keep the plain crop snapshots alive for that final callback.
 		};
-	}, [instance, dragStart, pointer, lastMoves, pendingPress]);
+	}, [instance, feature, dragStart, pointer, lastMoves]);
 }

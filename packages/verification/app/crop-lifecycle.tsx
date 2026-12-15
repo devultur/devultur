@@ -13,6 +13,7 @@ type GestureFixture =
 	| "cropRenderPress"
 	| "cropSdkPress"
 	| "cropSdkRenderPress"
+	| "cropSdkAncestorPress"
 	| "cropRootRender"
 	| "cropOwnerPress"
 	| "cropUnmount"
@@ -29,13 +30,16 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const replacement = fixture === "cropUnmount" || fixture === "cropSdkHandle";
 	const sdkPress = fixture === "cropSdkPress" || fixture === "cropSdkRenderPress";
 	const editOnPress = sdkPress || fixture === "cropRenderPress" || fixture === "cropOwnerPress";
-	const Selection = fixture === "cropSdkSelection" || sdkPress ? SdkSelection : ImageCropperSelection;
+	const ancestorPress = fixture === "cropSdkAncestorPress";
+	const Selection = fixture === "cropSdkSelection" || sdkPress || ancestorPress ? SdkSelection : ImageCropperSelection;
 	window.cropper = controller;
 	window.cropEvents = events;
 	window.cropFiles = files;
 	if (!mounted) return <p>Unmounted</p>;
 	const viewport = (
-		<ImageCropperViewport>
+		<ImageCropperViewport
+			onPointerDown={ancestorPress ? () => controller.setCrop({ ...controller.getCrop()!, x: 120 }) : undefined}
+		>
 			<ImageCropperImage alt="Photo" crossOrigin="anonymous" />
 			<Selection
 				aria-label="Crop"
