@@ -172,6 +172,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// object. It can already belong to the app and may even be frozen.
 			const event = details.reason === "drag" ? details.event : undefined;
 			const start = event && pointer.current.get(event.pointerType);
+			// The SDK flushes pending moves before rolling back a pointercancel.
+			// A controlled parent must not receive that discarded final preview.
+			if (dragging && options.crop && start?.cancelled && start.pointerId === event?.pointerId) return details.cancel();
 			if (start && start.pointerId === event?.pointerId && dragging) dragStart.current = start.crop;
 			const restoring = crop === dragStart.current || crop === start?.crop;
 			if (natural && !restoring) fitProposal(crop, natural, options);

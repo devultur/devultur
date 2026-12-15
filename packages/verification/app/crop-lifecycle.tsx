@@ -20,6 +20,7 @@ type GestureFixture =
 	| "cropRejectOnce"
 	| "cropDuringRelease"
 	| "cropControlledRestore"
+	| "cropCloseOnRelease"
 	| "cropPendingSave"
 	| "cropReleaseControlled"
 	| "cropRelease"
@@ -32,7 +33,7 @@ type GestureFixture =
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const duringRelease = fixture === "cropDuringRelease";
-	const pendingSave = fixture === "cropPendingSave";
+	const pendingSave = fixture === "cropPendingSave" || fixture === "cropCloseOnRelease";
 	const [save] = useState(() => {
 		let resolve!: () => void;
 		const promise = new Promise<void>((finish) => {
@@ -118,6 +119,11 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						: undefined
 				}
 				onPointerUp={(event) => {
+					if (fixture === "cropCloseOnRelease") {
+						if (event.clientX === 501) flushSync(() => setMounted(false));
+						else setMounted(false);
+						return;
+					}
 					if (!duringRelease || event.clientY !== 77) return;
 					flushSync(() => setCrop({ ...crop, y: 44, height: 496 }));
 					events.push("owner-up");

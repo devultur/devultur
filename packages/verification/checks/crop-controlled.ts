@@ -159,7 +159,49 @@ async function pendingSave(context: Context) {
 	}
 }
 
+async function closeOnRelease(context: Context) {
+	const { page, verify } = context;
+	for (const clientX of [500, 501]) {
+		const top = await pressToResize(context, "cropCloseOnRelease");
+		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+		await settle(page);
+		const preview = await snapshot(page);
+		verify("preview before closing", preview, preview.crop?.y === 55 && preview.events.at(-1) === "step-key:41:499");
+		await top.dispatchEvent("pointerup", { ...down, clientX, clientY: 95, buttons: 0 });
+		await page.getByText("Unmounted").waitFor();
+		await settle(page);
+		const events = await page.evaluate(() => window.cropEvents);
+		verify("saved on close", { clientX, events }, events.join() === [...preview.events, "drag:55:485"].join());
+	}
+}
+
+async function nextGesture(context: Context) {
+	const { page, verify } = context;
+	const top = await pressToResize(context, "cropPendingSave");
+	await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+	await settle(page);
+	const preview = await snapshot(page);
+	verify("first selection", preview, preview.crop?.y === 55 && preview.events.at(-1) === "step-key:41:499");
+	await top.evaluate((node, pointer) => {
+		const input = { ...pointer, bubbles: true };
+		node.dispatchEvent(new PointerEvent("pointerup", { ...input, clientY: 95, buttons: 0 }));
+		node.dispatchEvent(new PointerEvent("pointerdown", input));
+		node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY: 80 }));
+		node.dispatchEvent(new PointerEvent("pointercancel", { ...input, buttons: 0 }));
+	}, down);
+	await settle(page);
+	const after = await snapshot(page);
+	verify(
+		"saved before next gesture",
+		after,
+		after.crop?.y === 55 && after.events.join() === [...preview.events, "drag:55:485"].join(),
+	);
+	await checkExport(context, 100, 485);
+}
+
 export const controlledChecks = {
+	cropCloseOnRelease: { run: closeOnRelease },
+	cropNextGesture: { run: nextGesture },
 	cropPendingSave: { run: pendingSave },
 	cropDuringRelease: { run: duringRelease },
 	cropControlledRestore: { run: controlledRestore },

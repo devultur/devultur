@@ -110,7 +110,9 @@ a discarded preview before release, and the earlier preview must never be commit
 and while cancelling the last movement. `cropFrameRelease` delivers pointerup in a second callback
 of the movement's animation frame. `cropBatchedOwner` compares batched replacements with and without
 cancellation against the saved coordinates and decoded PNG. `cropPendingSave` holds a keyboard save
-open during release and export. Completing the save must never commit a later controlled selection. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
+open during release and export. `cropCloseOnRelease` removes the editor during pointerup.
+`cropNextGesture` presses again and cancels without a render between gestures. Each must preserve
+one commit for the first release. Completing the save must never commit a later controlled selection. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
 controller edit does not save that edit a second time. `cropReleaseSource` compares a synthetic release
 with browser mouse input after the same keyboard edit.
 The movement checks also move the entire selection away and back on each axis. The return through the smaller image's

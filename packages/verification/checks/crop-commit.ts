@@ -120,7 +120,13 @@ async function keyedReturn(context: Context) {
 
 export const pressToResize = async (
 	{ page, open }: Context,
-	fixture: "cropPendingSave" | "cropDuringRelease" | "cropReleaseControlled" | "cropControlledRestore" | "cropRelease",
+	fixture:
+		| "cropCloseOnRelease"
+		| "cropPendingSave"
+		| "cropDuringRelease"
+		| "cropReleaseControlled"
+		| "cropControlledRestore"
+		| "cropRelease",
 ) => {
 	await open(fixture, 1100);
 	await nativeScale(page, 1000);
