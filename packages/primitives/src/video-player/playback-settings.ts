@@ -18,6 +18,7 @@ type SoundRequest = {
 	details: SoundDetails;
 	src: string | undefined;
 	isSuperseded: boolean;
+	shouldKeepMuted: boolean;
 };
 
 /** How long the element keeps a change of its own that a controlled option didn't take, before it goes back. */
@@ -61,7 +62,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	let video: HTMLVideoElement | null = null;
 	let hasAdopted = false;
 	// While the element's own change goes through `on<Key>Change`: the element keeps every setting it changed.
-	let nativeChange: { element: HTMLVideoElement; settings: readonly Setting[] } | undefined;
+	let nativeSettings: readonly Setting[] = [];
 	const settleTimers = new Map<readonly Setting[], ReturnType<typeof setTimeout>>();
 	const clearSettleTimers = () => {
 		for (const timer of settleTimers.values()) clearTimeout(timer);
@@ -106,18 +107,18 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (state.volume > 0) audibleVolume = state.volume;
 		if (!video) return;
 		for (const setting of settings) {
-			if (nativeChange?.element === video && nativeChange.settings.includes(setting)) continue;
-			write[setting](video, state);
+			if (!nativeSettings.includes(setting)) write[setting](video, state);
 		}
 	};
 	// Only the settings: other writes, like each `timeupdate`, leave the element alone.
 	const unsubscribe = store.subscribe((_liveOnly, _delivered, changed) => {
-		if (!changed.some(isSetting)) return;
-		apply();
+		if (changed.includes("playbackRate")) apply(RATE_SETTINGS);
+		if (!changed.includes("volume") && !changed.includes("muted")) return;
+		apply(SOUND_SETTINGS);
 		if (!pendingUnmute) return;
 		if (changed.includes("muted")) return cancelUnmute();
 		// A controlled slider may still be applying earlier requests from the same drag.
-		if (!changed.includes("volume") || store.get().volume !== pendingUnmute.volume) return;
+		if (store.get().volume !== pendingUnmute.volume) return;
 		const { details } = pendingUnmute;
 		cancelUnmute();
 		if (store.get().muted) requestSound("muted", false, details);
@@ -133,24 +134,22 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		const changed = differences(element, store.get(), settings);
 		if (changed.length === 0) return;
 		const details = { reason: "media" as const, event };
-		const rejected = new Set<Setting>();
-		const previousChange = nativeChange;
-		nativeChange = { element, settings };
+		const previousSettings = nativeSettings;
+		nativeSettings = settings;
 		try {
 			for (const setting of changed) {
 				if (setting === "playbackRate") change(setting, element[setting], details);
 				else requestSound(setting, element[setting], { ...details });
 			}
 		} finally {
-			nativeChange = previousChange;
+			nativeSettings = previousSettings;
 		}
 		const options = context.options();
 		const left = differences(element, store.get(), settings);
-		// Only an accepted controlled proposal needs time for the owner to render.
-		apply(left.filter((setting) => rejected.has(setting) || options[setting] === undefined));
+		apply(left.filter((setting) => options[setting] === undefined));
 		clearTimeout(settleTimers.get(settings));
 		settleTimers.delete(settings);
-		if (!left.some((setting) => !rejected.has(setting) && options[setting] !== undefined)) return;
+		if (!left.some((setting) => options[setting] !== undefined)) return;
 		const timer = setTimeout(() => {
 			settleTimers.delete(settings);
 			apply(settings);
@@ -170,11 +169,15 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (parent) parent.isSuperseded = true;
 		cancelUnmute();
 		const isSame = store.get()[key] === value;
-		const request = { key, value, details, src: context.options().src, isSuperseded: false };
+		// A callback can cap a keyboard request by calling setVolume again without the original event.
+		const shouldKeepMuted =
+			parent?.shouldKeepMuted ||
+			(typeof value === "number" && details.reason === "shortcut" && value < store.get().volume);
+		const request = { key, value, details, src: context.options().src, isSuperseded: false, shouldKeepMuted };
 		activeRequest = request;
 		try {
 			const isAccepted = change<"volume" | "muted">(key, value, details);
-			return !request.isSuperseded && (isAccepted || (isSame && !parent));
+			return !request.isSuperseded && !shouldKeepMuted && (isAccepted || (isSame && !parent));
 		} finally {
 			activeRequest = parent;
 		}
@@ -201,11 +204,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		},
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
 			const details = detailsOf(options);
-			const previousVolume = store.get().volume;
 			if (!requestSound("volume", volume, details)) return;
 			if (volume === 0 || !store.get().muted) return;
-			// The down arrow adjusts the stored level even while muted.
-			if (details.reason === "shortcut" && volume < previousVolume) return;
 			// Never expose the old volume while the app decides whether to accept a controlled change.
 			if (store.get().volume === volume) return void requestSound("muted", false, details);
 			if (context.options().volume === undefined) return;
@@ -234,9 +234,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 				cancelUnmute();
 				element.removeEventListener("volumechange", handleElementChange);
 				element.removeEventListener("ratechange", handleElementChange);
-				if (video !== element) return;
 				clearSettleTimers();
-				video = null;
+				if (video === element) video = null;
 			};
 		},
 	};
