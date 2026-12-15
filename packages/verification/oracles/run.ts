@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cleanup } from "../cleanup";
 import type { Mutation } from "../mutation";
-import { directory, type Profile, type Result } from "../workspace";
+import { directory, message, type Profile, type Result } from "../workspace";
 import { budgets } from "./settings";
 
 type Assertion = { fullName: string; status: string; failureMessages: string[] };
@@ -25,81 +26,98 @@ function witness(text: string, profile: Profile, mutation?: Mutation) {
 		replay: `pnpm verify:media oracles --profile ${profile} --seed=${seed} --path ${path}${mutation ? ` --mutation ${mutation.id}` : ""}`,
 	};
 }
-export function oracle(campaign: Campaign, mutation?: Mutation): Result {
-	const { profile, seed, path } = campaign;
-	const cacheDir = mkdtempSync(join(tmpdir(), "media-oracle-"));
-	const output = join(cacheDir, "result.json");
-	const base = { feature: "player.reach", check: "oracle", engine: "vitest" as const };
+const base = { feature: "player.reach", check: "oracle", engine: "vitest" as const };
+
+export async function oracle(campaign: Campaign, mutation?: Mutation): Promise<[Result, ...Result[]]> {
+	const issues: Result[] = [];
+	let cacheDir: string | undefined;
+	let result: Result;
 	try {
-		const env = Object.fromEntries(
-			Object.entries(process.env).filter(([name]) => !name.startsWith("ORACLE_") && !name.startsWith("MEDIA_")),
-		);
-		const args = [
-			"run",
-			"--config",
-			"oracles/challenge.config.ts",
-			"--reporter=default",
-			"--reporter=json",
-			"--outputFile.json",
-			output,
-		];
-		if (mutation || path) args.push("-t", "random seed: generated");
-		const run = spawnSync(process.execPath, [join(directory, "node_modules/vitest/vitest.mjs"), ...args], {
-			cwd: directory,
-			encoding: "utf8",
-			timeout: 60000,
-			maxBuffer: 16 * 1024 * 1024,
-			env: {
-				...env,
-				FORCE_COLOR: "0",
-				MEDIA_CACHE: cacheDir,
-				MEDIA_EDIT: JSON.stringify(mutation),
-				MEDIA_PROFILE: profile,
-				ORACLE_SEED: String(seed),
-				...(path ? { ORACLE_PATH: path, ORACLE_PROPERTY: "player.reach", ORACLE_UNIT: "random seed: generated" } : {}),
-			},
-		});
-		if (!existsSync(output))
-			return { ...base, status: "blocked", reason: run.error?.message ?? "Missing Vitest report" };
-		const report: Report = JSON.parse(readFileSync(output, "utf8"));
-		const assertions = report.testResults.flatMap((test) => test.assertionResults);
-		const failed = assertions.filter((test) => test.status === "failed");
-		const passed = assertions.filter((test) => test.status === "passed");
-		const messages = failed.flatMap((test) => test.failureMessages).join("\n");
-		const example = witness(messages, profile, mutation);
-		const measurements = /^- ([\d.-]+)\n\+ ([\d.-]+)$/m.exec(run.stdout + run.stderr);
-		const values = {
-			seeds: mutation || path ? [seed] : [42, seed],
-			runsPerSeed: budgets[profile],
-			passed: passed.length,
-			...(measurements ? { expected: Number(measurements[1]), actual: Number(measurements[2]) } : {}),
-			example,
-		};
-		if (failed.length) {
-			const isViolation =
-				run.status === 1 &&
-				(run.stdout + run.stderr).includes('player.reach violated at checkpoint "reach"') &&
-				!!example;
-			return {
-				...base,
-				status: "fail",
-				assertion: isViolation ? "reach" : undefined,
-				reason: isViolation ? "Reach outside tolerance" : messages.slice(0, 500),
-				values,
-			};
-		}
-		const expected =
-			mutation || path
-				? ["random seed: generated"]
-				: ["fixed seed 42: generated", "random seed: generated", "calibration:", "fixed history:", "determinism:"];
-		if (
-			!report.success ||
-			run.status !== 0 ||
-			!expected.every((name) => passed.some((test) => test.fullName.includes(name)))
-		)
-			return { ...base, status: "blocked", reason: "Vitest campaign incomplete", values };
-		return { ...base, status: "pass", values };
+		cacheDir = mkdtempSync(join(tmpdir(), "media-oracle-"));
+		result = runCampaign(cacheDir, campaign, mutation);
+	} catch (error) {
+		result = { ...base, status: "blocked", reason: message(error) };
 	} finally {
-		rmSync(cacheDir, { recursive: true, force: true });
+		const directoryToRemove = cacheDir;
+		if (directoryToRemove)
+			await cleanup(
+				"vitest",
+				"oracle cache",
+				() => rmSync(directoryToRemove, { recursive: true, force: true }),
+				issues,
+			);
 	}
+	return [{ ...result, mutation: mutation?.id }, ...issues];
+}
+
+function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation): Result {
+	const { profile, seed, path } = campaign;
+	const output = join(cacheDir, "result.json");
+	const env = Object.fromEntries(
+		Object.entries(process.env).filter(([name]) => !name.startsWith("ORACLE_") && !name.startsWith("MEDIA_")),
+	);
+	const args = [
+		"run",
+		"--config",
+		"oracles/challenge.config.ts",
+		"--reporter=default",
+		"--reporter=json",
+		"--outputFile.json",
+		output,
+	];
+	if (mutation || path) args.push("-t", "random seed: generated");
+	const run = spawnSync(process.execPath, [join(directory, "node_modules/vitest/vitest.mjs"), ...args], {
+		cwd: directory,
+		encoding: "utf8",
+		timeout: 60000,
+		maxBuffer: 16 * 1024 * 1024,
+		env: {
+			...env,
+			FORCE_COLOR: "0",
+			MEDIA_CACHE: cacheDir,
+			MEDIA_EDIT: JSON.stringify(mutation),
+			MEDIA_PROFILE: profile,
+			ORACLE_SEED: String(seed),
+			...(path ? { ORACLE_PATH: path, ORACLE_PROPERTY: "player.reach", ORACLE_UNIT: "random seed: generated" } : {}),
+		},
+	});
+	if (!existsSync(output)) return { ...base, status: "blocked", reason: run.error?.message ?? "Missing Vitest report" };
+	const report: Report = JSON.parse(readFileSync(output, "utf8"));
+	const assertions = report.testResults.flatMap((test) => test.assertionResults);
+	const failed = assertions.filter((test) => test.status === "failed");
+	const passed = assertions.filter((test) => test.status === "passed");
+	const messages = failed.flatMap((test) => test.failureMessages).join("\n");
+	const example = witness(messages, profile, mutation);
+	const measurements = /^- ([\d.-]+)\n\+ ([\d.-]+)$/m.exec(run.stdout + run.stderr);
+	const values = {
+		seeds: mutation || path ? [seed] : [42, seed],
+		runsPerSeed: budgets[profile],
+		passed: passed.length,
+		...(measurements ? { expected: Number(measurements[1]), actual: Number(measurements[2]) } : {}),
+		example,
+	};
+	if (failed.length) {
+		const isViolation =
+			run.status === 1 &&
+			(run.stdout + run.stderr).includes('player.reach violated at checkpoint "reach"') &&
+			!!example;
+		return {
+			...base,
+			status: "fail",
+			assertion: isViolation ? "reach" : undefined,
+			reason: isViolation ? "Reach outside tolerance" : messages.slice(0, 500),
+			values,
+		};
+	}
+	const expected =
+		mutation || path
+			? ["random seed: generated"]
+			: ["fixed seed 42: generated", "random seed: generated", "calibration:", "fixed history:", "determinism:"];
+	if (
+		!report.success ||
+		run.status !== 0 ||
+		!expected.every((name) => passed.some((test) => test.fullName.includes(name)))
+	)
+		return { ...base, status: "blocked", reason: "Vitest campaign incomplete", values };
+	return { ...base, status: "pass", values };
 }

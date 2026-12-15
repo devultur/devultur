@@ -1,7 +1,12 @@
-import { type Engine, message, type Result } from "./workspace";
+import { message, type Result } from "./workspace";
 
 // Teardown errors are separate observations. They cannot replace a measurement or kill a mutant.
-export async function cleanup(engine: Engine, resource: string, release: () => Promise<void> | void, issues: Result[]) {
+export async function cleanup(
+	engine: Result["engine"],
+	resource: string,
+	release: () => Promise<void> | void,
+	issues: Result[],
+) {
 	try {
 		await release();
 	} catch (error) {

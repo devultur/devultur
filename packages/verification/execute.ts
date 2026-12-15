@@ -37,7 +37,7 @@ async function baseline(options: Options, features: Feature[]) {
 	if (options.mutation && !edit) throw Error("Unknown oracle mutation");
 	if (features.some((feature) => feature.checks.includes("oracle"))) {
 		if (options.command === "round") console.error(`Running reach oracle with seeds 42 and ${options.seed}`);
-		results.push({ ...oracle(options, edit), mutation: edit?.id });
+		results.push(...(await oracle(options, edit)));
 	}
 	return results;
 }
@@ -48,7 +48,7 @@ async function challenge(edit: Mutation, original: Result, options: Options): Pr
 	try {
 		const [mutant, ...issues] =
 			engine === "vitest"
-				? [oracle({ ...options, seed: 42 }, edit)]
+				? await oracle({ ...options, seed: 42 }, edit)
 				: await runBrowser([{ feature, check, engine, profile: options.profile }], edit);
 		if (!mutant) throw Error("Missing mutation result");
 		return [verdict(edit, original, mutant), ...issues];
