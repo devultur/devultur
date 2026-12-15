@@ -208,7 +208,7 @@ declare global {
 	}
 }
 
-function photo(width: number, height: number) {
+export function photo(width: number, height: number) {
 	const canvas = document.createElement("canvas");
 	canvas.width = width;
 	canvas.height = height;

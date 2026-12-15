@@ -94,7 +94,8 @@ function atMoveLimit(anchor: Crop, crop: Crop, natural: Size, options: ImageCrop
 	return sameDimensions(fitted, crop) && fitted.x === crop.x && fitted.y === crop.y;
 }
 
-export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
+type CropperScope = { instance: CropperInstance; captureStart: (event: PointerEvent) => void };
+export const CropperContext: Context<CropperScope | null> = createContext<CropperScope | null>(null);
 
 // The SDK rounds before notifying us. An edge can shift by one pixel while
 // the rounded size stays unchanged. Identify the interaction by its handle.
