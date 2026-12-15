@@ -28,6 +28,35 @@ export function CancelSelection() {
 	);
 }
 
+export function AlternativeSelection() {
+	const [controller] = useState(createImageCropperController);
+	const [events] = useState<string[]>([]);
+	const [files] = useState<File[]>([]);
+	const [source, setSource] = useState(() => photo(800, 600).toDataURL());
+	window.cropper = controller;
+	window.cropEvents = events;
+	window.cropFiles = files;
+	return (
+		<>
+			<button type="button" onClick={() => setSource(photo(400, 300).toDataURL())}>
+				Replace photo
+			</button>
+			<ImageCropper
+				src={source}
+				controller={controller}
+				outputFormat="png"
+				onCropChange={(_, details) => {
+					if (details.reason !== "image-load" || !events.length) return;
+					details.cancel();
+					controller.setCrop({ x: 11, y: 22, width: 160, height: 160 });
+				}}
+				onCropCommit={(crop, details) => events.push(`${details.reason}:${crop.width}`)}
+				onCrop={(file) => files.push(file)}
+			/>
+		</>
+	);
+}
+
 export function UploadPhoto() {
 	const [isSpanish, setSpanish] = useState(true);
 	useEffect(() => {
@@ -67,6 +96,7 @@ type CropFixture =
 	| "cropControlled"
 	| "cropInitial"
 	| "cropTurnWide"
+	| "cropTurnOdd"
 	| "cropTurnFree";
 declare global {
 	interface Window {
@@ -90,8 +120,13 @@ function photo(width: number, height: number) {
 }
 
 function preparePhoto(show: (file: File) => void, fixture: CropFixture) {
-	const canvas =
-		fixture === "cropTurnWide" ? photo(1600, 900) : fixture === "cropTurnFree" ? photo(800, 600) : photo(400, 300);
+	const sizes: Partial<Record<CropFixture, [number, number]>> = {
+		cropTurnWide: [1600, 900],
+		cropTurnOdd: [800, 601],
+		cropTurnFree: [800, 600],
+	};
+	const [width, height] = sizes[fixture] ?? [400, 300];
+	const canvas = photo(width, height);
 	canvas.toBlob((blob) => {
 		if (!blob) throw Error("Could not create a synthetic photo");
 		show(new File([blob], "sample.png", { type: blob.type }));
@@ -104,12 +139,14 @@ export function CropPhoto({ fixture }: { fixture: CropFixture }) {
 	const [isSpanish, setSpanish] = useState(fixture === "cropInitial");
 	const isFrame = fixture === "cropFrame";
 	const shouldReject = fixture === "cropReject";
-	const shouldTurn = fixture === "cropTurn" || fixture === "cropControlled" || fixture === "cropTurnWide";
+	const shouldTurn =
+		fixture === "cropTurn" || fixture === "cropControlled" || fixture === "cropTurnWide" || fixture === "cropTurnOdd";
 	const minimums: Partial<Record<CropFixture, number>> = {
 		cropReject: 200,
 		cropTurn: 320,
 		cropControlled: 320,
 		cropTurnWide: 1280,
+		cropTurnOdd: 640,
 		cropTurnFree: 550,
 	};
 	useEffect(() => {

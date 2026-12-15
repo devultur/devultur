@@ -58,6 +58,8 @@ The frame check samples the color at (54, 48) to distinguish the encoded 3× zoo
 `cropTurn` and `cropControlled` exercise the image bounds after rotation and with an externally supplied
 rectangle. `cropTurnWide` compares the rounded height with the handle ranges. `cropTurnFree` checks that
 a quarter turn honors a reachable minimum width and decodes the resulting file.
+`cropTurnOdd` returns to the original orientation with `setCrop` and checks the origin, size and export.
+`cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
 

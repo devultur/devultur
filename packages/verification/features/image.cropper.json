@@ -17,19 +17,22 @@
 		"cropInitial",
 		"cropCancelled",
 		"cropTurnWide",
-		"cropTurnFree"
+		"cropTurnFree",
+		"cropTurnOdd",
+		"cropAlternative"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Move the default selection right with Shift+ArrowRight and hold confirmation while the app handles the file.",
 		"Zoom a circular frame to 3×, confirm it and decode both generated PNG files.",
 		"Try to confirm a local URL smaller than minWidth.",
-		"Cancel in CropUpload, pick the same file again and confirm in Spanish.",
+		"Cancel in Spanish, pick the same file again in CropUpload, switch to English and confirm.",
 		"Rotate a crop until the minimum width no longer fits, then submit a controlled out-of-bounds crop.",
 		"Reject the application callback after the simulated upload completes.",
 		"Supply defaultCrop before the file URL exists. Switch both croppers from Spanish to English without moving the selection.",
 		"Cancel the first and third image-load proposals and accept the second.",
-		"Replace a photo with an equal-sized and a larger one. Rotate both a wide fixed selection and a free selection."
+		"Replace a photo with an equal-sized and a larger one. Rotate both a wide fixed selection and a free selection.",
+		"Restore the original orientation with setCrop after a turn, then confirm. Supply an alternative crop synchronously during a cancelled replacement."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -41,7 +44,8 @@
 		"The completion error is delivered once.",
 		"The controller and encoded photo preserve the initial region. The selection and all eight handles regain English descriptions immediately.",
 		"Only a current, accepted selection can be confirmed. The frame pixel at (54, 48) distinguishes 3× zoom from the full image.",
-		"A cancelled replacement offers a new selection without committing or exporting the old one. Rounded heights stay within ARIA bounds and the free crop exports a 96×112 image."
+		"A cancelled replacement offers a new selection without committing or exporting the old one. Rounded heights stay within ARIA bounds and the free crop exports a 96×112 image.",
+		"A restored 640×360 selection keeps its requested origin. A nested 160×160 selection commits once and exports at the same size."
 	],
 	"checks": [
 		"cropBox",
@@ -53,7 +57,9 @@
 		"cropInitial",
 		"cropCancelled",
 		"cropTurnWide",
-		"cropTurnFree"
+		"cropTurnFree",
+		"cropTurnOdd",
+		"cropAlternative"
 	],
 	"mutations": [
 		{
@@ -260,6 +266,33 @@
 			"check": "cropTurnFree",
 			"find": "Math.max(minWidth, crop.width)",
 			"replace": "crop.width",
+			"round": 2
+		},
+		{
+			"id": "prior-orientation-limit",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "restored orientation",
+			"check": "cropTurnOdd",
+			"find": "fitProposal(crop, natural, options);",
+			"replace": "fitProposal(crop, natural, {...options, minWidth:handle.instance.get().minWidth});",
+			"round": 2
+		},
+		{
+			"id": "center-restored-crop",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "restored position",
+			"check": "cropTurnOdd",
+			"find": "if (!aspect || newWidth < crop.width || newHeight < crop.height)",
+			"replace": "if (true)",
+			"round": 2
+		},
+		{
+			"id": "block-alternative-crop",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "alternative selection",
+			"check": "cropAlternative",
+			"find": "recordLoad(image, cancelled && !replaced);",
+			"replace": "recordLoad(image, cancelled);",
 			"round": 2
 		}
 	],

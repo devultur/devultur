@@ -5,11 +5,13 @@ const confirm = '[data-slot="image-cropper-confirm"]';
 const turns = {
 	cropTurn: { width: 300, height: 169, x: 0, availableHeight: 400 },
 	cropTurnWide: { width: 900, height: 506, x: 0, availableHeight: 1600 },
+	cropTurnOdd: { width: 601, height: 338, x: 0, availableHeight: 800 },
 	cropTurnFree: { width: 550, height: 640, x: 25, availableHeight: 800 },
 };
 
 function turn(fixture: keyof typeof turns) {
-	return async ({ page, open, verify }: Context) => {
+	return async (context: Context) => {
+		const { page, open, verify } = context;
 		await open(fixture);
 		await page.locator('[data-slot="image-cropper-selection"]').press("r");
 		await settle(page);
@@ -42,26 +44,76 @@ function turn(fixture: keyof typeof turns) {
 		const events = await page.evaluate(() => window.cropEvents);
 		if (fixture !== "cropTurnFree") {
 			verify("turned minimum", { events }, events.join() === "too_small");
+			if (fixture === "cropTurnOdd") await restoreOrientation(context);
 			return;
 		}
-		const output = await page.evaluate(async () => {
-			const [file] = window.cropFiles;
-			if (!file) return null;
-			const image = new Image();
-			image.src = URL.createObjectURL(file);
-			try {
-				await image.decode();
-				return { width: image.naturalWidth, height: image.naturalHeight };
-			} finally {
-				URL.revokeObjectURL(image.src);
-			}
-		});
+		const output = await outputSize(page);
 		verify(
 			"free export",
 			{ events, output },
 			events.join() === "crop" && output?.width === 96 && output.height === 112,
 		);
 	};
+}
+
+function outputSize(page: Context["page"]) {
+	return page.evaluate(async () => {
+		const [file] = window.cropFiles;
+		if (!file) return null;
+		const image = new Image();
+		image.src = URL.createObjectURL(file);
+		try {
+			await image.decode();
+			return { width: image.naturalWidth, height: image.naturalHeight };
+		} finally {
+			URL.revokeObjectURL(image.src);
+		}
+	});
+}
+
+async function restoreOrientation({ page, verify }: Context) {
+	await page.evaluate(() => window.cropper.setCrop({ x: 100, y: 100, width: 320, height: 180, rotation: 0 }));
+	await settle(page);
+	const crop = await page.evaluate(() => window.cropper.getCrop());
+	const minimum = await page.getByRole("slider", { name: "Left edge" }).getAttribute("aria-valuemin");
+	verify(
+		"restored orientation",
+		{ crop, minimum },
+		crop?.rotation === 0 && crop.width === 640 && crop.height === 360 && minimum === "640",
+	);
+	verify("restored position", crop, crop?.x === 100 && crop.y === 100);
+	await page.locator(confirm).click();
+	await page.waitForFunction(() => window.cropEvents.length > 1);
+	const events = await page.evaluate(() => window.cropEvents);
+	const output = await outputSize(page);
+	verify(
+		"restored export",
+		{ events, output },
+		events.join() === "too_small,crop" && output?.width === 96 && output.height === 54,
+	);
+}
+
+async function cropAlternative({ page, open, verify }: Context) {
+	await open("cropAlternative");
+	await page.getByRole("button", { name: "Replace photo" }).click();
+	await page.waitForFunction(() => document.querySelector("img")?.naturalWidth === 400);
+	await settle(page);
+	const { crop, events } = await page.evaluate(() => ({ crop: window.cropper.getCrop(), events: window.cropEvents }));
+	const enabled = await page.locator(confirm).isEnabled();
+	verify(
+		"alternative selection",
+		{ crop, events, enabled },
+		enabled &&
+			crop?.x === 11 &&
+			crop.y === 22 &&
+			crop.width === 160 &&
+			crop.height === 160 &&
+			events.join() === "image-load:640,imperative:160",
+	);
+	await page.locator(confirm).click();
+	await page.waitForFunction(() => window.cropFiles.length === 1);
+	const output = await outputSize(page);
+	verify("alternative export", output, output?.width === 160 && output.height === 160);
 }
 
 async function cropCancelled({ open, page, verify }: Context) {
@@ -105,6 +157,8 @@ async function cropCancelled({ open, page, verify }: Context) {
 }
 
 export const cropBoundsChecks = {
+	cropAlternative: { run: cropAlternative },
+	cropTurnOdd: { run: turn("cropTurnOdd") },
 	cropCancelled: { run: cropCancelled },
 	cropTurn: { run: turn("cropTurn") },
 	cropTurnWide: { run: turn("cropTurnWide") },
