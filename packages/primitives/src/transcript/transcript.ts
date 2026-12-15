@@ -67,6 +67,8 @@ export const transcript = /* @__PURE__ */ definePrimitive({
 			keys: { none: "its lines handle the arrows" },
 			state: (state) => state,
 			attrs: (state) => ({
+				// Firefox makes a scrollable container a tab stop unless it opts out.
+				tabindex: "-1",
 				"aria-label": state.labels.transcript,
 				"aria-busy": state.isLoading ? "true" : undefined,
 				"data-loading": flag(state.isLoading),

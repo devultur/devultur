@@ -151,7 +151,8 @@ beacon carries, and when, is in the [video player guide](video-player.md#playbac
 
 A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
 own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.
-A new `token` keeps the files already loaded. `defaultCaption` shows as soon as its track is offered, even when the
+Changing `token` or `sessionSecret` keeps loaded files and retries a failed or pending same-origin track still
+requested by the player or a linked transcript. `defaultCaption` shows as soon as its track is offered, even when the
 tracks arrive after the player, and turning captions on (C, or `toggleCaptions`) picks it again, else the first
 track. If a file fails to load, captions turn off, and choosing the track again tries once more.
 

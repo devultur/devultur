@@ -67,6 +67,99 @@ it("replaces stale tokens without rewriting other caption parameters", async () 
 	expect(fetch).toHaveBeenLastCalledWith("/es.vtt?token=signed", { headers: undefined });
 });
 
+it.each([
+	"token",
+	"sessionSecret",
+] as const)("retries a refused transcript when %s changes and reuses the loaded file", async (field) => {
+	vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+		const access =
+			field === "token"
+				? new URL(url, location.href).searchParams.get("token")
+				: new Headers(init?.headers).get(SESSION_HEADER);
+		return access === "valid" ? new Response(vtt) : new Response("", { status: 401 });
+	});
+	vi.stubGlobal("fetch", fetch);
+	const player = createVideoPlayerController();
+	const lesson = (access: string) => (
+		<>
+			<VideoPlayer src="/lesson.mp4" captions={[track]} controller={player} {...{ [field]: access }}>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player} />
+		</>
+	);
+	const view = render(lesson("expired"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(0);
+	view.rerender(lesson("expired"));
+	await act(settle);
+	expect(fetch).toHaveBeenCalledTimes(1);
+	view.rerender(lesson("valid"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(2);
+	view.rerender(lesson("next"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(2);
+	expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("ignores an expired request that fails after a newer track request succeeds", async () => {
+	vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	let refuse = () => {};
+	const expired = new Promise<Response>((resolve) => {
+		refuse = () => resolve(new Response("", { status: 401 }));
+	});
+	const fetch = vi.fn(async (url: string) => (url.includes("expired") ? expired : new Response(vtt)));
+	vi.stubGlobal("fetch", fetch);
+	const player = createVideoPlayerController();
+	const lesson = (token: string) => (
+		<>
+			<VideoPlayer src="/lesson.mp4" captions={[track]} defaultCaption="es" token={token} controller={player}>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player} />
+		</>
+	);
+	const view = render(lesson("expired"));
+	await act(settle);
+	view.rerender(lesson("valid"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(2);
+	await act(refuse);
+	await act(settle);
+	expect(player.getState()?.caption).toBe("es");
+	expect(await player.cuesFor("es")).toHaveLength(2);
+	expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("retries a refused file on a replacement player that reuses the controller and track", async () => {
+	vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	const fetch = vi
+		.fn()
+		.mockResolvedValueOnce(new Response("", { status: 401 }))
+		.mockResolvedValueOnce(new Response(vtt));
+	vi.stubGlobal("fetch", fetch);
+	const player = createVideoPlayerController();
+	const lesson = (key: string) => (
+		<>
+			<VideoPlayer key={key} src="/lesson.mp4" captions={[track]} token={key} controller={player}>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player} />
+		</>
+	);
+	const view = render(lesson("expired"));
+	await act(settle);
+	view.rerender(lesson("valid"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(2);
+	expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it.each([200, 401])("discards selectable lines when a replacement track returns no cues (%i)", async (status) => {
 	vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
 	vi.spyOn(console, "warn").mockImplementation(() => {});

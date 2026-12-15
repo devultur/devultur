@@ -5,6 +5,7 @@ import { VideoPlayerVideo } from "@devultur/react/video-player";
 export function LinkedTracks({ source }: { source?: string }) {
 	const [locale, setLocale] = useState("es");
 	const [replaced, setReplaced] = useState(false);
+	const [token, setToken] = useState("fresh");
 	const spanish = replaced ? "/refused.vtt" : "/short.vtt?v=1&token=old#cue";
 	return (
 		<>
@@ -12,7 +13,7 @@ export function LinkedTracks({ source }: { source?: string }) {
 				controller={window.player}
 				src={source && replaced ? "/classic.webm" : source}
 				metrics={false}
-				token="fresh"
+				token={token}
 				sessionSecret="session"
 				defaultCaption="es"
 				captions={[
@@ -32,6 +33,9 @@ export function LinkedTracks({ source }: { source?: string }) {
 			</button>
 			<button type="button" onClick={() => setReplaced(true)}>
 				Replace lesson
+			</button>
+			<button type="button" onClick={() => setToken("renewed")}>
+				Renew access
 			</button>
 		</>
 	);
@@ -60,9 +64,12 @@ export function Uploads() {
 			<UploadZone
 				multiple
 				accept={["image/svg+xml", ".jpg"]}
-				getUploadUrl={async (file) => ({ url: `/test-upload/${encodeURIComponent(file.name)}`, key: file.name })}
+				getUploadUrl={async (file) => ({
+					url: `/test-upload/${encodeURIComponent(file.name)}`,
+					key: `stored/${file.name}`,
+				})}
 				onReject={(items) => setRejected(items.map(({ file }) => file.name))}
-				onComplete={({ target }) => setCompleted((names) => [...names, target.key ?? ""])}
+				onComplete={({ file, target }) => setCompleted((names) => [...names, `${file.name}=${target.key}`])}
 			/>
 			<output data-name="rejected">{rejected.join(",")}</output>
 			<output data-name="completed">{[...completed].sort().join(",")}</output>

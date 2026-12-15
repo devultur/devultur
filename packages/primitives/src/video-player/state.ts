@@ -153,7 +153,8 @@ export const initialState = (options: VideoPlayerOptions): VideoPlayerState => (
 	fullscreen: false,
 	qualities: [],
 	quality: -1,
-	captions: options.captions ?? [],
+	// The same input object can belong to two players with separate file caches.
+	captions: options.captions?.map((track) => ({ ...track })) ?? [],
 	caption: options.caption ?? null,
 	cues: [],
 	idle: false,

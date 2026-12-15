@@ -11,10 +11,26 @@
 	"observations": [
 		"Only the SVG and JPG appear and reach the local PUT endpoint.",
 		"Only the text file is rejected.",
-		"Completion returns both stored keys."
+		"Each destination receives the exact file bytes and completion pairs the input name with its storage key."
 	],
 	"checks": ["uploads"],
 	"mutations": [
+		{
+			"id": "repeat-first-file",
+			"check": "uploads",
+			"assertion": "upload bytes",
+			"file": "packages/primitives/src/upload-zone/api.ts",
+			"find": "uploadFileWithProgress(target.url, file,",
+			"replace": "uploadFileWithProgress(target.url, files.values().next().value!,"
+		},
+		{
+			"id": "file-name-as-key",
+			"check": "uploads",
+			"assertion": "stored files",
+			"file": "packages/primitives/src/upload-zone/api.ts",
+			"find": "onComplete?.({ id, file, target: outcome.target });",
+			"replace": "onComplete?.({ id, file, target: {...outcome.target, key:file.name} });"
+		},
 		{
 			"id": "ignore-file-rules",
 			"check": "uploads",

@@ -42,16 +42,23 @@ export interface CueFile {
 export function createCueFiles(access: (track: CaptionTrack) => CaptionAccess) {
 	const files = new Map<string, CueFile>();
 	return {
+		// A new request can replace a pending one. Keep successfully loaded files, including empty VTTs.
+		renew(track: CaptionTrack) {
+			if (files.get(track.src)?.cues) return false;
+			files.delete(track.src);
+			return true;
+		},
 		fileFor(track: CaptionTrack): CueFile {
 			const known = files.get(track.src);
 			if (known) return known;
-			const owner = files;
 			const file: CueFile = { loading: fetchCaptionCues(track, access(track)) };
 			file.loading.then(
 				(cues) => {
 					file.cues = cues;
 				},
-				() => owner.delete(track.src),
+				() => {
+					if (files.get(track.src) === file) files.delete(track.src);
+				},
 			);
 			files.set(track.src, file);
 			return file;

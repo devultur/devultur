@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer as createProbe } from "node:net";
 import { release, tmpdir } from "node:os";
@@ -81,8 +82,9 @@ export async function serve(mutation?: Mutation) {
 				configureServer(server) {
 					server.middlewares.use((request, response, next) => {
 						if (request.method === "PUT" && request.url?.startsWith("/test-upload/")) {
-							request.resume();
-							response.writeHead(204).end();
+							const hash = createHash("sha256");
+							request.on("data", (chunk) => hash.update(chunk));
+							request.on("end", () => response.writeHead(204, { "X-Upload-Digest": hash.digest("hex") }).end());
 							return;
 						}
 						if (request.url === "/v1/media/wide.webm") request.url = "/wide.webm";

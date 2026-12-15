@@ -62,7 +62,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 	let isAttached = false;
 	let unfollow = () => {};
 	// The track whose lines show or load (null: none, undefined: not picked yet), and the load that's current.
-	let shownTrack: string | null | undefined;
+	let shownTrack: VideoPlayerState["captions"][number] | null | undefined;
 	let request = 0;
 	// The captions the player showed last: turning them off keeps their lines rather than jumping to the first track.
 	let lastCaption: string | null = null;
@@ -86,7 +86,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			})
 			.catch((error: unknown) => {
 				if (current !== request) return;
-				// Tried once per track: the player showing it, another track or a new URL tries again.
+				// The player republishes unresolved tracks when their credentials change.
 				console.warn("[devultur] transcript:", error);
 				show([], locale);
 			});
@@ -98,14 +98,13 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		if (state.caption) lastCaption = state.caption;
 		const hasLast = state.captions.some((caption) => caption.locale === lastCaption);
 		const locale = context.options().locale ?? state.caption ?? (hasLast ? lastCaption : state.captions[0]?.locale);
-		const track = state.captions.find((caption) => caption.locale === locale);
-		const key = track ? `${track.locale} ${track.src}` : null;
-		const isShowing = track !== undefined && state.caption === track.locale && state.cues.length > 0;
+		const track = state.captions.find((caption) => caption.locale === locale) ?? null;
+		const isShowing = track !== null && state.caption === track.locale && state.cues.length > 0;
 		const { isLoading, cues } = store.get();
 		// Turning captions off keeps the same track. A different track clears the old lines while loading.
-		if (key === shownTrack && !isShowing) return;
-		if (key === shownTrack && !isLoading && state.cues === cues) return;
-		shownTrack = key;
+		if (track === shownTrack && !isShowing) return;
+		if (track === shownTrack && !isLoading && state.cues === cues) return;
+		shownTrack = track;
 		if (!track) {
 			request++;
 			return show([], null);
@@ -134,6 +133,9 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			const wasFirst = isFirst;
 			isFirst = false;
 			if (!state) {
+				// Keep the visible lines, but ignore any late response from the detached player.
+				shownTrack = undefined;
+				request++;
 				if (wasFirst) show([], null);
 				return;
 			}
