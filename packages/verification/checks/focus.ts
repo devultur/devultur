@@ -4,12 +4,13 @@ import { box, type Check, type Context } from "./context";
 const position = { x: 200, y: 80 };
 export function focusOf(page: Context["page"]) {
 	return page.evaluate(() => {
-		const active = document.activeElement!;
+		const focused = document.activeElement!;
+		const active = focused instanceof HTMLIFrameElement ? focused.contentDocument!.activeElement! : focused;
 		return {
 			active: active.getAttribute("data-slot"),
 			tag: active.tagName,
 			ring: active.matches(":focus-visible"),
-			outline: getComputedStyle(active).outlineStyle,
+			outline: active.ownerDocument.defaultView!.getComputedStyle(active).outlineStyle,
 			presses: window.presses,
 			videoFocus: window.videoFocus,
 			muted: window.player.getState()?.muted,

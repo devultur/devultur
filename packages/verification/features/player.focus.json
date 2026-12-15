@@ -6,11 +6,21 @@
 		"packages/primitives/src/video-player/idle.ts",
 		"packages/primitives/src/video-player/shortcuts.ts"
 	],
-	"fixtures": ["default", "wrapped", "noClickPause"],
+	"fixtures": ["default", "wrapped", "noClickPause", "frame"],
 	"engines": ["chromium", "firefox", "webkit"],
-	"actions": ["Click or tap video", "Press M then Tab", "Release off big play", "Wait for idle and wake"],
-	"observations": ["No video focus or pointer ring, page receives press", "Tab moves focus and controls hide"],
-	"checks": ["focus", "idle"],
+	"actions": [
+		"Click or tap video",
+		"Press M then Tab",
+		"Release off big play",
+		"Wait for idle and wake",
+		"Inspect and restyle the frame through a session, then press the video"
+	],
+	"observations": [
+		"No video focus or pointer ring, page receives press",
+		"Tab moves focus and controls hide",
+		"Frame parts resolve in the inner document, stale revisions are blocked and focus stays in the frame"
+	],
+	"checks": ["focus", "idle", "frameSession"],
 	"mutations": [
 		{
 			"id": "allow-video-focus",
@@ -47,6 +57,14 @@
 			"find": "on: { mousedown: holdFocus }",
 			"replace": "on: {}",
 			"round": 9
+		},
+		{
+			"id": "ignore-frame-focus",
+			"check": "frameSession",
+			"assertion": "frame focus",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "focus: () => root?.focus(pointerFocus),",
+			"replace": "focus: () => { if (root?.ownerDocument === document) root.focus(pointerFocus); },"
 		}
 	],
 	"limits": ["WebKit may show a ring after M. The pointer press must stay ringless."],

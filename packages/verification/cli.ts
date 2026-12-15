@@ -49,6 +49,7 @@ async function main() {
 	if (values.path && (!values.seed || !/^\d+(:\d+)*$/.test(values.path)))
 		throw Error("A replay path requires --seed and a numeric shrink path");
 	if (values.base && !values.changed) throw Error("--base requires --changed");
+	if (command === "cleanup") return session({ command, ...values, engine: selected[0] });
 	const { audit, describe, features, plan } = await import("./catalog");
 	if (!command || command === "capabilities")
 		return {

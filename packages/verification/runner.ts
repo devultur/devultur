@@ -2,6 +2,7 @@ import type { Browser } from "playwright";
 import { captionChecks } from "./checks/captions";
 import type { Check } from "./checks/context";
 import { focusChecks } from "./checks/focus";
+import { frameSession } from "./checks/frame";
 import { integrations } from "./checks/integration";
 import { playerChecks } from "./checks/player";
 import { reachChecks } from "./checks/reach";
@@ -13,6 +14,7 @@ export const checks: Record<string, Check> = {
 	...reachChecks,
 	...playerChecks,
 	...focusChecks,
+	frameSession: { run: frameSession },
 	...integrations,
 };
 class Assertion extends Error {}

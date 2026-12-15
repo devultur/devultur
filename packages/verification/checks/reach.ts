@@ -1,6 +1,6 @@
 import type { Page } from "playwright";
 import type { Fixture } from "../fixtures";
-import { settle, slot } from "../server";
+import { fixtureScope, settle, slot } from "../server";
 import { box, type Check, type Context, near } from "./context";
 
 const controls = slot("controls");
@@ -20,7 +20,7 @@ const variants: Fixture[] = [
 	...sweepFixtures,
 ];
 export async function measure(page: Page, fixture: Fixture) {
-	const target = fixture === "frame" ? page.frameLocator("iframe") : page;
+	const target = fixtureScope(page, fixture);
 	const groups = target.locator(controls);
 	const isLast = [
 		"twoControls",

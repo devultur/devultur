@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Browser } from "playwright";
 import type { Fixture } from "./fixtures";
+import { observeRequest } from "./observation";
 import { control, observe } from "./screen";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
 import type { Reply, Request } from "./session";
@@ -51,7 +52,7 @@ async function launch() {
 	const page = await browser.newPage({ hasTouch: true, reducedMotion: "reduce" });
 	page.setDefaultTimeout(7000);
 	await openFixture(page, fixture, 640, hasMedia);
-	const screen = control(page);
+	const screen = control(page, fixture);
 	async function dispatch(input: Request): Promise<Reply> {
 		if (input.command === "cleanup") {
 			await close("cleanup");
@@ -61,10 +62,9 @@ async function launch() {
 		if (revision().source !== version.source) throw Error("Source changed. Launch a fresh session.");
 		if (input.command === "doctor") return { ...info, status: "pass" };
 		if (input.command === "observe") {
-			const reply = await observe(page, fixture, input.expect);
-			results.push({ feature: fixture, check: input.expect!, engine, status: reply.status, values: reply.values });
-			record();
-			return reply;
+			if (!hasMedia && ["playing", "paused", "idle"].includes(input.expect ?? ""))
+				throw Error(isSourceFree(engine) ? playbackGap : "No video source");
+			return observe(page, fixture, input.expect);
 		}
 		if (input.command === "drive" && !hasMedia && ["play", "pause", "seek"].includes(input.action ?? ""))
 			throw Error(isSourceFree(engine) ? playbackGap : "No video source");
@@ -74,6 +74,14 @@ async function launch() {
 			actions.push({ action: input.action, ref: input.ref, name: input.name });
 			record();
 		}
+		return reply;
+	}
+	async function respond(line: string) {
+		const input: Request = JSON.parse(line);
+		if (input.command !== "observe") return dispatch(input);
+		const { reply, result } = await observeRequest({ ...input, engine }, fixture, dispatch);
+		results.push(result);
+		record();
 		return reply;
 	}
 	let pending = Promise.resolve();
@@ -91,11 +99,8 @@ async function launch() {
 					return;
 				}
 				refresh();
-				try {
-					client.end(JSON.stringify(await dispatch(JSON.parse(line))));
-				} catch (error) {
-					client.end(JSON.stringify({ status: "blocked", reason: message(error) }));
-				}
+				const reply = await respond(line).catch((error) => ({ status: "blocked", reason: message(error) }));
+				client.end(JSON.stringify(reply));
 			});
 		});
 	});
