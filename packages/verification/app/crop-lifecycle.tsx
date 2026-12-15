@@ -59,7 +59,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	window.cropper = controller;
 	window.cropEvents = events;
 	window.cropFiles = files;
-	if (!mounted) return <p>Unmounted</p>;
+	if (!mounted) return <p data-crop-y={crop.y}>Unmounted</p>;
 	const viewport = (
 		<ImageCropperViewport
 			onPointerDown={

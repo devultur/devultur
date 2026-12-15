@@ -7,10 +7,12 @@ import type {
 } from "@ui-sdk/core/image-cropper";
 
 type Instance = ReturnType<typeof imageCropper>;
+type Crop = Required<ImageCrop>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
 type InterruptedDrag = {
 	controlled: boolean;
-	finish: (event: PointerEvent, commit: Commit) => void;
+	proposal?: { before: Crop | null; next: Crop };
+	finish: (event: PointerEvent, commit: Commit, proposal?: Crop) => void;
 };
 type Release = {
 	instance: Instance;
@@ -75,6 +77,10 @@ function pressFeature(
 	};
 }
 
+function cancelDrag(starts: Map<string, PointerStart>) {
+	for (const contact of starts.values()) contact.cancelled = true;
+}
+
 // Several pointer positions can clamp to one rectangle, so the SDK may skip
 // the final move. Retain it until the commit for this gesture.
 function trackMoves(
@@ -93,16 +99,21 @@ function trackMoves(
 		const start = pointer.current.get(event.pointerType);
 		if (start?.pointerId === event.pointerId) start.cancelled = true;
 	}
+	function handleEscape(event: KeyboardEvent) {
+		if (event.key === "Escape") cancelDrag(pointer.current);
+	}
 	function track(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);
 	}
 	doc?.addEventListener("pointermove", track, true);
 	doc?.addEventListener("pointerup", handleRelease, true);
 	doc?.addEventListener("pointercancel", handleCancel, true);
+	doc?.addEventListener("keydown", handleEscape, true);
 	return () => {
 		doc?.removeEventListener("pointermove", track, true);
 		doc?.removeEventListener("pointerup", handleRelease, true);
 		doc?.removeEventListener("pointercancel", handleCancel, true);
+		doc?.removeEventListener("keydown", handleEscape, true);
 		const interrupted = afterKey.current;
 		afterKey.current = null;
 		if (release && interrupted) {
@@ -123,18 +134,22 @@ export function useDragTracking(
 	const waiting = useRef<Release | null>(null);
 	// A release may close the editor or be followed immediately by another
 	// press. Consume it exactly once, before either can replace the gesture.
-	const flush = useCallback(() => {
+	const flush = useCallback((rendered = false) => {
 		const release = waiting.current;
 		if (!release) return;
 		waiting.current = null;
-		release.gesture.finish(release.event, latest.current);
+		// If the editor vanishes or a new press takes over before layout,
+		// the final accepted move can still be waiting for its React render.
+		const proposal = release.gesture.proposal;
+		const pendingCrop = !rendered && proposal?.before === release.instance.get().crop ? proposal.next : undefined;
+		release.gesture.finish(release.event, latest.current, pendingCrop);
 		release.moves.clear();
 	}, []);
 	useLayoutEffect(() => {
 		latest.current = onCommit;
 		if (!pending) return;
 		setPending(undefined);
-		if (waiting.current === pending) flush();
+		if (waiting.current === pending) flush(true);
 	}, [flush, onCommit, pending]);
 	const feature = useMemo(() => pressFeature(instance, pointer, flush), [instance, pointer, flush]);
 	useLayoutEffect(() => {
@@ -153,9 +168,18 @@ export function useDragTracking(
 			release.moves.clear();
 		}
 		let active = false;
+		// Window listeners can fire in registration order even at the target.
+		// Register before the SDK starts listening on pointer-down.
+		const view = instance.part("root").el?.ownerDocument.defaultView;
+		function handleBlur(event: FocusEvent) {
+			if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);
+		}
+		view?.addEventListener("blur", handleBlur, true);
 		let stop: (() => void) | undefined;
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
+			const interrupted = afterKey.current;
+			if (interrupted?.proposal && interrupted.proposal.before !== crop) interrupted.proposal = undefined;
 			if (dragging && !active) {
 				dragStart.current = crop;
 				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves, afterKey }, finishRelease);
@@ -170,6 +194,7 @@ export function useDragTracking(
 		});
 		return () => {
 			mounted = false;
+			view?.removeEventListener("blur", handleBlur, true);
 			stop?.();
 			unsubscribe();
 			flush();

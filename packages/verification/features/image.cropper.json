@@ -95,7 +95,8 @@
 		"Update a controlled crop synchronously in onPointerUp and while cancelling a final move flushed at release.",
 		"Release in the next callback of the same animation frame. Then let the owner replace the final proposal with and without cancelling it.",
 		"Start an asynchronous transition on the keyboard commit. Release, export, change the crop and complete the pending save.",
-		"Close the editor in pointerup, including a synchronous unmount. In a separate gesture release, press again and cancel before the next render."
+		"Close the editor in pointerup, including a synchronous unmount. In a separate gesture release, press again and cancel before the next render.",
+		"Move to y=39 or return to y=41 and release before React renders. Close the editor or immediately cancel a second press, including Escape and window blur."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -138,7 +139,8 @@
 		"Restoring y=41 exports 800×499 without a duplicate commit. A replacement at y=44 commits once and exports 800×496.",
 		"The committed crop agrees with the controlled selection and decoded PNG after React applies batched updates.",
 		"The released selection matches the PNG before the save settles. Completing it does not commit a later selection.",
-		"The first release commits y=55 exactly once. Cancelling the second press leaves that selection and exports 800×485."
+		"The first release commits y=55 exactly once. Cancelling the second press leaves that selection and exports 800×485.",
+		"The parent and the decoded PNG agree with the final proposal. Only y=39 produces another commit, and the second gesture saves nothing."
 	],
 	"checks": [
 		"cropBox",
@@ -203,7 +205,8 @@
 		"cropBatchedOwner",
 		"cropPendingSave",
 		"cropCloseOnRelease",
-		"cropNextGesture"
+		"cropNextGesture",
+		"cropReleaseHandoff"
 	],
 	"mutations": [
 		{
@@ -915,6 +918,42 @@
 			"find": "start.cancelled = true;",
 			"replace": "start.cancelled = false;",
 			"round": 20
+		},
+		{
+			"id": "use-stale-render-on-teardown",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropReleaseHandoff",
+			"assertion": "closed final proposal",
+			"find": "release.gesture.finish(release.event, latest.current, pendingCrop);",
+			"replace": "release.gesture.finish(release.event, latest.current);",
+			"round": 21
+		},
+		{
+			"id": "discard-proposal-before-press",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropReleaseHandoff",
+			"assertion": "handoff press",
+			"find": "pressFeature(instance, pointer, flush)",
+			"replace": "pressFeature(instance, pointer, () => flush(true))",
+			"round": 21
+		},
+		{
+			"id": "flush-preview-on-escape",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropReleaseHandoff",
+			"assertion": "handoff Escape",
+			"find": "if (event.key === \"Escape\") cancelDrag(pointer.current);",
+			"replace": "",
+			"round": 21
+		},
+		{
+			"id": "flush-preview-on-window-blur",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropReleaseHandoff",
+			"assertion": "handoff blur",
+			"find": "if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);",
+			"replace": "",
+			"round": 21
 		}
 	],
 	"limits": [
