@@ -99,6 +99,10 @@ selection press. The gesture still starts at x=100, and the PNG boundary stays b
 The crop must return to x=100 even if a keyboard edit intervenes and the dimensions stay the same.
 `cropResizeAfterKey` applies the same two moves together and in separate frames after ArrowUp.
 Both paths must commit x=100 and export the same 800×481 region.
+`cropInterleavedKey` presses ArrowUp between two moves in the same frame. `cropKeyedReturn` presses
+ArrowDown after a resize and then returns through a clamped position. Both compare the final commit
+with the exported region. `cropRejectOnce` counts restoration requests. `cropCancelAtAccepted`
+checks that Escape and pointer cancellation do not repeat the viewport's commit.
 The movement checks also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.

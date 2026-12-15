@@ -2,7 +2,7 @@ import { settle } from "../server";
 import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
 
-async function snapshot(page: Context["page"]) {
+export async function snapshot(page: Context["page"]) {
 	return page.evaluate(() => ({
 		crop: window.cropper.getCrop(),
 		published: window.savedCrop,
@@ -222,7 +222,12 @@ async function smallerOrigin({ page, open, verify }: Context) {
 	}
 }
 
-async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, origin: number, height = 480) {
+export async function checkExport(
+	{ page, verify }: Pick<Context, "page" | "verify">,
+	origin: number,
+	height = 480,
+	width = 800,
+) {
 	await page.getByRole("button", { name: "Confirm" }).click();
 	await page.waitForFunction(() => window.cropFiles.length > 0);
 	const result = await page.evaluate(async (edge) => {
@@ -244,7 +249,7 @@ async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, o
 		"rendered export",
 		result,
 		result.files === 1 &&
-			result.width === 800 &&
+			result.width === width &&
 			result.height === height &&
 			result.edge.join() === "255,0,0,255,0,0,255,255",
 	);
