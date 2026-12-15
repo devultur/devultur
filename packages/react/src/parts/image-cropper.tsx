@@ -1,7 +1,5 @@
 "use client";
 
-// UI SDK holds the selection. The confirm part bakes it into the file handed to the app.
-
 import * as React from "react";
 import {
 	defaultImageCropperLabels,
@@ -33,10 +31,8 @@ type ConfirmDefaults = Pick<
 type ImageCropperProps = Omit<CropperRootProps, "src" | keyof ConfirmDefaults> &
 	ConfirmDefaults & {
 		/**
-		 * The image to crop: the file someone picked, or a URL, like the photo someone has now. The root shows it, and the
-		 * confirm bakes what it shows. A URL is read as an `<img>`, so its server has to allow it (CORS); load the shown
-		 * one the same way, with `<ImageCropperImage crossOrigin="anonymous">`, or Chromium may bake from a copy it cached
-		 * without CORS.
+		 * A picked file, Blob or URL. For remote URLs, allow CORS and set
+		 * `crossOrigin="anonymous"` on custom image parts so the displayed and encoded image use the same access.
 		 */
 		src?: string | Blob | null;
 		/** Text of the built-in layout. Custom children replace that layout. */
@@ -73,7 +69,7 @@ function useShownImage(src: string | Blob | null | undefined): { source: Blob | 
 	return shownFile?.source === src ? shownFile : null;
 }
 
-// Booleans, not the cropper's state: a part reading `crop` would render on every step of a drag.
+// Keep the confirm independent of the crop's position during drags.
 function CroppingScope({ children, ...cropping }: Cropping & { children: React.ReactNode }) {
 	const { source, getCrop, getImageSize, isReady, isDisabled, minWidth, shape, defaults } = cropping;
 	const value = React.useMemo(
@@ -117,9 +113,8 @@ function defaultLayout(state: ImageCropperState, labels: ImageCropperLabels) {
 }
 
 /**
- * The root: ui-sdk's `ImageCropper`, showing `src`, a file or a URL, with every option of its own (`mode`,
- * `aspectRatio`, `shape`, `minWidth`, `crop`, `onCropChange`…). `minWidth` keeps the crop at least that many image
- * pixels wide, and the confirm turns down an image narrower than that.
+ * UI SDK's cropper with a default layout and a confirm button. `minWidth` constrains the selection
+ * and rejects crops that cannot supply that many source pixels.
  */
 function ImageCropper({
 	src,
@@ -194,6 +189,11 @@ function ImageCropper({
 		{
 			"aria-label": children == null ? text.image : undefined,
 			...props,
+			// Direct SDK parts need this fallback. Devultur parts refresh it after the app handles the press.
+			onPointerDownCapture(event) {
+				props.onPointerDownCapture?.(event);
+				if (!event.defaultPrevented) captureStart(event.nativeEvent);
+			},
 			children: content,
 		},
 		"div",

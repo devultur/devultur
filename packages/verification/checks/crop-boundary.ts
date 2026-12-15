@@ -102,14 +102,16 @@ export function boundaryRelease(fixture: Fixture | "cropRejectOrigin") {
 	};
 }
 
-export function keyBeforeDrag(fixture: Fixture) {
+export function keyBeforeDrag(fixture: Fixture | "cropSdkHandle" | "cropSdkSelection") {
 	return async ({ page, open, verify }: Context) => {
 		await open(fixture, 1100);
-		if (fixture === "cropSaved") await replaceAtNativeScale(page);
+		const selection = fixture === "cropSdkSelection";
+		const frozen = fixture === "cropFrozen" || selection;
+		if (!frozen) await replaceAtNativeScale(page);
 		const initial = await snapshot(page);
-		const edge = page.getByRole("slider", { name: "Top edge" });
+		const edge = page.getByRole("slider", { name: selection ? "Crop" : "Top edge" });
 		const box = await edge.boundingBox();
-		if (!box) throw Error("Missing top edge");
+		if (!box) throw Error("Missing pointer target");
 		const x = box.x + box.width / 2;
 		const y = box.y + box.height / 2;
 		await page.mouse.move(x, y);
@@ -117,11 +119,15 @@ export function keyBeforeDrag(fixture: Fixture) {
 		await edge.press("ArrowUp");
 		await settle(page);
 		const keyed = await snapshot(page);
-		verify("key before drag", keyed, keyed.crop?.height === 481 && keyed.commits.length === 2);
+		verify(
+			"key before drag",
+			keyed,
+			(selection ? keyed.crop?.y === 59 : keyed.crop?.height === 481) && keyed.commits.length === 2,
+		);
 		await page.mouse.move(x, y - 18, { steps: 3 });
 		await settle(page);
 		const preview = await snapshot(page);
-		verify("drag after key", preview, !!preview.crop && preview.crop.height > 481);
+		verify("drag after key", preview, !!preview.crop && (selection ? preview.crop.y < 59 : preview.crop.height > 481));
 		await page.keyboard.press("Escape");
 		await page.mouse.up();
 		await settle(page);
@@ -130,7 +136,7 @@ export function keyBeforeDrag(fixture: Fixture) {
 			"pressed crop rollback",
 			{ initial, result },
 			result.saved?.x === 100 &&
-				result.frozen === (fixture === "cropFrozen") &&
+				result.frozen === frozen &&
 				JSON.stringify(result.crop) === JSON.stringify(initial.crop) &&
 				JSON.stringify(result.saved) === JSON.stringify(initial.saved) &&
 				result.commits.length === 2,

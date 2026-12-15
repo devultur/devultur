@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
+import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
 import { ImageCropperImage, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
@@ -94,4 +96,54 @@ it.each(["return", "Escape", "pointercancel"])("uses the crop set in onPointerDo
 	await act(settle);
 	expect(controller.getCrop()).toEqual(start);
 	expect(commits).not.toHaveBeenCalled();
+});
+
+it.each(["selection", "handle"])("restores a mixed SDK %s after editing before the threshold", async (part) => {
+	const controller = createImageCropperController();
+	const onCropCommit = vi.fn();
+	const capture = vi.fn();
+	const renderPhoto = (src: string) => (
+		<ImageCropper
+			src={src}
+			controller={controller}
+			onCropCommit={onCropCommit}
+			onPointerDownCapture={capture}
+			onCropChange={(_, details) => {
+				if (src === "/replacement.png" && details.reason === "image-load") details.cancel();
+			}}
+		>
+			<ImageCropperViewport>
+				<ImageCropperImage alt="Photo" />
+				<SdkSelection aria-label="Crop" />
+				<SdkHandle position="n" />
+			</ImageCropperViewport>
+		</ImageCropper>
+	);
+	const view = render(renderPhoto("/first.png"));
+	await load();
+	const published = onCropCommit.mock.calls[0]![0];
+	const saved = { ...published };
+	if (part === "selection") Object.freeze(published);
+	if (part === "handle") {
+		view.rerender(renderPhoto("/replacement.png"));
+		await load(880);
+	}
+	const target = screen.getByRole("slider", { name: part === "selection" ? "Crop" : "Top edge" });
+	fireEvent.pointerDown(target, pointer);
+	expect(capture).toHaveBeenCalledOnce();
+	fireEvent.keyDown(target, { key: "ArrowUp" });
+	await act(settle);
+	expect(controller.getCrop()).not.toEqual(saved);
+	onCropCommit.mockClear();
+	fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+	expect(controller.getCrop()?.y).toBeLessThan(59);
+	fireEvent.keyDown(document, { key: "Escape" });
+	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
+	await act(settle);
+	expect(published).toEqual(saved);
+	expect(controller.getCrop()).toEqual(saved);
+	expect(onCropCommit).not.toHaveBeenCalled();
 });

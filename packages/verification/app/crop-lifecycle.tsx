@@ -6,18 +6,22 @@ import {
 	ImageCropperSelection,
 	ImageCropperViewport,
 } from "@devultur/react/image-cropper";
+import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
 import { photo } from "./cropper";
 
-type GestureFixture = "cropOwnerPress" | "cropUnmount" | "cropFrozenUnmount";
+type GestureFixture = "cropOwnerPress" | "cropUnmount" | "cropFrozenUnmount" | "cropSdkHandle" | "cropSdkSelection";
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
+	const [files] = useState<File[]>([]);
 	const [source, setSource] = useState(() => photo(1000, 600).toDataURL());
 	const [mounted, setMounted] = useState(true);
-	const replacement = fixture === "cropUnmount";
+	const replacement = fixture === "cropUnmount" || fixture === "cropSdkHandle";
+	const Selection = fixture === "cropSdkSelection" ? SdkSelection : ImageCropperSelection;
 	window.cropper = controller;
 	window.cropEvents = events;
+	window.cropFiles = files;
 	if (!mounted) return <p>Unmounted</p>;
 	return (
 		<>
@@ -35,14 +39,18 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					if (details.reason === "image-load" && events.length) details.cancel();
 				}}
 				onCropCommit={(crop) => {
-					window.savedCrop = replacement ? crop : Object.freeze(crop);
+					if (!window.savedCrop || fixture === "cropOwnerPress")
+						window.savedCrop = replacement ? crop : Object.freeze(crop);
 					events.push(`commit:${crop.x}`);
 				}}
-				onCrop={() => events.push("export")}
+				onCrop={(file) => {
+					files.push(file);
+					events.push("export");
+				}}
 			>
 				<ImageCropperViewport>
 					<ImageCropperImage alt="Photo" crossOrigin="anonymous" />
-					<ImageCropperSelection
+					<Selection
 						aria-label="Crop"
 						onPointerDown={() => {
 							if (fixture !== "cropOwnerPress") return;
@@ -50,6 +58,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 							controller.setCrop({ ...crop, x: crop.x === 100 ? 120 : 100 });
 						}}
 					/>
+					{fixture === "cropSdkHandle" && <SdkHandle position="n" />}
 				</ImageCropperViewport>
 				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
 			</ImageCropper>

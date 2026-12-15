@@ -266,6 +266,8 @@ export const cropBoundsChecks = {
 	cropRejectOrigin: { run: boundaryRelease("cropRejectOrigin") },
 	cropDirectBoundary: { run: boundaryRelease("cropSaved") },
 	cropFrozenBoundary: { run: boundaryRelease("cropFrozen") },
+	cropSdkHandle: { run: keyBeforeDrag("cropSdkHandle") },
+	cropSdkSelection: { run: keyBeforeDrag("cropSdkSelection") },
 	cropPressed: { run: keyBeforeDrag("cropSaved") },
 	cropFrozenPress: { run: keyBeforeDrag("cropFrozen") },
 	cropTouch: { run: cropTouch },

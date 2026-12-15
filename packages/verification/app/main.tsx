@@ -129,7 +129,13 @@ function App() {
 		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
-	if (fixture === "cropOwnerPress" || fixture === "cropUnmount" || fixture === "cropFrozenUnmount")
+	if (
+		fixture === "cropOwnerPress" ||
+		fixture === "cropUnmount" ||
+		fixture === "cropFrozenUnmount" ||
+		fixture === "cropSdkHandle" ||
+		fixture === "cropSdkSelection"
+	)
 		return <GestureLifecycle fixture={fixture} />;
 	if (fixture === "cropCustomHandles") return <CustomHandles />;
 	if (
