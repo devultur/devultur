@@ -110,7 +110,79 @@ async function keyedReturn(context: Context) {
 	await checkExport(context, 121, 455, 758);
 }
 
+const pressToResize = async ({ page, open }: Context, controlled: boolean) => {
+	await open(controlled ? "cropReleaseControlled" : "cropRelease", 1100);
+	await nativeScale(page, 1000);
+	const top = page.getByRole("slider", { name: "Top edge" });
+	await top.dispatchEvent("pointerdown", down);
+	await top.dispatchEvent("pointermove", { ...down, clientY: 82 });
+	await settle(page);
+	await top.press("ArrowUp");
+	await settle(page);
+	return top;
+};
+
+async function controlledRelease(context: Context) {
+	const { page, verify } = context;
+	for (const clientY of [81, 79]) {
+		const top = await pressToResize(context, true);
+		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+		await settle(page);
+		const preview = await snapshot(page);
+		verify(
+			"controlled preview",
+			preview,
+			preview.crop?.y === 55 && preview.crop.height === 485 && preview.events.at(-1) === "step-key:41:499",
+		);
+		await top.evaluate(
+			(node, pointer) => {
+				node.dispatchEvent(new PointerEvent("pointermove", pointer));
+				node.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0 }));
+			},
+			{ ...down, clientY, bubbles: true },
+		);
+		await settle(page);
+		const result = await snapshot(page);
+		const expected = clientY === 81 ? preview.events : [...preview.events, "drag:39:501"];
+		verify(
+			"controlled release",
+			{ clientY, result },
+			result.events.join() === expected.join() &&
+				result.crop?.y === clientY - 40 &&
+				result.crop.height === 580 - clientY,
+		);
+		await checkExport(context, 100, 580 - clientY);
+	}
+}
+
+async function latestEdit(context: Context) {
+	const { page, verify } = context;
+	for (const action of ["+", "r", "setCrop"]) {
+		const top = await pressToResize(context, false);
+		if (action === "setCrop")
+			await page.evaluate(() => window.cropper.setCrop({ ...window.cropper.getCrop()!, x: 75 }));
+		else await top.press(action);
+		await settle(page);
+		const edit = await snapshot(page);
+		verify(
+			"subsequent edit",
+			{ action, edit },
+			edit.events.at(-2) === "step-key:41:499" && !edit.events.at(-1)?.startsWith("step-key:"),
+		);
+		await top.dispatchEvent("pointerup", { ...down, clientY: 82, buttons: 0 });
+		await settle(page);
+		const result = await snapshot(page);
+		verify(
+			"one save per edit",
+			{ action, result },
+			result.events.join() === edit.events.join() && JSON.stringify(result.crop) === JSON.stringify(edit.crop),
+		);
+	}
+}
+
 export const commitChecks = {
+	cropControlledRelease: { run: controlledRelease },
+	cropLatestEdit: { run: latestEdit },
 	cropInterleavedKey: { run: interleavedResize },
 	cropRejectOnce: { run: rejectOnce },
 	cropCancelAtAccepted: { run: cancelAtAccepted },

@@ -46,7 +46,9 @@
 		"cropSdkAncestorPress",
 		"cropHandleAncestorParallel",
 		"cropSmallerOrigin",
-		"cropRejectOnce"
+		"cropRejectOnce",
+		"cropReleaseControlled",
+		"cropRelease"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -82,7 +84,8 @@
 		"Press ArrowUp on the top handle while the viewport moves the crop. Drag 30px left then 45px left and 1px up, in separate frames and in one frame.",
 		"Cancel the load of an 880px replacement and accept x=40 in the viewport. Slide along the top edge with and without a key, return from a resize or cancel with Escape.",
 		"Insert a key between pointer moves before the first animation frame. Repeat on a smaller replacement, pressing a key after a resize and returning through a clamped position.",
-		"Reject the first restoration and release the handle. Cancel a drag that lands on the accepted position with Escape and pointercancel."
+		"Reject the first restoration and release the handle. Cancel a drag that lands on the accepted position with Escape and pointercancel.",
+		"Resize the controlled crop, press ArrowUp and flush the final move on release. Repeat with a zoom, rotation or controller edit after the key."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -118,7 +121,8 @@
 		"Both schedules commit one drag at x=100, y=59. The 800×481 PNG changes color between pixels 109 and 110.",
 		"The accepted 800px crop fits the new image. The previous object stays frozen at x=100, no duplicate commit fires, and the PNG starts at x=40 or x=41 after ArrowRight.",
 		"The final commit and decoded PNG agree at x=100 for the interleaved resize and x=121 for the clamped return.",
-		"One rejected request keeps the preview at x=133. Cancelling at x=40 leaves exactly one commit for that selection."
+		"One rejected request keeps the preview at x=133. Cancelling at x=40 leaves exactly one commit for that selection.",
+		"A return to the keyboard selection exports 800×499 without a duplicate save. A further resize commits and exports 800×501. A later edit is saved only once."
 	],
 	"checks": [
 		"cropBox",
@@ -173,7 +177,9 @@
 		"cropInterleavedKey",
 		"cropRejectOnce",
 		"cropCancelAtAccepted",
-		"cropKeyedReturn"
+		"cropKeyedReturn",
+		"cropControlledRelease",
+		"cropLatestEdit"
 	],
 	"mutations": [
 		{
@@ -510,7 +516,7 @@
 		},
 		{
 			"id": "ignore-rounded-drag",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropRounded",
 			"assertion": "rounded handle drag",
 			"find": "if (details.reason === \"drag\") return dragging !== null && dragging !== \"move\" && dragging !== \"pan\";",
@@ -756,7 +762,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropInterleavedKey",
 			"assertion": "interleaved commit",
-			"find": "commit(current.crop, { reason: \"drag\", event, source });",
+			"find": "commit(released, { reason: \"drag\", event, source });",
 			"replace": "",
 			"round": 16
 		},
@@ -783,9 +789,27 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropKeyedReturn",
 			"assertion": "keyed clamped return",
-			"find": "if (release && !instance.get().dragging) finish?.(release, commit);",
-			"replace": "if (release && !moves.has(release.pointerType)) finish?.(release, commit);",
+			"find": "if (release && !instance.get().dragging) interrupted?.finish(release, commit, interrupted.preview);",
+			"replace": "if (release && !moves.has(release.pointerType)) interrupted?.finish(release, commit, interrupted.preview);",
 			"round": 16
+		},
+		{
+			"id": "read-stale-controlled-crop",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropControlledRelease",
+			"assertion": "controlled release",
+			"find": "const released = options.crop ? preview : current.crop;",
+			"replace": "const released = current.crop;",
+			"round": 17
+		},
+		{
+			"id": "keep-old-key-commit",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropLatestEdit",
+			"assertion": "one save per edit",
+			"find": "(details.reason === \"step-key\" || gesture.afterKey.current)",
+			"replace": "details.reason === \"step-key\"",
+			"round": 17
 		}
 	],
 	"limits": [

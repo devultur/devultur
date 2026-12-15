@@ -17,6 +17,8 @@ type GestureFixture =
 	| "cropHandleAncestorParallel"
 	| "cropSmallerOrigin"
 	| "cropRejectOnce"
+	| "cropReleaseControlled"
+	| "cropRelease"
 	| "cropRootRender"
 	| "cropOwnerPress"
 	| "cropUnmount"
@@ -25,6 +27,9 @@ type GestureFixture =
 	| "cropSdkSelection";
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
+	const controlled = fixture === "cropReleaseControlled";
+	const release = controlled || fixture === "cropRelease";
+	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
@@ -56,7 +61,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					controller.setCrop({ ...crop, x: crop.x === 100 ? 120 : 100 });
 				}}
 			/>
-			{(smaller || fixture === "cropSdkHandle" || fixture === "cropHandleAncestorParallel") && (
+			{(release || smaller || fixture === "cropSdkHandle" || fixture === "cropHandleAncestorParallel") && (
 				<SdkHandle position="n" />
 			)}
 		</ImageCropperViewport>
@@ -75,6 +80,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 				aria-label="Photo"
 				controller={controller}
 				src={source}
+				crop={controlled ? crop : undefined}
 				aspectRatio={smaller ? 5 / 3 : undefined}
 				outputFormat="png"
 				render={
@@ -88,6 +94,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						: undefined
 				}
 				onCropChange={(crop, details) => {
+					if (controlled) setCrop(crop);
 					if (fixture === "cropRejectOnce" && details.reason === "drag" && crop.x === 40) {
 						if (!events.includes("reject")) details.cancel();
 						events.push("reject");
@@ -97,7 +104,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 				onCropCommit={(crop, details) => {
 					if (!window.savedCrop || (editOnPress && details.reason === "imperative"))
 						window.savedCrop = replacement ? crop : Object.freeze(crop);
-					events.push(`commit:${crop.x}`);
+					events.push(release ? `${details.reason}:${crop.y}:${crop.height}` : `commit:${crop.x}`);
 				}}
 				onCrop={(file) => {
 					files.push(file);
