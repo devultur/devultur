@@ -130,6 +130,26 @@ describe("fullscreen", () => {
 });
 
 describe("sound", () => {
+	it("restores the audible level when the app echoes an unmute at zero", () => {
+		const view = mount(
+			videoPlayer,
+			{
+				src: SRC,
+				defaultVolume: 0.2,
+				defaultMuted: true,
+				onMutedChange: (muted) => view.api.setMuted(muted),
+			},
+			MARKUP,
+		);
+		try {
+			view.api.setVolume(0);
+			view.api.setMuted(false);
+			expect(view.state).toMatchObject({ muted: false, volume: 0.2 });
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("refuses a volume out of range, leaving the sound as it was, and stops its arrow keys at either end", async () => {
 		const view = mountPlayer();
 		try {

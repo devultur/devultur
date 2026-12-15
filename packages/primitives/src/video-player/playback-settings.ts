@@ -16,6 +16,7 @@ type SoundRequest = {
 	key: "volume" | "muted";
 	value: number | boolean;
 	details: SoundDetails;
+	src: string | undefined;
 	isSuperseded: boolean;
 };
 
@@ -77,6 +78,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		clearTimeout(unmuteTimer);
 	};
 	context.onOptions(({ src, volume }) => {
+		// The app can replace the source synchronously inside a change callback, before an unmute is pending.
+		if (activeRequest && src !== activeRequest.src) activeRequest.isSuperseded = true;
 		if (pendingUnmute && (src !== pendingUnmute.src || volume === undefined)) cancelUnmute();
 	});
 
@@ -167,7 +170,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (parent) parent.isSuperseded = true;
 		cancelUnmute();
 		const isSame = store.get()[key] === value;
-		const request = { key, value, details, isSuperseded: false };
+		const request = { key, value, details, src: context.options().src, isSuperseded: false };
 		activeRequest = request;
 		try {
 			const isAccepted = change<"volume" | "muted">(key, value, details);
