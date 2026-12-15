@@ -11,6 +11,7 @@ export type Report = {
 	status: Status;
 	results: Result[];
 	profile?: string;
+	challenge?: boolean;
 	mutation?: string;
 	path?: string;
 	seed?: number;
@@ -100,7 +101,11 @@ export function markdown(report: Report) {
 	)
 		gaps.add("Width and root-font sweep outside this profile.");
 	if (report.profile && !report.mutation && !report.path && !edits.length)
-		gaps.add("Mutation challenges were not requested.");
+		gaps.add(
+			report.challenge
+				? "Mutation challenges were requested but did not run."
+				: "Mutation challenges were not requested.",
+		);
 	if (gaps.size) lines.push("", "### Gaps", "", ...[...gaps].map((gap) => `- ${gap}`));
 	if (!results.length) lines.push("- No checks executed.");
 	return lines.join("\n");

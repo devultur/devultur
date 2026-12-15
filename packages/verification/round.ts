@@ -24,7 +24,9 @@ export function reviewScope(base: string, head: string) {
 	const against = commitOf(base);
 	const mergeBase = git("merge-base", against, target).trim();
 	const files = git("diff", "--no-renames", "--name-only", "-z", mergeBase, target, "--").split("\0").filter(Boolean);
-	const drift = git("diff", "--name-only", "-z", target, "HEAD", "--", "packages", ":(exclude)packages/verification/**")
+	const hasToolkit = !!git("ls-tree", "--name-only", "-z", target, "--", "packages/verification");
+	const pathsToCompare = hasToolkit ? [] : ["packages", ":(exclude)packages/verification/**"];
+	const drift = git("diff", "--no-renames", "--name-only", "-z", target, "HEAD", "--", ...pathsToCompare)
 		.split("\0")
 		.filter(Boolean);
 	if (drift.length)
@@ -95,11 +97,21 @@ export async function verifyRound(input: Input) {
 			gap("execution", message(error));
 		}
 	}
-	const end = revision();
-	if (end.commit !== start.commit || end.source !== start.source || end.dirty !== start.dirty)
-		gap("checkout", "Verification checkout changed during the round", "fail");
-	if (commitOf(input.head) !== scope.head || commitOf(input.base) !== scope.base)
-		gap("refs", "Review refs moved during the round", "fail");
+	// Preserve observations even if a ref or the checkout disappears while browsers run.
+	try {
+		const end = revision();
+		if (end.commit !== start.commit || end.source !== start.source || end.dirty !== start.dirty)
+			gap("checkout", "Verification checkout changed during the round", "fail");
+	} catch (error) {
+		gap("checkout", message(error), "fail");
+	}
+	for (const ref of ["head", "base"] as const) {
+		try {
+			if (commitOf(input[ref]) !== scope[ref]) gap("refs", `Review ${ref} moved during the round`, "fail");
+		} catch {
+			gap("refs", `Review ${ref} could no longer be resolved`, "fail");
+		}
+	}
 	const report = {
 		...configuration,
 		...start,

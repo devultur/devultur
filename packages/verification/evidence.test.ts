@@ -39,3 +39,16 @@ it("does not credit a passing replay as a mutation caught", () => {
 	});
 	expect(evidence).not.toContain("Mutations caught");
 });
+
+it("distinguishes a blocked challenge from an omitted challenge", () => {
+	const report = {
+		...replay,
+		mutation: undefined,
+		path: undefined,
+		status: "blocked" as const,
+		challenge: true,
+		results: [],
+	};
+	expect(markdown(report)).toContain("Mutation challenges were requested but did not run");
+	expect(markdown({ ...report, challenge: false })).toContain("Mutation challenges were not requested");
+});

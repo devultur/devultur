@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { audit, features } from "./catalog";
 import { execute } from "./execute";
-import { verifyRound } from "./round";
+import { reviewScope, verifyRound } from "./round";
 import { git, type Result, revision, save } from "./workspace";
 
 vi.mock("node:fs", async (importOriginal) => ({
@@ -58,6 +58,7 @@ beforeEach(async () => {
 	vi.mocked(git).mockImplementation((command, ...args) => {
 		if (command === "rev-parse") return args.at(-1)!.split("^")[0]!;
 		if (command === "merge-base") return "base";
+		if (command === "ls-tree") return "";
 		if (command === "diff" && args.includes("review"))
 			return args.includes("HEAD") ? "" : "packages/react/src/transcript-panel.tsx\0";
 		throw Error("Unexpected git command");
@@ -129,6 +130,44 @@ it("rejects a stale verification branch", async () => {
 	vi.mocked(git).mockReturnValue("packages/react/src/index.ts");
 	await expect(verifyRound(input)).rejects.toThrow("Reviewed packages differ");
 	expect(execute).not.toHaveBeenCalled();
+});
+it.each([true, false])("excludes verifier drift only for an earlier layer without it (present: %s)", (hasToolkit) => {
+	vi.mocked(git).mockImplementation((command, ...args) => {
+		if (command === "rev-parse") return args.at(-1)!.split("^")[0]!;
+		if (command === "merge-base") return "base";
+		if (command === "ls-tree") return hasToolkit ? "packages/verification\0" : "";
+		if (command === "diff" && args.includes("HEAD") && !args.some((arg) => arg.includes("exclude")))
+			return "packages/verification/runner.ts\0";
+		return "";
+	});
+	if (hasToolkit) expect(() => reviewScope("base", "review")).toThrow("packages/verification/runner.ts");
+	else expect(reviewScope("base", "review").head).toBe("review");
+});
+
+it.each(["head", "base"] as const)("preserves the failed assertion when the %s ref disappears", async (ref) => {
+	const failed: Result = {
+		feature: "player.focus",
+		check: "focus",
+		engine: "firefox",
+		status: "fail",
+		assertion: "press",
+		values: [{ active: "video" }],
+	};
+	const initial = vi.mocked(git).getMockImplementation()!;
+	vi.mocked(execute).mockImplementationOnce(async (options) => {
+		vi.mocked(git).mockImplementation((command, ...args) => {
+			if (command === "rev-parse" && args.includes(`${input[ref]}^{commit}`)) throw Error("missing revision");
+			return initial(command, ...args);
+		});
+		return { ...options, ...version, run: "a".repeat(20), status: "fail", results: [failed] };
+	});
+	const report = await verifyRound(input);
+	expect(report.status).toBe("fail");
+	expect(report.results).toContainEqual(failed);
+	expect(report.results).toContainEqual(
+		expect.objectContaining({ check: "refs", status: "fail", reason: expect.stringContaining(ref) }),
+	);
+	expect(save).toHaveBeenCalledWith(report.run, expect.objectContaining({ results: report.results }));
 });
 it("invalidates results if the revision changes", async () => {
 	vi.mocked(revision)
