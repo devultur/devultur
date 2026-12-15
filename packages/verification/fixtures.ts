@@ -23,6 +23,7 @@ export const soundFixtures = {
 
 export const fixtures = {
 	linkedTracks: "Transcript linked to a player with replaceable tracks and synthetic credentials.",
+	replacedPlayer: "Two players share a controller and controlled caption across a late HTTP 401.",
 	shorterTrack: "Replace focused lines with a delayed shorter file, with and without leaving the list.",
 	trackLifecycle: "Renew access while a requested track is absent, relabel its line and detach its player.",
 	uploads: "Pick synthetic files and check upload validation and completion against a local PUT endpoint.",

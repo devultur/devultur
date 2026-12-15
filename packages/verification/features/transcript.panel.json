@@ -9,9 +9,10 @@
 		"packages/primitives/src/styles.css",
 		"packages/primitives/src/vtt-parser.ts"
 	],
-	"fixtures": ["transcript", "frameTranscript", "linkedTracks", "trackLifecycle", "shorterTrack"],
+	"fixtures": ["transcript", "frameTranscript", "linkedTracks", "trackLifecycle", "shorterTrack", "replacedPlayer"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
+		"Replace the player during a controlled caption retry, then release both pending HTTP 401 responses",
 		"Open the 160px panel at 41 seconds",
 		"Tab to the active line, move down one line and press Enter. Record every seek callback.",
 		"Replace a focused second option with one delayed line, then repeat while leaving the panel",
@@ -21,6 +22,7 @@
 		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
 	],
 	"observations": [
+		"The replacement keeps Spanish selected and its loaded cues intact, with no caption changes from the retired player.",
 		"Line 42 selected and visible with a distinct border, panel scrolls without page scroll",
 		"Only line 42 is initially tabbable. Tab and ArrowDown issue no seek. Enter seeks exactly once to 42 seconds.",
 		"Focus stays in the empty list during replacement and moves to its last remaining line unless the viewer left.",
@@ -31,8 +33,24 @@
 		"Pending and refused tracks have no selectable stale lines. Renewed credentials restore the transcript.",
 		"A delayed old response cannot replace the current lines. Relabeling preserves focus. Detaching clears the loading state."
 	],
-	"checks": ["panel", "framedPanel", "linkedTracks", "trackLifecycle", "shorterTrack", "trackReplacement"],
+	"checks": [
+		"panel",
+		"framedPanel",
+		"linkedTracks",
+		"trackLifecycle",
+		"shorterTrack",
+		"trackReplacement",
+		"replacedPlayer"
+	],
 	"mutations": [
+		{
+			"id": "late-caption-after-destroy",
+			"check": "replacedPlayer",
+			"assertion": "late caption refusal",
+			"file": "packages/primitives/src/video-player/caption-control.ts",
+			"find": "request++;\n\t\tunsubscribe();",
+			"replace": "unsubscribe();"
+		},
 		{
 			"id": "forget-focus-between-tracks",
 			"check": "trackReplacement",
