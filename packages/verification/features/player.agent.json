@@ -24,6 +24,15 @@
 	"checks": ["agent", "refusedPlaylist"],
 	"mutations": [
 		{
+			"id": "repeat-hls-switch",
+			"check": "agent",
+			"assertion": "no redundant quality switch",
+			"file": "packages/primitives/src/video-player/media-source.ts",
+			"find": "if (hls && hls.manualLevel !== level)",
+			"replace": "if (hls)",
+			"round": 23
+		},
+		{
 			"id": "plural-action",
 			"check": "agent",
 			"assertion": "caption bridge",

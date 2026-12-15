@@ -1,0 +1,162 @@
+{
+	"id": "player.sound",
+	"sources": [
+		"packages/primitives/src/video-player/playback-settings.ts",
+		"packages/primitives/src/video-player/api.ts",
+		"packages/react/src/parts/video-player.tsx"
+	],
+	"fixtures": [
+		"default",
+		"soundLimit",
+		"soundReaffirm",
+		"soundEcho",
+		"soundCancel",
+		"soundControlled",
+		"soundReplacement",
+		"soundRootTag",
+		"soundRate",
+		"soundNative",
+		"soundRoot",
+		"soundSource"
+	],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Change volume via agent, keyboard, native events and controller",
+		"Replace the video, root element, player or source during a request"
+	],
+	"observations": [
+		"Read mute, volume and speed from both the video and controller",
+		"Count mute requests and inspect input sources"
+	],
+	"checks": ["volume", "nestedVolume", "delayedVolume", "independentRate", "replaceVideo"],
+	"mutations": [
+		{
+			"round": 22,
+			"id": "unbounded-volume",
+			"check": "volume",
+			"assertion": "invalid volume",
+			"find": "settings.setVolume(requireVolume(volume), options)",
+			"replace": "settings.setVolume(Math.min(1,volume), options)",
+			"file": "packages/primitives/src/video-player/api.ts"
+		},
+		{
+			"round": 23,
+			"id": "round-away-silence",
+			"check": "volume",
+			"assertion": "exact zero",
+			"find": "a > 0 && b > 0 && Math.abs(a - b)",
+			"replace": "Math.abs(a - b)",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 24,
+			"id": "ignore-app-cap",
+			"check": "nestedVolume",
+			"assertion": "app limit",
+			"find": "const isAccepted = change<\"volume\" | \"muted\">(key, value, details);",
+			"replace": "const isAccepted = !isSame && change<\"volume\" | \"muted\">(key, value, details);",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 24,
+			"id": "discard-latest",
+			"check": "delayedVolume",
+			"assertion": "latest accepted level",
+			"find": "if (store.get().volume !== pendingUnmute.volume) return;",
+			"replace": "if (store.get().volume !== pendingUnmute.volume) return cancelUnmute();",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 24,
+			"id": "lose-agent-source",
+			"check": "delayedVolume",
+			"assertion": "deferred agent",
+			"find": "request.details.source = details.source;",
+			"replace": "",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 25,
+			"id": "invalidate-echo",
+			"check": "nestedVolume",
+			"assertion": "echoed slider",
+			"find": "if (parent?.key === key && Object.is(parent.value, value)) return false;",
+			"replace": "",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 25,
+			"id": "forget-parent",
+			"check": "nestedVolume",
+			"assertion": "app mute",
+			"find": "activeRequest = parent;",
+			"replace": "activeRequest = undefined;",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 25,
+			"id": "ignore-source-change",
+			"check": "replaceVideo",
+			"assertion": "soundSource",
+			"find": "if (activeRequest && src !== activeRequest.src) activeRequest.isSuperseded = true;",
+			"replace": "",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 26,
+			"id": "lose-keyboard-mute",
+			"check": "nestedVolume",
+			"assertion": "muted cap",
+			"find": "parent?.shouldKeepMuted ||",
+			"replace": "",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 26,
+			"id": "replay-stale-volume",
+			"check": "independentRate",
+			"assertion": "independent speed",
+			"find": "event.type === \"ratechange\" ? RATE_SETTINGS : SOUND_SETTINGS",
+			"replace": "SETTINGS",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 26,
+			"id": "cancel-on-video-detach",
+			"check": "replaceVideo",
+			"assertion": "soundReplacement",
+			"find": "element.removeEventListener(\"volumechange\", handleElementChange);",
+			"replace": "cancelUnmute(); element.removeEventListener(\"volumechange\", handleElementChange);",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 27,
+			"id": "skip-new-element",
+			"check": "replaceVideo",
+			"assertion": "soundNative",
+			"find": "nativeChange?.element === video && nativeChange.settings.includes(setting)",
+			"replace": "nativeChange?.settings.includes(setting)",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 27,
+			"id": "cascade-after-root-loss",
+			"check": "replaceVideo",
+			"assertion": "soundRoot",
+			"find": "if (hadRoot && !context.element(\"root\")) return false;",
+			"replace": "",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 28,
+			"id": "pin-unmute-to-element",
+			"check": "replaceVideo",
+			"assertion": "soundRootTag",
+			"find": "pendingUnmute = { volume, details, src: context.options().src };",
+			"replace": "const original = context.element(\"root\"); pendingUnmute = { get volume() { return context.element(\"root\") === original ? volume : -1; }, details, src: context.options().src };",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		}
+	],
+	"limits": ["Synthetic state changes without media playback."],
+	"manual": ["Check hardware volume limits on mobile devices."]
+}

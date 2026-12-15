@@ -13,9 +13,11 @@ import {
 } from "@devultur/react/video-player";
 import { createAgent } from "@ui-sdk/core/agent";
 import type { Fixture } from "../fixtures";
+import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";
 import * as positioning from "./positioning";
 import * as rows from "./rows";
+import { Sound } from "./sound";
 
 declare global {
 	interface Window {
@@ -73,9 +75,12 @@ const layouts: Partial<Record<Fixture, ReactNode>> = {
 	),
 };
 function App() {
-	const [src, setSource] = useState(fixture === "agent" ? "/mock.m3u8" : source);
+	const [src, setSource] = useState(
+		fixture === "frameClock" ? "/v1/media/test.m3u8" : fixture === "agent" ? "/mock.m3u8" : source,
+	);
 	window.replaceSource = () => setSource("/classic.webm");
-	if (fixture === "transcript")
+	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
+	if (fixture === "transcript" || fixture === "frameTranscript")
 		return (
 			<>
 				<TranscriptPanel
@@ -92,7 +97,7 @@ function App() {
 		<VideoPlayer
 			src={src}
 			controller={window.player}
-			metrics={fixture === "frameMetrics"}
+			metrics={fixture === "frameMetrics" || fixture === "frameClock"}
 			captions={captions}
 			style={style}
 			storyboard={fixture === "storyboard" ? `${location.origin}/storyboard.vtt` : undefined}
@@ -102,7 +107,15 @@ function App() {
 	);
 }
 function mount() {
-	if (fixture !== "frame" && fixture !== "frameMetrics") return createRoot(host).render(<App />);
+	if (fixture === "shadow") {
+		const shadow = host.attachShadow({ mode: "open" });
+		const mountPoint = document.createElement("div");
+		for (const style of document.querySelectorAll("style")) shadow.append(style.cloneNode(true));
+		shadow.append(mountPoint);
+		return createRoot(mountPoint).render(<App />);
+	}
+	if (!["frame", "frameMetrics", "frameClock", "frameTranscript"].includes(fixture))
+		return createRoot(host).render(<App />);
 	const frame = document.createElement("iframe");
 	frame.allowFullscreen = true;
 	frame.width = "640";

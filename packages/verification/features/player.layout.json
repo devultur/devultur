@@ -9,22 +9,24 @@
 		"packages/primitives/src/video-player/api.ts",
 		"packages/primitives/src/video-player/metrics.ts"
 	],
-	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic", "frame", "frameMetrics"],
+	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic", "frame", "frameMetrics", "shadow"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Inspect controls",
 		"Open fullscreen",
 		"Supply custom children",
 		"Enter and leave fullscreen in a frame",
-		"Dispatch pagehide on each window during playback"
+		"Dispatch pagehide on each window during playback",
+		"Enter and exit fullscreen inside a shadow root"
 	],
 	"observations": [
 		"Icon and button sizes, order and hit targets",
 		"Video and controls stay in bounds",
 		"Fullscreen element, label and state agree in the frame",
-		"Only the frame flushes the local metrics beacon"
+		"Only the frame flushes the local metrics beacon",
+		"Fullscreen button label and document state agree"
 	],
-	"checks": ["layout", "sizing", "frameFullscreen", "frameMetrics"],
+	"checks": ["layout", "sizing", "frameFullscreen", "frameMetrics", "shadowFullscreen"],
 	"mutations": [
 		{
 			"id": "no-fullscreen-icon",
@@ -47,7 +49,7 @@
 			"check": "frameFullscreen",
 			"assertion": "frame entered fullscreen",
 			"file": "packages/primitives/src/video-player/api.ts",
-			"find": "fullscreen: ownerDocument.fullscreenElement === element",
+			"find": "fullscreen: isFullscreen(element)",
 			"replace": "fullscreen: document.fullscreenElement === element",
 			"round": 21
 		},
@@ -56,8 +58,8 @@
 			"check": "frameFullscreen",
 			"assertion": "frame left fullscreen",
 			"file": "packages/primitives/src/video-player/api.ts",
-			"find": "target.ownerDocument.fullscreenElement === target",
-			"replace": "document.fullscreenElement === target",
+			"find": "fullscreen === isFullscreen(target)",
+			"replace": "fullscreen === (document.fullscreenElement === target)",
 			"round": 21
 		},
 		{
@@ -68,6 +70,15 @@
 			"find": "view?.addEventListener(\"pagehide\", handlePageHide);",
 			"replace": "window.addEventListener(\"pagehide\", handlePageHide);",
 			"round": 21
+		},
+		{
+			"id": "ignore-shadow-root",
+			"check": "shadowFullscreen",
+			"assertion": "shadow fullscreen",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "(element.getRootNode() as Document | ShadowRoot).fullscreenElement",
+			"replace": "element.ownerDocument.fullscreenElement",
+			"round": 22
 		}
 	],
 	"limits": ["Fullscreen needs a browser grant.", "A local beacon sink records pagehide delivery calls."],

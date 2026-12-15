@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { flushSync } from "react-dom";
+import type { VideoPlayerChangeDetails } from "@devultur/react/video-player";
+import { VideoPlayer, VideoPlayerVideo, VideoPlayerVolume } from "@devultur/react/video-player";
+import type { soundFixtures } from "../fixtures";
+
+type Mode = keyof typeof soundFixtures;
+declare global {
+	interface Window {
+		sound: { accept: (volume: number) => void; replace: () => void; changes: string[]; muted: boolean[] };
+	}
+}
+
+export function Sound({ mode }: { mode: Mode }) {
+	const [volume, setVolume] = useState(mode === "soundNative" ? 0.6 : 1);
+	const [key, setKey] = useState(0);
+	const [muted, setMuted] = useState(true);
+	const [changes] = useState<string[]>([]);
+	const [muteRequests] = useState<boolean[]>([]);
+	const isControlled = [
+		"soundNative",
+		"soundRate",
+		"soundReplacement",
+		"soundControlled",
+		"soundRootTag",
+		"soundSource",
+	].includes(mode);
+	const player = window.player;
+	window.sound = { accept: setVolume, replace: () => setKey((value) => value + 1), changes, muted: muteRequests };
+	const handleVolumeChange = (level: number, details: VideoPlayerChangeDetails) => {
+		changes.push(`volume:${details.source}`);
+		if (mode === "soundControlled" && details.source === "agent") {
+			setTimeout(() => flushSync(() => setKey(1)), 0);
+			setTimeout(() => setVolume(level), 20);
+		}
+		if (mode === "soundLimit") player.setVolume(Math.min(level, 0.2));
+		if (mode === "soundReaffirm") {
+			player.setMuted(true);
+			player.setVolume(0.2);
+		}
+		if (mode === "soundCancel") details.cancel();
+		if (mode === "soundRootTag") setVolume(level);
+		if (mode === "soundNative") flushSync(() => setVolume(level));
+		if (mode === "soundRoot" || mode === "soundSource") flushSync(() => setKey(1));
+	};
+	const handleMutedChange = (next: boolean, details: VideoPlayerChangeDetails) => {
+		changes.push(`muted:${details.source}`);
+		muteRequests.push(next);
+		if (mode === "soundEcho") player.setMuted(next);
+		if (mode === "soundRoot") setMuted(next);
+	};
+	const isMutedControlled = mode === "soundRoot" || mode === "soundNative";
+	const videoKey = mode === "soundNative" ? volume : mode === "soundReplacement" ? key : 0;
+	return (
+		<VideoPlayer
+			controller={player}
+			metrics={false}
+			key={mode === "soundRoot" ? key : 0}
+			render={mode === "soundRootTag" && volume !== 1 ? <section /> : <div />}
+			src={mode === "soundSource" && key ? "/mock.m3u8" : undefined}
+			volume={isControlled ? volume : undefined}
+			defaultVolume={mode === "soundLimit" ? 0.35 : 0.2}
+			muted={isMutedControlled ? muted : undefined}
+			defaultMuted
+			onVolumeChange={handleVolumeChange}
+			onMutedChange={handleMutedChange}
+		>
+			<VideoPlayerVideo key={videoKey} />
+			<VideoPlayerVolume />
+		</VideoPlayer>
+	);
+}
