@@ -22,6 +22,8 @@ export function save(id: string, report: unknown) {
 }
 export const git = (...args: string[]) =>
 	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+export const hasLocalChanges = (worktree = root) =>
+	!!git("-C", worktree, "status", "--porcelain", "--untracked-files=all");
 export function revision() {
 	const hash = createHash("sha256");
 	const files = git(
@@ -41,7 +43,7 @@ export function revision() {
 		if (existsSync(target)) hash.update(readFileSync(target));
 		hash.update("\0");
 	}
-	return { commit: git("rev-parse", "HEAD").trim(), dirty: !!git("status", "--porcelain"), source: hash.digest("hex") };
+	return { commit: git("rev-parse", "HEAD").trim(), dirty: hasLocalChanges(), source: hash.digest("hex") };
 }
 export type Status = "pass" | "fail" | "partial" | "blocked";
 export function overall(statuses: Status[]): Status {
