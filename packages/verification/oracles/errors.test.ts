@@ -7,45 +7,125 @@ import { execute } from "../execute";
 import { apply } from "../mutation";
 import * as workspace from "../workspace";
 
-afterEach(() => vi.restoreAllMocks());
-
-it("keeps measurements but gives no mutation credit for suite, unhandled or driver errors", async () => {
-	const feature = catalog.describe("player.reach");
-	const border = feature.mutations.find((edit) => edit.id === "skip-parent-border")!;
-	const find = readFileSync(join(workspace.root, border.file), "utf8");
-	const mutant = apply(find, border);
-	const crash = find.replace(border.find, 'throw Error("DRIVER_CRASH_UNIQUE");');
-	const mutations = [
-		{
-			...border,
-			find,
-			id: "teardown",
-			replace: `${mutant}\nimport { afterAll } from "vitest"; afterAll(() => { throw Error("TEARDOWN_FAILED") });`,
+// Inject into the child process only, so the parent still evaluates an unmodified baseline.
+const injection = vi.hoisted(() => ({ edit: "" }));
+vi.mock("node:child_process", async (importOriginal) => {
+	const childProcess = await importOriginal<typeof import("node:child_process")>();
+	return {
+		...childProcess,
+		spawnSync(command: string, args: string[], options: { env: NodeJS.ProcessEnv }) {
+			if (injection.edit) options.env.MEDIA_EDIT = injection.edit;
+			return childProcess.spawnSync(command, args, options);
 		},
-		{ ...border, find, id: "rejection", replace: `${mutant}\nPromise.reject(Error("UNHANDLED_REJECTION"));` },
-		{ ...border, find, id: "driver", replace: crash },
-		{ ...border, find, id: "both", replace: `${crash}\nPromise.reject(Error("SECONDARY_ERROR"));` },
-	];
-	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	};
+});
+
+afterEach(() => {
+	injection.edit = "";
+	vi.restoreAllMocks();
+});
+
+const feature = catalog.describe("player.reach");
+const border = feature.mutations.find((edit) => edit.id === "skip-parent-border")!;
+const find = readFileSync(join(workspace.root, border.file), "utf8");
+const mutant = apply(find, border);
+
+async function runOracle(challenge: boolean) {
 	const save = vi.spyOn(workspace, "save").mockImplementation(() => {});
 	const report = await execute({
 		command: "oracles",
-		challenge: true,
+		challenge,
 		engines: [],
 		profile: "quick",
 		seed: 123,
 		selection: { features: [feature.id], files: [], fallback: [] },
 	});
-	expect(report.status).toBe("partial");
-	expect(report.results.map((result) => result.status)).toEqual(["pass", "blocked", "blocked", "blocked", "blocked"]);
-	for (const result of report.results.slice(1, 3)) expect(result.values).toMatchObject({ expected: 44, actual: 46 });
 	expect(save).toHaveBeenCalledWith(report.run, report);
+	return report;
+}
+
+it("keeps a failed fixed example ahead of an unrelated rejection", async () => {
+	const check = "expect(drive({ ...topFirst, order: [...order, 3, 4, 5, 6] })).toBe(95);";
+	injection.edit = JSON.stringify({
+		id: "fixed-example",
+		file: "packages/verification/oracles/reach.test.ts",
+		find: check,
+		replace: 'Promise.reject(Error("UNRELATED_REJECTION")); expect(70).toBe(95);',
+	});
+	const report = await runOracle(false);
+	expect(report.status).toBe("fail");
+	for (const text of [JSON.stringify(report), markdown(report)]) {
+		expect(text).toContain("UNRELATED_REJECTION");
+		expect(text).toContain("expected 70 to be 95");
+	}
+}, 30000);
+
+const interrupted = [
+	{
+		id: "teardown",
+		injection: 'import { afterAll } from "vitest"; afterAll(() => { throw Error("TEARDOWN_FAILED") });',
+		diagnostic: "TEARDOWN_FAILED",
+	},
+	{
+		id: "empty",
+		injection: 'import { afterAll } from "vitest"; afterAll(() => Promise.any([]));',
+		diagnostic: "afterAll",
+	},
+	{
+		id: "each",
+		injection: 'import { afterEach } from "vitest"; afterEach(() => { throw Error("AFTER_EACH_FAILURE") });',
+		diagnostic: "AFTER_EACH_FAILURE",
+	},
+	{ id: "rejection", injection: 'Promise.reject(Error("UNHANDLED_REJECTION"));', diagnostic: "UNHANDLED_REJECTION" },
+];
+
+it("credits an isolated violation after successful hooks", async () => {
+	const replace = `${mutant}\nimport { afterAll, afterEach } from "vitest"; afterEach(() => {}); afterAll(() => {});`;
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations: [{ ...border, find, replace }] });
+	const report = await runOracle(true);
+	expect(report.status).toBe("pass");
+	expect(report.results[1]).toMatchObject({ status: "pass", assertion: "reach", values: { expected: 44, actual: 46 } });
+}, 30000);
+
+it("retains the measured reach without crediting a mutation when a hook or rejection interferes", async () => {
+	const mutations = interrupted.map(({ id, injection }) => ({
+		...border,
+		find,
+		id,
+		replace: `${mutant}\n${injection}`,
+	}));
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	const report = await runOracle(true);
+	expect(report.status).toBe("partial");
 	const evidence = markdown(report);
 	expect(evidence).toContain("Mutations caught **0/4**");
-	expect(report.results[3]?.reason).toContain("DRIVER_CRASH_UNIQUE");
-	expect(report.results[4]?.reason).toContain("DRIVER_CRASH_UNIQUE");
-	for (const cause of ["TEARDOWN_FAILED", "UNHANDLED_REJECTION", "DRIVER_CRASH_UNIQUE", "SECONDARY_ERROR"]) {
-		expect(JSON.stringify(report)).toContain(cause);
-		expect(evidence).toContain(cause);
+	for (const { id, diagnostic } of interrupted) {
+		const result = report.results.find((result) => result.mutation === id);
+		expect(result).toMatchObject({ status: "blocked", values: { expected: 44, actual: 46 } });
+		expect(result?.reason).toContain(diagnostic);
+		expect(evidence).toContain(diagnostic);
 	}
+}, 30000);
+
+it("keeps each driver cause in JSON and Markdown when the driver crashes", async () => {
+	const crash = find.replace(border.find, 'throw Error("DRIVER_WRAPPER", { cause: Error("DRIVER_ROOT") });');
+	const mutations = [
+		{ ...border, find, id: "nested", replace: crash },
+		{ ...border, find, id: "both", replace: `${crash}\nPromise.reject(Error("SECONDARY_ERROR"));` },
+		{ ...border, find, id: "literal", replace: find.replace(border.find, 'throw "LITERAL_DRIVER";') },
+	];
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	const report = await runOracle(true);
+	expect(report.status).toBe("partial");
+	expect(report.results.map((result) => result.status)).toEqual(["pass", "blocked", "blocked", "blocked"]);
+	for (const result of report.results.slice(1, 3)) {
+		expect(result.reason).toContain("DRIVER_WRAPPER");
+		expect(result.reason).toContain("DRIVER_ROOT");
+	}
+	expect(report.results[2]?.reason).toContain("SECONDARY_ERROR");
+	expect(report.results[3]?.reason).toContain("LITERAL_DRIVER");
+	const evidence = markdown(report);
+	expect(evidence).toContain("Mutations caught **0/3**");
+	for (const message of ["DRIVER_WRAPPER", "DRIVER_ROOT", "LITERAL_DRIVER", "SECONDARY_ERROR"])
+		expect(evidence).toContain(message);
 }, 30000);

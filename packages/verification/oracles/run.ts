@@ -107,10 +107,9 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 	const { assertions, issues } = report;
 	const failed = assertions.filter((test) => test.status === "failed");
 	const passed = assertions.filter((test) => test.status === "passed");
-	const causes = failed.flatMap((test) => test.causes);
-	const messages = [...causes, ...failed.flatMap((test) => test.failureMessages)].join("\n");
-	const failure = failed.find((test) => test.reach) ?? failed[0];
-	const example = failure && witness(failure.failureMessages.join("\n"), profile, mutation);
+	const failures = failed.flatMap((test) => test.failures);
+	const failure = failures.find((item) => item.reach) ?? failures[0];
+	const example = failure && witness(failure.message, profile, mutation);
 	const measurements = failure?.reach;
 	const values = {
 		seeds: mutation || path ? [seed] : [42, seed],
@@ -119,21 +118,25 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		...measurements,
 		example,
 	};
-	const hasInvalidReplay = path && values.runsPerSeed !== 1;
+	const hasInvalidReplay = !!path && values.runsPerSeed !== 1;
 	if (hasInvalidReplay) issues.push("Replay did not confirm exactly one matching history");
-	if (issues.length) {
-		// An unrelated error invalidates mutation credit, but a real baseline failure still matters.
-		const status = !mutation && measurements && !hasInvalidReplay ? "fail" : "blocked";
-		const reason = [...issues, ...causes].join("\n");
-		return { ...base, status, reason, values };
-	}
-	if (failed.length) {
-		const isViolation = run.status === 1 && failed.length === 1 && !!measurements && !!example;
+	if (failed.length || issues.length) {
+		// Preserve every baseline assertion. Only a single isolated violation can earn mutation credit.
+		const isBlocked = hasInvalidReplay || !failed.length || (!!mutation && issues.length > 0);
+		const isViolation =
+			!issues.length &&
+			!report.success &&
+			run.status === 1 &&
+			failed.length === 1 &&
+			failures.length === 1 &&
+			!!measurements &&
+			!!example;
+		const diagnostics = [...issues, ...failures.map((item) => item.diagnostic)];
 		return {
 			...base,
-			status: "fail",
+			status: isBlocked ? "blocked" : "fail",
 			assertion: isViolation ? "reach" : undefined,
-			reason: isViolation ? "Reach outside tolerance" : messages.slice(0, 500),
+			reason: isViolation ? "Reach outside tolerance" : diagnostics.join("\n") || "Vitest assertion failed",
 			values,
 		};
 	}
