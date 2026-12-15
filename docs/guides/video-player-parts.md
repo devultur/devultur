@@ -233,9 +233,10 @@ From the lightest touch to the most control:
    `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`. The player writes how far the
    controls reach up from its bottom edge, without their top padding, as `--dvltr-controls-reach` on the root: the big
    play button and the caption keep above it, however many rows the controls wrap to. With more than one
-   `VideoPlayerControls`, those stacked from the bottom edge count, like a seek row over a row of buttons, in an
-   element of yours or with a bottom margin, but not one laid out apart, like a cluster over the middle or a title
-   bar. They're measured from the layout, without their own transforms.
+   `VideoPlayerControls`, the lowest one counts, with the groups you stack it with in an element of yours, like a
+   seek row over a row of buttons. A group laid out on its own, as the player's child, doesn't: a title bar, a
+   cluster over the middle or a rail down the side. So put groups you stack in one element, rather than placing each
+   with a margin or an offset. They're measured from the layout, without their own transforms.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 

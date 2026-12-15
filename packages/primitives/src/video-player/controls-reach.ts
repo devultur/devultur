@@ -2,9 +2,8 @@
  * How far the controls reach up from the player's bottom edge: from there to their top, without their top padding,
  * which only shades the video above the seek bar. Written on the player as `--dvltr-controls-reach`, so the big play
  * button and the caption keep above them however many rows they wrap to, as ui-sdk's parts write their own sizes for
- * CSS. With more than one group of controls (each its own part, by its `id`), the stack along the bottom edge counts:
- * the lowest group and those resting on it, laid out from the bottom as it is, not a cluster apart from them, a title
- * bar, or a group elsewhere.
+ * CSS. With more than one group of controls (each its own part, by its `id`), the lowest one counts, with the groups
+ * the app stacked it with in an element of its own; not one laid out on its own, like a title bar, or one elsewhere.
  */
 export const CONTROLS_REACH = "--dvltr-controls-reach";
 
@@ -34,29 +33,22 @@ function topWithin(group: HTMLElement, root: HTMLElement): number | undefined {
 	return top;
 }
 
-// How far apart two offsets can read for edges that meet, each rounded on its own: ui-sdk's layout takes a gap under a
-// pixel as rounding too.
-const ROUNDING = 1;
+// How far apart two edges that meet can read: each offset is rounded on its own, once per offset parent.
+const ROUNDING = 2;
 
 interface Placed {
 	top: number;
 	bottom: number;
 	/** Its top with its top padding: where the reach ends when it's the stack's top group. */
 	edge: number;
-	/** Where it's laid out from: the bottom of its margin box, or of its wrapper's (the player's child it's in). */
-	base: number;
+	/** The player's child it's in: an element of the app's own, or the group itself. */
+	container: Element;
 }
 
-const marginBottomOf = (element: Element) => Number.parseFloat(getComputedStyle(element).marginBottom) || 0;
-
-// The bottom of the margin box of the player's child a group is in: the player's bottom edge, or where a bar floats,
-// for one laid out from there.
-function baseOf(group: HTMLElement, bottom: number, root: HTMLElement): number {
-	let container: HTMLElement = group;
-	while (container.parentElement && container.parentElement !== root) container = container.parentElement;
-	if (container === group) return bottom + marginBottomOf(group);
-	const top = topWithin(container, root);
-	return top === undefined ? bottom : top + container.offsetHeight + marginBottomOf(container);
+function containerOf(group: HTMLElement, root: HTMLElement): Element {
+	let element: Element = group;
+	while (element.parentElement && element.parentElement !== root) element = element.parentElement;
+	return element;
 }
 
 // Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a
@@ -67,22 +59,26 @@ function placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {
 	if (top === undefined || top >= root.clientHeight) return undefined;
 	const bottom = top + group.offsetHeight;
 	const edge = top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0);
-	return { top, bottom, edge, base: baseOf(group, bottom, root) };
+	return { top, bottom, edge, container: containerOf(group, root) };
 }
 
-// The stack along the bottom edge: the lowest group, if it ends in the bottom half, and the groups resting on it that
-// are laid out from the bottom as it is, one row of seek bar above a row of buttons, say, however high a short player
-// puts it. Never a group from the top edge (a rail down the side), and never one laid out apart, like a cluster over the
-// middle or a title bar, even one a short player brings down to the stack.
+// The lowest group, if it ends in the bottom half, with the groups the app stacked it with in an element of its own:
+// those resting on it or beside it, a seek row over a row of buttons, say, however high a short player puts it. A
+// group laid out on its own, as the player's child, stands apart: a title bar, a cluster over the middle, a rail down
+// the side.
 function reachOf(groups: HTMLElement[], root: HTMLElement): number {
-	// Lowest first; of two ending together, the one starting lower (a bar before a rail down the side).
-	const placed = groups
-		.flatMap((group) => placeOf(group, root) ?? [])
-		.sort((a, b) => b.bottom - a.bottom || b.top - a.top);
-	const [lowest, ...rest] = placed;
+	const placed = groups.flatMap((group) => placeOf(group, root) ?? []);
+	// One from the top edge (a rail down the side) is the lowest only alone, even beside a bar floating over the edge.
+	const fromBelowTop = placed.filter((group) => group.top > ROUNDING);
+	const candidates = fromBelowTop.length > 0 ? fromBelowTop : placed;
+	const lowestBottom = Math.max(...candidates.map((group) => group.bottom));
+	// Of the groups ending there, the one starting lowest: a bar, not a rail down the side ending with it.
+	const lowest = candidates
+		.filter((group) => group.bottom >= lowestBottom - ROUNDING)
+		.reduce<Placed | undefined>((found, group) => (found && found.top >= group.top ? found : group), undefined);
 	if (!lowest || lowest.bottom <= root.clientHeight / 2) return 0;
 	const stack = [lowest];
-	let pending = rest.filter((group) => group.top > ROUNDING && Math.abs(group.base - lowest.base) <= ROUNDING);
+	let pending = placed.filter((group) => group !== lowest && group.container === lowest.container);
 	// Each group joining raises the stack, which another may now rest on.
 	for (let isGrowing = true; isGrowing; ) {
 		const stackTop = Math.min(...stack.map((group) => group.top));
