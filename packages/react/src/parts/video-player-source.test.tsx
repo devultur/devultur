@@ -6,6 +6,7 @@ import type { VideoPlayerError, VideoPlayerState } from "@devultur/primitives";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "../agent";
 import {
 	createVideoPlayerController,
 	VideoPlayer,
@@ -98,7 +99,7 @@ describe("video player sources", () => {
 			video.dispatchEvent(new Event("durationchange"));
 			latestEngine().emit("hlsError", UNAUTHORIZED);
 		});
-		expect(states.at(-1)).toMatchObject({ duration: 120, error: { status: 401 } });
+		expect(states.at(-1)).toMatchObject({ duration: 120, playbackError: { status: 401 } });
 		expect(states.at(-1)?.qualities).toHaveLength(2);
 		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ status: 401, fatal: true }));
 
@@ -109,9 +110,34 @@ describe("video player sources", () => {
 		);
 		await act(settle);
 
-		expect(states.at(-1)).toMatchObject({ duration: 0, currentTime: 0, error: null, qualities: [], quality: -1 });
+		expect(states.at(-1)).toMatchObject({
+			duration: 0,
+			currentTime: 0,
+			playbackError: null,
+			qualities: [],
+			quality: -1,
+		});
 		expect(player().hasAttribute("data-error")).toBe(false);
 		expect(engines[0]?.isDestroyed).toBe(true);
+	});
+
+	it("lets an agent act while a playback error stays, which isn't its action's", async () => {
+		const agent = createAgent();
+		await renderPlayer({});
+		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+		expect(player().hasAttribute("data-error")).toBe(true);
+
+		let result: Awaited<ReturnType<typeof agent.act>> | undefined;
+		await act(async () => {
+			result = await agent.act({
+				steps: [
+					{ ref: "Video player", action: "setPlaybackRate", args: [2] },
+					{ ref: "Video player", action: "setMuted", args: [true] },
+				],
+			});
+		});
+		expect(result).toMatchObject({ ok: true });
+		expect(player().hasAttribute("data-muted")).toBe(true);
 	});
 
 	it("takes a refreshed token without reloading, even after a refusal hls.js retries itself", async () => {

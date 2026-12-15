@@ -68,7 +68,7 @@ export function createVideoMirror(mirror: MirrorOptions) {
 			},
 			// Frames are coming again: a lesser error is over. A stopped source's stays: what plays is its buffer.
 			playing: () => {
-				if (store.get().error && !isStopped()) store.set({ error: null });
+				if (store.get().playbackError && !isStopped()) store.set({ playbackError: null });
 			},
 			pause: () => {
 				onStop();

@@ -162,7 +162,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				"data-muted": flag(isSilent(state)),
 				"data-captions": flag(state.caption !== null),
 				"data-fullscreen": flag(state.fullscreen),
-				"data-error": flag(state.error !== null),
+				"data-error": flag(state.playbackError !== null),
 			}),
 			on: {
 				keydown: (event, { api }) => api.internal.handleKey(event),
