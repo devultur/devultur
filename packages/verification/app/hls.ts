@@ -9,13 +9,16 @@ export default class Manifest {
 	manualLevel = -1;
 	switches = 0;
 	get currentLevel() {
-		return this.manualLevel;
+		// The player still consumes the buffered first rendition after a manual selection.
+		return 0;
 	}
 	set currentLevel(level: number) {
 		this.manualLevel = level;
 		this.switches++;
 	}
-	autoLevelEnabled = true;
+	get autoLevelEnabled() {
+		return this.manualLevel === -1;
+	}
 	ready?: () => void;
 	error?: (event: string, data: unknown) => void;
 	refusePlaylist() {

@@ -5,14 +5,16 @@
 		"packages/primitives/src/video-player/video-player.ts",
 		"packages/primitives/src/video-player/mirror.ts",
 		"packages/primitives/src/video-player/source-loading.ts",
-		"packages/primitives/src/styles.css"
+		"packages/primitives/src/styles.css",
+		"packages/primitives/src/video-player/shortcuts.ts"
 	],
 	"fixtures": ["default", "nested"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": ["Tap the circle", "Pause with K", "Change source"],
 	"observations": [
-		"64px circle and unobstructed seek",
-		"Playback starts near zero, focus returns and source changes reset"
+		"The default 64px button sits above the seek bar. All sampled points hit the seek bar.",
+		"Playback starts near zero, focus returns and source changes reset",
+		"In the centered custom wrapper only the circle may intercept a seek hit."
 	],
 	"checks": ["placement", "lifecycle", "taps"],
 	"mutations": [
@@ -40,8 +42,27 @@
 			"file": "packages/primitives/src/video-player/source-loading.ts",
 			"find": "...(resume ? {} : { started: false })",
 			"replace": "...{}"
+		},
+		{
+			"id": "wrapper-obstruction",
+			"check": "placement",
+			"assertion": "wrapped circle",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-name=\"app-wrapper\"]::after {content:\"\";position:absolute;z-index:4;left:calc(50% - 75px);width:10px;top:50%;height:55px;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "ignore-k",
+			"check": "lifecycle",
+			"assertion": "pause",
+			"file": "packages/primitives/src/video-player/shortcuts.ts",
+			"find": "case \"k\":",
+			"replace": "case \"k\": return null;"
 		}
 	],
-	"limits": ["Touch emulation in Chromium, mouse elsewhere."],
+	"limits": [
+		"Touch emulation in Chromium, mouse elsewhere.",
+		"The nested layout centers the button in the entire player, so its visible circle can cover part of the seek bar before playback."
+	],
 	"manual": ["Try a physical phone and an iframe."]
 }

@@ -131,8 +131,17 @@ async function seekTap({ page, open, verify, engine }: Context) {
 		if (engine === "chromium") await page.touchscreen.tap(x, y);
 		else await page.mouse.click(x, y);
 		await settle(page);
-		const time = await page.evaluate(() => window.player.getState()!.currentTime);
-		verify("seek", { width, time }, time > 5);
+		const times = await page.evaluate(() => {
+			const video = document.querySelector("video")!;
+			return { duration: video.duration, video: video.currentTime, controller: window.player.getState()!.currentTime };
+		});
+		const expected = times.duration * 0.75;
+		// The slider has a one-second step. Each signal must be within half a step.
+		verify(
+			"seek",
+			{ width, expected, ...times },
+			times.duration > 0 && near(times.video, expected, 0.5) && near(times.controller, expected, 0.5),
+		);
 	}
 }
 // A 1x1 PNG has one scanline and no preceding pixel for the filter to subtract.

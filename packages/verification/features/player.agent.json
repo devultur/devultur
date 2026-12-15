@@ -16,7 +16,7 @@
 		"Repeat quality requests with 1 and 1.0 as strings"
 	],
 	"observations": [
-		"Controller locale and manifest level",
+		"The public agent bridge sets the controller locale and manual level while playback stays at level 0",
 		"Invalid quality reports choices",
 		"Both steps succeed, the 401 stays visible",
 		"Canonical levels succeed twice, 1.0 always reports the choices"
@@ -67,8 +67,24 @@
 			"find": "String(Number(level)) === level.trim()",
 			"replace": "level.trim()",
 			"round": 21
+		},
+		{
+			"id": "reject-public-actions",
+			"check": "agent",
+			"assertion": "caption bridge",
+			"file": "packages/react/src/agent.ts",
+			"find": "export { createAgent } from \"@ui-sdk/react/agent\";",
+			"replace": "export const createAgent = () => ({ act: async () => ({ok:false}) });"
+		},
+		{
+			"id": "compare-playing-level",
+			"check": "agent",
+			"assertion": "no redundant quality switch",
+			"file": "packages/primitives/src/video-player/media-source.ts",
+			"find": "hls.manualLevel !== level",
+			"replace": "hls.currentLevel !== level"
 		}
 	],
-	"limits": ["Synthetic HLS manifest and level sink."],
+	"limits": ["The synthetic HLS adapter retains the buffered first rendition and counts manual switches."],
 	"manual": ["Try an adaptive stream with real renditions."]
 }
