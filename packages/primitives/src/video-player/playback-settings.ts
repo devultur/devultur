@@ -62,7 +62,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	let video: HTMLVideoElement | null = null;
 	let hasAdopted = false;
 	// While the element's own change goes through `on<Key>Change`: the element keeps every setting it changed.
-	let nativeSettings: readonly Setting[] = [];
+	let nativeChange: { element: HTMLVideoElement; settings: readonly Setting[] } | undefined;
 	const settleTimers = new Map<readonly Setting[], ReturnType<typeof setTimeout>>();
 	const clearSettleTimers = () => {
 		for (const timer of settleTimers.values()) clearTimeout(timer);
@@ -107,7 +107,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (state.volume > 0) audibleVolume = state.volume;
 		if (!video) return;
 		for (const setting of settings) {
-			if (!nativeSettings.includes(setting)) write[setting](video, state);
+			if (nativeChange?.element === video && nativeChange.settings.includes(setting)) continue;
+			write[setting](video, state);
 		}
 	};
 	// Only the settings: other writes, like each `timeupdate`, leave the element alone.
@@ -134,15 +135,17 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		const changed = differences(element, store.get(), settings);
 		if (changed.length === 0) return;
 		const details = { reason: "media" as const, event };
-		const previousSettings = nativeSettings;
-		nativeSettings = settings;
+		const previousChange = nativeChange;
+		nativeChange = { element, settings };
 		try {
 			for (const setting of changed) {
 				if (setting === "playbackRate") change(setting, element[setting], details);
 				else requestSound(setting, element[setting], { ...details });
+				// A callback can synchronously replace the video. Its successor has its own settings.
+				if (video !== element) return;
 			}
 		} finally {
-			nativeSettings = previousSettings;
+			nativeChange = previousChange;
 		}
 		const options = context.options();
 		const left = differences(element, store.get(), settings);
@@ -190,18 +193,19 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (!muted && store.get().volume === 0) requestSound("volume", audibleVolume, details);
 	};
 
-	context.onDestroy(() => {
+	// React detaches the root before the SDK destroys the instance. Stop cascades immediately.
+	const detachRoot = () => {
+		if (activeRequest) activeRequest.isSuperseded = true;
 		cancelUnmute();
+	};
+	context.onDestroy(() => {
+		detachRoot();
 		unsubscribe();
 		clearSettleTimers();
 	});
 
 	return {
-		handleRootBound: () => {
-			hasMountedRoot = true;
-			// Let the adapter deliver new options, including a possible source change, first.
-			if (pendingUnmute) queueMicrotask(resumeUnmute);
-		},
+		detachRoot,
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
 			const details = detailsOf(options);
 			if (!requestSound("volume", volume, details)) return;
@@ -234,8 +238,9 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 				// The pending unmute belongs to the player and source, which can outlive this element.
 				element.removeEventListener("volumechange", handleElementChange);
 				element.removeEventListener("ratechange", handleElementChange);
+				if (video !== element) return;
 				clearSettleTimers();
-				if (video === element) video = null;
+				video = null;
 			};
 		},
 	};
