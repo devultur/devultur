@@ -7,6 +7,9 @@
  */
 export const CONTROLS_REACH = "--dvltr-controls-reach";
 
+// Bubbling from the controls and the boxes around them, whose position an ending transition or animation settles.
+const EASINGS = ["transitionend", "transitioncancel", "animationend", "animationcancel"] as const;
+
 export interface ControlsReach {
 	/** The player's root: measured against, and written on. */
 	attachRoot: (root: HTMLElement) => () => void;
@@ -174,9 +177,16 @@ export function createControlsReach(): ControlsReach {
 			root = element;
 			if (!canObserve(element)) return () => {};
 			observer?.observe(element, { box: "border-box" });
+			// A margin of the app's own easing in moves the controls after the change is seen, and a media query without one
+			// the player sees: measured where it ends and as the window resizes, as ui-sdk's popups follow both.
+			const view = element.ownerDocument.defaultView;
+			for (const type of EASINGS) element.addEventListener(type, write);
+			view?.addEventListener("resize", write);
 			write();
 			return () => {
 				observer?.unobserve(element);
+				for (const type of EASINGS) element.removeEventListener(type, write);
+				view?.removeEventListener("resize", write);
 				if (root === element) root = null;
 				write();
 			};
