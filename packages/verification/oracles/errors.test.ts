@@ -129,3 +129,76 @@ it("keeps each driver cause in JSON and Markdown when the driver crashes", async
 	for (const message of ["DRIVER_WRAPPER", "DRIVER_ROOT", "LITERAL_DRIVER", "SECONDARY_ERROR"])
 		expect(evidence).toContain(message);
 }, 30000);
+
+const cleanups = [
+	["beforeEach", "beforeEach(() => () => Promise.any([]));"],
+	["beforeAll", "beforeAll(() => () => Promise.any([]));"],
+	["aroundEach", "aroundEach(async run => { await run(); await Promise.any([]) });"],
+	["aroundAll", "aroundAll(async run => { await run(); await Promise.any([]) });"],
+	["onTestFailed", "beforeEach(() => { onTestFailed(() => Promise.any([])); });"],
+	["onTestFinished", "beforeEach(() => { onTestFinished(() => Promise.any([])); });"],
+	["late-onTestFailed", "afterEach(() => { onTestFailed(() => Promise.any([])); });"],
+	["late-onTestFinished", "beforeEach(() => () => { onTestFinished(() => Promise.any([])); });"],
+] as const;
+
+it("blocks a rejected cleanup even when its AggregateError has no members", async () => {
+	const mutations = cleanups.map(([id, source]) => ({
+		...border,
+		find,
+		id,
+		replace: `${mutant}\nimport { beforeEach, afterEach, beforeAll, aroundEach, aroundAll, onTestFailed, onTestFinished } from "vitest"; ${source}`,
+	}));
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	const report = await runOracle(true);
+	expect(report.status).toBe("partial");
+	expect(markdown(report)).toContain(`Mutations caught **0/${cleanups.length}**`);
+	for (const [name] of cleanups) {
+		const result = report.results.find((result) => result.mutation === name);
+		expect(result).toMatchObject({ status: "blocked", values: { expected: 44, actual: 46 } });
+		expect(result?.reason).toContain(name.replace("late-", ""));
+	}
+}, 60000);
+
+it("requires the fixed 95px regression in a full campaign", async () => {
+	const find = 'it("reserves all 95px';
+	injection.edit = JSON.stringify({
+		id: "skipped",
+		file: "packages/verification/oracles/reach.test.ts",
+		find,
+		replace: find.replace("it(", "it.skip("),
+	});
+	const report = await runOracle(false);
+	expect(report.status).toBe("blocked");
+	expect(report.results[0]?.values).toMatchObject({ passed: 12 });
+	expect(markdown(report)).toContain("95px");
+}, 30000);
+
+it("retains structured and aggregate causes in the evidence", async () => {
+	const mutations = [
+		{
+			...border,
+			find,
+			id: "object",
+			replace: find.replace(border.find, 'throw Error("wrapper", {cause:{code:"OBJECT_ROOT"}});'),
+		},
+		{
+			...border,
+			find,
+			id: "aggregate",
+			replace: find.replace(border.find, 'throw new AggregateError([Error("ROOT_A"),Error("ROOT_B")], "many");'),
+		},
+		{
+			...border,
+			find,
+			id: "rejected",
+			replace: `${mutant}\nPromise.reject(new AggregateError([Error("UNHANDLED_A"), Error("UNHANDLED_B")]));`,
+		},
+	];
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	const report = await runOracle(true);
+	expect(report.results.map((result) => result.status)).toEqual(["pass", "blocked", "blocked", "blocked"]);
+	for (const text of [JSON.stringify(report), markdown(report)]) {
+		for (const message of ["OBJECT_ROOT", "ROOT_A", "ROOT_B", "UNHANDLED_A", "UNHANDLED_B"])
+			expect(text).toContain(message);
+	}
+}, 30000);

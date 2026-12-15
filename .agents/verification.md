@@ -89,6 +89,8 @@ Use `launch --fixture frame` to inspect the inner document. The browser suite ch
 
 The Vitest reporter records the expected and observed reach on the failing test. Only an isolated reach violation earns mutation credit. An unfinished hook, a suite error or an unhandled rejection blocks that credit even when the reach differs. A failed baseline assertion still fails the run. Inspect the saved measurements and error causes before retrying.
 
+A full campaign requires the 13 named tests in [settings](../packages/verification/oracles/settings.ts), including the 95px regression. The isolated [runner](../packages/verification/oracles/runner.ts) preserves rejected cleanup callbacks before Vitest can discard an empty aggregate error. When upgrading Vitest, run the [error cases](../packages/verification/oracles/errors.test.ts) to check hook registration, cleanup and reporting.
+
 ```sh
 pnpm --silent verify:media oracles --profile quick
 pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge

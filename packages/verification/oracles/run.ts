@@ -7,7 +7,7 @@ import { cleanup } from "../cleanup";
 import type { Mutation } from "../mutation";
 import { directory, message, type Profile, type Result } from "../workspace";
 import type { OracleReport } from "./measurements";
-import { budgets } from "./settings";
+import { budgets, generated, requiredTests } from "./settings";
 
 export interface Campaign {
 	profile: Profile;
@@ -128,6 +128,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 			!report.success &&
 			run.status === 1 &&
 			failed.length === 1 &&
+			(!mutation || failed[0]?.fullName === generated) &&
 			failures.length === 1 &&
 			!!measurements &&
 			!!example;
@@ -140,15 +141,11 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 			values,
 		};
 	}
-	const expected =
-		mutation || path
-			? ["random seed: generated"]
-			: ["fixed seed 42: generated", "random seed: generated", "calibration:", "fixed history:", "determinism:"];
-	if (
-		!report.success ||
-		run.status !== 0 ||
-		!expected.every((name) => passed.some((test) => test.fullName.includes(name)))
-	)
+	const expected = mutation || path ? [generated] : requiredTests;
+	const missing = expected.filter((name) => !passed.some((test) => test.fullName === name));
+	if (missing.length)
+		return { ...base, status: "blocked", reason: `Missing oracle tests: ${missing.join(", ")}`, values };
+	if (!report.success || run.status !== 0)
 		return { ...base, status: "blocked", reason: "Vitest campaign incomplete", values };
 	return { ...base, status: "pass", values };
 }
