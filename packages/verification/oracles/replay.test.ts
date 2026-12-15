@@ -6,8 +6,12 @@ const mutation = feature("player.reach").mutations.find((edit) => edit.id === "s
 const campaign = { profile: "deep", seed: 42 } as const;
 const path = "24:0:0:0:0:0:0:1:1:3:2:2:3:3:3";
 
-it("blocks a stale replay path even when Vitest reports success", async () => {
-	const [result] = await oracle({ ...campaign, path: "0:999" }, mutation);
+it.each([
+	"single-pass-stack",
+	"skip-parent-border",
+])("blocks a stale replay path for %s even when Vitest reports success", async (id) => {
+	const edit = feature("player.reach").mutations.find((candidate) => candidate.id === id)!;
+	const [result] = await oracle({ ...campaign, path: "0:999" }, edit);
 	expect(result).toMatchObject({ status: "blocked", values: { runsPerSeed: 0 } });
 }, 30000);
 it("counts the single executed history on both sides of a replay", async () => {
