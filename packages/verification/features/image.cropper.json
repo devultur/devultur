@@ -43,7 +43,8 @@
 		"cropRenderPress",
 		"cropSdkPress",
 		"cropSdkRenderPress",
-		"cropSdkAncestorPress"
+		"cropSdkAncestorPress",
+		"cropHandleAncestorParallel"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -74,7 +75,8 @@
 		"Combine the Devultur root with a handle or selection imported directly from UI SDK. Edit by keyboard after pressing, drag, then cancel with Escape.",
 		"Render the viewport in the root render function. Press, move by keyboard, drag and cancel with Escape, then confirm.",
 		"Set x=120 in the press handler on both selection imports in children and custom root render functions. Return to the origin, then repeat with a keyboard edit and Escape.",
-		"Set x=120 in the viewport after the direct SDK selection starts a drag at x=100. Return to the start and repeat with a keyboard edit and Escape."
+		"Set x=120 in the viewport after the direct SDK selection starts a drag at x=100. Return to the start and repeat with a keyboard edit and Escape.",
+		"Press the top handle, let the viewport move the crop to x=120, then slide horizontally and return. Repeat after pressing ArrowRight."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -105,7 +107,8 @@
 		"The mixed composition restores the original rectangle and preserves both frozen and mutable references.",
 		"The native-scale PNG encodes the restored region starting at x=100. Its color boundary falls between pixels 109 and 110.",
 		"The four compositions return to x=120 without an extra commit, even when the app stops propagation. Every PNG has the color boundary between pixels 89 and 90.",
-		"The original selection stays frozen at x=100, with no extra commit. The PNG color boundary remains between pixels 109 and 110."
+		"The original selection stays frozen at x=100, with no extra commit. The PNG color boundary remains between pixels 109 and 110.",
+		"The handle restores the original x=100 without an extra commit. The exported PNG changes color between pixels 109 and 110."
 	],
 	"checks": [
 		"cropBox",
@@ -153,7 +156,8 @@
 		"cropSdkPress",
 		"cropSdkRenderPress",
 		"cropChildPress",
-		"cropSdkAncestorPress"
+		"cropSdkAncestorPress",
+		"cropHandleAncestorParallel"
 	],
 	"mutations": [
 		{
@@ -430,7 +434,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropPinnedLeft",
 			"assertion": "minimum cancellation",
-			"find": "if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if ((resizing && !restoresOrigin) || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "if (previous.x === crop.x && previous.y === crop.y) return details.cancel();",
 			"round": 4
 		},
@@ -439,7 +443,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropPinnedRight",
 			"assertion": "minimum cancellation",
-			"find": "if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if ((resizing && !restoresOrigin) || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "",
 			"round": 4
 		},
@@ -448,7 +452,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropPinnedRight",
 			"assertion": "accepted edit",
-			"find": "if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if ((resizing && !restoresOrigin) || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "if (load.current?.cancelled || resizing) return details.cancel();",
 			"round": 4
 		},
@@ -475,7 +479,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropShort",
 			"assertion": "bottom edge cancellation",
-			"find": "if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if ((resizing && !restoresOrigin) || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "",
 			"round": 4
 		},
@@ -694,6 +698,15 @@
 			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event);",
 			"replace": "if (!fromHandle && instance.get().mode === \"box\") capture(event); instance.subscribe(() => { if (event.eventPhase) capture(event); });",
 			"round": 13
+		},
+		{
+			"id": "cancel-handle-origin",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropHandleAncestorParallel",
+			"assertion": "rendered preview",
+			"find": "(resizing && !restoresOrigin)",
+			"replace": "resizing",
+			"round": 14
 		}
 	],
 	"limits": [

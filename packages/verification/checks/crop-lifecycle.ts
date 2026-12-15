@@ -11,8 +11,8 @@ async function snapshot(page: Context["page"]) {
 	}));
 }
 
-async function press(page: Context["page"]) {
-	const selection = page.getByRole("slider", { name: "Crop" });
+async function press(page: Context["page"], name = "Crop") {
+	const selection = page.getByRole("slider", { name });
 	const box = await selection.boundingBox();
 	if (!box) throw Error("Missing selection");
 	const x = box.x + box.width / 2;
@@ -83,6 +83,7 @@ async function cropOwnerPress({ page, open, verify }: Context) {
 }
 
 type RenderFixture =
+	| "cropHandleAncestorParallel"
 	| "cropSdkAncestorPress"
 	| "cropRootRender"
 	| "cropRenderPress"
@@ -94,12 +95,13 @@ function renderedSelection(fixture: RenderFixture) {
 	return async ({ page, open, verify }: Context) => {
 		const edited = fixture !== "cropRootRender";
 		const pressed = edited ? 120 : 100;
-		const origin = fixture === "cropSdkAncestorPress" ? 100 : pressed;
+		const parallel = fixture === "cropHandleAncestorParallel";
+		const origin = parallel || fixture === "cropSdkAncestorPress" ? 100 : pressed;
 		const commits = edited ? "commit:100,commit:120" : "commit:100";
 		for (const finish of edited ? ["return", "keyed return", "Escape"] : ["Escape"]) {
 			await open(fixture, 1100);
 			await nativeScale(page, 1000);
-			const { x, y } = await press(page);
+			const { x, y } = await press(page, parallel ? "Top edge" : "Crop");
 			const initial = await snapshot(page);
 			verify(
 				"pressed position",
@@ -118,7 +120,7 @@ function renderedSelection(fixture: RenderFixture) {
 			await page.mouse.move(x - 45, y, { steps: 4 });
 			await settle(page);
 			const preview = await snapshot(page);
-			verify("rendered preview", preview, preview.crop?.x === origin - 45);
+			verify("rendered preview", preview, preview.crop?.x === (parallel ? origin : origin - 45));
 			if (finish !== "Escape") await page.mouse.move(x, y, { steps: 4 });
 			else await page.keyboard.press("Escape");
 			await page.mouse.up();
@@ -167,6 +169,7 @@ export const gestureChecks = {
 	cropRootRender: { run: renderedSelection("cropRootRender") },
 	cropRenderPress: { run: renderedSelection("cropRenderPress") },
 	cropSdkPress: { run: renderedSelection("cropSdkPress") },
+	cropHandleAncestorParallel: { run: renderedSelection("cropHandleAncestorParallel") },
 	cropSdkAncestorPress: { run: renderedSelection("cropSdkAncestorPress") },
 	cropSdkRenderPress: { run: renderedSelection("cropSdkRenderPress") },
 	cropChildPress: { run: renderedSelection("cropOwnerPress") },
