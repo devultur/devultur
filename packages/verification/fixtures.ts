@@ -1,4 +1,5 @@
 export const soundFixtures = {
+	soundActivityCap: "An app hides Activity and caps a nested volume request.",
 	soundActivityUnmuteZero: "A controlled mute callback hides the player while restoring volume from zero.",
 	soundActivityUnmuteDefault: "An uncontrolled mute callback hides the player at zero volume.",
 	soundActivity: "A controlled volume change hides and restores a React Activity.",

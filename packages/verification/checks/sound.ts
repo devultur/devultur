@@ -1,4 +1,5 @@
 import { settle, slot } from "../server";
+import { activityCap } from "./activity-cap";
 import type { Check, Context } from "./context";
 
 async function read({ page }: Context) {
@@ -270,6 +271,7 @@ async function restoreAgent(context: Context) {
 	);
 }
 export const soundChecks: Record<string, Check> = {
+	activityCap: { run: activityCap },
 	restoreAgent: { run: restoreAgent },
 	activityDeadline: { run: activityDeadline },
 	restoreVolume: { run: restoreVolume },

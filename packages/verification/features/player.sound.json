@@ -6,6 +6,7 @@
 		"packages/react/src/parts/video-player.tsx"
 	],
 	"fixtures": [
+		"soundActivityCap",
 		"soundActivityUnmuteZero",
 		"soundActivityUnmuteDefault",
 		"soundActivity",
@@ -33,7 +34,8 @@
 		"Remove the host before replacing the player or during a change to the same player",
 		"Hide a React Activity during controlled and uncontrolled volume changes, then reveal it",
 		"Advance the clock inside the volume callback and restore an Activity after the deadline",
-		"Press Unmute at zero and reveal the same player"
+		"Press Unmute at zero and reveal the same player",
+		"Cap a volume request inside the callback that hides Activity"
 	],
 	"observations": [
 		"Read mute, volume and speed from both the video and controller",
@@ -41,9 +43,11 @@
 		"Keep a replacement muted and unmute the temporarily detached player exactly once",
 		"The same video stays silent while hidden and requests one unmute at the accepted level on return",
 		"The one-second deadline includes the callback",
-		"Restore the last audible level once with its original reason and source"
+		"Restore the last audible level once with its original reason and source",
+		"No automatic unmute while hidden, after expiry or after a source change"
 	],
 	"checks": [
+		"activityCap",
 		"restoreAgent",
 		"activityDeadline",
 		"restoreVolume",
@@ -170,7 +174,7 @@
 			"id": "cascade-after-root-loss",
 			"check": "replaceVideo",
 			"assertion": "soundRoot",
-			"find": "if (hadRoot && !hasBoundRoot()) return;",
+			"find": "if (hasMountedRoot && !hasBoundRoot()) return;",
 			"replace": "",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		},
@@ -188,8 +192,8 @@
 			"id": "ignore-detached-owner",
 			"check": "detachedRoot",
 			"assertion": "detached replacement",
-			"find": "const hadRoot = hasBoundRoot();",
-			"replace": "const hadRoot = !!context.element(\"root\");",
+			"find": "const parent = activeRequest;",
+			"replace": "const parent = activeRequest; hasMountedRoot = !!context.element(\"root\");",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		},
 		{
@@ -197,8 +201,8 @@
 			"id": "drop-detached-owner",
 			"check": "detachedContainer",
 			"assertion": "detached live player",
-			"find": "if (hadRoot && !hasBoundRoot()) return;",
-			"replace": "if (hadRoot && !context.element(\"root\")) return cancelUnmute();",
+			"find": "if (hasMountedRoot && !hasBoundRoot()) return;",
+			"replace": "if (hasMountedRoot && !context.element(\"root\")) return cancelUnmute();",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		},
 		{
@@ -207,8 +211,8 @@
 			"check": "activityUnmute",
 			"assertion": "activity unmute",
 			"file": "packages/primitives/src/video-player/playback-settings.ts",
-			"find": "if (hadRoot && !hasBoundRoot()) return;",
-			"replace": "if (hadRoot && !hasBoundRoot()) return cancelUnmute();"
+			"find": "if (hasMountedRoot && !hasBoundRoot()) return;",
+			"replace": "if (hasMountedRoot && !hasBoundRoot()) return cancelUnmute();"
 		},
 		{
 			"round": 30,
@@ -234,8 +238,8 @@
 			"check": "restoreVolume",
 			"assertion": "restore audible level",
 			"file": "packages/primitives/src/video-player/playback-settings.ts",
-			"find": "if (hadRoot && !hasBoundRoot()) return;",
-			"replace": "if (hadRoot && !hasBoundRoot()) { if (key === \"muted\") cancelUnmute(); return; }"
+			"find": "if (hasMountedRoot && !hasBoundRoot()) return;",
+			"replace": "if (hasMountedRoot && !hasBoundRoot()) { if (key === \"muted\") cancelUnmute(); return; }"
 		},
 		{
 			"round": 31,
@@ -245,6 +249,15 @@
 			"file": "packages/primitives/src/video-player/playback-settings.ts",
 			"find": "request.details.source = details.source;\n\t\t\t\t\toptions.onMutedChange?.(muted, details);",
 			"replace": "options.onMutedChange?.(muted, details);"
+		},
+		{
+			"round": 32,
+			"id": "drop-parent-root",
+			"check": "activityCap",
+			"assertion": "no unmute while hidden",
+			"file": "packages/primitives/src/video-player/playback-settings.ts",
+			"find": "const parent = activeRequest;",
+			"replace": "const parent = activeRequest; hasMountedRoot = hasBoundRoot();"
 		}
 	],
 	"limits": ["Synthetic state changes without media playback."],
