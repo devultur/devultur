@@ -20,7 +20,6 @@ type SoundRequest = {
 	isSuperseded: boolean;
 	shouldKeepMuted: boolean;
 	expires: number;
-	hadRoot: boolean;
 	isControlled: boolean;
 };
 
@@ -44,6 +43,9 @@ function differences(element: HTMLVideoElement, state: VideoPlayerState, setting
 
 export function createPlaybackSettings(context: Context, hasBoundRoot: () => boolean) {
 	const { store } = context;
+	// Activity unbinds the root before the controller is released. Nested and later requests in
+	// that window must wait for the same player to return. A headless primitive has no root to wait for.
+	let hasMountedRoot = false;
 	let activeRequest: SoundRequest | undefined;
 	// Keep the SDK's source for the second change even if the player is hidden between callbacks.
 	const change = createChange({
@@ -97,8 +99,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 
 	const resumeUnmute = () => {
 		if (!pendingUnmute) return;
-		const { key, value, details, hadRoot, expires } = pendingUnmute;
-		if (hadRoot && !hasBoundRoot()) return;
+		const { key, value, details, expires } = pendingUnmute;
+		if (hasMountedRoot && !hasBoundRoot()) return;
 		if (Date.now() >= expires) return cancelUnmute();
 		// Earlier controlled responses may still arrive before the requested value.
 		const state = store.get();
@@ -209,7 +211,6 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (parent) parent.isSuperseded = true;
 		cancelUnmute();
 		const isSame = store.get()[key] === value;
-		const hadRoot = hasBoundRoot();
 		const expires = parent?.expires ?? Date.now() + SETTLE_MS;
 		const isControlled = context.options()[key] !== undefined;
 		// A callback can cap a keyboard request by calling setVolume again without the original event.
@@ -223,7 +224,6 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 			src: context.options().src,
 			isSuperseded: false,
 			shouldKeepMuted,
-			hadRoot,
 			expires,
 			isControlled,
 		};
@@ -250,6 +250,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 
 	return {
 		handleRootBound: () => {
+			hasMountedRoot = true;
 			// Let the adapter deliver new options, including a possible source change, first.
 			if (pendingUnmute) queueMicrotask(resumeUnmute);
 		},
