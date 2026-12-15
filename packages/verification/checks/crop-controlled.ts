@@ -127,7 +127,40 @@ async function batchedOwner(context: Context) {
 	}
 }
 
+async function pendingSave(context: Context) {
+	const { page, verify } = context;
+	for (const moved of [false, true]) {
+		const top = await pressToResize(context, "cropPendingSave");
+		const before = await snapshot(page);
+		verify("save pending", before, before.events.at(-1) === "step-key:41:499");
+		const clientY = moved ? 95 : 82;
+		if (moved) await top.dispatchEvent("pointermove", { ...down, clientY });
+		await settle(page);
+		await top.dispatchEvent("pointerup", { ...down, clientY, buttons: 0 });
+		await settle(page);
+		const released = await snapshot(page);
+		const expected = moved ? [...before.events, "drag:55:485"] : before.events;
+		verify(
+			"released before save",
+			released,
+			released.crop?.y === (moved ? 55 : 41) && released.events.join() === expected.join(),
+		);
+		await checkExport(context, 100, moved ? 485 : 499);
+		await page.getByRole("button", { name: "Later crop" }).click();
+		await page.getByRole("button", { name: "Finish save" }).click();
+		await page.waitForFunction(() => window.cropEvents.includes("saved"));
+		await settle(page);
+		const after = await snapshot(page);
+		verify(
+			"no late commit",
+			after,
+			after.crop?.y === 20 && after.events.join() === [...expected, "export", "saved"].join(),
+		);
+	}
+}
+
 export const controlledChecks = {
+	cropPendingSave: { run: pendingSave },
 	cropDuringRelease: { run: duringRelease },
 	cropControlledRestore: { run: controlledRestore },
 	cropControlledRelease: { run: controlledRelease },

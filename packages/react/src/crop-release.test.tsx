@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { flushSync } from "react-dom";
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { sourceOf } from "@ui-sdk/core";
@@ -38,6 +38,7 @@ async function start(
 	controlled: boolean,
 	options: {
 		pointerType?: string;
+		save?: Promise<void>;
 		restoreY?: number;
 		releaseWithKey?: boolean;
 		restoreDuring?: "change" | "up" | "batched" | "substitute";
@@ -71,7 +72,15 @@ async function start(
 				crop={controlled ? crop : undefined}
 				onCropChange={controlled ? handleChange : undefined}
 				onPointerUp={restoreDuring === "up" ? restore : undefined}
-				onCropCommit={commits}
+				onCropCommit={(next, details) => {
+					commits(next, details);
+					const save = options.save;
+					if (details.reason === "step-key" && save)
+						startTransition(async () => {
+							await save;
+						});
+				}}
+				onDoubleClick={() => setCrop({ x: 100, y: 20, width: 800, height: 520 })}
 				onCrop={vi.fn()}
 			/>
 		);
@@ -245,4 +254,38 @@ it.each(
 	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
 	await act(settle);
 	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(final), expect.anything());
+});
+
+it.each([
+	false,
+	true,
+])("does not include a later controlled crop in a pending keyboard save (moved=%s)", async (moved) => {
+	let finish!: () => void;
+	const save = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const { controller, commits, top } = await start(true, { save });
+	try {
+		if (moved) await move(95);
+		fireEvent.pointerUp(top, { ...pointer, clientY: moved ? 95 : 82, buttons: 0 });
+		await act(settle);
+		const released = controller.getCrop()!;
+		expect(released.y).toBe(moved ? 55 : 41);
+		fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+		await act(settle);
+		expect(cropImage).toHaveBeenCalledWith(
+			"/photo.png",
+			expect.objectContaining({ y: released.y, height: released.height }),
+			expect.anything(),
+		);
+		fireEvent.doubleClick(top);
+		await act(settle);
+		expect(controller.getCrop()?.y).toBe(20);
+	} finally {
+		await act(async () => {
+			finish();
+			await save;
+		});
+	}
+	expect(commits.mock.calls.map(([selection]) => selection.y)).toEqual(moved ? [55] : []);
 });

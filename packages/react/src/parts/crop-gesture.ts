@@ -1,4 +1,4 @@
-import { startTransition, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
 	ImageCrop,
 	ImageCropperCropChangeDetails,
@@ -124,9 +124,9 @@ export function useDragTracking(
 		instance.use(feature);
 		function finishRelease(release: Release) {
 			if (release.gesture.controlled) {
-				// Let React apply the owner's pending crop updates first. The SDK
-				// receives those props in usePrimitive's earlier layout effect.
-				startTransition(() => setPending(release));
+				// Reconcile in layout after the SDK receives the controlled props.
+				// Joining an async transition could defer this past another edit.
+				setPending(release);
 				return;
 			}
 			release.gesture.finish(release.event, latest.current);
