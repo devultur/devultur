@@ -13,17 +13,27 @@ const violation = z.object({
 	}),
 });
 
+function diagnostic(error: unknown, depth = 0): string {
+	if (depth >= 10) return "[cause depth exceeded]";
+	if (error === null || typeof error !== "object") return String(error);
+	const { message, name, cause } = error as { message?: string; name?: string; cause?: unknown };
+	const description = message || name || "Unknown Vitest error";
+	if (cause === undefined) return description;
+	return `${description}\nCaused by ${diagnostic(cause, depth + 1)}`;
+}
+
 function assertion(test: TestCase) {
 	const { state, errors = [] } = test.result();
-	const parsed = errors.length === 1 ? violation.safeParse(errors[0]) : undefined;
-	const reach = parsed?.success ? parsed.data.cause : undefined;
-	return {
-		fullName: test.fullName,
-		status: state,
-		failureMessages: errors.map((error) => error.message),
-		causes: errors.map((error) => error.cause?.message).filter(Boolean),
-		reach: reach && { expected: reach.expected, actual: reach.actual },
-	};
+	const failures = errors.map((error) => {
+		const parsed = violation.safeParse(error);
+		const reach = parsed.success ? parsed.data.cause : undefined;
+		return {
+			message: error.message,
+			diagnostic: diagnostic(error),
+			reach: reach && { expected: reach.expected, actual: reach.actual },
+		};
+	});
+	return { fullName: test.fullName, status: state, failures };
 }
 
 export type OracleReport = {
@@ -32,12 +42,23 @@ export type OracleReport = {
 	assertions: ReturnType<typeof assertion>[];
 };
 
-// A failed property can coexist with a broken suite or an unhandled rejection.
+// An empty AggregateError can leave a hook unfinished without a serialized suite error.
 export default class ReachMeasurements implements Reporter {
+	private readonly pendingHooks = new Set<string>();
+
+	onHookStart: NonNullable<Reporter["onHookStart"]> = ({ name, entity }) => {
+		this.pendingHooks.add(`${name} on ${entity.id}`);
+	};
+
+	onHookEnd: NonNullable<Reporter["onHookEnd"]> = ({ name, entity }) => {
+		this.pendingHooks.delete(`${name} on ${entity.id}`);
+	};
+
 	onTestRunEnd: NonNullable<Reporter["onTestRunEnd"]> = (modules, unhandled, reason) => {
 		const suites = modules.flatMap((module) => [module, ...module.children.allSuites()]);
 		const errors = [...unhandled, ...suites.flatMap((suite) => suite.errors())];
-		const issues = errors.map((error) => error.message || error.name || "Unknown Vitest error");
+		const issues = errors.map((error) => diagnostic(error));
+		for (const hook of this.pendingHooks) issues.push(`Unfinished Vitest hook ${hook}`);
 		if (reason === "interrupted") issues.push("Vitest interrupted");
 		const report: OracleReport = {
 			success: reason === "passed",
