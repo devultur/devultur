@@ -31,6 +31,7 @@ export const fixtures = {
 	cropStepped: "Return to the top edge of a magnified crop through a position one CSS pixel past the origin.",
 	cropRenderPress: "Apply an app-selected position from a viewport in the root render function.",
 	cropSdkPress: "Edit the selection in the SDK handler and stop the press from bubbling.",
+	cropSdkAncestorPress: "Edit the crop as the press bubbles from a direct SDK selection to its viewport.",
 	cropSdkRenderPress: "Edit a direct SDK selection in the root render function.",
 	cropRootRender: "Compose a viewport in the root render function and inspect the file after Escape.",
 	cropSdkHandle: "Cancel an edit made with a direct UI SDK handle on a smaller replacement.",

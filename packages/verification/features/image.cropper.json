@@ -42,7 +42,8 @@
 		"cropRootRender",
 		"cropRenderPress",
 		"cropSdkPress",
-		"cropSdkRenderPress"
+		"cropSdkRenderPress",
+		"cropSdkAncestorPress"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -72,7 +73,8 @@
 		"Set the selection in the app's pointer-down handler, then return or cancel. Unmount during a drag with a frozen or retained crop.",
 		"Combine the Devultur root with a handle or selection imported directly from UI SDK. Edit by keyboard after pressing, drag, then cancel with Escape.",
 		"Render the viewport in the root render function. Press, move by keyboard, drag and cancel with Escape, then confirm.",
-		"Set x=120 in the press handler on both selection imports in children and custom root render functions. Return to the origin, then repeat with a keyboard edit and Escape."
+		"Set x=120 in the press handler on both selection imports in children and custom root render functions. Return to the origin, then repeat with a keyboard edit and Escape.",
+		"Set x=120 in the viewport after the direct SDK selection starts a drag at x=100. Return to the start and repeat with a keyboard edit and Escape."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -102,7 +104,8 @@
 		"The gesture starts from the selection the application supplied. The last committed object survives teardown intact.",
 		"The mixed composition restores the original rectangle and preserves both frozen and mutable references.",
 		"The native-scale PNG encodes the restored region starting at x=100. Its color boundary falls between pixels 109 and 110.",
-		"The four compositions return to x=120 without an extra commit, even when the app stops propagation. Every PNG has the color boundary between pixels 89 and 90."
+		"The four compositions return to x=120 without an extra commit, even when the app stops propagation. Every PNG has the color boundary between pixels 89 and 90.",
+		"The original selection stays frozen at x=100, with no extra commit. The PNG color boundary remains between pixels 109 and 110."
 	],
 	"checks": [
 		"cropBox",
@@ -149,7 +152,8 @@
 		"cropRenderPress",
 		"cropSdkPress",
 		"cropSdkRenderPress",
-		"cropChildPress"
+		"cropChildPress",
+		"cropSdkAncestorPress"
 	],
 	"mutations": [
 		{
@@ -630,11 +634,11 @@
 		},
 		{
 			"id": "snapshot-before-owner",
-			"file": "packages/react/src/parts/crop-handle.tsx",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropOwnerPress",
 			"assertion": "owner drag origin",
-			"find": "onPointerDown?.(event);\n\t\tif (!event.defaultPrevented && scope?.instance.get().mode === mode) scope.captureStart(event.nativeEvent);",
-			"replace": "if (!event.defaultPrevented && scope?.instance.get().mode === mode) scope.captureStart(event.nativeEvent);\n\t\tonPointerDown?.(event);",
+			"find": "internal.selectionPointerdown = (event, element, handle) => {",
+			"replace": "instance.part(\"root\").el?.addEventListener(\"pointerdown\", capture, true);\ninternal.selectionPointerdown = (event, element, handle) => {\nreturn selectionPointerdown(event, element, handle);",
 			"round": 10
 		},
 		{
@@ -648,11 +652,11 @@
 		},
 		{
 			"id": "omit-sdk-press-fallback",
-			"file": "packages/react/src/parts/image-cropper.tsx",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSdkHandle",
 			"assertion": "pressed crop rollback",
-			"find": "if (!event.defaultPrevented) captureStart(event.nativeEvent, true);",
-			"replace": "",
+			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event);",
+			"replace": "if (handle === \"move\") capture(event);",
 			"round": 11
 		},
 		{
@@ -669,8 +673,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSdkRenderPress",
 			"assertion": "rendered rollback",
-			"find": "if (start?.pointerId === press.pointerId) start.crop = crop;",
-			"replace": "",
+			"find": "internal.selectionPointerdown = (event, element, handle) => {",
+			"replace": "instance.part(\"root\").el?.addEventListener(\"pointerdown\", capture, true);\ninternal.selectionPointerdown = (event, element, handle) => {\nif (handle === \"move\") return selectionPointerdown(event, element, handle);",
 			"round": 12
 		},
 		{
@@ -678,9 +682,18 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSdkPress",
 			"assertion": "rendered rollback",
-			"find": "if (press?.eventPhase)",
-			"replace": "if (press?.eventPhase && !press.cancelBubble)",
+			"find": "internal.selectionPointerdown = (event, element, handle) => {",
+			"replace": "instance.part(\"root\").el?.addEventListener(\"pointerdown\", capture, true);\ninternal.selectionPointerdown = (event, element, handle) => {\nif (event.cancelBubble) return selectionPointerdown(event, element, handle);",
 			"round": 12
+		},
+		{
+			"id": "overwrite-origin-on-bubble",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSdkAncestorPress",
+			"assertion": "rendered rollback",
+			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event);",
+			"replace": "if (!fromHandle && instance.get().mode === \"box\") capture(event); instance.subscribe(() => { if (event.eventPhase) capture(event); });",
+			"round": 13
 		}
 	],
 	"limits": [

@@ -94,8 +94,7 @@ function atMoveLimit(anchor: Crop, crop: Crop, natural: Size, options: ImageCrop
 	return sameDimensions(fitted, crop) && fitted.x === crop.x && fitted.y === crop.y;
 }
 
-type CropperScope = { instance: CropperInstance; captureStart: (event: PointerEvent) => void };
-export const CropperContext: Context<CropperScope | null> = createContext<CropperScope | null>(null);
+export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
 
 // The SDK rounds before notifying us. An edge can shift by one pixel while
 // the rounded size stays unchanged. Identify the interaction by its handle.
@@ -125,9 +124,6 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const load = useRef<{ image: Size | null; cancelled: boolean } | null>(null);
 	const gesture = useCropGesture();
 	const { dragStart, pointer, lastMoves } = gesture;
-	function captureStart(event: PointerEvent, fallback = false) {
-		gesture.captureStart(event, handle.instance, fallback);
-	}
 	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
 		let cancelled = false;
 		onCropChange?.(
@@ -248,5 +244,5 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	);
 	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource);
 	const getImageSize = useCallback((): Size | null => instance.get().natural, [instance]);
-	return { handle, getImageSize, hasSelection, captureStart };
+	return { handle, getImageSize, hasSelection };
 }

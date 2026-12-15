@@ -90,7 +90,9 @@ They edit by keyboard between pointer-down and the first movement, then check th
 place the original red-to-blue boundary between pixels 109 and 110.
 The press checks combine both selection imports with children and custom root rendering. When the app
 selects x=120 during the press, the exported PNG must place the boundary between pixels 89 and 90.
-They also move the entire selection away and back on each axis. The return through the smaller image's
+`cropSdkAncestorPress` changes the crop in the viewport after the SDK has started handling the
+selection press. The gesture still starts at x=100, and the PNG boundary stays between pixels 109 and 110.
+The movement checks also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.
 The touch check dispatches two synthetic pointer presses before the primary contact moves. A second

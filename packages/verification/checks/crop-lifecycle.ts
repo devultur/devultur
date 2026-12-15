@@ -82,14 +82,21 @@ async function cropOwnerPress({ page, open, verify }: Context) {
 	}
 }
 
-type RenderFixture = "cropRootRender" | "cropRenderPress" | "cropSdkPress" | "cropSdkRenderPress" | "cropOwnerPress";
+type RenderFixture =
+	| "cropSdkAncestorPress"
+	| "cropRootRender"
+	| "cropRenderPress"
+	| "cropSdkPress"
+	| "cropSdkRenderPress"
+	| "cropOwnerPress";
 
 function renderedSelection(fixture: RenderFixture) {
 	return async ({ page, open, verify }: Context) => {
 		const edited = fixture !== "cropRootRender";
-		const origin = edited ? 120 : 100;
+		const pressed = edited ? 120 : 100;
+		const origin = fixture === "cropSdkAncestorPress" ? 100 : pressed;
 		const commits = edited ? "commit:100,commit:120" : "commit:100";
-		for (const finish of edited ? ["return", "Escape"] : ["Escape"]) {
+		for (const finish of edited ? ["return", "keyed return", "Escape"] : ["Escape"]) {
 			await open(fixture, 1100);
 			await nativeScale(page, 1000);
 			const { x, y } = await press(page);
@@ -98,26 +105,26 @@ function renderedSelection(fixture: RenderFixture) {
 				"pressed position",
 				initial,
 				initial.frozen &&
-					initial.crop?.x === origin &&
+					initial.crop?.x === pressed &&
 					initial.published?.x === origin &&
 					initial.events.join() === commits,
 			);
-			if (finish === "Escape") {
+			if (finish !== "return") {
 				await page.getByRole("slider", { name: "Crop" }).press("ArrowRight");
 				await settle(page);
 				const keyed = await snapshot(page);
-				verify("keyed position", keyed, keyed.crop?.x === origin + 1);
+				verify("keyed position", keyed, keyed.crop?.x === pressed + 1);
 			}
 			await page.mouse.move(x - 45, y, { steps: 4 });
 			await settle(page);
 			const preview = await snapshot(page);
 			verify("rendered preview", preview, preview.crop?.x === origin - 45);
-			if (finish === "return") await page.mouse.move(x, y, { steps: 4 });
+			if (finish !== "Escape") await page.mouse.move(x, y, { steps: 4 });
 			else await page.keyboard.press("Escape");
 			await page.mouse.up();
 			await settle(page);
 			const restored = await snapshot(page);
-			const expected = finish === "return" ? commits : `${commits},commit:${origin + 1}`;
+			const expected = finish === "return" ? commits : `${commits},commit:${pressed + 1}`;
 			verify(
 				"rendered rollback",
 				{ finish, restored },
@@ -160,6 +167,7 @@ export const gestureChecks = {
 	cropRootRender: { run: renderedSelection("cropRootRender") },
 	cropRenderPress: { run: renderedSelection("cropRenderPress") },
 	cropSdkPress: { run: renderedSelection("cropSdkPress") },
+	cropSdkAncestorPress: { run: renderedSelection("cropSdkAncestorPress") },
 	cropSdkRenderPress: { run: renderedSelection("cropSdkRenderPress") },
 	cropChildPress: { run: renderedSelection("cropOwnerPress") },
 	cropOwnerPress: { run: cropOwnerPress },
