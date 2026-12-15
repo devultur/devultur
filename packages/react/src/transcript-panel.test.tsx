@@ -30,4 +30,14 @@ describe("TranscriptPanel", () => {
 		expect(styles[0]?.textContent).toMatch(/\[data-dvltr-transcript\] \{\s*overflow-y: auto;/);
 		expect(styles[0]?.textContent).toContain("[data-dvltr-transcript-cue][data-active]");
 	});
+
+	it("injects it in its own document when it's rendered into a frame", () => {
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		const page = frame.contentDocument as Document;
+		render(<TranscriptPanel locale="es" currentTime={0} />, { container: page.body });
+		expect(page.querySelectorAll("#dvltr-transcript-panel-styles")).toHaveLength(1);
+		expect(document.querySelector("#dvltr-transcript-panel-styles")).toBeNull();
+		frame.remove();
+	});
 });

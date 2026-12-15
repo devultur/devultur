@@ -309,6 +309,29 @@ describe("createControlsReach", () => {
 		}
 	});
 
+	it("stops looking once its frame leaves the page, the player still bound", () => {
+		vi.useFakeTimers();
+		try {
+			stubResizeObserver();
+			const frame = document.createElement("iframe");
+			document.body.append(frame);
+			const root = playerOf(450, (frame.contentDocument as Document).body);
+			const reach = createControlsReach();
+			reach.attachRoot(root);
+			reach.attachControls(controlsIn(root, { top: 346, height: 104 }));
+			expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+			expect(vi.getTimerCount()).toBe(1);
+
+			// Browsers take the window from a removed frame's document; jsdom leaves it.
+			Object.defineProperty(frame.contentDocument as Document, "defaultView", { value: null });
+			frame.remove();
+			vi.advanceTimersByTime(500);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("follows what's beside the controls in the app's element, which keeps its own size", async () => {
 		const { observed, resize } = stubResizeObserver();
 		const root = playerOf(450);

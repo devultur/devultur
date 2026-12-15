@@ -91,7 +91,11 @@ export function attachPlaybackMetrics(
 	for (const [type, listener] of Object.entries(videoListeners)) video.addEventListener(type, listener);
 	ownerDocument.addEventListener("visibilitychange", handleVisibilityChange);
 	view?.addEventListener("pagehide", handlePageHide);
-	const flushTimer = setInterval(() => session.flush(), FLUSH_INTERVAL_MS);
+	const flushTimer = setInterval(() => {
+		session.flush();
+		// The video's frame left the page without the player letting go of it: nothing more to send.
+		if (!ownerDocument.defaultView) clearInterval(flushTimer);
+	}, FLUSH_INTERVAL_MS);
 
 	return {
 		setHls: (hls) => {

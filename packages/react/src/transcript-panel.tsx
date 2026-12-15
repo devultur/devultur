@@ -55,14 +55,16 @@ const CSS = `
 }
 `;
 
-function useTranscriptPanelStyles() {
+// In the panel's own document, which is a frame's when it's rendered into one.
+function useTranscriptPanelStyles(panelRef: React.RefObject<HTMLElement | null>) {
 	React.useEffect(() => {
-		if (document.getElementById(STYLES_ID)) return;
-		const style = document.createElement("style");
+		const page = panelRef.current?.ownerDocument;
+		if (!page || page.getElementById(STYLES_ID)) return;
+		const style = page.createElement("style");
 		style.id = STYLES_ID;
 		style.textContent = CSS;
-		document.head.appendChild(style);
-	}, []);
+		page.head.appendChild(style);
+	}, [panelRef]);
 }
 
 interface UseTranscriptOptions {
@@ -123,10 +125,10 @@ export function TranscriptPanel({
 	onSeek,
 	className,
 }: TranscriptPanelProps): React.ReactElement {
-	useTranscriptPanelStyles();
 	const { cues, activeCueIndex, isLoading } = useTranscript({ captions, locale, currentTime, token, sessionSecret });
 	const activeRef = React.useRef<HTMLButtonElement>(null);
 	const containerRef = React.useRef<HTMLDivElement>(null);
+	useTranscriptPanelStyles(containerRef);
 	const userScrolledRef = React.useRef(false);
 	const scrollTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
