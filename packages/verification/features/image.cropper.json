@@ -96,7 +96,8 @@
 		"Release in the next callback of the same animation frame. Then let the owner replace the final proposal with and without cancelling it.",
 		"Start an asynchronous transition on the keyboard commit. Release, export, change the crop and complete the pending save.",
 		"Close the editor in pointerup, including a synchronous unmount. In a separate gesture release, press again and cancel before the next render.",
-		"Move to y=39 or return to y=41 and release before React renders. Close the editor or immediately cancel a second press, including Escape and window blur."
+		"Move to y=39 or return to y=41 and release before React renders. Close the editor or immediately cancel a second press, including Escape and window blur.",
+		"Start a mouse resize, edit with ArrowUp and then dismiss the editor with a primary touch or pen."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -140,7 +141,8 @@
 		"The committed crop agrees with the controlled selection and decoded PNG after React applies batched updates.",
 		"The released selection matches the PNG before the save settles. Completing it does not commit a later selection.",
 		"The first release commits y=55 exactly once. Cancelling the second press leaves that selection and exports 800×485.",
-		"The parent and the decoded PNG agree with the final proposal. Only y=39 produces another commit, and the second gesture saves nothing."
+		"The parent and the decoded PNG agree with the final proposal. Only y=39 produces another commit, and the second gesture saves nothing.",
+		"The second device cannot commit the mouse preview. The owner returns to y=60 after teardown."
 	],
 	"checks": [
 		"cropBox",
@@ -206,7 +208,8 @@
 		"cropPendingSave",
 		"cropCloseOnRelease",
 		"cropNextGesture",
-		"cropReleaseHandoff"
+		"cropReleaseHandoff",
+		"cropOtherPointer"
 	],
 	"mutations": [
 		{
@@ -861,7 +864,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropDuringRelease",
 			"assertion": "owner during release",
-			"find": "if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;",
+			"find": "if (owns(event)) release = event;",
 			"replace": "if (afterKey.current?.controlled) { const gesture=afterKey.current; afterKey.current=null; finish({instance,event,gesture:{...gesture,controlled:false},moves}); }",
 			"round": 19
 		},
@@ -915,8 +918,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropNextGesture",
 			"assertion": "saved before next gesture",
-			"find": "start.cancelled = true;",
-			"replace": "start.cancelled = false;",
+			"find": "owner.cancelled = true;",
+			"replace": "owner.cancelled = false;",
 			"round": 20
 		},
 		{
@@ -953,6 +956,15 @@
 			"assertion": "handoff blur",
 			"find": "if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);",
 			"replace": "",
+			"round": 21
+		},
+		{
+			"id": "accept-foreign-release",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropOtherPointer",
+			"assertion": "foreign release",
+			"find": "if (owns(event)) release = event;",
+			"replace": "if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;",
 			"round": 21
 		}
 	],

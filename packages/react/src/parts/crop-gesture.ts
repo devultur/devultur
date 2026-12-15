@@ -86,24 +86,27 @@ function cancelDrag(starts: Map<string, PointerStart>) {
 function trackMoves(
 	instance: Instance,
 	{ lastMoves, pointer, afterKey }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer" | "afterKey">,
+	owner: PointerStart | undefined,
 	finish: (release: Release) => void,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
 	const moves = new Map<string, PointerEvent>();
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
+	function owns(event: PointerEvent) {
+		return owner?.pointerId === event.pointerId && owner === pointer.current.get(event.pointerType);
+	}
 	function handleRelease(event: PointerEvent) {
-		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;
+		if (owns(event)) release = event;
 	}
 	function handleCancel(event: PointerEvent) {
-		const start = pointer.current.get(event.pointerType);
-		if (start?.pointerId === event.pointerId) start.cancelled = true;
+		if (owner && owns(event)) owner.cancelled = true;
 	}
 	function handleEscape(event: KeyboardEvent) {
 		if (event.key === "Escape") cancelDrag(pointer.current);
 	}
 	function track(event: PointerEvent) {
-		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);
+		if (owns(event)) moves.set(event.pointerType, event);
 	}
 	doc?.addEventListener("pointermove", track, true);
 	doc?.addEventListener("pointerup", handleRelease, true);
@@ -170,7 +173,17 @@ export function useDragTracking(
 		let active = false;
 		// Window listeners can fire in registration order even at the target.
 		// Register before the SDK starts listening on pointer-down.
-		const view = instance.part("root").el?.ownerDocument.defaultView;
+		const doc = instance.part("root").el?.ownerDocument;
+		const view = doc?.defaultView;
+		// The SDK starts a box drag synchronously when one pointer crosses
+		// the threshold. Another device can have a primary press of its own.
+		let moving: PointerStart | undefined;
+		function handleMove(event: PointerEvent) {
+			if (active) return;
+			const start = pointer.current.get(event.pointerType);
+			moving = start?.pointerId === event.pointerId ? start : undefined;
+		}
+		doc?.addEventListener("pointermove", handleMove, true);
 		function handleBlur(event: FocusEvent) {
 			if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);
 		}
@@ -182,7 +195,7 @@ export function useDragTracking(
 			if (interrupted?.proposal && interrupted.proposal.before !== crop) interrupted.proposal = undefined;
 			if (dragging && !active) {
 				dragStart.current = crop;
-				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves, afterKey }, finishRelease);
+				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves, afterKey }, moving, finishRelease);
 			}
 			const ended = !dragging && active;
 			active = dragging !== null;
@@ -194,6 +207,7 @@ export function useDragTracking(
 		});
 		return () => {
 			mounted = false;
+			doc?.removeEventListener("pointermove", handleMove, true);
 			view?.removeEventListener("blur", handleBlur, true);
 			stop?.();
 			unsubscribe();
