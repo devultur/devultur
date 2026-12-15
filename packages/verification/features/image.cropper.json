@@ -49,7 +49,8 @@
 		"cropRejectOnce",
 		"cropReleaseControlled",
 		"cropRelease",
-		"cropControlledRestore"
+		"cropControlledRestore",
+		"cropDuringRelease"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -88,7 +89,8 @@
 		"Reject the first restoration and release the handle. Cancel a drag that lands on the accepted position with Escape and pointercancel.",
 		"Resize the controlled crop, press ArrowUp and flush the final move on release. Repeat with a zoom, rotation or controller edit after the key.",
 		"After ArrowUp, finish the resize with synthetic events and then with the browser mouse.",
-		"Cancel the next proposal after a controlled preview at y=55. Restore the keyboard selection through the crop prop before releasing."
+		"Cancel the next proposal after a controlled preview at y=55. Restore the keyboard selection through the crop prop before releasing.",
+		"Update a controlled crop synchronously in onPointerUp and while cancelling a final move flushed at release."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -127,7 +129,8 @@
 		"One rejected request keeps the preview at x=133. Cancelling at x=40 leaves exactly one commit for that selection.",
 		"A return to the keyboard selection exports 800×499 without a duplicate save. A further resize commits and exports 800×501. A later edit is saved only once.",
 		"Both paths commit y=30 and height=510. Synthetic input reports programmatic. Browser input matches the SDK's uninterrupted drag in the same engine.",
-		"Release keeps y=41 and height=499 without another save. The PNG contains the 800×499 keyboard selection."
+		"Release keeps y=41 and height=499 without another save. The PNG contains the 800×499 keyboard selection.",
+		"Restoring y=41 exports 800×499 without a duplicate commit. A replacement at y=44 commits once and exports 800×496."
 	],
 	"checks": [
 		"cropBox",
@@ -186,7 +189,8 @@
 		"cropControlledRelease",
 		"cropLatestEdit",
 		"cropReleaseSource",
-		"cropControlledRestore"
+		"cropControlledRestore",
+		"cropDuringRelease"
 	],
 	"mutations": [
 		{
@@ -796,8 +800,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropKeyedReturn",
 			"assertion": "keyed clamped return",
-			"find": "if (release && !instance.get().dragging) interrupted?.finish(release, commit, interrupted.preview);",
-			"replace": "if (release && !moves.has(release.pointerType)) interrupted?.finish(release, commit, interrupted.preview);",
+			"find": "if (release && interrupted && !instance.get().dragging)",
+			"replace": "if (release && interrupted && !moves.has(release.pointerType))",
 			"round": 16
 		},
 		{
@@ -832,9 +836,18 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropControlledRestore",
 			"assertion": "discarded preview",
-			"find": "if (afterKey.current?.preview) afterKey.current.preview = instance.get().crop ?? undefined;",
-			"replace": "",
+			"find": "const finalCrop = !flushed && updated ? rendered : interrupted.preview;",
+			"replace": "const finalCrop = interrupted.preview;",
 			"round": 18
+		},
+		{
+			"id": "capture-before-owner-release",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropDuringRelease",
+			"assertion": "owner during release",
+			"find": "const finalCrop = !flushed && updated ? rendered : interrupted.preview;",
+			"replace": "const finalCrop = !flushed && updated ? renderedAtRelease : interrupted.preview;",
+			"round": 19
 		}
 	],
 	"limits": [

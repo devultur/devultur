@@ -137,6 +137,7 @@ function App() {
 		fixture === "cropHandleAncestorParallel" ||
 		fixture === "cropSmallerOrigin" ||
 		fixture === "cropRejectOnce" ||
+		fixture === "cropDuringRelease" ||
 		fixture === "cropControlledRestore" ||
 		fixture === "cropReleaseControlled" ||
 		fixture === "cropRelease" ||

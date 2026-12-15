@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import {
 	ImageCropperConfirm,
@@ -17,6 +18,7 @@ type GestureFixture =
 	| "cropHandleAncestorParallel"
 	| "cropSmallerOrigin"
 	| "cropRejectOnce"
+	| "cropDuringRelease"
 	| "cropControlledRestore"
 	| "cropReleaseControlled"
 	| "cropRelease"
@@ -28,7 +30,8 @@ type GestureFixture =
 	| "cropSdkSelection";
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
-	const controlled = fixture === "cropReleaseControlled" || fixture === "cropControlledRestore";
+	const duringRelease = fixture === "cropDuringRelease";
+	const controlled = duringRelease || fixture === "cropReleaseControlled" || fixture === "cropControlledRestore";
 	const release = controlled || fixture === "cropRelease";
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	const [controller] = useState(createImageCropperController);
@@ -94,7 +97,18 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 							)
 						: undefined
 				}
+				onPointerUp={(event) => {
+					if (!duringRelease || event.clientY !== 77) return;
+					flushSync(() => setCrop({ ...crop, y: 44, height: 496 }));
+					events.push("owner-up");
+				}}
 				onCropChange={(crop, details) => {
+					if (duringRelease && crop.y === 30) {
+						details.cancel();
+						flushSync(() => setCrop({ ...crop, y: 41, height: 499 }));
+						events.push("owner-change");
+						return;
+					}
 					if (fixture === "cropControlledRestore" && crop.y === 30) {
 						details.cancel();
 						setCrop({ ...crop, y: 41, height: 499 });

@@ -105,7 +105,9 @@ with the exported region. `cropRejectOnce` counts restoration requests. `cropCan
 checks that Escape and pointer cancellation do not repeat the viewport's commit.
 `cropControlledRelease` releases before React renders the final proposal and compares the committed
 region with the exported PNG. `cropControlledRestore` checks the opposite order. The owner replaces
-a discarded preview before release, and the earlier preview must never be committed. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
+a discarded preview before release, and the earlier preview must never be committed.
+`cropDuringRelease` checks the same decision during pointerup, both in the owner’s event handler
+and while cancelling the last movement. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
 controller edit does not save that edit a second time. `cropReleaseSource` compares a synthetic release
 with browser mouse input after the same keyboard edit.
 The movement checks also move the entire selection away and back on each axis. The return through the smaller image's

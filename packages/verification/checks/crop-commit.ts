@@ -112,7 +112,7 @@ async function keyedReturn(context: Context) {
 
 const pressToResize = async (
 	{ page, open }: Context,
-	fixture: "cropReleaseControlled" | "cropControlledRestore" | "cropRelease",
+	fixture: "cropDuringRelease" | "cropReleaseControlled" | "cropControlledRestore" | "cropRelease",
 ) => {
 	await open(fixture, 1100);
 	await nativeScale(page, 1000);
@@ -254,7 +254,39 @@ async function releaseSource(context: Context) {
 	);
 }
 
+async function duringRelease(context: Context) {
+	const { page, verify } = context;
+	for (const change of [true, false]) {
+		const top = await pressToResize(context, "cropDuringRelease");
+		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+		await settle(page);
+		const preview = await snapshot(page);
+		verify("pending preview", preview, preview.crop?.y === 55 && preview.crop.height === 485);
+		await top.evaluate(
+			(node, { pointer, change }) => {
+				const input = { ...pointer, bubbles: true, clientY: change ? 70 : 77 };
+				if (change) node.dispatchEvent(new PointerEvent("pointermove", input));
+				node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+			},
+			{ pointer: down, change },
+		);
+		await settle(page);
+		const result = await snapshot(page);
+		const expected = change ? ["owner-change"] : ["owner-up", "drag:44:496"];
+		const height = change ? 499 : 496;
+		verify(
+			"owner during release",
+			result,
+			result.crop?.y === 540 - height &&
+				result.crop.height === height &&
+				result.events.join() === [...preview.events, ...expected].join(),
+		);
+		await checkExport(context, 100, height);
+	}
+}
+
 export const commitChecks = {
+	cropDuringRelease: { run: duringRelease },
 	cropReleaseSource: { run: releaseSource },
 	cropControlledRestore: { run: controlledRestore },
 	cropControlledRelease: { run: controlledRelease },
