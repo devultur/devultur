@@ -44,7 +44,7 @@ async function doctor(engine: Engine): Promise<Reply> {
 		port,
 		isAvailable,
 		isInstalled,
-		sourceFree: isSourceFree(engine),
+		sourceFree: await isSourceFree(engine),
 	};
 }
 function launch(engine: Engine, fixture: Fixture): Promise<Reply> {

@@ -80,6 +80,8 @@ async function cues({ page, open, verify }: Context) {
 			seek = await box(page, "seek");
 		const z = await caption.evaluate((element) => getComputedStyle(element).zIndex);
 		const fits = cue.height + 16 <= seek.top - root.top;
+		// With safe end, overflowing cues can use the top inset. WebKit places them at the player edge.
+		const startsAtTop = cue.top >= root.top - 0.5 && cue.top <= root.top + 8.5;
 		verify(
 			"long cue",
 			{ fixture, width, before, root, cue, seek, z },
@@ -88,7 +90,7 @@ async function cues({ page, open, verify }: Context) {
 				cue.top >= root.top - 0.5 &&
 				cue.bottom <= root.bottom + 0.5 &&
 				near(cue.x + cue.width / 2, root.x + root.width / 2, 1) &&
-				(fits ? cue.bottom <= seek.top + 0.5 : near(cue.top, root.top + 8, 1) && z === "auto"),
+				(fits ? cue.bottom <= seek.top + 0.5 : startsAtTop && z === "auto"),
 		);
 		await page.evaluate(() => window.player.seek(11));
 		await caption.waitFor({ state: "detached" });

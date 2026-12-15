@@ -13,7 +13,11 @@ const { temporary, socket } = paths(session);
 const version = revision();
 const results: Result[] = [];
 const actions: unknown[] = [];
-const hasMedia = !isSourceFree(engine) && !["agent", "transcript"].includes(fixture);
+const sourceFree = await isSourceFree(engine);
+const hasMedia =
+	!sourceFree &&
+	!fixture.startsWith("sound") &&
+	!["agent", "transcript", "frameTranscript", "frameClock"].includes(fixture);
 let browser: Browser | undefined;
 let server: Awaited<ReturnType<typeof serve>> | undefined;
 let idle: NodeJS.Timeout;
@@ -63,11 +67,11 @@ async function launch() {
 		if (input.command === "doctor") return { ...info, status: "pass" };
 		if (input.command === "observe") {
 			if (!hasMedia && ["playing", "paused", "idle"].includes(input.expect ?? ""))
-				throw Error(isSourceFree(engine) ? playbackGap : "No video source");
+				throw Error(sourceFree ? playbackGap : "No video source");
 			return observe(page, fixture, input.expect);
 		}
 		if (input.command === "drive" && !hasMedia && ["play", "pause", "seek"].includes(input.action ?? ""))
-			throw Error(isSourceFree(engine) ? playbackGap : "No video source");
+			throw Error(sourceFree ? playbackGap : "No video source");
 		if (!["snapshot", "drive"].includes(input.command)) throw Error("Unknown command");
 		const reply = await screen(input);
 		if (input.command === "drive" && reply.status === "pass") {

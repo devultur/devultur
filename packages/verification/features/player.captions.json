@@ -33,6 +33,15 @@
 	"checks": ["wrappers", "cues", "captionIdle", "storyboard", "nestedPreview"],
 	"mutations": [
 		{
+			"id": "clip-overflowing-cue",
+			"check": "cues",
+			"assertion": "long cue",
+			"file": "packages/primitives/src/styles.css",
+			"find": "align-self: safe end;",
+			"replace": "align-self: unsafe end;",
+			"round": 28
+		},
+		{
 			"id": "grow-with-cue",
 			"check": "cues",
 			"assertion": "long cue",

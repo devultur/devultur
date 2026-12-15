@@ -32,7 +32,7 @@ async function execute(browser: Browser, job: Job): Promise<Result> {
 	const { feature, check, engine, profile } = job;
 	const definition = checks[check]!;
 	const base = { feature, check, engine };
-	if (definition.media && isSourceFree(engine)) return { ...base, status: "blocked", reason: playbackGap };
+	if (definition.media && (await isSourceFree(engine))) return { ...base, status: "blocked", reason: playbackGap };
 	const context = await browser.newContext({
 		hasTouch: definition.touch && engine === "chromium",
 		reducedMotion: "reduce",
