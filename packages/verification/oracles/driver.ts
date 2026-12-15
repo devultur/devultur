@@ -55,7 +55,9 @@ export function drive(input: Layout) {
 				input.border
 			: 0;
 		const wrapper = new Box(root, origin, input.height - origin, input.border);
-		for (const group of groups) {
+		for (const index of input.order) {
+			const group = groups[index];
+			if (!group) continue;
 			const isWrapped = group.container === "stack";
 			const isParked = group.container === "drawer";
 			const drawerHeight = 100.375;

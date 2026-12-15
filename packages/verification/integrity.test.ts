@@ -4,6 +4,13 @@ import { apply } from "./mutation";
 import { overall } from "./workspace";
 
 it("maps every check and anchors every mutation exactly once", () => expect(audit().errors).toEqual([]));
+it("selects all keyboard journeys for shortcut changes", () => {
+	expect(plan([], { file: "packages/primitives/src/video-player/shortcuts.ts" }).features).toEqual([
+		"player.big-play",
+		"player.focus",
+		"player.sound",
+	]);
+});
 it("expands unknown and shared changes and preserves focused selections", () => {
 	for (const file of ["new.ts", "packages/primitives/src/styles.css", "packages/verification/runner.ts"]) {
 		expect(plan([], { file }).features).toHaveLength(features.length);

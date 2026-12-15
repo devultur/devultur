@@ -3,7 +3,8 @@
 	"sources": [
 		"packages/primitives/src/video-player/playback-settings.ts",
 		"packages/primitives/src/video-player/api.ts",
-		"packages/react/src/parts/video-player.tsx"
+		"packages/react/src/parts/video-player.tsx",
+		"packages/primitives/src/video-player/shortcuts.ts"
 	],
 	"fixtures": [
 		"soundActivityCap",
@@ -44,7 +45,8 @@
 		"The same video stays silent while hidden and requests one unmute at the accepted level on return",
 		"The one-second deadline includes the callback",
 		"Restore the last audible level once with its original reason and source",
-		"No automatic unmute while hidden, after expiry or after a source change"
+		"No automatic unmute while hidden, after expiry or after a source change",
+		"Native speed and controller speed both reach 1.5"
 	],
 	"checks": [
 		"activityCap",
@@ -258,6 +260,22 @@
 			"file": "packages/primitives/src/video-player/playback-settings.ts",
 			"find": "const parent = activeRequest;",
 			"replace": "const parent = activeRequest; hasMountedRoot = hasBoundRoot();"
+		},
+		{
+			"id": "ignore-ratechange",
+			"check": "independentRate",
+			"assertion": "independent speed",
+			"file": "packages/primitives/src/video-player/playback-settings.ts",
+			"find": "element.addEventListener(\"ratechange\", handleElementChange);",
+			"replace": ""
+		},
+		{
+			"id": "ignore-volume-down",
+			"check": "nestedVolume",
+			"assertion": "muted cap",
+			"file": "packages/primitives/src/video-player/shortcuts.ts",
+			"find": "case \"ArrowDown\":",
+			"replace": "case \"ArrowDown\": return null;"
 		}
 	],
 	"limits": ["Synthetic state changes without media playback."],

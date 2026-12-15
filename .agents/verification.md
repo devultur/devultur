@@ -42,6 +42,8 @@ The default engine is Chromium and the default profile is standard. One engine r
 
 The Vite app resolves package imports to source. It binds only to loopback on port 5217. Set `MEDIA_PORT=5271` to change it. Leave other listeners alone. The [generator](../packages/verification/generate.ts) uses ffmpeg with libvpx. To regenerate the three 12-second WebM clips, captions, transcript, storyboard and orange sprite run `pnpm --filter @devultur/verification fixtures`.
 
+The default player keeps the entire seek bar above or below other hit targets. The `nested` fixture deliberately centers the play button in a custom wrapper. In this layout only the visible 64px circle may intercept a seek hit before playback. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. A 75% seek must put both the video and the controller within half a slider step of the target.
+
 ## Explore
 
 ```sh
@@ -79,7 +81,7 @@ Run `pnpm --silent verify:media challenge player.reach` after changing how the p
 
 The scripted animation, delayed animation and late stylesheet checks use real timers. Each allows 600ms after the position settles. The four-second playback check allows the periodic reads and requires zero root style writes.
 
-The sound checks exercise controlled and native changes, agent attribution, keyboard adjustments, source changes and replacements of the video, the root tag and the whole player. They compare actual element properties with controller state without playing a clip. The lifecycle checks use a simulated clock and persisted page events for startup and rebuffering. They also verify interval cleanup on frame removal. The synthetic HLS fixture counts writes to the selected level.
+The sound checks exercise controlled and native changes, agent attribution, keyboard adjustments, source changes and replacements of the video, the root tag and the whole player. They compare actual element properties with controller state without playing a clip. The lifecycle checks use a simulated clock and persisted page events for startup and rebuffering. They also verify interval cleanup on frame removal. The fixture imports the public `@devultur/react/agent` entry. Its synthetic HLS adapter holds the playing rendition at level 0 while tracking manual selections, automatic mode and writes that would flush the buffer.
 
 Use `launch --fixture frame` to inspect the inner document. The browser suite checks fullscreen entry and exit, focus, and Space on the mute button. The `frameMetrics` fixture serves a local clip through a synthetic media path. Its check intercepts beacon calls while dispatching pagehide in each window. This verifies which window triggers the flush. It does not measure delivery.
 
@@ -92,7 +94,7 @@ pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge
 
 [fast-check and TanStack Oracles](../packages/verification/oracles/reach.test.ts) exercise seed 42 and a second seed, with 50, 400 or 2,500 layouts per seed. The suite also runs fixed histories, calibration and determinism checks. Use the failing example's replay command to repeat its seed and shrink path. A replay with `--mutation` should fail. Its report describes the direct replay. Only a challenge compares the original and mutant and counts detections. Preserve new reduced cases before fixing the implementation.
 
-The generator uses 1/64px units. The model merges true intervals in the lowest bar's wrapper. Rails, parked drawers and separate siblings stay outside the stack. The driver rounds each DOM offset and height independently before calling the real reach observer. Root height, wrapper offset and local top each contribute at most 0.5px, giving a 1.5 CSS pixel tolerance. Border widths are integral. Generated rows touch, overlap or have a gap of at least 8px, avoiding ambiguous near-contact. The browser sweep separately checks rounding in real layouts.
+The generator uses 1/64px units. The model merges true intervals in the lowest bar's wrapper. Rails, parked drawers and separate siblings stay outside the stack. The driver shuffles registration order independently of geometry and rounds each DOM offset and height before calling the real reach observer. Root height, wrapper offset and local top each contribute at most 0.5px, giving a 1.5 CSS pixel tolerance. Border widths are integral. Generated rows touch, overlap or have a gap of at least 8px, avoiding ambiguous near-contact. A fixed regression registers the top row first and requires 95px of reach. The browser sweep separately checks rounding in real layouts.
 
 ## WebKit on WSL
 

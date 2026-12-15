@@ -3,6 +3,7 @@ import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createVideoPlayerController, TranscriptPanel, VideoPlayer } from "@devultur/react";
+import { createAgent } from "@devultur/react/agent";
 import {
 	VideoPlayerControls,
 	VideoPlayerFullscreen,
@@ -11,7 +12,6 @@ import {
 	VideoPlayerSeek,
 	VideoPlayerVideo,
 } from "@devultur/react/video-player";
-import { createAgent } from "@ui-sdk/core/agent";
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";

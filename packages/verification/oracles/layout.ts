@@ -5,6 +5,10 @@ const pixels = (low: number, high: number) =>
 		(value) => value / 64,
 		(value) => Number(value) * 64,
 	);
+const maxRows = 3;
+// Reserve slots for the bar, rail, drawer, title and every possible row. A fixed permutation
+// size keeps histories shrinkable as the number of rows and optional groups changes.
+const indices = Array.from({ length: 4 + maxRows }, (_, index) => index);
 export const layout = fc.record({
 	height: pixels(240, 680),
 	float: pixels(0, 44),
@@ -22,8 +26,9 @@ export const layout = fc.record({
 			padding: pixels(0, 16),
 			gap: fc.oneof(fc.constant(0), pixels(-12, -1), pixels(8, 20)),
 		}),
-		{ maxLength: 3 },
+		{ maxLength: maxRows },
 	),
+	order: fc.shuffledSubarray(indices, { minLength: indices.length, maxLength: indices.length }),
 });
 export type Layout = typeof layout extends fc.Arbitrary<infer Input> ? Input : never;
 export type Group = { top: number; height: number; padding: number; container: string };

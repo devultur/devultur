@@ -91,6 +91,44 @@ export async function aboveSeek(page: Parameters<typeof box>[0]) {
 	return { hit, bottom: big.bottom, seek: seek.top, clear: big.bottom <= seek.top + 0.5 };
 }
 const widths = [320, 343, 358, 360, 375, 390, 412, 430, 480, 560, 800];
+async function seekTargets(page: Context["page"], allowOverlap: boolean) {
+	return page.locator(slot("seek")).evaluate((seek, allowCircle) => {
+		const big = document.querySelector('[data-slot="video-player-big-play"]')!;
+		const circle = big.getBoundingClientRect();
+		const rect = seek.getBoundingClientRect();
+		const radius = circle.width / 2;
+		const misses = [];
+		let intercepted = 0;
+		let samples = 0;
+		const columns = allowCircle ? Math.floor(rect.width) : 21;
+		for (const fraction of [0.15, 0.5, 0.85]) {
+			const y = rect.y + rect.height * fraction;
+			for (let column = 0; column < columns; column++) {
+				const x = rect.x + 1 + ((rect.width - 2) * column) / (columns - 1);
+				const target = document.elementFromPoint(x, y);
+				const distance = Math.hypot(x - circle.x - radius, y - circle.y - radius);
+				const isCircle = big.contains(target);
+				const isSeek = seek.contains(target);
+				samples++;
+				if (isCircle) intercepted++;
+				// Hit testing can round a boundary by one CSS pixel. A third element never owns the point.
+				const valid = isSeek
+					? !allowCircle || distance >= radius - 1
+					: allowCircle && isCircle && distance <= radius + 1;
+				if (!valid) misses.push({ x, y, distance, slot: target?.closest("[data-slot]")?.getAttribute("data-slot") });
+			}
+		}
+		return {
+			samples,
+			intercepted,
+			misses: misses.slice(0, 5),
+			width: circle.width,
+			height: circle.height,
+			radius: getComputedStyle(big).borderRadius,
+		};
+	}, allowOverlap);
+}
+
 async function placement({ page, open, verify, profile }: Context) {
 	await open();
 	const big = await box(page, "big-play"),
@@ -117,22 +155,22 @@ async function placement({ page, open, verify, profile }: Context) {
 		await page.setViewportSize({ width: width + 48, height: 800 });
 		await settle(page);
 		const position = await aboveSeek(page);
-		verify("phone hit", { width, ...position }, position.hit && position.clear);
+		const targets = await seekTargets(page, false);
+		verify("phone hit", { width, ...position, targets }, position.hit && position.clear && !targets.misses.length);
 	}
 	await open("nested", 312);
 	const hit = await aboveSeek(page);
-	const blocked = await page.locator(slot("seek")).evaluate((element) => {
-		const rect = element.getBoundingClientRect();
-		return Array.from({ length: 21 }, (_, index) =>
-			element.contains(
-				document.elementFromPoint(
-					Math.min(rect.right - 1, rect.x + (rect.width * index) / 20),
-					rect.y + rect.height / 2,
-				),
-			),
-		).filter((value) => !value).length;
-	});
-	verify("wrapped circle", { hit, blocked }, hit.hit && blocked <= 4);
+	const targets = await seekTargets(page, true);
+	verify(
+		"wrapped circle",
+		{ hit, targets },
+		hit.hit &&
+			targets.samples > 0 &&
+			targets.radius === "50%" &&
+			near(targets.width, 64, 0.5) &&
+			near(targets.height, 64, 0.5) &&
+			!targets.misses.length,
+	);
 }
 async function lifecycle({ page, open, verify }: Context) {
 	await open();
@@ -161,8 +199,12 @@ async function lifecycle({ page, open, verify }: Context) {
 		state.hit && state.started && state.focused && state.seek === "auto" && (await big.count()) === 0,
 	);
 	await page.keyboard.press("k");
-	await page.waitForFunction(() => !window.player.getState()?.playing);
-	verify("pause", { buttons: await big.count() }, (await big.count()) === 0);
+	await page.waitForFunction(() => !window.player.getState()?.playing, null, { timeout: 1500 }).catch(() => {});
+	const paused = await page.evaluate(
+		() => document.querySelector("video")!.paused && window.player.getState()?.playing === false,
+	);
+	const buttons = await big.count();
+	verify("pause", { buttons, paused }, paused && buttons === 0);
 	await page.evaluate(() => window.replaceSource());
 	await page.waitForFunction(() => document.querySelector("video")?.videoWidth === 240);
 	await settle(page);

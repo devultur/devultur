@@ -3,7 +3,8 @@
 	"sources": [
 		"packages/primitives/src/video-player/controls-reach.ts",
 		"packages/primitives/src/video-player/video-player.ts",
-		"packages/primitives/src/styles.css"
+		"packages/primitives/src/styles.css",
+		"packages/primitives/src/video-player/scrub.ts"
 	],
 	"fixtures": [
 		"default",
@@ -46,7 +47,9 @@
 		"No hidden write or observer feedback",
 		"Both transitions and window resizes update reach from 72px to 120px",
 		"Capture and observer checks run with the 500ms fallback disabled",
-		"Eventless movement is reflected within 600ms of settling"
+		"Eventless movement is reflected within 600ms of settling",
+		"A 75% seek reaches both the controller and video within half a slider step",
+		"Registration order does not change the reach"
 	],
 	"checks": [
 		"geometry",
@@ -309,6 +312,22 @@
 			"find": "slowCheck ??= setInterval(write, SLOW_CHECK_MS);",
 			"replace": "slowCheck ??= setInterval(() => { if (!player.getAnimations({subtree:true}).length) write() }, SLOW_CHECK_MS);",
 			"round": 21
+		},
+		{
+			"id": "single-pass-stack",
+			"check": "oracle",
+			"assertion": "reach",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (let isGrowing = true; isGrowing; ) {",
+			"replace": "for (const group of pending) { if (group.bottom >= Math.min(...stack.map(item => item.top)) - ROUNDING) stack.push(group); } for (let isGrowing = false; isGrowing; ) {"
+		},
+		{
+			"id": "seek-to-middle",
+			"check": "seekTap",
+			"assertion": "seek",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (!ended.isCanceled) seek(scrub);",
+			"replace": "if (!ended.isCanceled) seek(6);"
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],

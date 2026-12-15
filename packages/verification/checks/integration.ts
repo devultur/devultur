@@ -55,7 +55,9 @@ async function agent({ open, page, verify }: Context) {
 					ok: reply.ok,
 					caption: state.caption,
 					quality: state.quality,
-					level: window.manifest.currentLevel,
+					level: window.manifest.manualLevel,
+					playingLevel: window.manifest.currentLevel,
+					automatic: window.manifest.autoLevelEnabled,
 					switches: window.manifest.switches,
 					error: reply.ok ? "" : JSON.stringify(reply),
 				};
@@ -78,7 +80,11 @@ async function agent({ open, page, verify }: Context) {
 			verify(
 				"quality bridge",
 				{ arg, result },
-				result.ok && result.level === Number(arg) && result.quality === Number(arg),
+				result.ok &&
+					result.level === Number(arg) &&
+					result.quality === Number(arg) &&
+					result.automatic === (Number(arg) === -1) &&
+					result.playingLevel === 0,
 			);
 			if (Number(arg) !== selectedLevel) switches++;
 			selectedLevel = Number(arg);

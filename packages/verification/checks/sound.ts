@@ -116,6 +116,7 @@ async function independent(context: Context) {
 		state,
 		matches(state, 0.4, false) &&
 			state.speed === 1.5 &&
+			state.playbackRate === 1.5 &&
 			state.changes.filter((entry) => entry.startsWith("volume:")).length === 2,
 	);
 }
