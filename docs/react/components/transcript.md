@@ -51,5 +51,6 @@ When the player's token or session secret changes, a linked transcript retries i
 If you remove a track during renewal, adding it back uses the current access. Changing only its label preserves the focused line. Removing the player ends the loading state and ignores late responses.
 
 When a focused line is replaced, the empty list holds focus while the file loads, even if another track supersedes the request. The new list restores focus at the same index or the last available line and scrolls that line into view inside the panel. If you move focus elsewhere before the lines arrive, it stays there.
+This also applies when the player reconnects to a mounted transcript or the next track is already cached.
 
 The root is a listbox. Style `[data-slot="transcript"]` and `[data-slot="transcript-cue"][data-active]`. See [Transcript parts](../../guides/video-player-parts.md#show-a-transcript) for custom lines and localized labels.

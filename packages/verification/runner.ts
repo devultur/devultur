@@ -11,7 +11,7 @@ import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
-import { trackReplacement } from "./checks/track-replacement";
+import { cachedFocus, reconnectedFocus, trackReplacement } from "./checks/track-replacement";
 import { linkedTracks, replacedPlayer, shorterTrack, trackLifecycle } from "./checks/tracks";
 import { uploads } from "./checks/uploads";
 import { cleanup } from "./cleanup";
@@ -27,6 +27,8 @@ export const checks: Record<string, Check> = {
 	trackLifecycle: { run: trackLifecycle, media: true },
 	shorterTrack: { run: shorterTrack, media: true },
 	trackReplacement: { run: trackReplacement, media: true },
+	reconnectedFocus: { run: reconnectedFocus, media: true },
+	cachedFocus: { run: cachedFocus, media: true },
 	uploads: { run: uploads },
 	...captionChecks,
 	...reachChecks,

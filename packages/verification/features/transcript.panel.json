@@ -9,9 +9,19 @@
 		"packages/primitives/src/styles.css",
 		"packages/primitives/src/vtt-parser.ts"
 	],
-	"fixtures": ["transcript", "frameTranscript", "linkedTracks", "trackLifecycle", "shorterTrack", "replacedPlayer"],
+	"fixtures": [
+		"transcript",
+		"frameTranscript",
+		"linkedTracks",
+		"trackLifecycle",
+		"shorterTrack",
+		"replacedPlayer",
+		"focusTracks"
+	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
+		"Reconnect the player during a pending track change. Repeat with focus outside the list.",
+		"Preload three taller lines, focus the fifth original line and switch to the cached track.",
 		"Replace the player during a controlled caption retry, then release both pending HTTP 401 responses",
 		"Open the 160px panel at 41 seconds",
 		"Tab to the active line, move down one line and press Enter. Record every seek callback.",
@@ -22,6 +32,8 @@
 		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
 	],
 	"observations": [
+		"Reconnection preserves the last available index and ArrowUp navigation unless focus moved outside.",
+		"The cached track loads once. Its third option is focused, tabbable and visible without page scrolling.",
 		"The replacement keeps Spanish selected and its loaded cues intact, with no caption changes from the retired player.",
 		"Line 42 selected and visible with a distinct border, panel scrolls without page scroll",
 		"Only line 42 is initially tabbable. Tab and ArrowDown issue no seek. Enter seeks exactly once to 42 seconds.",
@@ -40,9 +52,27 @@
 		"trackLifecycle",
 		"shorterTrack",
 		"trackReplacement",
+		"reconnectedFocus",
+		"cachedFocus",
 		"replacedPlayer"
 	],
 	"mutations": [
+		{
+			"id": "drop-focus-on-player-detach",
+			"check": "reconnectedFocus",
+			"assertion": "reconnected focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "shownTrack = undefined;\n\t\t\t\trequest++;",
+			"replace": "shownTrack = undefined; pendingFocus = undefined; request++;"
+		},
+		{
+			"id": "skip-cached-track-focus",
+			"check": "cachedFocus",
+			"assertion": "cached line visible",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (track !== shownTrack && isShowing) holdLineFocus();",
+			"replace": ""
+		},
 		{
 			"id": "late-caption-after-destroy",
 			"check": "replacedPlayer",

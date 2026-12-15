@@ -10,7 +10,7 @@ function numberedTrack(count: number) {
 	return `WEBVTT\n\n${lines.join("\n\n")}`;
 }
 
-export async function trackReplacement({ page, open, verify }: Context) {
+function transcriptControls(page: Context["page"]) {
 	const list = page.getByRole("listbox");
 	const update = (name: string) =>
 		page.getByRole("button", { name }).evaluate((button) => (button as HTMLButtonElement).click());
@@ -31,6 +31,101 @@ export async function trackReplacement({ page, open, verify }: Context) {
 				bottom: item ? item.bottom - box.top : null,
 			};
 		});
+	return { list, update, position };
+}
+
+export async function cachedFocus({ page, open, verify }: Context) {
+	const { list, position } = transcriptControls(page);
+	let downloads = 0;
+	await page.route("**/replacement.vtt", (route) => {
+		downloads++;
+		return route.fulfill({
+			contentType: "text/vtt",
+			body: numberedTrack(3).replaceAll(
+				"New ",
+				"This caption wraps across several lines in a narrow transcript. It needs more space. New ",
+			),
+		});
+	});
+	await open("focusTracks");
+	await page.evaluate(async () => {
+		await window.player.cuesFor("en");
+	});
+	await list.getByRole("option").nth(4).focus();
+	const before = await position();
+	await page.evaluate(() => window.player.setCaption("en"));
+	await list.getByText(/New 3$/).waitFor();
+	await settle(page);
+	const after = await position();
+	verify(
+		"cached line visible",
+		{ downloads, before, after },
+		downloads === 1 &&
+			after.count === 3 &&
+			after.stops.join() === "3" &&
+			!!after.focus?.endsWith("New 3") &&
+			after.top !== null &&
+			after.top >= 0 &&
+			after.bottom !== null &&
+			after.bottom <= after.height + 0.5 &&
+			after.panel > 0 &&
+			after.page === before.page,
+	);
+}
+
+export async function reconnectedFocus({ page, open, verify }: Context) {
+	const { list, update, position } = transcriptControls(page);
+	await page.route("**/replacement.vtt", (route) => route.fulfill({ contentType: "text/vtt", body: numberedTrack(3) }));
+	for (const leave of [false, true]) {
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await page.route(
+			"**/short.vtt",
+			async (route) => {
+				await gate;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await open("focusTracks");
+		await list.getByRole("option").nth(4).focus();
+		try {
+			await Promise.all([page.waitForRequest("**/short.vtt"), update("Start loading")]);
+			await update("Disconnect");
+			await settle(page);
+			const held = await list.evaluate((panel) => panel === document.activeElement);
+			verify("focus while detached", held, held);
+			if (leave) await page.keyboard.press("Tab");
+			await update("Reconnect");
+			await list.getByText("New 3", { exact: true }).waitFor();
+		} catch (error) {
+			release();
+			throw error;
+		}
+		const response = page.waitForResponse("**/short.vtt");
+		release();
+		await (await response).finished();
+		await settle(page);
+		const current = await position();
+		const outside = await page
+			.getByRole("button", { name: "Start loading" })
+			.evaluate((button) => button === document.activeElement);
+		if (leave) {
+			verify("left during reconnect", { outside, current }, outside && !current.focus);
+			continue;
+		}
+		verify("reconnected focus", current, current.focus === "0:02 New 3" && current.stops.join() === "3");
+		await page.keyboard.press("ArrowUp");
+		await settle(page);
+		const moved = await position();
+		verify("reconnected navigation", moved, moved.focus === "0:01 New 2" && moved.stops.join() === "2");
+	}
+}
+
+export async function trackReplacement({ page, open, verify }: Context) {
+	const { list, update, position } = transcriptControls(page);
 	await page.route("**/replacement.vtt", (route) => route.fulfill({ contentType: "text/vtt", body: numberedTrack(3) }));
 	for (const chained of [true, false]) {
 		let release = () => {};

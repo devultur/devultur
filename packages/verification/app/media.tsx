@@ -3,6 +3,39 @@ import { flushSync } from "react-dom";
 import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } from "@devultur/react";
 import { VideoPlayerVideo } from "@devultur/react/video-player";
 
+export function FocusTracks({ source }: { source?: string }) {
+	const [phase, setPhase] = useState<"first" | "pending" | "detached" | "restored">("first");
+	return (
+		<>
+			{phase !== "detached" && (
+				<VideoPlayer
+					controller={window.player}
+					src={source}
+					metrics={false}
+					defaultCaption={phase === "restored" ? "en" : "es"}
+					captions={[
+						{ locale: "es", label: "ES", src: phase === "pending" ? "/short.vtt" : "/transcript.vtt" },
+						{ locale: "en", label: "EN", src: "/replacement.vtt" },
+					]}
+				>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+			)}
+			<Transcript player={window.player} style={{ height: 160, width: 260 }} />
+			<button type="button" onClick={() => setPhase("pending")}>
+				Start loading
+			</button>
+			<button type="button" onClick={() => setPhase("detached")}>
+				Disconnect
+			</button>
+			<button type="button" onClick={() => setPhase("restored")}>
+				Reconnect
+			</button>
+			<div style={{ height: 1200 }} />
+		</>
+	);
+}
+
 export function ReplacedPlayer({ source }: { source?: string }) {
 	const [phase, setPhase] = useState<"initial" | "retry" | "replacement">("initial");
 	const [caption, setCaption] = useState<string | null>("es");

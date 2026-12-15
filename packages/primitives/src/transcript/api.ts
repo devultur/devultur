@@ -20,6 +20,8 @@ export interface TranscriptApi {
 	/** For the parts and the agent bridge. Not for apps. */
 	internal: {
 		attachRoot: (root: HTMLElement) => () => void;
+		/** Called after an adapter updates existing line elements in place. */
+		linesRendered: (cues: VttCue[]) => void;
 		/** The viewer scrolled or moved through the lines: the playing line stops pulling the view for a while. */
 		hold: () => void;
 		/** Each line as an agent names it: its index, and its start and text. */
@@ -59,7 +61,10 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 	function restoreLineFocus() {
 		if (pendingFocus === undefined || !store.get().cues.length) return;
 		const lines = roving.items();
-		if (!lines.length) return;
+		// The adapter may still have the previous, longer list mounted. Let its
+		// bind pass choose the surviving line instead of focusing a stale button.
+		const count = store.get().cues.length;
+		if (!lines.length || lines.some((line) => line.props.value >= count)) return;
 		const index = pendingFocus;
 		pendingFocus = undefined;
 		if (!panel?.matches(":focus")) return;
@@ -101,6 +106,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		// keeps the viewer's position until a replacement binds or focus leaves.
 		if (!cues.length) holdLineFocus();
 		store.set({ cues, locale, isLoading: false, active: lineAt(cues, time) });
+		// Fixed markup can keep all its buttons without another bind pass.
 		if (cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
 	};
 
@@ -136,6 +142,8 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		// Turning captions off keeps the same track. A different track clears the old lines while loading.
 		if (track === shownTrack && !isShowing) return;
 		if (track === shownTrack && !isLoading && state.cues === cues) return;
+		// A cached file skips load(), but replacing its buttons still needs focus recovery.
+		if (track !== shownTrack && isShowing) holdLineFocus();
 		shownTrack = track;
 		if (!track) {
 			request++;
@@ -165,9 +173,8 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			const wasFirst = isFirst;
 			isFirst = false;
 			if (!state) {
-				// Keep the visible lines, but ignore any late response from the detached player.
+				// The list still owns focus while the player is away. Ignore its late responses.
 				shownTrack = undefined;
-				pendingFocus = undefined;
 				request++;
 				if (wasFirst) show([], null);
 				if (store.get().isLoading) store.set({ isLoading: false });
@@ -217,6 +224,12 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			pickActive();
 		},
 		internal: {
+			linesRendered: (cues) => {
+				if (!panel?.matches(":focus-within") || cues !== store.get().cues) return;
+				// When React reuses a button, its text can wrap differently after focus was restored.
+				const focused = panel.querySelector<HTMLElement>('[data-slot="transcript-cue"]:focus');
+				if (focused) reveal(panel, "auto", focused);
+			},
 			attachRoot: (root) => {
 				panel = root;
 				isAttached = true;
