@@ -55,6 +55,9 @@ function controlsIn(parent: HTMLElement, box: { top: number; height: number; off
 	return controls;
 }
 
+// Every mutation reported, also the player's own: writing its style has it measured once more.
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
 // A wrapper of the app's own, laid out in the player.
 function wrapperIn(root: HTMLElement, box: { top: number; height: number }) {
 	const wrapper = root.ownerDocument.createElement("div");
@@ -131,6 +134,7 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("116px");
 		expect(observed).toContain(bottom);
 
+		upper.remove();
 		detachUpper();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 		expect(observed).not.toContain(upper);
@@ -244,12 +248,102 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 
 		detachRoot();
-		const listeners = (spy: { mock: { calls: unknown[][] } }) =>
-			spy.mock.calls.map(([type, listener]) => [type, listener]);
-		expect(listeners(added)).toHaveLength(4);
-		expect(listeners(removed)).toEqual(listeners(added));
+		expect(added).toHaveBeenCalledTimes(8);
+		// Each with its capture flag: without it, the listener stays.
+		expect(removed.mock.calls).toEqual(added.mock.calls);
 		expect(windowRemoved).toHaveBeenCalledWith("resize", expect.any(Function));
 		windowRemoved.mockRestore();
+	});
+
+	it.each([
+		"transitionend",
+		"transitioncancel",
+		"animationend",
+		"animationcancel",
+		"pointerover",
+		"pointerout",
+		"focusin",
+		"focusout",
+	])("measures again on a %s in the controls, even one a control stops", (type) => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const controls = controlsIn(root, { top: 346, height: 104 });
+		controls.addEventListener(type, (event) => event.stopPropagation());
+		reach.attachControls(controls);
+		resize();
+
+		layOut(controls, { top: 298, height: 104, parent: root });
+		controls.dispatchEvent(new Event(type, { bubbles: true }));
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("120px");
+	});
+
+	it("looks again every half a second for a move nothing tells of, until its controls or the player go", () => {
+		vi.useFakeTimers();
+		try {
+			const { resize } = stubResizeObserver();
+			const root = playerOf(450);
+			const reach = createControlsReach();
+			const detachRoot = reach.attachRoot(root);
+			// No controls yet: nothing to look for.
+			expect(vi.getTimerCount()).toBe(0);
+			const controls = controlsIn(root, { top: 346, height: 104 });
+			const detach = reach.attachControls(controls);
+			resize();
+
+			// Moved by `element.animate` with `fill: "forwards"`, say.
+			layOut(controls, { top: 298, height: 104, parent: root });
+			vi.advanceTimersByTime(500);
+			expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("120px");
+			expect(vi.getTimerCount()).toBe(1);
+
+			detach();
+			expect(vi.getTimerCount()).toBe(0);
+			reach.attachControls(controls);
+			expect(vi.getTimerCount()).toBe(1);
+			detachRoot();
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("follows what's beside the controls in the app's element, which keeps its own size", async () => {
+		const { observed, resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const wrapper = wrapperIn(root, { top: 250, height: 200 });
+		const note = document.createElement("p");
+		wrapper.append(note);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const controls = controlsIn(wrapper, { top: 48, height: 104 });
+		const detach = reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("120px");
+		expect([...observed]).toEqual([root, controls, wrapper, note]);
+
+		// Its own margin gone.
+		layOut(controls, { top: 72, height: 104, parent: wrapper });
+		note.style.margin = "0";
+		await settled();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("96px");
+
+		// Gone, as a transition on it ran, whose event an element out of the page keeps from the player.
+		layOut(controls, { top: 96, height: 104, parent: wrapper });
+		note.remove();
+		await settled();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+		expect(observed).not.toContain(note);
+
+		// Another coming in is followed from then on.
+		const line = document.createElement("p");
+		wrapper.append(line);
+		await settled();
+		expect(observed).toContain(line);
+
+		detach();
+		expect([...observed]).toEqual([root]);
 	});
 
 	it("leaves a row stacked by a margin as the player's own child, laid out on its own", () => {
