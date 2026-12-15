@@ -80,6 +80,7 @@ export function CustomHandles() {
 }
 
 type ReplacementFixture =
+	| "cropStepped"
 	| "cropSaved"
 	| "cropFrozen"
 	| "cropMinimum"
@@ -93,10 +94,12 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 	const atLimit = fixture !== "cropMinimum";
 	const short = fixture === "cropShort";
 	const smaller = fixture === "cropSaved" || fixture === "cropFrozen";
-	const [initialWidth, height, edgeWidth] =
-		fixture === "cropHalfPixel"
-			? [1200, 900, 1080]
-			: [short ? 800 : atLimit ? 1000 : 818, 600, fixture === "cropRounded" ? 856 : 854];
+	const sizes: Partial<Record<ReplacementFixture, [number, number, number]>> = {
+		cropHalfPixel: [1200, 900, 1080],
+		cropRounded: [1000, 600, 856],
+		cropStepped: [200, 120, 168],
+	};
+	const [initialWidth, height, edgeWidth] = sizes[fixture] ?? [short ? 800 : atLimit ? 1000 : 818, 600, 854];
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);

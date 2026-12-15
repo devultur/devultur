@@ -30,7 +30,8 @@
 		"cropRounded",
 		"cropHalfPixel",
 		"cropSaved",
-		"cropFrozen"
+		"cropFrozen",
+		"cropStepped"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -50,7 +51,9 @@
 		"Move the turned 1600×900 crop down and up with both standard and custom handles. Press ArrowUp on the bottom edge after cancelling a replacement shorter than minHeight.",
 		"With a fractional minimum height, cancel a replacement, press ArrowDown on the upper handles, drag the top edge and then move the whole selection.",
 		"Expand the top edge of each cancelled replacement and test pointercancel, Escape, a return past the original anchor, and an actual resize.",
-		"Return to the exact pointer origin or move parallel to the top edge. Cancel a drag after replacing a 1000px photo with an 880px photo while retaining the first crop, including a frozen copy."
+		"Return to the exact pointer origin or move parallel to the top edge. Cancel a drag after replacing a 1000px photo with an 880px photo while retaining the first crop, including a frozen copy.",
+		"On a magnified 200px photo, drag the top edge 18 CSS pixels out, one past the starting point and back to zero in separate frames. Move a whole selection over a smaller replacement and return it to the origin.",
+		"Move the old selection left and return through a position that the smaller photo clamps to its right boundary."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -71,7 +74,9 @@
 		"The 856×482 rectangle stays at y=59 through the blocked resizes. Moving the whole box to y=60 commits once and enables export.",
 		"On the larger photo, the minimum and current height both read 608px. The same blocked keys leave y=146 unchanged. Moving the selection advances two source pixels.",
 		"The button stays disabled during previews. Interrupted or reversed drags restore the starting crop with no commit or export. A completed resize enables a single export.",
-		"Moving parallel to the edge and returning exactly to the starting coordinates produce no commit. Restoring the original crop preserves the previously published object and keeps confirmation disabled."
+		"Moving parallel to the edge and returning exactly to the starting coordinates produce no commit. Restoring the original crop preserves the previously published object and keeps confirmation disabled.",
+		"A return within the original source pixel keeps the width at 168px. A whole-selection round trip restores the previously published x=100. Neither path commits or enables confirmation.",
+		"A horizontal return through the clamped region preserves the stored x=100 coordinate without exporting."
 	],
 	"checks": [
 		"cropBox",
@@ -99,7 +104,8 @@
 		"cropDrag",
 		"cropDragScaled",
 		"cropSaved",
-		"cropFrozen"
+		"cropFrozen",
+		"cropStepped"
 	],
 	"mutations": [
 		{
@@ -484,8 +490,8 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropDrag",
 			"assertion": "restored drag",
-			"find": "sameDimensions(anchor, crop) || atStart(pointer.current, details.event, dragging)",
-			"replace": "sameDimensions(anchor, crop)",
+			"find": "atStart(pointer.current, details.event, state)",
+			"replace": "false",
 			"round": 7
 		},
 		{
@@ -496,6 +502,33 @@
 			"find": "if (edge === \"n\" || edge === \"s\") return sameY;",
 			"replace": "if (edge === \"n\" || edge === \"s\") return sameX && sameY;",
 			"round": 7
+		},
+		{
+			"id": "compare-screen-coordinates",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropStepped",
+			"assertion": "source pixel return",
+			"find": "Math.round(Math.abs(event.clientY - start.clientY) / scale) === 0",
+			"replace": "event.clientY === start.clientY",
+			"round": 8
+		},
+		{
+			"id": "skip-move-anchor",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSaved",
+			"assertion": "restored selection move",
+			"find": "(resizing || dragging === \"move\")",
+			"replace": "resizing",
+			"round": 8
+		},
+		{
+			"id": "skip-clamped-return",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSaved",
+			"assertion": "clamped return",
+			"find": "atMoveLimit(anchor, crop, natural, options)",
+			"replace": "false",
+			"round": 8
 		}
 	],
 	"limits": [
