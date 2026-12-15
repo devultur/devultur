@@ -5,7 +5,9 @@ description: Select and run the local media UI checks for a player or transcript
 
 # Verify media
 
-Start at the repository root. Use the PR's actual target branch.
+For every review round run `pnpm --silent verify:media round --number <round> --base <PR-base> --head <reviewed-ref>` at the repository root on a clean candidate. This includes doctor, audit, plan, deep checks, challenges, oracles and evidence. The [guide](../../verification.md) explains how to verify an earlier layer of a stack. Use the returned ID to read the Markdown even after a nonzero exit. Only pass completes verification. Repeat after any new commit.
+
+For initial diagnosis use the PR's actual target branch.
 
 ```sh
 pnpm --silent verify:media plan --changed --base <PR-base>

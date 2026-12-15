@@ -18,6 +18,8 @@ async function main() {
 		options: {
 			json: boolean,
 			base: string,
+			head: string,
+			number: string,
 			file: { type: "string", multiple: true },
 			changed: boolean,
 			engine: string,
@@ -50,6 +52,23 @@ async function main() {
 		throw Error("A replay path requires --seed and a numeric shrink path");
 	if (values.file?.some((file) => !file.trim())) throw Error("Expected a non-empty file path");
 	if (values.base !== undefined && !values.base.trim()) throw Error("Expected a base ref");
+	if (command === "round") {
+		if (seed === 42) throw Error("Choose a second seed distinct from the fixed seed 42");
+		if (!values.base || !values.number) throw Error("A round requires --number and --base");
+		const allowed = new Set(["number", "base", "head", "seed", "json"]);
+		if (ids.length || Object.keys(values).some((key) => !allowed.has(key)))
+			throw Error(
+				"A round always runs the full deep suite. Only --number, --base, --head, --seed and --json are supported.",
+			);
+		const { verifyRound } = await import("./round");
+		return verifyRound({
+			number: z.coerce.number().int().positive().parse(values.number),
+			base: values.base,
+			head: values.head ?? "HEAD",
+			seed,
+		});
+	}
+	if (values.head !== undefined || values.number !== undefined) throw Error("--head and --number require round");
 	if (values.base && !values.changed) throw Error("--base requires --changed");
 	if (command === "evidence") {
 		const report = readEvidence(values.run ?? values.session);
@@ -98,7 +117,7 @@ async function main() {
 	}
 	if (!["doctor", "launch", "snapshot", "drive", "observe", "cleanup"].includes(command))
 		throw Error(
-			"Expected capabilities, describe, audit, plan, run, challenge, oracles, doctor, launch, snapshot, drive, observe, evidence or cleanup",
+			"Expected capabilities, describe, audit, plan, round, run, challenge, oracles, doctor, launch, snapshot, drive, observe, evidence or cleanup",
 		);
 	return session({ command, ...values, engine: selected[0] });
 }

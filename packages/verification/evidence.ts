@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { Round } from "./round";
 import { overall, paths, type Result, runs, type Status } from "./workspace";
 export type Report = {
+	round?: Round;
 	run: string;
 	commit: string;
 	dirty: boolean;
@@ -32,6 +34,22 @@ export function markdown(report: Report) {
 		"",
 		`- Media verification **${report.status}** on ${report.commit.slice(0, 10)} (${report.dirty ? "dirty" : "clean"}, source ${report.source.slice(0, 12)}, ${report.profile ?? "session"}).`,
 	];
+	if (report.round) {
+		const { number, head, base, audit, plan, doctors } = report.round;
+		lines.push(
+			`- Round **${number}** reviewed \`${head}\` against \`${base}\`. Run \`${report.run}\`.`,
+			`- Audit **${audit.status}** across ${audit.features} features, ${audit.fixtures} fixtures, ${audit.checks} checks and ${audit.mutations} mutations.`,
+			`- Doctor — ${doctors.map((item) => `${item.engine} ${item.status}`).join(", ")}.`,
+			`- Plan selected ${plan.features.length} features from ${plan.files.length} changed paths. The round requests every feature.`,
+		);
+		for (const engine of ["chromium", "firefox", "webkit", "vitest"]) {
+			const perEngine = originals.filter((item) => item.engine === engine && item.feature !== "verification");
+			if (perEngine.length)
+				lines.push(
+					`- ${engine} passed ${perEngine.filter((item) => item.status === "pass").length}/${perEngine.length} checks.`,
+				);
+		}
+	}
 	for (const feature of new Set(originals.map((result) => result.feature))) {
 		const checks = originals.filter((result) => result.feature === feature);
 		const engines = [...new Set(checks.map((result) => result.engine))];
@@ -42,7 +60,7 @@ export function markdown(report: Report) {
 		lines.push(`- ${feature} — ${states.join(", ")}.${feature === "player.agent" ? " Synthetic HLS manifest." : ""}`);
 	}
 	if (edits.length) {
-		const names = caught.length ? ` — ${caught.map((edit) => edit.mutation).join(", ")}` : "";
+		const names = caught.length && !report.round ? ` — ${caught.map((edit) => edit.mutation).join(", ")}` : "";
 		lines.push(`- Mutations caught **${caught.length}/${edits.length}**${names}.`);
 	}
 	const oracle = originals.find((result) => result.check === "oracle")?.values as
