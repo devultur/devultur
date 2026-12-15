@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Volume, mute and speed: the state holds them and the <video> follows, and every change goes through `on<Key>Change`
 // with why it happened. Controlled options are in the React parts' tests, which render again with new ones.
+import { createAgent } from "@ui-sdk/core/agent";
 import { mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubMediaPlayback } from "./jsdom-media";
@@ -39,6 +40,55 @@ afterEach(() => {
 });
 
 describe("playback settings", () => {
+	it.each([
+		["canceled", { onVolumeChange: (_level: number, details: VideoPlayerChangeDetails) => details.cancel() }],
+		["controlled", { volume: 1 }],
+	] as const)("keeps a %s volume request from unmuting at the previous level", async (_kind, options) => {
+		const agent = createAgent();
+		const { view, video, changes } = mountPlayer({ defaultMuted: true, ...options });
+		try {
+			const result = await agent.act({ steps: [{ ref: "Video player", action: "setVolume", args: [0.5] }] });
+			expect(result.ok).toBe(false);
+			expect(view.state).toMatchObject({ muted: true, volume: 1 });
+			expect([video.muted, video.volume]).toEqual([true, 1]);
+			expect(changes).not.toContainEqual(["muted", false, "imperative"]);
+			view.api.setVolume(1);
+			expect(video.muted).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("leaves the volume at zero if the app cancels unmuting", () => {
+		const { view, video } = mountPlayer({
+			defaultMuted: true,
+			defaultVolume: 0,
+			onMutedChange: (_muted, details) => details.cancel(),
+		});
+		try {
+			view.api.setMuted(false);
+			expect([video.muted, video.volume]).toEqual([true, 0]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("crosses zero even when the difference is smaller than the rounding tolerance", () => {
+		const { view, video } = mountPlayer();
+		try {
+			view.api.setVolume(0.0005);
+			expect(video.volume).toBe(0.0005);
+			view.api.setVolume(0);
+			expect(video.volume).toBe(0);
+			expect(view.root.hasAttribute("data-muted")).toBe(true);
+			view.api.toggleMuted();
+			expect(video.volume).toBe(0.0005);
+			expect(view.root.hasAttribute("data-muted")).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("starts the video at `defaultVolume`, `defaultMuted` and `defaultPlaybackRate`", () => {
 		const { view, video } = mountPlayer({ defaultVolume: 0.4, defaultMuted: true, defaultPlaybackRate: 1.5 });
 		try {
