@@ -42,7 +42,7 @@ The default engine is Chromium and the default profile is standard. One engine r
 
 The Vite app resolves package imports to source. It binds only to loopback on port 5217. Set `MEDIA_PORT=5271` to change it. Leave other listeners alone. The [generator](../packages/verification/generate.ts) uses ffmpeg with libvpx. To regenerate the three 12-second WebM clips, captions, transcript, storyboard and orange sprite run `pnpm --filter @devultur/verification fixtures`.
 
-The default player keeps the entire seek bar above or below other hit targets. The `nested` fixture deliberately centers the play button in a custom wrapper. In this layout only the visible 64px circle may intercept a seek hit before playback. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. A 75% seek must put both the video and the controller within half a slider step of the target.
+In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Its center must match the player center and its visible 64px circle must intercept part of the seek bar before playback. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. A 75% seek must put both the video and the controller within half a slider step of the target.
 
 ## Explore
 

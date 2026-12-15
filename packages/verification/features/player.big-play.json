@@ -12,9 +12,9 @@
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": ["Tap the circle", "Pause with K", "Change source"],
 	"observations": [
-		"The default 64px button sits above the seek bar. All sampled points hit the seek bar.",
+		"All sampled points on the default seek bar reach the slider control or one of its children.",
 		"Playback starts near zero, focus returns and source changes reset",
-		"In the centered custom wrapper only the circle may intercept a seek hit."
+		"The custom 64px circle is centered on the player and must intercept part of the bar. All remaining samples reach the slider control."
 	],
 	"checks": ["placement", "lifecycle", "taps"],
 	"mutations": [
@@ -58,6 +58,22 @@
 			"file": "packages/primitives/src/video-player/shortcuts.ts",
 			"find": "case \"k\":",
 			"replace": "case \"k\": return null;"
+		},
+		{
+			"id": "disabled-seek-target",
+			"assertion": "phone hit",
+			"check": "placement",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"], [data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"] * {pointer-events:none !important;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "moved-wrapped-button",
+			"assertion": "wrapped circle",
+			"check": "placement",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-name=\"app-wrapper\"] > [data-slot=\"video-player-big-play\"] {transform:translateY(-24px);} [data-slot=\"video-player-seek\"] {"
 		}
 	],
 	"limits": [
