@@ -79,6 +79,9 @@ Cancelling the drag must preserve that rectangle even if the app froze it.
 They also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.
+The touch check dispatches two synthetic pointer presses before the primary contact moves. A second
+finger must leave the original drag coordinates intact. Both `drag` and `pinch` are tested as controller
+rotation reasons alongside keyboard rotation on the same free selection.
 `cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.

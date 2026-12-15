@@ -1,7 +1,7 @@
 import { settle } from "../server";
 import type { Context } from "./context";
 import { cropDrag } from "./crop-drag";
-import { cropCustomHandles, cropRounded, cropShort, movedHandles } from "./crop-handles";
+import { cropCustomHandles, cropRounded, cropShort, cropTouch, movedHandles } from "./crop-handles";
 
 const confirm = '[data-slot="image-cropper-confirm"]';
 const turns = {
@@ -12,11 +12,12 @@ const turns = {
 	cropTurnFree: { width: 550, height: 640, x: 25, availableHeight: 800 },
 };
 
-function turn(fixture: keyof typeof turns) {
+function turn(fixture: keyof typeof turns, reason?: "drag" | "pinch") {
 	return async (context: Context) => {
 		const { page, open, verify } = context;
 		await open(fixture);
-		await page.locator('[data-slot="image-cropper-selection"]').press("r");
+		if (reason) await page.evaluate((reason) => window.cropper.rotate(1, { reason }), reason);
+		else await page.locator('[data-slot="image-cropper-selection"]').press("r");
 		await settle(page);
 		const crop = await page.evaluate(() => window.cropper.getCrop());
 		const target = turns[fixture];
@@ -257,6 +258,9 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 }
 
 export const cropBoundsChecks = {
+	cropTouch: { run: cropTouch },
+	cropRotateDrag: { run: turn("cropTurnFree", "drag") },
+	cropRotatePinch: { run: turn("cropTurnFree", "pinch") },
 	cropStepped: { run: cropDrag("cropStepped") },
 	cropSaved: { run: cropDrag("cropSaved") },
 	cropFrozen: { run: cropDrag("cropFrozen") },

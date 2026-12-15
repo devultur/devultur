@@ -125,3 +125,82 @@ it.each([
 	expect(onCropCommit).toHaveBeenCalledOnce();
 	expect(button).toHaveProperty("disabled", false);
 });
+
+it.each([
+	"parallel",
+	"return",
+])("keeps the primary finger's origin through a second touch and a %s drag", async (gesture) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const controller = createImageCropperController();
+	const onCrop = vi.fn();
+	const onCropCommit = vi.fn();
+	const props = { controller, onCrop, onCropCommit, minWidth: 856, aspectRatio: 16 / 9 };
+	const view = render(<ImageCropper src="/first.png" {...props} />);
+	await load(1000, 600);
+	const original = { ...controller.getCrop()! };
+	onCropCommit.mockClear();
+	view.rerender(
+		<ImageCropper
+			src="/second.png"
+			{...props}
+			onCropChange={(_, details) => {
+				if (details.reason === "image-load") details.cancel();
+			}}
+		/>,
+	);
+	await load(1010, 600);
+	const edge = screen.getByRole("slider", { name: "Top edge" });
+	const first = {
+		pointerType: "touch",
+		pointerId: 1,
+		isPrimary: true,
+		button: 0,
+		buttons: 1,
+		clientX: 500,
+		clientY: 100,
+	};
+	const second = { ...first, pointerId: 2, isPrimary: false, clientX: 560, clientY: 130 };
+	fireEvent.pointerDown(edge, first);
+	fireEvent.pointerDown(edge, second);
+	fireEvent.pointerMove(document, gesture === "parallel" ? { ...first, clientX: 518 } : { ...first, clientY: 82 });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+	if (gesture === "return") {
+		expect(controller.getCrop()!.width).toBeGreaterThan(original.width);
+		fireEvent.pointerMove(document, first);
+	}
+	fireEvent.pointerUp(document, { ...first, buttons: 0 });
+	fireEvent.pointerUp(document, { ...second, buttons: 0 });
+	await act(settle);
+	expect(controller.getCrop()).toEqual(original);
+	expect(onCropCommit).not.toHaveBeenCalled();
+	const button = screen.getByRole("button");
+	expect(button).toHaveProperty("disabled", true);
+	fireEvent.click(button);
+	await act(settle);
+	expect(onCrop).not.toHaveBeenCalled();
+});
+
+it.each(["drag", "pinch"] as const)("fits controller rotations with the %s reason", async (reason) => {
+	const controller = createImageCropperController();
+	const onCrop = vi.fn();
+	const onReject = vi.fn();
+	render(<ImageCropper src="/source.png" controller={controller} minWidth={550} onCrop={onCrop} onReject={onReject} />);
+	await load(800, 600);
+	await act(async () => {
+		expect(controller.rotate(1, { reason })).toBe(true);
+	});
+	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: 550, height: 640 });
+	const right = screen.getByRole("slider", { name: "Right edge" });
+	expect(["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((key) => right.getAttribute(key))).toEqual([
+		"550",
+		"550",
+		"600",
+	]);
+	fireEvent.click(screen.getByRole("button"));
+	await act(settle);
+	expect(onReject).not.toHaveBeenCalled();
+	expect(onCrop).toHaveBeenCalledOnce();
+});
