@@ -65,6 +65,25 @@ async function agent({ open, page, verify }: Context) {
 			);
 	}
 }
+async function refusedPlaylist({ page, open, verify }: Context) {
+	await open("agent");
+	await page.waitForFunction(() => !!window.manifest);
+	const result = await page.evaluate(async () => {
+		window.manifest.refusePlaylist();
+		const reply = await window.agent.act({
+			steps: [
+				{ ref: "Video player", action: "setCaption", args: ["es"] },
+				{ ref: "Video player", action: "setMuted", args: [true] },
+			],
+		});
+		const state = window.player.getState()!;
+		return { ok: reply.ok, caption: state.caption, muted: state.muted, status: state.playbackError?.status };
+	});
+	await settle(page);
+	const visible = await page.locator(slot("")).evaluate((element) => element.hasAttribute("data-error"));
+	verify("agent steps after 401", { result, visible }, result.ok && result.muted && result.caption === "es");
+	verify("persistent playback error", { result, visible }, result.status === 401 && visible);
+}
 async function webCss({ page, open, verify }: Context) {
 	let width = 0;
 	for (const fixture of ["default", "web"] as const) {
@@ -147,6 +166,7 @@ async function targets({ page, open, verify, engine }: Context) {
 export const integrations: Record<string, Check> = {
 	panel: { run: panel },
 	agent: { run: agent },
+	refusedPlaylist: { run: refusedPlaylist },
 	webCss: { run: webCss },
 	targets: { run: targets, touch: true },
 };

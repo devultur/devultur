@@ -9,7 +9,12 @@ export default class Manifest {
 	currentLevel = -1;
 	autoLevelEnabled = true;
 	ready?: () => void;
+	error?: (event: string, data: unknown) => void;
+	refusePlaylist() {
+		this.error?.("error", { fatal: true, details: "manifestLoadError", response: { code: 401 } });
+	}
 	on(event: string, listener: () => void) {
+		if (event === "error") this.error = listener;
 		if (event === "ready") this.ready = listener;
 	}
 	loadSource() {
