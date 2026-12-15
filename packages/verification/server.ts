@@ -139,7 +139,7 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 		await page.locator('[data-slot="upload-zone"]').waitFor();
 		return;
 	}
-	if (fixture === "transcript" || fixture === "frameTranscript") {
+	if (fixture === "transcript" || fixture === "frameTranscript" || fixture === "readingPanel") {
 		await fixtureScope(page, fixture).locator("[data-slot=transcript-cue][data-active]").waitFor();
 		await settle(page);
 		return;

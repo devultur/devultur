@@ -11,6 +11,7 @@
 	],
 	"fixtures": [
 		"transcript",
+		"readingPanel",
 		"frameTranscript",
 		"linkedTracks",
 		"trackLifecycle",
@@ -20,6 +21,7 @@
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
+		"Focus line four, scroll down 320px, then append or edit the final line after 100ms.",
 		"Reconnect the player during a pending track change. Repeat with focus outside the list.",
 		"Preload three taller lines, focus the fifth original line and switch to the cached track.",
 		"Replace the player during a controlled caption retry, then release both pending HTTP 401 responses",
@@ -32,6 +34,7 @@
 		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
 	],
 	"observations": [
+		"An unrelated live edit keeps both the reading position and the focused option.",
 		"Reconnection preserves the last available index and ArrowUp navigation unless focus moved outside.",
 		"The cached track loads once. Its third option is focused, tabbable and visible without page scrolling.",
 		"The replacement keeps Spanish selected and its loaded cues intact, with no caption changes from the retired player.",
@@ -54,9 +57,18 @@
 		"trackReplacement",
 		"reconnectedFocus",
 		"cachedFocus",
+		"manualScroll",
 		"replacedPlayer"
 	],
 	"mutations": [
+		{
+			"id": "scroll-on-unrelated-edit",
+			"check": "manualScroll",
+			"assertion": "manual scroll",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "const focused = restoredLine;",
+			"replace": "const focused = panel.querySelector<HTMLElement>('[data-slot=transcript-cue]:focus');"
+		},
 		{
 			"id": "drop-focus-on-player-detach",
 			"check": "reconnectedFocus",

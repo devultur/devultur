@@ -15,7 +15,16 @@ import {
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";
-import { FocusTracks, LinkedTracks, Panel, ReplacedPlayer, ShorterTrack, TrackLifecycle, Uploads } from "./media";
+import {
+	FocusTracks,
+	LinkedTracks,
+	Panel,
+	ReadingPanel,
+	ReplacedPlayer,
+	ShorterTrack,
+	TrackLifecycle,
+	Uploads,
+} from "./media";
 import * as positioning from "./positioning";
 import * as rows from "./rows";
 import { Sound } from "./sound";
@@ -87,6 +96,7 @@ function App() {
 	if (fixture === "trackLifecycle") return <TrackLifecycle source={source} />;
 	if (fixture === "shorterTrack") return <ShorterTrack source={source} />;
 	if (fixture === "focusTracks") return <FocusTracks source={source} />;
+	if (fixture === "readingPanel") return <ReadingPanel />;
 	if (fixture === "replacedPlayer") return <ReplacedPlayer source={source} />;
 	return (
 		<VideoPlayer

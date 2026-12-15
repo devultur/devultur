@@ -23,6 +23,7 @@ export const soundFixtures = {
 
 export const fixtures = {
 	linkedTracks: "Transcript linked to a player with replaceable tracks and synthetic credentials.",
+	readingPanel: "Append or correct the last line while the reader has scrolled away from the focused line.",
 	focusTracks: "Reconnect the player while a track loads or select a cached track with taller lines.",
 	replacedPlayer: "Two players share a controller and controlled caption across a late HTTP 401.",
 	shorterTrack: "Replace focused lines with a delayed shorter file, with and without leaving the list.",
