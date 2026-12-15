@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { execute } from "../execute";
 import * as runner from "../runner";
 import { type Result, save } from "../workspace";
+import { oracle } from "./run";
 import { requiredTests } from "./settings";
 
 const failure = vi.hoisted(() => ({ stage: "cleanup" }));
@@ -19,7 +20,7 @@ vi.mock("node:fs", async (importOriginal) => {
 		},
 		rmSync(path: string, options: Parameters<typeof fs.rmSync>[1]) {
 			fs.rmSync(path, options);
-			throw Error("EBUSY");
+			if (failure.stage === "cleanup") throw Error("EBUSY");
 		},
 	};
 });
@@ -27,15 +28,30 @@ vi.mock("node:child_process", async (importOriginal) => {
 	const { writeFileSync } = await import("node:fs");
 	return {
 		...(await importOriginal<typeof import("node:child_process")>()),
-		spawnSync(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string } }) {
+		spawnSync(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string; MEDIA_CLEANUP: string } }) {
 			const assertions = requiredTests.map((fullName) => ({ fullName, status: "passed" }));
 			writeFileSync(options.env.MEDIA_REPORT, JSON.stringify({ success: true, issues: [], assertions }));
+			if (failure.stage !== "missing")
+				writeFileSync(options.env.MEDIA_CLEANUP, failure.stage === "malformed" ? "{" : "[]");
 			return { status: 0, stdout: "", stderr: "" };
 		},
 	};
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+it.each([
+	"missing",
+	"malformed",
+])("blocks an otherwise successful run with a %s worker cleanup record", async (stage) => {
+	failure.stage = stage;
+	const [result] = await oracle({ profile: "quick", seed: 42 });
+	expect(result).toMatchObject({
+		status: "blocked",
+		reason: expect.stringContaining("worker cleanup"),
+		values: { passed: requiredTests.length },
+	});
+});
 
 it.each([
 	"cleanup",

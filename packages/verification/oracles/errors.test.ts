@@ -202,3 +202,57 @@ it("retains structured and aggregate causes in the evidence", async () => {
 			expect(text).toContain(message);
 	}
 }, 30000);
+
+function fixture(scope: "file" | "worker", cleanup: string) {
+	return `
+		import { it, expect } from "vitest";
+		const resourceTest = it.extend({
+			resource: [async ({}, use) => {
+				await use(1);
+				${cleanup}
+			}, { scope: "${scope}" }]
+		});
+		resourceTest.beforeAll(({ resource }) => { expect(resource).toBe(1); });
+	`;
+}
+
+it("requires successful file and worker fixture cleanup before crediting a mutation", async () => {
+	const mutations = [
+		{ ...border, find, id: "file", replace: mutant + fixture("file", "await Promise.any([]);") },
+		{ ...border, find, id: "worker", replace: mutant + fixture("worker", 'throw Error("WORKER_FAILED");') },
+	];
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	const report = await runOracle(true);
+	expect(report.status).toBe("partial");
+	expect(report.results.map((result) => result.status)).toEqual(["pass", "blocked", "blocked"]);
+	for (const result of report.results.slice(1)) expect(result.values).toMatchObject({ expected: 44, actual: 46 });
+	const evidence = markdown(report);
+	expect(evidence).toContain("Mutations caught **0/2**");
+	expect(report.results[1]?.reason).toContain("file");
+	expect(evidence).toContain("WORKER_FAILED");
+}, 30000);
+
+it("credits a violation after successful file and worker fixture cleanup", async () => {
+	const mutations = (["file", "worker"] as const).map((scope) => ({
+		...border,
+		find,
+		id: scope,
+		replace: mutant + fixture(scope, "await Promise.resolve();"),
+	}));
+	vi.spyOn(catalog, "describe").mockReturnValue({ ...feature, mutations });
+	const report = await runOracle(true);
+	expect(report.status).toBe("pass");
+	expect(markdown(report)).toContain("Mutations caught **2/2**");
+}, 30000);
+
+it.each(["file", "worker"] as const)("blocks a clean baseline with rejected %s fixture cleanup", async (scope) => {
+	injection.edit = JSON.stringify({
+		...border,
+		find,
+		replace: find + fixture(scope, 'throw Error("BASELINE_CLEANUP");'),
+	});
+	const report = await runOracle(false);
+	expect(report.status).toBe("blocked");
+	expect(report.results[0]?.values).toMatchObject({ passed: 13 });
+	expect(markdown(report)).toContain("BASELINE_CLEANUP");
+}, 30000);
