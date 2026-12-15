@@ -132,9 +132,10 @@ export interface VideoPlayerState {
 	preview: number | null;
 	/**
 	 * The last playlist or segment error. A fatal one stays until the source loads again (another source, or new
-	 * credentials); a lesser one until frames play again or new credentials arrive.
+	 * credentials); a lesser one until frames play again or new credentials arrive. Not `error`: ui-sdk's agent bridge
+	 * takes that key for the last action's, and every action would fail while a playback error stays.
 	 */
-	error: VideoPlayerError | null;
+	playbackError: VideoPlayerError | null;
 	labels: VideoPlayerLabels;
 }
 
@@ -158,7 +159,7 @@ export const initialState = (options: VideoPlayerOptions): VideoPlayerState => (
 	idle: false,
 	storyboard: [],
 	preview: null,
-	error: null,
+	playbackError: null,
 	labels: resolveVideoPlayerLabels(options.labels),
 });
 

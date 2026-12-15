@@ -148,7 +148,7 @@ function VideoPlayerTime({ children, ...props }: PartProps<"span", TimeState>) {
 /**
  * The storyboard frame under the pointer on the seek bar, with its time; rendered only while the pointer is there and
  * the player has a `storyboard`. The frame and its place come as CSS variables (`--dvltr-preview-*`) that styles.css
- * draws; `children` as a function of `{ time, fraction, frame }` replaces the time.
+ * draws; `children` as a function of `{ time, fraction, frame, started }` replaces the time.
  */
 function VideoPlayerSeekPreview({ children, ...props }: PartProps<"div", VideoPlayerSeekPreviewState>) {
 	const content = children ?? (({ time }: VideoPlayerSeekPreviewState) => formatTime(time));

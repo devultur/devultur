@@ -81,7 +81,7 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayerFullscreen` | `button`: an expand or shrink icon | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
 | `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) and the storyboard preview; a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
-| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | |
+| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | `data-started`, like its player's |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
 | `VideoPlayerQualityMenu` | `div` around a menu of the HLS renditions and Auto; rendered with two renditions or more | `video-player-quality-menu` | |
 | `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
@@ -131,7 +131,7 @@ from where it was (or where a seek meanwhile moved it), playing on if it was, wi
 even when the new credentials came while the refused request was on its way. The credentials only go to the
 playlist's own origin.
 
-An error shows as `data-error` on the root, in the state's `error` and through `onError`. A fatal one stays while the
+An error shows as `data-error` on the root, in the state's `playbackError` and through `onError`. A fatal one stays while the
 source is stopped, even if what it had buffered plays on; a lesser one clears once frames play again. Nothing
 announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
 root's state.
