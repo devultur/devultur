@@ -109,6 +109,7 @@ function App() {
 	if (fixture === "shorterTrack") return <ShorterTrack source={source} />;
 	if (fixture === "focusTracks") return <FocusTracks source={source} />;
 	if (fixture === "keyedTracks") return <FocusTracks source={source} keyByStart />;
+	if (fixture === "sharedTracks") return <FocusTracks source={source} sharedFile />;
 	if (fixture === "readingPanel") return <ReadingPanel />;
 	if (fixture === "replacedPlayer") return <ReplacedPlayer source={source} />;
 	return (

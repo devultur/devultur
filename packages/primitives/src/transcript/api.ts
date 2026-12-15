@@ -110,8 +110,9 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		// keeps the viewer's position until a replacement binds or focus leaves.
 		if (!cues.length) holdLineFocus();
 		store.set({ cues, locale, isLoading: false, active: lineAt(cues, time) });
-		// Fixed markup can keep all its buttons without another bind pass.
-		if (renderedCues === undefined && cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
+		// A shared file or a batched switch back can leave the committed list
+		// unchanged. restoreLineFocus still waits if the new cues need a render.
+		if (cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
 	};
 
 	const load = (player: VideoPlayerController, locale: string) => {

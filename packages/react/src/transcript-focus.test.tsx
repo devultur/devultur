@@ -127,6 +127,46 @@ it.each([false, true])("retains focus on a preloaded track with reused buttons (
 	expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+	"shared URL",
+	"batched switch",
+])("keeps keyboard navigation when the final cues are already rendered (%s)", async (scenario) => {
+	const player = createVideoPlayerController();
+	const shared = scenario === "shared URL";
+	const fetch = vi.fn(async (url: string) => track(5, url === english.src ? "Translated" : "Line"));
+	vi.stubGlobal("fetch", fetch);
+	render(
+		<>
+			<VideoPlayer
+				controller={player}
+				src="/lesson.mp4"
+				captions={[spanish, shared ? { ...english, src: spanish.src } : english]}
+				defaultCaption="es"
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player} />
+		</>,
+	);
+	await act(settle);
+	await player.cuesFor("en");
+	const fourth = screen.getAllByRole("option")[3]!;
+	act(() => fourth.focus());
+	act(() => {
+		player.setCaption("en");
+		if (!shared) player.setCaption("es");
+	});
+	await act(settle);
+	const options = screen.getAllByRole("option");
+	expect(player.getState()?.caption).toBe(shared ? "en" : "es");
+	expect(fetch).toHaveBeenCalledTimes(shared ? 1 : 2);
+	expect(document.activeElement).toBe(fourth);
+	expect(options.map((line) => line.tabIndex)).toEqual([-1, -1, -1, 0, -1]);
+	fireEvent.keyDown(fourth, { key: "ArrowUp" });
+	await act(settle);
+	expect(document.activeElement).toBe(options[2]);
+});
+
 it.each([0, 100, 1000])("restores the fourth option after a cached file shifts custom keys by %i ms", async (shift) => {
 	const player = createVideoPlayerController();
 	const fetch = vi.fn(async (url: string) => {

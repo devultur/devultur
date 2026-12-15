@@ -25,6 +25,7 @@ export const fixtures = {
 	seekPortal: "Only the seek control is in a separate document.",
 	linkedTracks: "Transcript linked to a player with replaceable tracks and synthetic credentials.",
 	keyedTracks: "Use each cue's start time as the React key when switching between five-line tracks.",
+	sharedTracks: "Two caption locales share the same WebVTT URL and rendered lines.",
 	readingPanel: "Append or correct the last line while the reader has scrolled away from the focused line.",
 	focusTracks: "Reconnect the player while a track loads or select a cached track with taller lines.",
 	replacedPlayer: "Two players share a controller and controlled caption across a late HTTP 401.",
