@@ -5,6 +5,7 @@ import { root } from "./workspace";
 export interface Mutation {
 	id: string;
 	check: string;
+	assertion: string;
 	file: string;
 	find: string;
 	replace: string;

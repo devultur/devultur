@@ -19,7 +19,14 @@ it("never promotes gaps or masks a failed assertion", () => {
 	expect(overall(["fail", "partial", "blocked"])).toBe("fail");
 });
 it("rejects stale and ambiguous mutations", () => {
-	const mutation = { id: "example", file: "example", check: "example", find: "text", replace: "replacement" };
+	const mutation = {
+		id: "example",
+		assertion: "sample",
+		file: "example",
+		check: "example",
+		find: "text",
+		replace: "replacement",
+	};
 	expect(() => apply("", mutation)).toThrow();
 	expect(() => apply("text text", mutation)).toThrow();
 });

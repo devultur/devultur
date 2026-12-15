@@ -16,6 +16,7 @@
 		{
 			"id": "no-fullscreen-icon",
 			"check": "layout",
+			"assertion": "buttons",
 			"file": "packages/react/src/parts/video-player.tsx",
 			"find": "<ExpandIcon />",
 			"replace": "null"
@@ -23,6 +24,7 @@
 		{
 			"id": "unbounded-grid",
 			"check": "sizing",
+			"assertion": "fixed",
 			"file": "packages/primitives/src/styles.css",
 			"find": "grid-template: minmax(0, 1fr) / minmax(0, 1fr);",
 			"replace": "grid-template: auto / auto;"
