@@ -30,3 +30,9 @@ it("rejects stale and ambiguous mutations", () => {
 	expect(() => apply("", mutation)).toThrow();
 	expect(() => apply("text text", mutation)).toThrow();
 });
+it("retains all file selectors, including shared paths before focused ones", () => {
+	const panel = "packages/react/src/transcript-panel.tsx";
+	const reach = "packages/primitives/src/video-player/controls-reach.ts";
+	expect(plan([], { file: [reach, panel] }).features).toEqual(["player.reach", "transcript.panel"]);
+	expect(plan([], { file: ["packages/primitives/src/styles.css", panel] }).features).toHaveLength(features.length);
+});

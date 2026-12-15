@@ -9,6 +9,9 @@ export type Report = {
 	status: Status;
 	results: Result[];
 	profile?: string;
+	mutation?: string;
+	path?: string;
+	seed?: number;
 };
 export function readEvidence(id?: string): Report {
 	const latest = () =>
@@ -21,8 +24,8 @@ export function readEvidence(id?: string): Report {
 }
 export function markdown(report: Report) {
 	const { results } = report;
-	const originals = results.filter((result) => !result.mutation);
-	const edits = results.filter((result) => result.mutation);
+	const originals = results.filter((result) => report.mutation || !result.mutation);
+	const edits = report.mutation ? [] : results.filter((result) => result.mutation);
 	const caught = edits.filter((edit) => edit.status === "pass");
 	const lines = [
 		"## Evidence",
@@ -38,14 +41,22 @@ export function markdown(report: Report) {
 		);
 		lines.push(`- ${feature} — ${states.join(", ")}.${feature === "player.agent" ? " Synthetic HLS manifest." : ""}`);
 	}
-	if (edits.length)
-		lines.push(
-			`- Mutations caught **${caught.length}/${edits.length}** — ${caught.map((edit) => edit.mutation).join(", ")}.`,
-		);
+	if (edits.length) {
+		const names = caught.length ? ` — ${caught.map((edit) => edit.mutation).join(", ")}` : "";
+		lines.push(`- Mutations caught **${caught.length}/${edits.length}**${names}.`);
+	}
 	const oracle = originals.find((result) => result.check === "oracle")?.values as
 		| { seeds: number[]; runsPerSeed: number }
 		| undefined;
-	if (oracle) lines.push(`- Reach oracle seeds ${oracle.seeds.join(", ")}, ${oracle.runsPerSeed} cases per seed.`);
+	if (report.mutation || report.path) {
+		const subject = report.mutation ? `mutation ${report.mutation}` : "original";
+		const path = report.path ? `, shrink path ${report.path}` : "";
+		lines.push(`- Reach oracle replay on ${subject}, seed ${report.seed}${path}.`);
+	} else if (oracle) {
+		const campaign = originals.find((result) => result.check === "oracle");
+		const unit = campaign?.status === "pass" ? "cases" : "planned cases";
+		lines.push(`- Reach oracle seeds ${oracle.seeds.join(", ")}, ${oracle.runsPerSeed} ${unit} per seed.`);
+	}
 	const gaps = new Set<string>();
 	const grouped = new Map<string, string[]>();
 	for (const result of results) {
@@ -70,7 +81,8 @@ export function markdown(report: Report) {
 		!originals.some((result) => result.check === "sweep")
 	)
 		gaps.add("Width and root-font sweep outside this profile.");
-	if (report.profile && !edits.length) gaps.add("Mutation challenges were not requested.");
+	if (report.profile && !report.mutation && !report.path && !edits.length)
+		gaps.add("Mutation challenges were not requested.");
 	if (gaps.size) lines.push("", "### Gaps", "", ...[...gaps].map((gap) => `- ${gap}`));
 	if (!results.length) lines.push("- No checks executed.");
 	return lines.join("\n");

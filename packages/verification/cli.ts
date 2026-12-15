@@ -18,7 +18,7 @@ async function main() {
 		options: {
 			json: boolean,
 			base: string,
-			file: string,
+			file: { type: "string", multiple: true },
 			changed: boolean,
 			engine: string,
 			profile: string,
@@ -48,7 +48,14 @@ async function main() {
 		.parse(values.seed ?? randomInt(1, 2147483647));
 	if (values.path && (!values.seed || !/^\d+(:\d+)*$/.test(values.path)))
 		throw Error("A replay path requires --seed and a numeric shrink path");
+	if (values.file?.some((file) => !file.trim())) throw Error("Expected a non-empty file path");
+	if (values.base !== undefined && !values.base.trim()) throw Error("Expected a base ref");
 	if (values.base && !values.changed) throw Error("--base requires --changed");
+	if (command === "evidence") {
+		const report = readEvidence(values.run ?? values.session);
+		if (values.markdown) return { status: report.status, markdown: markdown(report) };
+		return report;
+	}
 	if (command === "cleanup") return session({ command, ...values, engine: selected[0] });
 	const { audit, describe, features, plan } = await import("./catalog");
 	if (!command || command === "capabilities")
@@ -72,11 +79,6 @@ async function main() {
 	}
 	if (command === "audit") return audit();
 	if (command === "plan") return { status: "pass", ...plan(ids, values) };
-	if (command === "evidence") {
-		const report = readEvidence(values.run ?? values.session);
-		if (values.markdown) return { status: report.status, markdown: markdown(report) };
-		return report;
-	}
 	if (["run", "challenge", "oracles"].includes(command)) {
 		const { execute } = await import("./execute");
 		const isOracle = command === "oracles";

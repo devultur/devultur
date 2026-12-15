@@ -21,7 +21,7 @@ pnpm --silent verify:media evidence --run "$run" --markdown
 
 Every command accepts `--json`. With `--silent` pnpm leaves stdout to the tool. The default is JSON except for Markdown evidence. Only `pass` exits zero. A failed assertion wins over any gap. All blocked checks or an empty run return `blocked`. A mix of passes and gaps returns `partial`.
 
-Without selectors, `run` and `challenge` cover all features. IDs and changes form a union. Without a base, `--changed` compares with HEAD. With a base it compares with the merge base. Both include staged, unstaged and new non-ignored files. Deletions and both sides of renames count. Shared or unknown paths expand to every feature. Selection is a heuristic. Review the [maps](../packages/verification/features) against the diff. Audit validates references, asset presence, unique mutation anchors and check reachability. It cannot establish the meaning of a check.
+Without selectors, `run` and `challenge` cover all features. IDs, changes and repeated `--file` arguments form a union. Without a base, `--changed` compares with HEAD. With a base it compares with the merge base. Both include staged, unstaged and new non-ignored files. Deletions and both sides of renames count. Shared or unknown paths expand to every feature. Selection is a heuristic. Review the [maps](../packages/verification/features) against the diff. Audit validates references, asset presence, unique mutation anchors and check reachability. It cannot establish the meaning of a check.
 
 The default engine is Chromium and the default profile is standard. One engine runs at a time. Each check gets a fresh context. Quick samples two phone widths. Standard covers eleven from 320 to 800 CSS pixels. Deep adds five layouts at 61 widths from 480 through 960 in 8px steps, each at 14.56, 15 and 16px root fonts. A reach challenge also runs the sweep to catch the old stack walk. Each mutation runs once on the first selected engine with a passing original. It gets a fresh Vite server and cache or a separate Vitest process and cache. The transform requires a unique match. Only the failed assertion named in the mutation’s `assertion` field counts. A different assertion or a surviving mutation fails the challenge. No source file is rewritten.
 
@@ -43,7 +43,7 @@ pnpm --silent verify:media cleanup --session "$id"
 pnpm --silent verify:media evidence --session "$id"
 ```
 
-Take a new snapshot before each action and after `staleScreen`. Choose by role and name. The snapshot also lists pointer-only parts such as `big-play`. Each new snapshot invalidates the previous revision. A source change requires a new session. Always clean up, even after a failure. Idle sessions expire after 15 minutes. The control socket is local to the session.
+Take a new snapshot before each action and after `staleScreen`. Choose by role and name. The snapshot also lists pointer-only parts such as `big-play`, including in the `frame` fixture. Blocked observations stay in session evidence. Each new snapshot invalidates the previous revision. A source change requires a new session. Always clean up, even after a failure. Idle sessions expire after 15 minutes. The control socket is local to the session.
 
 | Action | Arguments |
 | --- | --- |
@@ -65,7 +65,7 @@ pnpm --silent verify:media oracles --profile quick
 pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge
 ```
 
-[fast-check and TanStack Oracles](../packages/verification/oracles/reach.test.ts) exercise seed 42 and a second seed, with 50, 400 or 2,500 layouts per seed. The suite also runs fixed histories, calibration and determinism checks. Use the failing example's replay command to repeat its seed and shrink path. A replay with `--mutation` should fail. Preserve new reduced cases before fixing the implementation.
+[fast-check and TanStack Oracles](../packages/verification/oracles/reach.test.ts) exercise seed 42 and a second seed, with 50, 400 or 2,500 layouts per seed. The suite also runs fixed histories, calibration and determinism checks. Use the failing example's replay command to repeat its seed and shrink path. A replay with `--mutation` should fail. Its report describes the direct replay. Only a challenge compares the original and mutant and counts detections. Preserve new reduced cases before fixing the implementation.
 
 The generator uses 1/64px units. The model merges true intervals in the lowest bar's wrapper. Rails, parked drawers and separate siblings stay outside the stack. The driver rounds each DOM offset and height independently before calling the real reach observer. Root height, wrapper offset and local top each contribute at most 0.5px, giving a 1.5 CSS pixel tolerance. Border widths are integral. Generated rows touch, overlap or have a gap of at least 8px, avoiding ambiguous near-contact. The browser sweep separately checks rounding in real layouts.
 
