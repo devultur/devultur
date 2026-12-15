@@ -6,7 +6,7 @@ const turns = {
 	cropTurn: { width: 300, height: 169, x: 0, availableHeight: 400 },
 	cropTurnWide: { width: 900, height: 506, x: 0, availableHeight: 1600 },
 	cropTurnOdd: { width: 601, height: 338, x: 0, availableHeight: 800 },
-	cropRestoreFree: { width: 601, height: 640, x: 0, availableHeight: 800 },
+	cropRestoreFree: { width: 600, height: 640, x: 0, availableHeight: 800 },
 	cropTurnFree: { width: 550, height: 640, x: 25, availableHeight: 800 },
 };
 
@@ -184,7 +184,67 @@ async function cropCancelled({ open, page, verify }: Context) {
 	}
 }
 
+function minimumEdge(side: "Left" | "Right") {
+	return async ({ page, open, verify }: Context) => {
+		// At phone widths a keyboard step can cover multiple source pixels.
+		await open("cropEdges", 1100);
+		const button = page.locator(confirm);
+		const edge = page.getByRole("slider", { name: `${side} edge` });
+		const key = side === "Left" ? "ArrowRight" : "ArrowLeft";
+		const initial = "proposal:854,commit:854";
+		const cancelled = `${initial},cancelled:854`;
+		for (const phase of ["active", "cancelled"]) {
+			if (phase === "cancelled") {
+				await page.getByRole("button", { name: "Replace photo" }).click();
+				await page.waitForFunction(() => document.querySelector("img")?.naturalWidth === 1010);
+				await settle(page);
+				const disabled = await button.isDisabled();
+				verify("replacement disabled", { disabled }, disabled);
+			}
+			for (let step = 0; step < 4; step++) await edge.press(key);
+			await settle(page);
+			const { crop, events } = await page.evaluate(() => ({
+				crop: window.cropper.getCrop(),
+				events: window.cropEvents,
+			}));
+			const disabled = await button.isDisabled();
+			const atMinimum = crop?.width === 854 && crop.height === 480 && crop.x === 73 && crop.y === 60;
+			if (phase === "active") {
+				verify(
+					"minimum position",
+					{ side, crop, events, disabled },
+					atMinimum && events.join() === initial && !disabled,
+				);
+				continue;
+			}
+			verify(
+				"minimum cancellation",
+				{ side, crop, events, disabled },
+				atMinimum && events.join() === cancelled && disabled,
+			);
+		}
+		await button.evaluate((node) => (node as HTMLButtonElement).click());
+		await settle(page);
+		const exported = await page.evaluate(() => window.cropFiles.length);
+		verify("no stale export", { exported }, exported === 0);
+		await page.getByRole("slider", { name: "Right edge" }).press("ArrowRight");
+		await settle(page);
+		const events = await page.evaluate(() => window.cropEvents);
+		verify(
+			"accepted resize",
+			{ events },
+			events.join() === `${cancelled},proposal:855,commit:855` && (await button.isEnabled()),
+		);
+		await button.click();
+		await page.waitForFunction(() => window.cropFiles.length === 1);
+		const output = await outputSize(page);
+		verify("accepted edge export", output, output?.width === 855 && output.height === 481);
+	};
+}
+
 export const cropBoundsChecks = {
+	cropLeftEdge: { run: minimumEdge("Left") },
+	cropRightEdge: { run: minimumEdge("Right") },
 	cropRestoreFree: { run: turn("cropRestoreFree") },
 	cropMinimum: { run: cropMinimum },
 	cropAlternative: { run: cropAlternative },

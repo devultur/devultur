@@ -22,7 +22,8 @@
 		"cropTurnOdd",
 		"cropAlternative",
 		"cropRestoreFree",
-		"cropMinimum"
+		"cropMinimum",
+		"cropEdges"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -36,7 +37,8 @@
 		"Cancel the first and third image-load proposals and accept the second.",
 		"Replace a photo with an equal-sized and a larger one. Rotate both a wide fixed selection and a free selection.",
 		"Restore the original orientation with setCrop after a turn, then confirm. Supply an alternative crop synchronously during a cancelled replacement.",
-		"Reset a free selection to the original orientation. Replace a photo with one of the same size while increasing the minimum width."
+		"Reset a free selection to the original orientation. Replace a photo with one of the same size while increasing the minimum width.",
+		"Press each edge inward four times at the minimum width before and after cancelling a replacement. Then increase the width by one pixel and export."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -50,7 +52,8 @@
 		"Only a current, accepted selection can be confirmed. The frame pixel at (54, 48) distinguishes 3× zoom from the full image.",
 		"A cancelled replacement offers a new selection without committing or exporting the old one. Rounded heights stay within ARIA bounds and the free crop exports a 96×112 image.",
 		"A restored 640×360 selection keeps its requested origin. A nested 160×160 selection commits once and exports at the same size.",
-		"The encoded color boundary retains the requested origin. The replacement proposes, commits and exports a 655px width."
+		"The encoded color boundary retains the requested origin. The replacement proposes, commits and exports a 655px width.",
+		"An inward key keeps x=73 and width=854 without a proposal or commit. The cancelled crop remains disabled until the first real change, which exports 855×481."
 	],
 	"checks": [
 		"cropBox",
@@ -66,7 +69,9 @@
 		"cropTurnOdd",
 		"cropAlternative",
 		"cropRestoreFree",
-		"cropMinimum"
+		"cropMinimum",
+		"cropLeftEdge",
+		"cropRightEdge"
 	],
 	"mutations": [
 		{
@@ -318,6 +323,24 @@
 			"check": "cropMinimum",
 			"find": "...options,",
 			"replace": "...options, minWidth:options.aspectRatio && options.minWidth ? Math.round(options.minWidth/options.aspectRatio)*options.aspectRatio : options.minWidth,",
+			"round": 3
+		},
+		{
+			"id": "round-interactive-minimum",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropLeftEdge",
+			"assertion": "minimum position",
+			"find": "...options,",
+			"replace": "...options, minWidth:options.aspectRatio && options.minWidth ? Math.round(options.minWidth/options.aspectRatio)*options.aspectRatio : options.minWidth,",
+			"round": 3
+		},
+		{
+			"id": "reactivate-rounded-crop",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropRightEdge",
+			"assertion": "minimum cancellation",
+			"find": "...options,",
+			"replace": "...options, minWidth:cancelledSource && options.aspectRatio && options.minWidth ? Math.round(options.minWidth/options.aspectRatio)*options.aspectRatio : options.minWidth,",
 			"round": 3
 		}
 	],

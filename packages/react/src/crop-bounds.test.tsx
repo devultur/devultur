@@ -96,15 +96,16 @@ it.each([
 });
 
 it.each([
-	16 / 9,
-	undefined,
-])("applies the original minimum in the orientation requested by setCrop (ratio %s)", async (aspectRatio) => {
+	{ aspectRatio: 16 / 9, height: 601 },
+	{ aspectRatio: undefined, height: 601 },
+	{ aspectRatio: undefined, height: 600 },
+])("restores the setCrop origin at height $height and ratio $aspectRatio", async ({ aspectRatio, height }) => {
 	const controller = createImageCropperController();
 	render(<ImageCropper src="/wide.png" controller={controller} aspectRatio={aspectRatio} minWidth={640} />);
-	await load(800, 601);
+	await load(800, height);
 	fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "r" });
 	await act(settle);
-	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: 601 });
+	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: height });
 	await act(async () => {
 		controller.setCrop({ x: 100, y: 100, width: 320, height: 180, rotation: 0 });
 	});
@@ -179,4 +180,54 @@ it.each([
 	fireEvent.click(screen.getByRole("button"));
 	await act(settle);
 	expect(cropImage).toHaveBeenCalledWith("/b.png", expect.objectContaining(alternative), expect.anything());
+});
+
+it.each([
+	"Left edge",
+	"Right edge",
+])("keeps %s fixed at the minimum, including after cancelling a load", async (edge) => {
+	const controller = createImageCropperController();
+	const onCropCommit = vi.fn();
+	const props = { controller, aspectRatio: 16 / 9, minWidth: 854, onCropCommit };
+	const view = render(<ImageCropper src="/first.png" {...props} />);
+	await load(1000, 600);
+	const original = { x: 73, y: 60, width: 854, height: 480 };
+	expect(controller.getCrop()).toMatchObject(original);
+	expect(onCropCommit).toHaveBeenCalledOnce();
+	onCropCommit.mockClear();
+	async function shrink() {
+		const handle = screen.getByRole("slider", { name: edge });
+		for (let step = 0; step < 4; step++) {
+			fireEvent.keyDown(handle, { key: edge === "Left edge" ? "ArrowRight" : "ArrowLeft" });
+			await act(settle);
+		}
+		expect(controller.getCrop()).toMatchObject(original);
+		expect(onCropCommit).not.toHaveBeenCalled();
+	}
+	await shrink();
+	view.rerender(
+		<ImageCropper
+			src="/second.png"
+			{...props}
+			onCropChange={(_, details) => {
+				if (details.reason === "image-load") details.cancel();
+			}}
+		/>,
+	);
+	await load(1010, 600);
+	const confirm = screen.getByRole("button");
+	expect(confirm).toHaveProperty("disabled", true);
+	await shrink();
+	expect(confirm).toHaveProperty("disabled", true);
+	fireEvent.click(confirm);
+	expect(cropImage).not.toHaveBeenCalled();
+	// A real change still accepts a new crop for this photo.
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Right edge" }), { key: "ArrowRight" });
+	await act(settle);
+	expect(controller.getCrop()?.width).toBe(855);
+	expect(onCropCommit).toHaveBeenCalledOnce();
+	expect(confirm).toHaveProperty("disabled", false);
+	fireEvent.click(confirm);
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/second.png", expect.objectContaining({ width: 855 }), expect.anything());
 });
