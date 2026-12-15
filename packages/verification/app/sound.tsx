@@ -23,8 +23,10 @@ export function Sound({ mode }: { mode: Mode }) {
 		"soundReplacement",
 		"soundControlled",
 		"soundRootTag",
+		"soundDetachedContainer",
 		"soundSource",
 	].includes(mode);
+	const replacesPlayer = mode === "soundRoot" || mode === "soundDetachedRoot";
 	const player = window.player;
 	window.sound = { accept: setVolume, replace: () => setKey((value) => value + 1), changes, muted: muteRequests };
 	const handleVolumeChange = (level: number, details: VideoPlayerChangeDetails) => {
@@ -41,21 +43,25 @@ export function Sound({ mode }: { mode: Mode }) {
 		if (mode === "soundCancel") details.cancel();
 		if (mode === "soundRootTag") setVolume(level);
 		if (mode === "soundNative") flushSync(() => setVolume(level));
-		if (mode === "soundRoot" || mode === "soundSource") flushSync(() => setKey(1));
+		if (mode === "soundDetachedContainer") {
+			document.getElementById("app")!.remove();
+			setVolume(level);
+		}
+		if (replacesPlayer || mode === "soundSource") flushSync(() => setKey(1));
 	};
 	const handleMutedChange = (next: boolean, details: VideoPlayerChangeDetails) => {
 		changes.push(`muted:${details.source}`);
 		muteRequests.push(next);
 		if (mode === "soundEcho") player.setMuted(next);
-		if (mode === "soundRoot") setMuted(next);
+		if (replacesPlayer) setMuted(next);
 	};
-	const isMutedControlled = mode === "soundRoot" || mode === "soundNative";
+	const isMutedControlled = replacesPlayer || mode === "soundNative";
 	const videoKey = mode === "soundNative" ? volume : mode === "soundReplacement" ? key : 0;
 	return (
 		<VideoPlayer
 			controller={player}
 			metrics={false}
-			key={mode === "soundRoot" ? key : 0}
+			key={replacesPlayer ? key : 0}
 			render={mode === "soundRootTag" && volume !== 1 ? <section /> : <div />}
 			src={mode === "soundSource" && key ? "/mock.m3u8" : undefined}
 			volume={isControlled ? volume : undefined}

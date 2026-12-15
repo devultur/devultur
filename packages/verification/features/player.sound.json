@@ -17,18 +17,30 @@
 		"soundRate",
 		"soundNative",
 		"soundRoot",
+		"soundDetachedRoot",
+		"soundDetachedContainer",
 		"soundSource"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Change volume via agent, keyboard, native events and controller",
-		"Replace the video, root element, player or source during a request"
+		"Replace the video, root element, player or source during a request",
+		"Remove the host before replacing the player or during a change to the same player"
 	],
 	"observations": [
 		"Read mute, volume and speed from both the video and controller",
-		"Count mute requests and inspect input sources"
+		"Count mute requests and inspect input sources",
+		"Keep a replacement muted and unmute the temporarily detached player exactly once"
 	],
-	"checks": ["volume", "nestedVolume", "delayedVolume", "independentRate", "replaceVideo"],
+	"checks": [
+		"volume",
+		"nestedVolume",
+		"delayedVolume",
+		"independentRate",
+		"replaceVideo",
+		"detachedRoot",
+		"detachedContainer"
+	],
 	"mutations": [
 		{
 			"round": 22,
@@ -143,7 +155,7 @@
 			"id": "cascade-after-root-loss",
 			"check": "replaceVideo",
 			"assertion": "soundRoot",
-			"find": "if (hadRoot && !context.element(\"root\")) return false;",
+			"find": "if (hadRoot && !hasBoundRoot()) return false;",
 			"replace": "",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		},
@@ -154,6 +166,24 @@
 			"assertion": "soundRootTag",
 			"find": "pendingUnmute = { volume, details, src: context.options().src };",
 			"replace": "const original = context.element(\"root\"); pendingUnmute = { get volume() { return context.element(\"root\") === original ? volume : -1; }, details, src: context.options().src };",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 29,
+			"id": "ignore-detached-owner",
+			"check": "detachedRoot",
+			"assertion": "detached replacement",
+			"find": "const hadRoot = hasBoundRoot();",
+			"replace": "const hadRoot = !!context.element(\"root\");",
+			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 29,
+			"id": "drop-detached-owner",
+			"check": "detachedContainer",
+			"assertion": "detached live player",
+			"find": "if (hadRoot && !hasBoundRoot()) return false;",
+			"replace": "if (hadRoot && !context.element(\"root\")) return false;",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		}
 	],

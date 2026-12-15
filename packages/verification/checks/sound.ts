@@ -146,7 +146,33 @@ async function replace(context: Context) {
 		);
 	}
 }
+async function detached(context: Context, replacesPlayer: boolean) {
+	const { page, verify, open } = context;
+	await open(replacesPlayer ? "soundDetachedRoot" : "soundDetachedContainer");
+	const result = await page.evaluate((replace) => {
+		const host = document.getElementById("app")!;
+		const original = host.querySelector("video");
+		if (replace) host.remove();
+		try {
+			window.player.setVolume(0.4);
+			return { detached: !host.isConnected, replaced: original !== host.querySelector("video") };
+		} finally {
+			document.body.append(host);
+		}
+	}, replacesPlayer);
+	const state = await read(context);
+	verify("detached setup", result, result.detached && result.replaced === replacesPlayer);
+	if (replacesPlayer) return verify("detached replacement", state, matches(state, 0.2, true) && !state.requests.length);
+	verify(
+		"detached live player",
+		state,
+		matches(state, 0.4, false) && state.requests.length === 1 && state.requests[0] === false,
+	);
+}
+
 export const soundChecks: Record<string, Check> = {
+	detachedRoot: { run: (context) => detached(context, true) },
+	detachedContainer: { run: (context) => detached(context, false) },
 	volume: { run: volume },
 	nestedVolume: { run: nested },
 	delayedVolume: { run: delayed },
