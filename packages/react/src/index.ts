@@ -6,10 +6,16 @@ export {
 	type BakeOptions,
 	type BakeOutputFormat,
 	bakeCroppedImage,
+	type CaptionAccess,
 	type CropRect,
 	computeOutputSize,
+	createTranscriptController,
+	createUploadZoneController,
 	createVideoPlayerController,
+	defaultTranscriptLabels,
+	defaultUploadZoneLabels,
 	defaultVideoPlayerLabels,
+	fetchCaptionCues,
 	formatTime,
 	type LoadedStoryboard,
 	type LoadStoryboardOptions,
@@ -19,9 +25,20 @@ export {
 	parseStoryboardVtt,
 	type StoryboardCue,
 	storyboardCueAt,
+	type TranscriptController,
+	type TranscriptLabels,
+	type TranscriptOptions,
+	type TranscriptState,
 	type UploadFileOptions,
 	UploadHttpError,
 	type UploadProgress,
+	type UploadStatus,
+	type UploadTarget,
+	type UploadZoneController,
+	type UploadZoneLabels,
+	type UploadZoneOptions,
+	type UploadZoneState,
+	type UploadZoneUpload,
 	uploadFileWithProgress,
 	type VideoPlayerController,
 	type VideoPlayerLabels,
@@ -33,21 +50,18 @@ export { ProgressProvider, useProgressContext } from "./context";
 export type { ImageCropperProps, ImageCropperRenderProps } from "./image-cropper";
 export { ImageCropper } from "./image-cropper";
 export type { MediaUploadError, MediaUploadState } from "./media-upload-state";
+export { Transcript, type TranscriptProps } from "./parts/transcript";
+export { UploadZone, type UploadZoneProps } from "./parts/upload-zone";
 export { VideoPlayer, type VideoPlayerProps } from "./parts/video-player";
-export { TranscriptPanel, useTranscript } from "./transcript-panel";
 export type {
 	CaptionTrack,
 	ProgressContextValue,
 	ProgressProviderProps,
 	QualityLevel,
-	UploadZoneProps,
-	UploadZoneRenderProps,
 	UseProgressOptions,
 	UseProgressReturn,
 	VideoPlayerError,
 } from "./types";
-export { UploadZone } from "./upload-zone";
 export { useCourseProgress } from "./use-course-progress";
 export { useProgress } from "./use-progress";
-export { useUpload } from "./use-upload";
 export { useVideoProcessing } from "./use-video-processing";

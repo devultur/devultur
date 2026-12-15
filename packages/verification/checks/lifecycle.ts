@@ -45,7 +45,7 @@ async function framedPanel({ open, page, verify }: Context) {
 	await open("frameTranscript");
 	const overflow = await page
 		.frameLocator("iframe")
-		.locator("[data-dvltr-transcript]")
+		.locator("[data-slot=transcript]")
 		.evaluate((element) => getComputedStyle(element).overflowY);
 	verify("panel document", overflow, overflow === "auto");
 	await page.waitForTimeout(800);

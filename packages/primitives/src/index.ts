@@ -51,6 +51,7 @@ export {
 	type UploadZoneUpload,
 	uploadZone,
 } from "./upload-zone/upload-zone";
+export { type CaptionAccess, fetchCaptionCues } from "./video-player/captions";
 export { type AttachedMetrics, attachPlaybackMetrics, type PlaybackMetricsOptions } from "./video-player/metrics";
 export { type LoadedStoryboard, type LoadStoryboardOptions, loadStoryboard } from "./video-player/storyboard-loader";
 export {

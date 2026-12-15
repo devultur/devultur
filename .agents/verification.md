@@ -30,6 +30,7 @@ pnpm --silent verify:media plan --file packages/primitives/src/video-player/cont
 pnpm --silent verify:media audit
 pnpm --silent verify:media run player.layout player.focus --engine chromium,firefox
 pnpm --silent verify:media challenge player.reach
+pnpm --silent verify:media challenge transcript.panel upload.zone --engine chromium,firefox,webkit
 pnpm --silent verify:media run --profile deep --engine chromium,firefox,webkit --challenge
 pnpm --silent verify:media evidence --run "$run" --markdown
 ```
@@ -45,6 +46,8 @@ The Vite app resolves package imports to source. It binds only to loopback on po
 In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Both before and after metadata loads, its center must match the player center and its visible 64px circle must intercept part of the seek bar. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. It checks the opacity of the play button and its ancestors. Once metadata loads, a positive duration must enable the slider. A 75% seek in the default, nested and split layouts must put both the video and the controller within half a slider step of the target.
 
 ## Explore
+
+The transcript fixtures load synthetic WebVTT cues with `fetchCaptionCues`. The panel follows line 42 and the keyboard check selects line 43, seeking to 42 seconds. The `uploads` fixture sends only synthetic files to a loopback PUT endpoint that discards the bytes. Its browser check verifies the selected names, the rejected file, the PUT paths and both completion keys.
 
 ```sh
 pnpm --silent verify:media doctor

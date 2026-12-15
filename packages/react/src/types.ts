@@ -12,43 +12,6 @@ export interface MediaRouterLike {
 }
 
 /**
- * Props for the {@link UploadZone} component.
- */
-export interface UploadZoneProps {
-	/** Resolves the presigned upload URL and object key for the selected file. */
-	onUploadUrl: (file: File) => Promise<{ url: string; key: string }>;
-	/** Called once the upload finishes successfully with the stored key and file. Optional. */
-	onComplete?: (result: { key: string; file: File }) => void;
-	/** Called with the upload progress percentage (0-100) as it advances. Optional. */
-	onProgress?: (percent: number) => void;
-	/** Called when validation or the upload itself fails. Optional. */
-	onError?: (error: Error) => void;
-	/** Allowed MIME type patterns; files whose type does not match are rejected. Optional. */
-	accept?: string[];
-	/** Maximum file size in bytes; larger files are rejected. Optional. */
-	maxSize?: number;
-	/** Arbitrary metadata to associate with the upload. Optional. */
-	metadata?: Record<string, string>;
-	/** Disables interaction and drag-and-drop when true. Optional, defaults to `false`. */
-	disabled?: boolean;
-	/** Custom UI, or a render function receiving the current {@link UploadZoneRenderProps}. Optional. */
-	children?: React.ReactNode | ((state: UploadZoneRenderProps) => React.ReactNode);
-}
-
-/**
- * State and prop getters passed to a {@link UploadZoneProps} render function.
- */
-export interface UploadZoneRenderProps {
-	getRootProps: () => Record<string, unknown>;
-	getInputProps: () => Record<string, unknown>;
-	isDragging: boolean;
-	isUploading: boolean;
-	progress: number;
-	file: File | null;
-	error: Error | null;
-}
-
-/**
  * Options for the {@link useProgress} hook.
  */
 export interface UseProgressOptions {

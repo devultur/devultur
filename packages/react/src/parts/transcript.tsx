@@ -12,7 +12,7 @@ import {
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 
 // The transcript's options win over the <div>'s props of the same name.
-type TranscriptProps = TranscriptOptions & Omit<PartProps<"div", TranscriptState>, keyof TranscriptOptions>;
+export type TranscriptProps = TranscriptOptions & Omit<PartProps<"div", TranscriptState>, keyof TranscriptOptions>;
 
 const everyLine = ({ cues }: TranscriptState) =>
 	cues.map((_cue, index) => (
@@ -56,9 +56,11 @@ function TranscriptCue({ value, children, ...props }: TranscriptCueProps) {
 }
 
 export {
+	type CaptionAccess,
 	createTranscriptController,
 	defaultTranscriptLabels,
 	FOLLOW_PAUSE_MS,
+	fetchCaptionCues,
 	type TranscriptController,
 	type TranscriptCueState,
 	type TranscriptLabels,

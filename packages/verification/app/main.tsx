@@ -3,7 +3,7 @@ import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { createVideoPlayerController, TranscriptPanel, VideoPlayer } from "@devultur/react";
+import { createVideoPlayerController, VideoPlayer } from "@devultur/react";
 import { createAgent } from "@devultur/react/agent";
 import {
 	VideoPlayerControls,
@@ -16,6 +16,7 @@ import {
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";
+import { Panel, Uploads } from "./media";
 import * as positioning from "./positioning";
 import * as rows from "./rows";
 import { Sound } from "./sound";
@@ -92,19 +93,8 @@ function App() {
 	);
 	window.replaceSource = () => setSource("/classic.webm");
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
-	if (fixture === "transcript" || fixture === "frameTranscript")
-		return (
-			<>
-				<TranscriptPanel
-					captions={[{ locale: "en", label: "English", src: "/transcript.vtt" }]}
-					locale="en"
-					currentTime={41}
-					className="panel"
-				/>
-				<style>{".panel{height:160px}"}</style>
-				<div style={{ height: 1200 }} />
-			</>
-		);
+	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
+	if (fixture === "uploads") return <Uploads />;
 	return (
 		<VideoPlayer
 			src={src}

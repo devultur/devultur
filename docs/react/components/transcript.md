@@ -1,0 +1,48 @@
+# Transcript
+
+`Transcript` displays a video's captions as selectable lines. Import the shared styles once at the top of your global CSS.
+
+```css
+@import "@devultur/react/styles.css";
+```
+
+## Follow a player
+
+Give both components the same stable controller. The player loads the captions with its credentials and shares the cues and playback time. Selecting a line seeks the player.
+
+```tsx
+import { useState } from "react";
+import { type CaptionTrack, createVideoPlayerController, Transcript, VideoPlayer } from "@devultur/react";
+
+type LessonProps = { playlist: string; tracks: CaptionTrack[]; viewerToken?: string };
+
+export function Lesson({ playlist, tracks, viewerToken }: LessonProps) {
+  const [player] = useState(() => createVideoPlayerController());
+  return (
+    <>
+      <VideoPlayer src={playlist} captions={tracks} token={viewerToken} controller={player} />
+      <Transcript player={player} locale="es-CO" style={{ maxHeight: 320 }} />
+    </>
+  );
+}
+```
+
+Omit `locale` to follow the selected caption track. If captions are off, the transcript uses the last selected track or the first available track. Give the panel a height limit so the active line can scroll into view. Use the arrow keys to move between lines and Enter to seek.
+
+## Supply your own cues
+
+Without a player, pass `cues`, `currentTime` in seconds and `onSeek`. Load WebVTT in your data loader with `await fetchCaptionCues(track)` from `@devultur/react` or `@devultur/primitives`. The helper rejects failed HTTP requests. Only supply its optional second argument, `{ token, sessionSecret }`, for a trusted track URL.
+
+```tsx
+import { Transcript, type VttCue } from "@devultur/react";
+
+export function Lines({ cues, time, seek }: { cues: VttCue[]; time: number; seek: (seconds: number) => void }) {
+  return <Transcript cues={cues} currentTime={time} onSeek={seek} style={{ height: 240 }} />;
+}
+```
+
+## Migrate from TranscriptPanel
+
+Replace `TranscriptPanel` with `Transcript`. Move `captions`, `token` and `sessionSecret` to the player and pass its controller as `player`. For custom rendering, replace `useTranscript` with a function as children. It receives `{ cues, active, locale, isLoading }`, where `active` is the former `activeCueIndex`.
+
+The root is a listbox. Style `[data-slot="transcript"]` and `[data-slot="transcript-cue"][data-active]`. See [Transcript parts](../../guides/video-player-parts.md#show-a-transcript) for custom lines and localized labels.
