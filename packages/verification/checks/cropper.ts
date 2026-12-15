@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { settle } from "../server";
 import { directory } from "../workspace";
 import type { Context } from "./context";
+import { cropBoundsChecks } from "./crop-bounds";
 
 const selection = '[data-slot="image-cropper-selection"]';
 const handles = '[data-slot="image-cropper-handle"]';
@@ -136,39 +137,6 @@ async function cropReject({ page, open, verify }: Context) {
 	verify("undersized source", { events }, events.join() === "too_small");
 }
 
-async function cropTurn({ page, open, verify }: Context) {
-	await open("cropTurn");
-	await page.locator(selection).press("r");
-	await settle(page);
-	const crop = await page.evaluate(() => window.cropper.getCrop());
-	verify(
-		"rotated selection",
-		crop,
-		crop?.rotation === 90 &&
-			crop.width === 300 &&
-			crop.height === 169 &&
-			crop.x === 0 &&
-			crop.y >= 0 &&
-			crop.y + crop.height <= 400,
-	);
-	const limits = await page.getByRole("slider").evaluateAll((sliders) =>
-		sliders.map((element) => ({
-			min: Number(element.getAttribute("aria-valuemin")),
-			now: Number(element.getAttribute("aria-valuenow")),
-			max: Number(element.getAttribute("aria-valuemax")),
-		})),
-	);
-	verify(
-		"reachable handles",
-		limits,
-		limits.length === 9 && limits.every(({ min, now, max }) => min <= now && now <= max),
-	);
-	await page.locator(confirm).click();
-	await settle(page);
-	const events = await page.evaluate(() => window.cropEvents);
-	verify("turned minimum", { events }, events.join() === "too_small");
-}
-
 async function cropControlled({ page, open, verify }: Context) {
 	await open("cropControlled");
 	await page.locator(confirm).click();
@@ -261,28 +229,9 @@ async function cropInitial(context: Context) {
 	await bakedFile(context, "initial");
 }
 
-async function cropCancelled({ open, page, verify }: Context) {
-	await open("cropCancelled");
-	const button = page.locator(confirm);
-	const initial = await button.isDisabled();
-	verify("cancel initial", { initial }, initial);
-	await page.getByRole("button", { name: "Next photo" }).click();
-	await page.waitForFunction(() => window.cropEvents.length >= 2);
-	await settle(page);
-	const enabled = await button.isEnabled();
-	verify("accept replacement", { enabled }, enabled);
-	await page.getByRole("button", { name: "Next photo" }).click();
-	await page.waitForFunction(() => window.cropEvents.length >= 3);
-	await settle(page);
-	const disabled = await button.isDisabled();
-	const events = await page.evaluate(() => window.cropEvents);
-	verify("cancel replacement", { disabled, events }, disabled && events.join() === "cancelled,accepted,cancelled");
-}
-
 export const cropperChecks = {
 	cropInitial: { run: cropInitial },
-	cropCancelled: { run: cropCancelled },
-	cropTurn: { run: cropTurn },
+	...cropBoundsChecks,
 	cropControlled: { run: cropControlled },
 	cropUpload: { run: cropUpload },
 	cropBox: { run: cropBox },

@@ -33,7 +33,9 @@ limit is 10×. Set `maxZoom` to choose a different limit.
 
 Pass `defaultCrop` for an initial selection in image pixels or `crop` to control it. A file and a Blob
 use the same coordinates as a URL. If you call `details.cancel()` in `onCropChange` during `image-load`,
-confirmation stays disabled until a selection is accepted for that photo.
+the cancelled selection does not trigger `onCropCommit` and confirmation stays disabled until a selection
+is accepted for that photo. Replacing an image offers a fresh initial selection even if its coordinates
+match the previous one.
 
 `minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
 `onReject("too_small")`. This also applies after a quarter turn or when a controlled crop extends past the
