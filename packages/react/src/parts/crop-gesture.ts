@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { startTransition, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
 	ImageCrop,
 	ImageCropperCropChangeDetails,
@@ -9,8 +9,14 @@ import type {
 type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
 type InterruptedDrag = {
-	preview?: Required<ImageCrop>;
-	finish: (event: PointerEvent, commit: Commit, preview?: Required<ImageCrop>) => void;
+	controlled: boolean;
+	finish: (event: PointerEvent, commit: Commit) => void;
+};
+type Release = {
+	instance: Instance;
+	event: PointerEvent;
+	gesture: InterruptedDrag;
+	moves: Map<string, PointerEvent>;
 };
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
 	crop: Required<ImageCrop> | null;
@@ -67,23 +73,18 @@ function pressFeature(
 }
 
 // Several pointer positions can clamp to one rectangle, so the SDK may skip
-// the final move. Retain it until the synchronous commit for this gesture.
+// the final move. Retain it until the commit for this gesture.
 function trackMoves(
 	instance: Instance,
 	{ lastMoves, pointer, afterKey }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer" | "afterKey">,
-	commit: Commit,
+	finish: (release: Release) => void,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
 	const moves = new Map<string, PointerEvent>();
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
-	let previewAtRelease: InterruptedDrag["preview"];
-	let renderedAtRelease: Required<ImageCrop> | null = null;
 	function handleRelease(event: PointerEvent) {
-		if (pointer.current.get(event.pointerType)?.pointerId !== event.pointerId) return;
-		release = event;
-		previewAtRelease = afterKey.current?.preview;
-		renderedAtRelease = instance.get().crop;
+		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;
 	}
 	function track(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);
@@ -96,13 +97,8 @@ function trackMoves(
 		const interrupted = afterKey.current;
 		afterKey.current = null;
 		if (release && interrupted && !instance.get().dragging) {
-			// React may render a replacement during pointerup. Prefer the live crop
-			// unless the SDK flushed a new proposal that still awaits its render.
-			const rendered = instance.get().crop;
-			const flushed = interrupted.preview !== previewAtRelease;
-			const updated = previewAtRelease || rendered !== renderedAtRelease;
-			const finalCrop = !flushed && updated ? rendered : interrupted.preview;
-			interrupted.finish(release, commit, finalCrop ?? undefined);
+			finish({ instance, event: release, gesture: interrupted, moves });
+			return;
 		}
 		queueMicrotask(() => moves.clear());
 	};
@@ -114,22 +110,35 @@ export function useDragTracking(
 	onCommit: Commit,
 ) {
 	const latest = useRef(onCommit);
+	const [pending, setPending] = useState<Release>();
 	useLayoutEffect(() => {
 		latest.current = onCommit;
-	});
+		if (!pending) return;
+		setPending(undefined);
+		if (pending.instance !== instance || pending.moves !== lastMoves.current || instance.get().dragging) return;
+		pending.gesture.finish(pending.event, onCommit);
+		pending.moves.clear();
+	}, [instance, lastMoves, onCommit, pending]);
 	const feature = useMemo(() => pressFeature(instance, pointer), [instance, pointer]);
 	useLayoutEffect(() => {
 		instance.use(feature);
+		function finishRelease(release: Release) {
+			if (release.gesture.controlled) {
+				// Let React apply the owner's pending crop updates first. The SDK
+				// receives those props in usePrimitive's earlier layout effect.
+				startTransition(() => setPending(release));
+				return;
+			}
+			release.gesture.finish(release.event, latest.current);
+			release.moves.clear();
+		}
 		let active = false;
 		let stop: (() => void) | undefined;
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
 			if (dragging && !active) {
 				dragStart.current = crop;
-				if (dragging !== "pan")
-					stop = trackMoves(instance, { pointer, lastMoves, afterKey }, (crop, details) =>
-						latest.current(crop, details),
-					);
+				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves, afterKey }, finishRelease);
 			}
 			const ended = !dragging && active;
 			active = dragging !== null;
