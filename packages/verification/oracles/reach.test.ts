@@ -1,4 +1,5 @@
 import { oracleProperty, pass, violation } from "@tanstack/oracles";
+import fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { drive } from "./driver";
 import { expected, type Layout, layout } from "./layout";
@@ -52,6 +53,10 @@ it("reserves all 95px for every registration order of the reduced stack", () => 
 });
 
 const id = "player.reach";
+// A multi-segment path selects a suffix of the last shrink stream. Stop at the requested
+// history so a passing replay doesn't continue through its siblings. Each index is zero-based.
+const steps = process.env.ORACLE_PROPERTY === id ? process.env.ORACLE_PATH?.split(":").slice(1) : undefined;
+const replayLimit = steps?.reduce((count, index) => count + Number(index) + 1, 0);
 oracleProperty({
 	id,
 	law: {
@@ -60,7 +65,7 @@ oracleProperty({
 		limits: "One positioned wrapper with integral border. True gaps are zero, overlaps or at least 8px. No transforms.",
 	},
 	histories: {
-		arbitrary: layout,
+		arbitrary: replayLimit ? fc.limitShrink(layout, replayLimit) : layout,
 		fixedSeeds: [42],
 		runs: budgets[process.env.MEDIA_PROFILE as keyof typeof budgets] ?? budgets.quick,
 		fixed: [

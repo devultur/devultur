@@ -48,7 +48,7 @@ async function main() {
 		.min(-2147483648)
 		.max(2147483647)
 		.parse(values.seed ?? randomInt(1, 2147483647));
-	if (values.path && (!values.seed || !/^\d+(:\d+)*$/.test(values.path)))
+	if (values.path !== undefined && (!values.seed || !/^\d+(:\d+)*$/.test(values.path)))
 		throw Error("A replay path requires --seed and a numeric shrink path");
 	if (values.file?.some((file) => !file.trim())) throw Error("Expected a non-empty file path");
 	if (values.base !== undefined && !values.base.trim()) throw Error("Expected a base ref");

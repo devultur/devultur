@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { cleanup } from "../cleanup";
 import type { Mutation } from "../mutation";
 import { directory, message, type Profile, type Result } from "../workspace";
@@ -28,6 +29,21 @@ function witness(text: string, profile: Profile, mutation?: Mutation) {
 }
 const base = { feature: "player.reach", check: "oracle", engine: "vitest" as const };
 
+function replayCount(file: string, seed: number, path: string, failed: boolean) {
+	if (!existsSync(file)) return 0;
+	const lines = readFileSync(file, "utf8").trim().split("\n");
+	if (lines.length !== 1 || !lines[0]) return 0;
+	const witness = z.object({
+		property: z.literal(base.feature),
+		file: z.literal(join(directory, "oracles/reach.test.ts")),
+		seed: z.literal(seed),
+		path: z.literal(path),
+		numRuns: z.literal(1),
+		failed: z.literal(failed),
+	});
+	return witness.safeParse(JSON.parse(lines[0])).success ? 1 : 0;
+}
+
 export async function oracle(campaign: Campaign, mutation?: Mutation): Promise<[Result, ...Result[]]> {
 	const issues: Result[] = [];
 	let cacheDir: string | undefined;
@@ -53,6 +69,7 @@ export async function oracle(campaign: Campaign, mutation?: Mutation): Promise<[
 function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation): Result {
 	const { profile, seed, path } = campaign;
 	const output = join(cacheDir, "result.json");
+	const replayFile = join(cacheDir, "replay.jsonl");
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([name]) => !name.startsWith("ORACLE_") && !name.startsWith("MEDIA_")),
 	);
@@ -78,7 +95,14 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 			MEDIA_EDIT: JSON.stringify(mutation),
 			MEDIA_PROFILE: profile,
 			ORACLE_SEED: String(seed),
-			...(path ? { ORACLE_PATH: path, ORACLE_PROPERTY: "player.reach", ORACLE_UNIT: "random seed: generated" } : {}),
+			...(path
+				? {
+						ORACLE_PATH: path,
+						ORACLE_PROPERTY: base.feature,
+						ORACLE_UNIT: "random seed: generated",
+						ORACLE_REPLAY_WITNESS: replayFile,
+					}
+				: {}),
 		},
 	});
 	if (!existsSync(output)) return { ...base, status: "blocked", reason: run.error?.message ?? "Missing Vitest report" };
@@ -91,11 +115,13 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 	const measurements = /^- ([\d.-]+)\n\+ ([\d.-]+)$/m.exec(run.stdout + run.stderr);
 	const values = {
 		seeds: mutation || path ? [seed] : [42, seed],
-		runsPerSeed: budgets[profile],
+		runsPerSeed: path ? replayCount(replayFile, seed, path, failed.length > 0) : budgets[profile],
 		passed: passed.length,
 		...(measurements ? { expected: Number(measurements[1]), actual: Number(measurements[2]) } : {}),
 		example,
 	};
+	if (path && values.runsPerSeed !== 1)
+		return { ...base, status: "blocked", reason: "Replay did not confirm exactly one matching history", values };
 	if (failed.length) {
 		const isViolation =
 			run.status === 1 &&
