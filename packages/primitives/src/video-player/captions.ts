@@ -8,10 +8,11 @@ export interface CaptionAccess {
 	sessionSecret?: string;
 }
 
-/** Loads and parses a track's WebVTT. The token goes in the URL (`?token=`), like the delivery route takes it. */
-export async function fetchCaptionCues(track: CaptionTrack, access: CaptionAccess): Promise<VttCue[]> {
-	const separator = track.src.includes("?") ? "&" : "?";
-	const url = access.token ? `${track.src}${separator}token=${encodeURIComponent(access.token)}` : track.src;
+/** Loads a WebVTT track. Only supply credentials for a track URL you trust. */
+export async function fetchCaptionCues(track: CaptionTrack, access: CaptionAccess = {}): Promise<VttCue[]> {
+	const [src] = track.src.split("#", 1);
+	const separator = src.includes("?") ? "&" : "?";
+	const url = access.token ? `${src}${separator}token=${encodeURIComponent(access.token)}` : src;
 	const headers = access.sessionSecret ? { [SESSION_HEADER]: access.sessionSecret } : undefined;
 	const response = await fetch(url, { headers });
 	if (!response.ok) throw new Error(`Captions ${track.locale} failed to load: HTTP ${response.status}`);

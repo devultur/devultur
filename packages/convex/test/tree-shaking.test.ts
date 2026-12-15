@@ -140,7 +140,7 @@ describe("tree-shaking @devultur/react", () => {
 		expect(code).toMatch(/function VideoPlayer\b/);
 		expect(code).toMatch(/import\("hls\.js"\)/);
 		// The root's own components are built into its entry, so the code says whether they came along.
-		expect(code).not.toMatch(/function (UploadZone|ImageCropper|TranscriptPanel)\d*\(/);
+		expect(code).not.toMatch(/function (UploadZone|ImageCropper|Transcript)\d*\(/);
 		expect(inputs.filter((input) => /react-easy-crop|image-cropper|upload-zone/.test(input))).toEqual([]);
 		// Unminified and gzipped: about 143 kB, most of it ui-sdk's slider, menus and popups (91 kB minified).
 		expect(gzipBytes).toBeLessThan(160_000);
@@ -156,6 +156,19 @@ describe("tree-shaking @devultur/react", () => {
 
 		// A second copy would be renamed, like `VideoPlayer2`.
 		expect(code.match(/function VideoPlayer\d*\(/g)).toHaveLength(1);
+	});
+
+	it("shares transcript and upload roots across both entry points without the player", async () => {
+		const { code, inputs } = await bundleApp(
+			`import { Transcript, UploadZone, fetchCaptionCues } from "@devultur/react";
+			import { Transcript as Lines, TranscriptCue } from "@devultur/react/transcript";
+			import { UploadZone as Zone, UploadZoneList } from "@devultur/react/upload-zone";
+			console.log(Transcript, Lines, TranscriptCue, UploadZone, Zone, UploadZoneList, fetchCaptionCues);`,
+		);
+		expect(code.match(/function Transcript\d*\(/g)).toHaveLength(1);
+		expect(code.match(/function UploadZone\d*\(/g)).toHaveLength(1);
+		expect(code).not.toMatch(/function VideoPlayer\d*\(/);
+		expect(inputs.filter((input) => /hls\.js|react-easy-crop/.test(input))).toEqual([]);
 	});
 });
 

@@ -22,6 +22,7 @@ export const soundFixtures = {
 };
 
 export const fixtures = {
+	uploads: "Pick synthetic files and check upload validation and completion against a local PUT endpoint.",
 	shadow: "Player mounted inside a shadow root.",
 	frameTranscript: "Transcript panel in a separate document.",
 	frameClock: "A framed playback session with a local manifest and a simulated clock.",

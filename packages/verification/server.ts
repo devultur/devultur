@@ -79,7 +79,12 @@ export async function serve(mutation?: Mutation) {
 			{
 				name: "synthetic-media",
 				configureServer(server) {
-					server.middlewares.use((request, _response, next) => {
+					server.middlewares.use((request, response, next) => {
+						if (request.method === "PUT" && request.url?.startsWith("/test-upload/")) {
+							request.resume();
+							response.writeHead(204).end();
+							return;
+						}
 						if (request.url === "/v1/media/wide.webm") request.url = "/wide.webm";
 						next();
 					});
@@ -128,8 +133,13 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
+	if (fixture === "uploads") {
+		await page.locator('[data-slot="upload-zone"]').waitFor();
+		return;
+	}
 	if (fixture === "transcript" || fixture === "frameTranscript") {
-		await fixtureScope(page, fixture).locator("[data-dvltr-transcript-cue][data-active]").waitFor();
+		await fixtureScope(page, fixture).locator("[data-slot=transcript-cue][data-active]").waitFor();
+		await settle(page);
 		return;
 	}
 	const target = fixtureScope(page, fixture);

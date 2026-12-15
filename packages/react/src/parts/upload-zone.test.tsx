@@ -95,6 +95,21 @@ afterEach(() => {
 });
 
 describe("UploadZone", () => {
+	it.each([
+		["image/svg+xml", "icon.svg", "image/svg+xml"],
+		[".jpg", "PHOTO.JPG", ""],
+		[" IMAGE/* ", "cover.png", "image/png"],
+		["*/*", "no-type", ""],
+		["*", "archive.bin", "application/octet-stream"],
+	])("accepts %s using file input rules", async (accept, name, type) => {
+		const onReject = vi.fn();
+		render(<UploadZone getUploadUrl={getUploadUrl} accept={[accept]} onReject={onReject} />);
+		const file = fileNamed(name, type);
+		await choose(file);
+		expect(onReject).not.toHaveBeenCalled();
+		expect(DrivenXhr.sent[0]?.body).toBe(file);
+	});
+
 	it("uploads a file chosen in the picker, shows its progress, and reports it stored", async () => {
 		const onComplete = vi.fn();
 		render(<UploadZone getUploadUrl={getUploadUrl} onComplete={onComplete} />);

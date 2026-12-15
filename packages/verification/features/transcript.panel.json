@@ -1,15 +1,22 @@
 {
 	"id": "transcript.panel",
 	"sources": [
-		"packages/react/src/transcript-panel.tsx",
-		"packages/react/src/use-vtt-fetch.ts",
+		"packages/react/src/parts/transcript.tsx",
+		"packages/primitives/src/transcript/*.ts",
+		"packages/primitives/src/video-player/captions.ts",
+		"packages/primitives/src/styles.css",
 		"packages/primitives/src/vtt-parser.ts"
 	],
 	"fixtures": ["transcript", "frameTranscript"],
 	"engines": ["chromium", "firefox", "webkit"],
-	"actions": ["Open the 160px panel at 41 seconds", "Render the panel inside an iframe"],
+	"actions": [
+		"Open the 160px panel at 41 seconds",
+		"Move down one line and press Enter",
+		"Render the panel inside an iframe"
+	],
 	"observations": [
-		"Line 42 active, opacity 1 versus 0.6, panel scrolls without page scroll",
+		"Line 42 selected and visible with a distinct border, panel scrolls without page scroll",
+		"Line 43 is selected and the app receives its start time of 42 seconds",
 		"The inner document gives the panel vertical scrolling",
 		"Session panel-scroll reads the panel and page in the correct document"
 	],
@@ -19,20 +26,27 @@
 			"id": "no-panel-scroll",
 			"check": "panel",
 			"assertion": "active line",
-			"file": "packages/react/src/transcript-panel.tsx",
-			"find": "overflow-y: auto;",
-			"replace": "overflow-y: visible;"
+			"file": "packages/primitives/src/transcript/scroll.ts",
+			"find": "if (Date.now() >= heldUntil) reveal(root, behavior);",
+			"replace": "return;"
 		},
 		{
-			"id": "outer-panel-style",
+			"id": "seek-to-line-end",
+			"check": "panel",
+			"assertion": "keyboard seek",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "onSeek?.(cue.start);",
+			"replace": "onSeek?.(cue.end);"
+		},
+		{
+			"id": "missing-panel-overflow",
 			"check": "framedPanel",
 			"assertion": "panel document",
-			"file": "packages/react/src/transcript-panel.tsx",
-			"find": "panelRef.current?.ownerDocument",
-			"replace": "document",
-			"round": 22
+			"file": "packages/primitives/src/styles.css",
+			"find": "overflow-y: auto;\n\t\toverscroll-behavior: contain;",
+			"replace": "overflow-y: visible;\n\t\toverscroll-behavior: contain;"
 		}
 	],
-	"limits": ["Root panel only."],
-	"manual": ["Update the fixture and selectors when replacing the root panel."]
+	"limits": ["Standalone WebVTT cues with the package stylesheet."],
+	"manual": ["Check focus and selected-line contrast in forced colors."]
 }

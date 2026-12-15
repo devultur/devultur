@@ -4,18 +4,21 @@ import { type Check, type Context, near } from "./context";
 
 async function panel({ page, open, verify }: Context) {
 	await open("transcript");
-	await page.waitForTimeout(800);
 	const values = await page.evaluate(() => {
-		const box = document.querySelector("[data-dvltr-transcript]")!;
+		const box = document.querySelector("[data-slot=transcript]")!;
 		const active = box.querySelector("[data-active]")!;
-		const cue = getComputedStyle(box.querySelector("[data-dvltr-transcript-cue]:not([data-active])")!);
+		const cue = getComputedStyle(box.querySelector("[data-slot=transcript-cue]:not([data-active])")!);
+		const bounds = box.getBoundingClientRect();
+		const line = active.getBoundingClientRect();
 		return {
 			text: active.textContent,
 			overflow: getComputedStyle(box).overflowY,
 			page: scrollY,
 			scroll: box.scrollTop,
-			active: getComputedStyle(active).opacity,
-			inactive: cue.opacity,
+			visible: line.top >= bounds.top && line.bottom <= bounds.bottom,
+			active: getComputedStyle(active).borderInlineStartColor,
+			inactive: cue.borderInlineStartColor,
+			selected: active.getAttribute("aria-selected"),
 			display: cue.display,
 		};
 	});
@@ -25,13 +28,26 @@ async function panel({ page, open, verify }: Context) {
 		values.overflow === "auto" &&
 			values.page === 0 &&
 			values.scroll > 0 &&
-			values.active === "1" &&
-			values.inactive === "0.6" &&
-			values.display === "flex" &&
+			values.active !== values.inactive &&
+			values.visible &&
+			values.selected === "true" &&
+			values.display === "grid" &&
 			!!values.text?.includes("Line 42"),
 	);
 	const observed = await observe(page, "transcript", "panel-scroll");
 	verify("panel scroll", observed.values, observed.status === "pass");
+	const list = page.getByRole("listbox", { name: "Transcript" });
+	await list.getByRole("option", { selected: true }).focus();
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("Enter");
+	await settle(page);
+	const chosen = await list.getByRole("option", { selected: true }).allTextContents();
+	const seconds = await page.locator("output").textContent();
+	verify(
+		"keyboard seek",
+		{ chosen, seconds },
+		chosen.length === 1 && chosen[0]?.includes("Line 43") && seconds === "42",
+	);
 }
 async function agent({ open, page, verify }: Context) {
 	await open("agent");
