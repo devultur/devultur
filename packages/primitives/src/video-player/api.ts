@@ -278,9 +278,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				return () => {
 					ownerDocument.removeEventListener("fullscreenchange", handleFullscreenChange);
 					detachReach();
-					if (root !== element) return;
-					settings.detachRoot();
-					root = null;
+					if (root === element) root = null;
 				};
 			},
 			attachControls: reach.attachControls,

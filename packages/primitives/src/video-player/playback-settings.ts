@@ -172,6 +172,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (parent) parent.isSuperseded = true;
 		cancelUnmute();
 		const isSame = store.get()[key] === value;
+		const hadRoot = !!context.element("root");
 		// A callback can cap a keyboard request by calling setVolume again without the original event.
 		const shouldKeepMuted =
 			parent?.shouldKeepMuted ||
@@ -180,6 +181,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		activeRequest = request;
 		try {
 			const isAccepted = change<"volume" | "muted">(key, value, details);
+			// A synchronous render can rebind the root tag. Only a player that lost its root must stop here.
+			if (hadRoot && !context.element("root")) return false;
 			return !request.isSuperseded && !shouldKeepMuted && (isAccepted || (isSame && !parent));
 		} finally {
 			activeRequest = parent;
@@ -193,19 +196,14 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (!muted && store.get().volume === 0) requestSound("volume", audibleVolume, details);
 	};
 
-	// React detaches the root before the SDK destroys the instance. Stop cascades immediately.
-	const detachRoot = () => {
+	context.onDestroy(() => {
 		if (activeRequest) activeRequest.isSuperseded = true;
 		cancelUnmute();
-	};
-	context.onDestroy(() => {
-		detachRoot();
 		unsubscribe();
 		clearSettleTimers();
 	});
 
 	return {
-		detachRoot,
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
 			const details = detailsOf(options);
 			if (!requestSound("volume", volume, details)) return;

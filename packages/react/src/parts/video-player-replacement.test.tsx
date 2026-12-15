@@ -14,6 +14,35 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("keeps a pending unmute when render changes the root tag of the same player", async () => {
+	const controller = createVideoPlayerController();
+	const onMutedChange = vi.fn();
+	function Page() {
+		const [volume, setVolume] = useState(1);
+		return (
+			<VideoPlayer
+				src={SRC}
+				render={volume === 1 ? <div /> : <section />}
+				controller={controller}
+				defaultMuted
+				volume={volume}
+				onVolumeChange={setVolume}
+				onMutedChange={onMutedChange}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+		);
+	}
+	const { container } = render(<Page />);
+	await act(settle);
+	act(() => controller.setVolume(0.4));
+	await act(settle);
+	const video = videoIn(container);
+	expect(video.closest("section")).toBeTruthy();
+	expect([video.volume, video.muted]).toEqual([0.4, false]);
+	expect(onMutedChange).toHaveBeenCalledExactlyOnceWith(false, expect.anything());
+});
+
 it.each([
 	"volume",
 	"playbackRate",
