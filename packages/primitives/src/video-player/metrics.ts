@@ -86,35 +86,48 @@ export function attachPlaybackMetrics(
 	const handleVisibilityChange = () => {
 		if (ownerDocument.visibilityState === "hidden") session.flush();
 	};
-	const handlePageHide = () => session.flush();
+	const handlePageHide = (event: PageTransitionEvent) => {
+		if (!event.persisted) return detach();
+		// A cached page may return to the same view. Time in the cache isn't playback.
+		collector.handlePause(now());
+		session.flush();
+	};
+	const handlePageShow = (event: PageTransitionEvent) => {
+		if (event.persisted && !video.paused && !video.ended && video.readyState >= 3) collector.handlePlaying(now());
+	};
 
 	for (const [type, listener] of Object.entries(videoListeners)) video.addEventListener(type, listener);
 	ownerDocument.addEventListener("visibilitychange", handleVisibilityChange);
 	view?.addEventListener("pagehide", handlePageHide);
+	view?.addEventListener("pageshow", handlePageShow);
 	const flushTimer = setInterval(() => {
+		if (!ownerDocument.defaultView) return detach();
 		session.flush();
-		// The video's frame left the page without the player letting go of it: nothing more to send.
-		if (!ownerDocument.defaultView) clearInterval(flushTimer);
 	}, FLUSH_INTERVAL_MS);
+
+	function detach() {
+		if (isDetached) return;
+		isDetached = true;
+		clearInterval(flushTimer);
+		unfollowHls?.();
+		unfollowHls = null;
+		for (const [type, listener] of Object.entries(videoListeners)) video.removeEventListener(type, listener);
+		ownerDocument.removeEventListener("visibilitychange", handleVisibilityChange);
+		view?.removeEventListener("pagehide", handlePageHide);
+		view?.removeEventListener("pageshow", handlePageShow);
+		// If pagehide was missed, the removal time is unknown. A late flush would count time after removal.
+		if (ownerDocument.defaultView) session.flush();
+	}
 
 	return {
 		setHls: (hls) => {
+			if (isDetached) return;
 			unfollowHls?.();
 			unfollowHls = hls ? followHls(hls, session) : null;
 			// Back to what the element plays itself, as when hls.js gives way to a file or native HLS.
 			if (!hls) collector.setEngine(engine);
 		},
-		detach: () => {
-			if (isDetached) return;
-			isDetached = true;
-			clearInterval(flushTimer);
-			unfollowHls?.();
-			unfollowHls = null;
-			for (const [type, listener] of Object.entries(videoListeners)) video.removeEventListener(type, listener);
-			ownerDocument.removeEventListener("visibilitychange", handleVisibilityChange);
-			view?.removeEventListener("pagehide", handlePageHide);
-			session.flush();
-		},
+		detach,
 	};
 }
 
