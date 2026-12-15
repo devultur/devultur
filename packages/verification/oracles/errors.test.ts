@@ -233,6 +233,12 @@ const rejectedFixtures = [
 		"WORKER_UNHANDLED",
 	],
 	["worker", 'void Promise.reject(Error("LAST_REJECTION"));', "LAST_REJECTION"],
+	[
+		"worker",
+		'queueMicrotask(() => { throw Error("UNCAUGHT_WORKER"); }); await new Promise(done => setImmediate(done));',
+		"UNCAUGHT_WORKER",
+	],
+	["worker", 'process.nextTick(() => { throw Error("NEXT_TICK"); });', "NEXT_TICK"],
 	["worker", 'throw Error("CLOSE_FAILED", { cause: { get code() { throw Error("DISPOSED"); } } });', "CLOSE_FAILED"],
 ] as const;
 

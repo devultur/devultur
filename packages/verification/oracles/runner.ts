@@ -49,6 +49,8 @@ export default class OracleRunner extends VitestTestRunner {
 				this.cleanupIssues[index] += `. ${diagnostic(error)}`;
 			};
 			process.on("unhandledRejection", recordFailure);
+			// Observe exceptions in cleanup callbacks without changing Node's error handling.
+			process.on("uncaughtExceptionMonitor", recordFailure);
 			try {
 				await cleanup();
 			} catch (error) {
@@ -58,6 +60,7 @@ export default class OracleRunner extends VitestTestRunner {
 				// Node emits unhandledRejection at the end of the turn, after the
 				// cleanup promise itself may already have settled.
 				await setImmediate();
+				process.off("uncaughtExceptionMonitor", recordFailure);
 				process.off("unhandledRejection", recordFailure);
 				writeFileSync(process.env.MEDIA_CLEANUP!, JSON.stringify(this.cleanupIssues));
 			}
