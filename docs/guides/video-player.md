@@ -75,6 +75,10 @@ The player sends with `navigator.sendBeacon` (falling back to `fetch` with `keep
 when the page is closed, when the video ends, and when the player unmounts or `src` changes. A beacon that is lost is
 never retried and never shows as an error.
 
+Leaving the page ends the view. If the browser keeps the page in its back-forward cache, the same view can
+resume without counting the time in the cache. If a frame disappears without a final page event, the player
+discards the unsent interval because it cannot tell when playback stopped.
+
 ### What is sent
 
 One JSON object per beacon, with the changes since the previous one:

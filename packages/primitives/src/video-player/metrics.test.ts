@@ -35,6 +35,68 @@ function stubBeacons() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("attachPlaybackMetrics", () => {
+	it.each(["pagehide", "timer", "detach"])("never counts time after losing a frame (%s)", (exit) => {
+		vi.useFakeTimers({ now: 0 });
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		try {
+			const beacons = stubBeacons();
+			const page = frame.contentDocument as Document;
+			const video = page.createElement("video");
+			const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+			video.dispatchEvent(new Event("playing"));
+			vi.advanceTimersByTime(1000);
+			if (exit === "pagehide") {
+				frame.contentWindow?.dispatchEvent(new PageTransitionEvent("pagehide"));
+				expect(vi.getTimerCount()).toBe(0);
+				const hls = new FakeHls();
+				const follow = vi.spyOn(hls, "on");
+				metrics?.setHls(hls as unknown as Hls);
+				expect(follow).not.toHaveBeenCalled();
+			} else {
+				Object.defineProperty(page, "visibilityState", { value: "hidden" });
+				page.dispatchEvent(new Event("visibilitychange"));
+			}
+			Object.defineProperty(page, "defaultView", { value: null });
+			frame.remove();
+			vi.advanceTimersByTime(exit === "detach" ? 5000 : 59_000);
+			metrics?.detach();
+			expect(beacons.map(({ watchMs }) => watchMs)).toEqual([1000]);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			frame.remove();
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([true, false])("resumes the same view after caching (already playing: %s)", (isPlaying) => {
+		vi.useFakeTimers({ now: 0 });
+		try {
+			const beacons = stubBeacons();
+			const video = document.createElement("video");
+			const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+			video.dispatchEvent(new Event("playing"));
+			vi.advanceTimersByTime(1000);
+			window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+			vi.advanceTimersByTime(60_000);
+			Object.defineProperty(video, "paused", { value: !isPlaying });
+			Object.defineProperty(video, "readyState", { value: 3 });
+			window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+			if (!isPlaying) {
+				vi.advanceTimersByTime(500);
+				video.dispatchEvent(new Event("playing"));
+			}
+			vi.advanceTimersByTime(2000);
+			metrics?.detach();
+			expect(beacons.map(({ watchMs, viewStart }) => [watchMs, viewStart])).toEqual([
+				[1000, 1],
+				[2000, 0],
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("counts hls.js's rendition switches and errors once it plays the source, and not the element's", () => {
 		const beacons = stubBeacons();
 		const video = document.createElement("video");
