@@ -9,6 +9,8 @@ export const soundFixtures = {
 	soundRate: "A native speed change during a controlled volume request.",
 	soundNative: "A native change replaces the video synchronously.",
 	soundRoot: "A volume callback replaces the player synchronously.",
+	soundDetachedRoot: "A volume callback replaces the player while the container is off the page.",
+	soundDetachedContainer: "A volume callback detaches the container but keeps the player mounted.",
 	soundSource: "A volume callback switches to another source.",
 };
 
