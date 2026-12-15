@@ -27,10 +27,7 @@ export interface VideoPlayerApi {
 	togglePlay: () => void;
 	/** Jumps to `seconds`, within the video. */
 	seek: (seconds: number) => void;
-	/**
-	 * 0–1, or it throws. Like the other settings, it goes through `onVolumeChange`, with `options.reason` (`imperative` unless a part
-	 * says otherwise), and a controlled `volume` decides.
-	 */
+	/** Throws outside 0–1. A controlled `volume` decides whether to accept the request from `onVolumeChange`. */
 	setVolume: (volume: number, options?: VideoPlayerChangeOptions) => void;
 	setMuted: (muted: boolean, options?: VideoPlayerChangeOptions) => void;
 	toggleMuted: (options?: VideoPlayerChangeOptions) => void;
@@ -45,10 +42,7 @@ export interface VideoPlayerApi {
 	toggleFullscreen: () => Promise<void> | undefined;
 	/** The player's state now. Through a controller, undefined until the player attaches. */
 	getState: () => VideoPlayerState;
-	/**
-	 * Calls `listener` on every change of the state, until the returned function is called. A controller's own
-	 * `subscribe` follows the player as it attaches and goes, like a transcript next to it does.
-	 */
+	/** Calls `listener` on each state change until unsubscribed. A controller also reports attachment and removal. */
 	subscribe: (listener: () => void) => () => void;
 	/** The cues of the track for `locale`, from the file the captions load (once per URL, with the same credentials). */
 	cuesFor: (locale: string) => Promise<VttCue[]>;
@@ -285,7 +279,9 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 				return () => {
 					ownerDocument.removeEventListener("fullscreenchange", handleFullscreenChange);
 					detachReach();
-					if (root === element) root = null;
+					if (root !== element) return;
+					settings.detachRoot();
+					root = null;
 				};
 			},
 			attachControls: reach.attachControls,
