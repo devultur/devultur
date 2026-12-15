@@ -6,9 +6,13 @@ export const FOLLOW_PAUSE_MS = 3000;
 
 type Behavior = "auto" | "smooth";
 
-// Centers the marked line in the transcript when it's out of view.
-export function reveal(root: HTMLElement, behavior: Behavior) {
-	const line = root.querySelector<HTMLElement>('[data-slot="transcript-cue"][data-active]');
+// Center a line inside the panel without moving the page. A restored keyboard
+// position can differ from the playing line.
+export function reveal(
+	root: HTMLElement,
+	behavior: Behavior,
+	line = root.querySelector<HTMLElement>('[data-slot="transcript-cue"][data-active]'),
+) {
 	if (!line) return;
 	const box = root.getBoundingClientRect();
 	const item = line.getBoundingClientRect();

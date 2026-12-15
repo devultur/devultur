@@ -5,14 +5,16 @@ import { VideoPlayerVideo } from "@devultur/react/video-player";
 
 export function ShorterTrack({ source }: { source?: string }) {
 	const [shortened, setShortened] = useState(false);
-	const src = shortened ? "/short.vtt" : "/transcript.vtt";
+	const [english, setEnglish] = useState(false);
+	const src = english ? "/replacement.vtt" : shortened ? "/short.vtt" : "/transcript.vtt";
 	return (
 		<>
 			<VideoPlayer
 				controller={window.player}
 				src={source}
 				metrics={false}
-				captions={[{ locale: "es", label: "ES", src }]}
+				defaultCaption="es"
+				captions={[{ locale: english ? "en" : "es", label: english ? "EN" : "ES", src }]}
 			>
 				<VideoPlayerVideo />
 			</VideoPlayer>
@@ -20,6 +22,10 @@ export function ShorterTrack({ source }: { source?: string }) {
 			<button type="button" onClick={() => setShortened(true)}>
 				Shorten track
 			</button>
+			<button type="button" onClick={() => setEnglish(true)}>
+				Offer English only
+			</button>
+			<div style={{ height: 1200 }} />
 		</>
 	);
 }
