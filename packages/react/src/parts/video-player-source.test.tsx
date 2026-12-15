@@ -264,6 +264,9 @@ describe("video player sources", () => {
 		// Anything else hears which qualities there are.
 		const qualities = "Qualities: -1 (automatic), 0 (360p), 1 (720p).";
 		expect(() => controller.setQuality("auto" as never)).toThrow(`No quality auto. ${qualities}`);
+		// Written as the state never reads: an agent's bridge would fail the second time it's asked for.
+		expect(() => controller.setQuality("1.0" as never)).toThrow(`No quality 1.0. ${qualities}`);
+		expect(() => controller.setQuality("" as never)).toThrow(`No quality . ${qualities}`);
 		expect(() => controller.setQuality(null as never)).toThrow(`No quality null. ${qualities}`);
 		expect(() => controller.setQuality(1.5)).toThrow(`No quality 1.5. ${qualities}`);
 	});

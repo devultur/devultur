@@ -91,8 +91,10 @@ function requireNumber(name: string, value: unknown): number {
 const pointerFocus = { preventScroll: true, focusVisible: false };
 
 // A level an agent's bridge passes as a string, as it turns one into a number for the volume and the speed (options it
-// knows are numbers; no option names the quality). Anything else meets the error that lists the qualities.
-const toLevel = (level: unknown) => (typeof level === "string" && level.trim() ? Number(level) : level);
+// knows are numbers; no option names the quality). Only as the state writes it: the bridge compares the two as text, so
+// "1.0" would go through once and fail the next time. Anything else meets the error that lists the qualities.
+const toLevel = (level: unknown) =>
+	typeof level === "string" && String(Number(level)) === level.trim() ? Number(level) : level;
 
 function requireBoolean(name: string, value: unknown): boolean {
 	if (typeof value !== "boolean") throw new Error(`${name} must be true or false.`);
