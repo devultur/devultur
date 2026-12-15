@@ -135,7 +135,8 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 					events.push(`${details.canceled ? "cancelled" : "proposal"}:${crop.width}`);
 				}}
 				onCropCommit={(crop) => {
-					if (!replaced && smaller) window.savedCrop = fixture === "cropFrozen" ? Object.freeze(crop) : crop;
+					if (!replaced && smaller && !window.savedCrop)
+						window.savedCrop = fixture === "cropFrozen" ? Object.freeze(crop) : crop;
 					events.push(`commit:${crop.width}`);
 				}}
 				onReject={(reason) => events.push(reason)}

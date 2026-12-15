@@ -6,7 +6,8 @@
 		"packages/convex/src/crop-upload.tsx",
 		"packages/convex/src/locales/es.ts",
 		"packages/react/src/parts/crop-bounds.ts",
-		"packages/react/src/parts/crop-handle.tsx"
+		"packages/react/src/parts/crop-handle.tsx",
+		"packages/react/src/parts/crop-gesture.ts"
 	],
 	"fixtures": [
 		"cropBox",
@@ -55,7 +56,8 @@
 		"On a magnified 200px photo, drag the top edge 18 CSS pixels out, one past the starting point and back to zero in separate frames. Move a whole selection over a smaller replacement and return it to the origin.",
 		"Move the old selection left and return through a position that the smaller photo clamps to its right boundary.",
 		"Press a second touch before the primary finger crosses the drag threshold. Move parallel to the top edge, return to the origin and complete a valid drag.",
-		"Rotate a free selection through the controller with drag and pinch as the change reasons."
+		"Rotate a free selection through the controller with drag and pinch as the change reasons.",
+		"Drag directly to the right boundary or approach it from inside. Repeat the path but return to the origin. Press ArrowUp between pointer-down and the first drag movement, then cancel."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -79,7 +81,8 @@
 		"Moving parallel to the edge and returning exactly to the starting coordinates produce no commit. Restoring the original crop preserves the previously published object and keeps confirmation disabled.",
 		"A return within the original source pixel keeps the width at 168px. A whole-selection round trip restores the previously published x=100. Neither path commits or enables confirmation.",
 		"A horizontal return through the clamped region preserves the stored x=100 coordinate without exporting.",
-		"Only the primary finger controls the resize. Neither a parallel gesture nor a return to the starting point enables export. Both rotation reasons keep the 550px minimum and export a 96×112 image."
+		"Only the primary finger controls the resize. Neither a parallel gesture nor a return to the starting point enables export. Both rotation reasons keep the 550px minimum and export a 96×112 image.",
+		"A release at x=80 commits once and exports 800×480. Returning to the start leaves x=100 uncommitted. Escape restores the rectangle from pointer-down including when frozen."
 	],
 	"checks": [
 		"cropBox",
@@ -111,7 +114,11 @@
 		"cropStepped",
 		"cropTouch",
 		"cropRotateDrag",
-		"cropRotatePinch"
+		"cropRotatePinch",
+		"cropDirectBoundary",
+		"cropFrozenBoundary",
+		"cropPressed",
+		"cropFrozenPress"
 	],
 	"mutations": [
 		{
@@ -522,7 +529,7 @@
 			"id": "skip-move-anchor",
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSaved",
-			"assertion": "restored selection move",
+			"assertion": "return preview",
 			"find": "(resizing || dragging === \"move\")",
 			"replace": "resizing",
 			"round": 8
@@ -532,13 +539,13 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSaved",
 			"assertion": "clamped return",
-			"find": "atMoveLimit(anchor, crop, natural, options)",
+			"find": "atMoveLimit(origin, crop, natural, options)",
 			"replace": "false",
 			"round": 8
 		},
 		{
 			"id": "overwrite-primary-touch",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropTouch",
 			"assertion": "touch preview",
 			"find": "if (!isPrimary && pointerType !== \"mouse\" && pointerType !== \"\") return;",
@@ -550,7 +557,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropRotateDrag",
 			"assertion": "rotated selection",
-			"find": "const restoring = crop === dragStart.current;",
+			"find": "const restoring = crop === dragStart.current || crop === start?.crop;",
 			"replace": "const restoring = dragging === null && details.reason === \"drag\";",
 			"round": 8
 		},
@@ -559,9 +566,27 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropRotatePinch",
 			"assertion": "rotated selection",
-			"find": "const restoring = crop === dragStart.current;",
+			"find": "const restoring = crop === dragStart.current || crop === start?.crop;",
 			"replace": "const restoring = dragging === null && details.reason === \"pinch\";",
 			"round": 8
+		},
+		{
+			"id": "delay-crop-snapshot",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropPressed",
+			"assertion": "pressed crop rollback",
+			"find": "crop: instance.get().crop",
+			"replace": "crop:null",
+			"round": 9
+		},
+		{
+			"id": "discard-boundary-release",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropFrozenBoundary",
+			"assertion": "boundary release",
+			"find": "atStart(pointer.current, last, state) &&",
+			"replace": "",
+			"round": 9
 		}
 	],
 	"limits": [

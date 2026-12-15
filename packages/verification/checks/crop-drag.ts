@@ -100,6 +100,15 @@ export function cropDrag(fixture: DragFixture) {
 				await settle(page);
 			}
 			if (finish === "exact" || finish === "move") await page.mouse.move(x, y, { steps: 4 });
+			if (finish === "move") {
+				await settle(page);
+				const returned = await snapshot();
+				verify(
+					"return preview",
+					returned,
+					returned.crop?.x === target.x && returned.crop.y === target.y && returned.disabled,
+				);
+			}
 			if (finish === "stepped") {
 				await page.mouse.move(x, y + 1);
 				await settle(page);

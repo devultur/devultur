@@ -204,3 +204,80 @@ it.each(["drag", "pinch"] as const)("fits controller rotations with the %s reaso
 	expect(onReject).not.toHaveBeenCalled();
 	expect(onCrop).toHaveBeenCalledOnce();
 });
+
+it.each([
+	{ path: "direct", offsets: [-20], accepted: true },
+	{ path: "approach from inside", offsets: [-45, -20], accepted: true },
+	{ path: "return through boundary", offsets: [-45, -20, -8, 0], accepted: false },
+	{ path: "return after touching boundary", offsets: [-20, 0], accepted: false },
+])("distinguishes a boundary release from a return ($path)", async ({ offsets, accepted }) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(880);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const controller = createImageCropperController();
+	const onCropCommit = vi.fn();
+	const onCrop = vi.fn();
+	const props = { controller, onCropCommit, onCrop };
+	const view = render(<ImageCropper {...props} src="/first.png" />);
+	await load(1000, 600);
+	const original = Object.freeze(controller.getCrop()!);
+	onCropCommit.mockClear();
+	view.rerender(
+		<ImageCropper
+			{...props}
+			src="/next.png"
+			onCropChange={(_, details) => {
+				if (details.reason === "image-load") details.cancel();
+			}}
+		/>,
+	);
+	await load(880, 600);
+	await drag("Crop", offsets, "mouse", true);
+	expect(original.x).toBe(100);
+	expect(controller.getCrop()).toEqual({ ...original, x: accepted ? 80 : 100 });
+	expect(onCropCommit).toHaveBeenCalledTimes(accepted ? 1 : 0);
+	const button = screen.getByRole("button");
+	expect(button).toHaveProperty("disabled", !accepted);
+	fireEvent.click(button);
+	await act(settle);
+	expect(onCrop).toHaveBeenCalledTimes(accepted ? 1 : 0);
+});
+
+it.each([
+	"Escape",
+	"pointercancel",
+])("restores the frozen pointer-down crop on %s after a key before the threshold", async (end) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const controller = createImageCropperController();
+	const commits = vi.fn();
+	render(<ImageCropper controller={controller} src="/photo.png" onCropCommit={commits} />);
+	await load(1000, 600);
+	const initial = Object.freeze(commits.mock.calls[0]![0]);
+	const pointer = {
+		pointerId: 1,
+		pointerType: "mouse",
+		isPrimary: true,
+		button: 0,
+		buttons: 1,
+		clientX: 500,
+		clientY: 100,
+	};
+	const top = screen.getByRole("slider", { name: "Top edge" });
+	fireEvent.pointerDown(top, pointer);
+	fireEvent.keyDown(top, { key: "ArrowUp" });
+	await act(settle);
+	expect(controller.getCrop()!.height).toBe(481);
+	commits.mockClear();
+	fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+	expect(controller.getCrop()!.height).toBe(498);
+	if (end === "Escape") fireEvent.keyDown(document, { key: "Escape" });
+	else fireEvent.pointerCancel(document, pointer);
+	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
+	await act(settle);
+	expect(controller.getCrop()).toEqual(initial);
+	expect(initial.height).toBe(480);
+	expect(commits).not.toHaveBeenCalled();
+});
