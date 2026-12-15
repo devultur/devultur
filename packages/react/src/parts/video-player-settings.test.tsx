@@ -57,7 +57,7 @@ async function choose(menu: string, item: string) {
 }
 
 describe("video player settings as options", () => {
-	it("only unmutes after the app accepts the requested volume", async () => {
+	it("only unmutes after the app accepts the latest requested volume", async () => {
 		const controller = createVideoPlayerController();
 		const onMutedChange = vi.fn();
 		const player = (volume: number) => (
@@ -68,7 +68,11 @@ describe("video player settings as options", () => {
 		const view = render(player(1));
 		await act(settle);
 		const video = videoIn(view.container);
+		act(() => controller.setVolume(0.2));
 		act(() => controller.setVolume(0.4));
+		view.rerender(player(0.2));
+		await act(settle);
+		expect(video.volume).toBe(0.2);
 		expect(video.muted).toBe(true);
 		expect(onMutedChange).not.toHaveBeenCalled();
 		view.rerender(player(0.4));
