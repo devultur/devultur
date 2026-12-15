@@ -3,17 +3,23 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
-import { ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
-import { afterEach, expect, it, vi } from "vitest";
+import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
 import {
 	ImageCropperConfirm,
+	ImageCropperHandle,
 	ImageCropperImage,
 	ImageCropperSelection,
 	ImageCropperViewport,
 } from "./parts/image-cropper";
 
 vi.mock("@ui-sdk/core/image", () => ({ cropImage: vi.fn(async () => new File(["crop"], "photo.png")) }));
+
+beforeEach(() => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+});
 
 afterEach(() => {
 	cleanup();
@@ -31,6 +37,19 @@ const pointer = {
 	clientY: 100,
 };
 
+async function loadPhoto() {
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+}
+
+async function expectOriginalExport() {
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/first.png", expect.objectContaining({ x: 100 }), expect.anything());
+}
+
 async function move(clientX: number) {
 	fireEvent.pointerMove(document, { ...pointer, clientX });
 	await act(async () => {
@@ -45,8 +64,6 @@ it.each(
 		),
 	),
 )("preserves the $source origin on $end after a $ancestor edit", async ({ source, ancestor, end }) => {
-	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
-	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 	const controller = createImageCropperController();
 	const Selection = source === "SDK" ? SdkSelection : ImageCropperSelection;
 	const commits = vi.fn();
@@ -70,10 +87,7 @@ it.each(
 			<ImageCropperConfirm>Save</ImageCropperConfirm>
 		</ImageCropper>,
 	);
-	const image = screen.getByRole("img");
-	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
-	fireEvent.load(image);
-	await act(settle);
+	await loadPhoto();
 	const origin = Object.freeze(controller.getCrop()!);
 	expect(origin.x).toBe(100);
 	fireEvent.pointerDown(screen.getByRole("slider", { name: "Crop" }), pointer);
@@ -88,7 +102,41 @@ it.each(
 	await act(settle);
 	expect(controller.getCrop()).toEqual(origin);
 	expect(commits).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await expectOriginalExport();
+});
+
+it.each(
+	["SDK", "Devultur"].flatMap((source) => ["parallel", "coalesced", "keyboard"].map((path) => ({ source, path }))),
+)("restores the $source top handle origin on a $path return after a viewport edit", async ({ source, path }) => {
+	const Handle = source === "SDK" ? SdkHandle : ImageCropperHandle;
+	const controller = createImageCropperController();
+	const commits = vi.fn();
+	render(
+		<ImageCropper src="/first.png" controller={controller} onCropCommit={commits}>
+			<ImageCropperViewport onPointerDown={() => controller.setCrop({ ...controller.getCrop()!, x: 120 })}>
+				<ImageCropperImage alt="Photo" />
+				<ImageCropperSelection aria-label="Crop" />
+				<Handle position="n" />
+			</ImageCropperViewport>
+			<ImageCropperConfirm>Save</ImageCropperConfirm>
+		</ImageCropper>,
+	);
+	await loadPhoto();
+	const origin = Object.freeze(controller.getCrop()!);
+	expect(origin.x).toBe(100);
+	fireEvent.pointerDown(screen.getByRole("slider", { name: "Top edge" }), pointer);
+	expect(controller.getCrop()?.x).toBe(120);
+	if (path === "keyboard") {
+		fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "ArrowRight" });
+		expect(controller.getCrop()?.x).toBe(121);
+	}
+	commits.mockClear();
+	if (path === "coalesced") fireEvent.pointerMove(document, { ...pointer, clientX: 455 });
+	else await move(455);
+	await move(500);
+	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
 	await act(settle);
-	expect(cropImage).toHaveBeenCalledWith("/first.png", expect.objectContaining({ x: 100 }), expect.anything());
+	expect(controller.getCrop()).toEqual(origin);
+	expect(commits).not.toHaveBeenCalled();
+	await expectOriginalExport();
 });

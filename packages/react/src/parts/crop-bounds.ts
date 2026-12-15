@@ -169,15 +169,13 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// The SDK measures drag offsets from pointer-down. When an edge
 			// returns to its starting size, rounding must preserve that anchor.
 			const anchor = dragStart.current;
-			if (
+			const restoresOrigin =
 				details.reason === "drag" &&
 				anchor &&
 				sameTransform(anchor, crop) &&
 				(resizing || dragging === "move") &&
-				((resizing && sameDimensions(anchor, crop)) || atStart(pointer.current, details.event, state))
-			) {
-				Object.assign(crop, anchor);
-			}
+				((resizing && sameDimensions(anchor, crop)) || atStart(pointer.current, details.event, state));
+			if (restoresOrigin) Object.assign(crop, anchor);
 			// Moves and new photos can legitimately keep the same dimensions.
 			if (
 				previous &&
@@ -185,7 +183,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				sameDimensions(previous, crop) &&
 				sameTransform(previous, crop)
 			) {
-				if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
+				// A parent or a key can move the crop after pointer-down. Returning a
+				// handle to its origin must undo that move even at the same size.
+				if ((resizing && !restoresOrigin) || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			onCropChange?.(crop, details);
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
