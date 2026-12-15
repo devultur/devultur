@@ -130,6 +130,9 @@ function App() {
 	)
 		return <CropPhoto fixture={fixture} />;
 	if (
+		fixture === "cropRenderPress" ||
+		fixture === "cropSdkPress" ||
+		fixture === "cropSdkRenderPress" ||
 		fixture === "cropRootRender" ||
 		fixture === "cropOwnerPress" ||
 		fixture === "cropUnmount" ||

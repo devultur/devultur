@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
 import {
 	ImageCropperConfirm,
@@ -210,4 +210,80 @@ it.each([
 		expect.anything(),
 	);
 	expect(onCrop).toHaveBeenCalledOnce();
+});
+
+describe.each([
+	{ source: "Devultur", slot: "children" },
+	{ source: "Devultur", slot: "render" },
+	{ source: "SDK", slot: "children" },
+	{ source: "SDK", slot: "render" },
+])("$source selection in $slot", ({ source, slot }) => {
+	it.each(["return", "Escape", "stop propagation"])("keeps the handler's selection on %s", async (end) => {
+		const Selection = source === "SDK" ? SdkSelection : ImageCropperSelection;
+		const controller = createImageCropperController();
+		const onCrop = vi.fn();
+		const commits = vi.fn();
+		const handlePress = vi.fn((event: React.PointerEvent) => {
+			if (end === "stop propagation") event.stopPropagation();
+			controller.setCrop({ ...controller.getCrop()!, x: 120 });
+		});
+		const viewport = (
+			<ImageCropperViewport>
+				<ImageCropperImage alt="Photo" />
+				<Selection aria-label="Crop" onPointerDown={handlePress} />
+			</ImageCropperViewport>
+		);
+		render(
+			<ImageCropper
+				src="/first.png"
+				controller={controller}
+				onCropCommit={commits}
+				onCrop={onCrop}
+				render={
+					slot === "render"
+						? ({ children, ...props }) => (
+								<div {...props}>
+									{viewport}
+									{children}
+								</div>
+							)
+						: undefined
+				}
+			>
+				{slot === "children" && viewport}
+				<ImageCropperConfirm>Save</ImageCropperConfirm>
+			</ImageCropper>,
+		);
+		await load();
+		const selection = screen.getByRole("slider", { name: "Crop" });
+		fireEvent.pointerDown(selection, pointer);
+		expect(handlePress).toHaveBeenCalledOnce();
+		const published = Object.freeze(controller.getCrop()!);
+		expect(published.x).toBe(120);
+		if (end !== "return") {
+			fireEvent.keyDown(selection, { key: "ArrowRight" });
+			await act(settle);
+			expect(controller.getCrop()?.x).toBe(121);
+		}
+		commits.mockClear();
+		await move(-45);
+		expect(controller.getCrop()?.x).toBe(75);
+		if (end === "return") await move(0);
+		else fireEvent.keyDown(document, { key: "Escape" });
+		fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
+		await act(settle);
+		expect(controller.getCrop()).toEqual(published);
+		expect(commits).not.toHaveBeenCalled();
+		const save = screen.getByRole("button", { name: "Save" });
+		fireEvent.pointerDown(save, pointer);
+		fireEvent.pointerUp(save, { ...pointer, buttons: 0 });
+		fireEvent.click(save);
+		await act(settle);
+		expect(cropImage).toHaveBeenCalledWith(
+			"/first.png",
+			expect.objectContaining({ x: 120, y: 60, width: 800, height: 480 }),
+			expect.anything(),
+		);
+		expect(onCrop).toHaveBeenCalledOnce();
+	});
 });

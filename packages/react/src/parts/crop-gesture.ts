@@ -10,14 +10,16 @@ export function useCropGesture() {
 	const dragStart = useRef<Required<ImageCrop> | null>(null);
 	const pointer = useRef(new Map<string, PointerStart>());
 	const lastMoves = useRef(new Map<string, PointerEvent>());
-	function captureStart(event: PointerEvent, instance: Instance) {
+	const pendingPress = useRef<WeakRef<PointerEvent> | null>(null);
+	function captureStart(event: PointerEvent, instance: Instance, fallback: boolean) {
 		// Match the SDK's press guards. Each pointer type can have a primary contact.
 		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
 		if (event.button !== 0 || event.defaultPrevented) return;
 		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
+		pendingPress.current = fallback ? new WeakRef(event) : null;
 		pointer.current.set(pointerType, { pointerId, clientX, clientY, crop: instance.get().crop });
 	}
-	return { dragStart, pointer, lastMoves, captureStart };
+	return { dragStart, pointer, lastMoves, pendingPress, captureStart };
 }
 
 // Several pointer positions can clamp to one rectangle, so the SDK may skip
@@ -41,13 +43,20 @@ function trackMoves(
 
 export function useDragTracking(
 	instance: Instance,
-	{ dragStart, pointer, lastMoves }: ReturnType<typeof useCropGesture>,
+	{ dragStart, pointer, lastMoves, pendingPress }: ReturnType<typeof useCropGesture>,
 ) {
 	useLayoutEffect(() => {
 		let active = false;
 		let stop: (() => void) | undefined;
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
+			// Direct SDK parts can change the crop during pointer-down without
+			// bubbling to the root. A later keyboard edit is a separate event.
+			const press = pendingPress.current?.deref();
+			if (press?.eventPhase) {
+				const start = pointer.current.get(press.pointerType);
+				if (start?.pointerId === press.pointerId) start.crop = crop;
+			} else pendingPress.current = null;
 			if (dragging && !active) {
 				dragStart.current = crop;
 				if (dragging === "move") stop = trackMoves(instance, { pointer, lastMoves });
@@ -65,5 +74,5 @@ export function useDragTracking(
 			// React detaches before the SDK rolls back an unfinished drag.
 			// Keep the plain crop snapshots alive for that final callback.
 		};
-	}, [instance, dragStart, pointer, lastMoves]);
+	}, [instance, dragStart, pointer, lastMoves, pendingPress]);
 }
