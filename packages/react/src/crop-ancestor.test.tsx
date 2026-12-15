@@ -150,15 +150,18 @@ it.each(
 });
 
 it.each(
-	["Devultur", "SDK"].flatMap((source) => ["separate", "coalesced"].map((frames) => ({ source, frames }))),
+	["Devultur", "SDK"].flatMap((source) =>
+		["separate", "coalesced", "interleaved"].map((frames) => ({ source, frames })),
+	),
 )("applies the $source handle resize with $frames moves after a keyboard edit", async ({ source, frames }) => {
 	const { controller, commits, origin } = await pressHandle(source);
+	if (frames === "interleaved") fireEvent.pointerMove(document, { ...pointer, clientX: 470 });
 	fireEvent.keyDown(screen.getByRole("slider", { name: "Top edge" }), { key: "ArrowUp" });
 	const resized = { ...origin, y: 59, height: 481 };
 	expect(controller.getCrop()).toEqual({ ...resized, x: 120 });
 	commits.mockClear();
 	if (frames === "separate") await move(470);
-	else fireEvent.pointerMove(document, { ...pointer, clientX: 470 });
+	else if (frames === "coalesced") fireEvent.pointerMove(document, { ...pointer, clientX: 470 });
 	const last = { ...pointer, clientX: 455, clientY: 99 };
 	fireEvent.pointerMove(document, last);
 	fireEvent.pointerUp(document, { ...last, buttons: 0 });
@@ -177,7 +180,19 @@ it.each(
 
 it.each(
 	["SDK", "Devultur"].flatMap((source) =>
-		["parallel", "key", "return", "Escape", "pointercancel", "resize", "reject return"].map((end) => ({ source, end })),
+		[
+			"parallel",
+			"key",
+			"return",
+			"Escape",
+			"pointercancel",
+			"resize",
+			"reject return",
+			"reject once",
+			"move Escape",
+			"move cancel",
+			"mid-drag key",
+		].map((end) => ({ source, end })),
 	),
 )("keeps the smaller photo's accepted crop after $source $end", async ({ source, end }) => {
 	const controller = createImageCropperController();
@@ -194,9 +209,9 @@ it.each(
 			onReject={onReject}
 			onCropChange={(crop, details) => {
 				if (src === "/small.png" && details.reason === "image-load") details.cancel();
-				if (end === "reject return" && details.reason === "drag" && crop.x === 40) {
+				if ((end === "reject return" || end === "reject once") && details.reason === "drag" && crop.x === 40) {
 					rejected(crop);
-					details.cancel();
+					if (rejected.mock.calls.length === 1) details.cancel();
 				}
 			}}
 		>
@@ -213,26 +228,51 @@ it.each(
 	const original = Object.freeze(controller.getCrop()!);
 	view.rerender(renderPhoto("/small.png"));
 	await loadPhoto(880);
-	fireEvent.pointerDown(screen.getByRole("slider", { name: "Top edge" }), pointer);
+	const handle = screen.getByRole("slider", { name: "Top edge" });
+	fireEvent.pointerDown(end.startsWith("move") ? screen.getByRole("slider", { name: "Crop" }) : handle, pointer);
 	if (end === "key") fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "ArrowRight" });
 	const accepted = Object.freeze(controller.getCrop()!);
 	expect(accepted.x).toBe(end === "key" ? 41 : 40);
 	commits.mockClear();
-	if (end === "parallel" || end === "key") await move(455);
+	if (end.startsWith("move")) {
+		await move(440);
+		if (end === "move Escape") fireEvent.keyDown(document, { key: "Escape" });
+		else fireEvent.pointerCancel(document, pointer);
+	} else if (end === "parallel" || end === "key") await move(455);
 	else {
-		fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+		fireEvent.pointerMove(document, { ...pointer, clientY: end === "reject once" ? 140 : 82 });
 		await act(async () => {
 			await new Promise(requestAnimationFrame);
 		});
 		expect(controller.getCrop()).not.toEqual(accepted);
-		if (end === "return" || end === "reject return") await move(500);
+		if (end === "mid-drag key") {
+			fireEvent.keyDown(handle, { key: "ArrowDown" });
+			fireEvent.pointerMove(document, { ...pointer, clientY: 92 });
+			await act(async () => {
+				await new Promise(requestAnimationFrame);
+			});
+		}
+		if (["return", "reject return", "reject once", "mid-drag key"].includes(end)) await move(500);
 		if (end === "Escape") fireEvent.keyDown(document, { key: "Escape" });
 		if (end === "pointercancel") fireEvent.pointerCancel(document, pointer);
 	}
 	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
 	await act(settle);
 	expect(original.x).toBe(100);
-	if (end === "resize" || end === "reject return") {
+	if (end === "mid-drag key") {
+		expect(commits).toHaveBeenCalledOnce();
+		const keyed = commits.mock.calls[0]![0];
+		expect(controller.getCrop()).toEqual(keyed);
+		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		await act(settle);
+		expect(cropImage).toHaveBeenCalledWith(
+			"/small.png",
+			expect.objectContaining({ x: keyed.x, width: keyed.width }),
+			expect.anything(),
+		);
+		return;
+	}
+	if (["resize", "reject return", "reject once"].includes(end)) {
 		const crop = controller.getCrop()!;
 		expect(rejected).toHaveBeenCalledTimes(end === "resize" ? 0 : 1);
 		expect(crop.x + crop.width).toBeLessThanOrEqual(880);

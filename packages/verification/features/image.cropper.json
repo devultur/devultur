@@ -45,7 +45,8 @@
 		"cropSdkRenderPress",
 		"cropSdkAncestorPress",
 		"cropHandleAncestorParallel",
-		"cropSmallerOrigin"
+		"cropSmallerOrigin",
+		"cropRejectOnce"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -79,7 +80,9 @@
 		"Set x=120 in the viewport after the direct SDK selection starts a drag at x=100. Return to the start and repeat with a keyboard edit and Escape.",
 		"Press the top handle, let the viewport move the crop to x=120, then slide horizontally and return. Repeat after pressing ArrowRight.",
 		"Press ArrowUp on the top handle while the viewport moves the crop. Drag 30px left then 45px left and 1px up, in separate frames and in one frame.",
-		"Cancel the load of an 880px replacement and accept x=40 in the viewport. Slide along the top edge with and without a key, return from a resize or cancel with Escape."
+		"Cancel the load of an 880px replacement and accept x=40 in the viewport. Slide along the top edge with and without a key, return from a resize or cancel with Escape.",
+		"Insert a key between pointer moves before the first animation frame. Repeat on a smaller replacement, pressing a key after a resize and returning through a clamped position.",
+		"Reject the first restoration and release the handle. Cancel a drag that lands on the accepted position with Escape and pointercancel."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -113,7 +116,9 @@
 		"The original selection stays frozen at x=100, with no extra commit. The PNG color boundary remains between pixels 109 and 110.",
 		"The handle restores the original x=100 without an extra commit. The exported PNG changes color between pixels 109 and 110.",
 		"Both schedules commit one drag at x=100, y=59. The 800×481 PNG changes color between pixels 109 and 110.",
-		"The accepted 800px crop fits the new image. The previous object stays frozen at x=100, no duplicate commit fires, and the PNG starts at x=40 or x=41 after ArrowRight."
+		"The accepted 800px crop fits the new image. The previous object stays frozen at x=100, no duplicate commit fires, and the PNG starts at x=40 or x=41 after ArrowRight.",
+		"The final commit and decoded PNG agree at x=100 for the interleaved resize and x=121 for the clamped return.",
+		"One rejected request keeps the preview at x=133. Cancelling at x=40 leaves exactly one commit for that selection."
 	],
 	"checks": [
 		"cropBox",
@@ -164,7 +169,11 @@
 		"cropSdkAncestorPress",
 		"cropHandleAncestorParallel",
 		"cropResizeAfterKey",
-		"cropSmallerOrigin"
+		"cropSmallerOrigin",
+		"cropInterleavedKey",
+		"cropRejectOnce",
+		"cropCancelAtAccepted",
+		"cropKeyedReturn"
 	],
 	"mutations": [
 		{
@@ -738,9 +747,45 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSmallerOrigin",
 			"assertion": "smaller origin",
-			"find": "if (dragging !== \"pan\") stop = trackMoves(instance, { pointer, lastMoves });",
-			"replace": "if (dragging === \"move\") stop = trackMoves(instance, { pointer, lastMoves });",
+			"find": "if (dragging !== \"pan\")",
+			"replace": "if (dragging === \"move\")",
 			"round": 15
+		},
+		{
+			"id": "skip-interleaved-commit",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropInterleavedKey",
+			"assertion": "interleaved commit",
+			"find": "commit(current.crop, { reason: \"drag\", event, source });",
+			"replace": "",
+			"round": 16
+		},
+		{
+			"id": "repeat-declined-origin",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropRejectOnce",
+			"assertion": "single rejection",
+			"find": "lastMoves.current.delete(event.pointerType);",
+			"replace": "void 0;",
+			"round": 16
+		},
+		{
+			"id": "use-threshold-on-cancel",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropCancelAtAccepted",
+			"assertion": "cancel at accepted crop",
+			"find": "const origin = start && start.pointerId === event?.pointerId ? start.crop : dragStart.current;",
+			"replace": "const origin = dragStart.current;",
+			"round": 16
+		},
+		{
+			"id": "drop-keyed-return",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropKeyedReturn",
+			"assertion": "keyed clamped return",
+			"find": "if (release && !instance.get().dragging) finish?.(release, commit);",
+			"replace": "if (release && !moves.has(release.pointerType)) finish?.(release, commit);",
+			"round": 16
 		}
 	],
 	"limits": [

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import type { ImageCrop, imageCropper } from "@ui-sdk/core/image-cropper";
+import type { ImageCrop, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 
 type Instance = ReturnType<typeof imageCropper>;
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
@@ -11,7 +11,10 @@ export function useCropGesture() {
 	const dragStart = useRef<Required<ImageCrop> | null>(null);
 	const pointer = useRef(new Map<string, PointerStart>());
 	const lastMoves = useRef(new Map<string, PointerEvent>());
-	return { dragStart, pointer, lastMoves };
+	const afterKey = useRef<
+		((event: PointerEvent, commit: NonNullable<ImageCropperOptions["onCropCommit"]>) => void) | null
+	>(null);
+	return { dragStart, pointer, lastMoves, afterKey };
 }
 
 // The SDK reads its origin as the part starts the gesture. The application’s part handler
@@ -50,25 +53,40 @@ function pressFeature(
 // the final move. Retain it until the synchronous commit for this gesture.
 function trackMoves(
 	instance: Instance,
-	{ lastMoves, pointer }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer">,
+	{ lastMoves, pointer, afterKey }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer" | "afterKey">,
+	commit: NonNullable<ImageCropperOptions["onCropCommit"]>,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
 	const moves = new Map<string, PointerEvent>();
 	lastMoves.current = moves;
+	let release: PointerEvent | undefined;
+	function handleRelease(event: PointerEvent) {
+		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;
+	}
 	function track(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);
 	}
 	doc?.addEventListener("pointermove", track, true);
+	doc?.addEventListener("pointerup", handleRelease, true);
 	return () => {
 		doc?.removeEventListener("pointermove", track, true);
+		doc?.removeEventListener("pointerup", handleRelease, true);
+		const finish = afterKey.current;
+		afterKey.current = null;
+		if (release && !instance.get().dragging) finish?.(release, commit);
 		queueMicrotask(() => moves.clear());
 	};
 }
 
 export function useDragTracking(
 	instance: Instance,
-	{ dragStart, pointer, lastMoves }: ReturnType<typeof useCropGesture>,
+	{ dragStart, pointer, lastMoves, afterKey }: ReturnType<typeof useCropGesture>,
+	onCommit: NonNullable<ImageCropperOptions["onCropCommit"]>,
 ) {
+	const latest = useRef(onCommit);
+	useLayoutEffect(() => {
+		latest.current = onCommit;
+	});
 	const feature = useMemo(() => pressFeature(instance, pointer), [instance, pointer]);
 	useLayoutEffect(() => {
 		instance.use(feature);
@@ -78,13 +96,18 @@ export function useDragTracking(
 			const { dragging, crop } = instance.get();
 			if (dragging && !active) {
 				dragStart.current = crop;
-				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves });
+				if (dragging !== "pan")
+					stop = trackMoves(instance, { pointer, lastMoves, afterKey }, (crop, details) =>
+						latest.current(crop, details),
+					);
 			}
-			if (!dragging && active) {
-				stop?.();
-				stop = undefined;
-			}
+			const ended = !dragging && active;
 			active = dragging !== null;
+			if (ended) {
+				const finish = stop;
+				stop = undefined;
+				finish?.();
+			}
 		});
 		return () => {
 			stop?.();
@@ -93,5 +116,5 @@ export function useDragTracking(
 			// React detaches before the SDK rolls back an unfinished drag.
 			// Keep the plain crop snapshots alive for that final callback.
 		};
-	}, [instance, feature, dragStart, pointer, lastMoves]);
+	}, [instance, feature, dragStart, pointer, lastMoves, afterKey]);
 }

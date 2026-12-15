@@ -124,6 +124,7 @@ function App() {
 		fixture === "cropSdkAncestorPress" ||
 		fixture === "cropHandleAncestorParallel" ||
 		fixture === "cropSmallerOrigin" ||
+		fixture === "cropRejectOnce" ||
 		fixture === "cropRootRender" ||
 		fixture === "cropOwnerPress" ||
 		fixture === "cropUnmount" ||

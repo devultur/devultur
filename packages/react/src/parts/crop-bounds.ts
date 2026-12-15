@@ -203,7 +203,12 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				sameTransform(anchor, crop) &&
 				(resizing || dragging === "move") &&
 				((resizing && sameDimensions(anchor, crop)) || atStart(pointer.current, details.event, state));
-			if (restoresOrigin) Object.assign(crop, replacement ?? anchor);
+			if (restoresOrigin) {
+				// The commit fallback is only for moves the SDK skipped. Never ask
+				// the application a second time after it declines this restoration.
+				if (event && lastMoves.current.get(event.pointerType) === event) lastMoves.current.delete(event.pointerType);
+				Object.assign(crop, replacement ?? anchor);
+			}
 			// Moves and new photos can legitimately keep the same dimensions.
 			if (
 				previous &&
@@ -221,54 +226,68 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// A queued aspect change can subsequently resize that stale crop.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
-		onCropCommit(crop, details) {
-			const state = handle.instance.get();
-			const { natural } = state;
-			const origin = dragStart.current;
-			const replacement = details.reason === "drag" ? replacementFor(origin, natural) : undefined;
-			if (replacement && (sameCrop(replacement, crop) || (!options.crop && sameCrop(replacement, state.crop)))) return;
-			// When several pointer positions hit the same image boundary, the SDK
-			// suppresses the final move. Only a return to the origin rolls it back.
-			const last = details.reason === "drag" && details.event && lastMoves.current.get(details.event.pointerType);
-			if (
-				details.reason === "drag" &&
-				last &&
-				origin &&
-				natural &&
-				details.event?.pointerId === last.pointerId &&
-				state.crop === crop &&
-				atStart(pointer.current, last, state) &&
-				(replacement || (load.current?.cancelled && atMoveLimit(origin, crop, natural, options)))
-			) {
-				const target = replacement ?? origin;
-				const restore = propose(target, { ...details, event: last });
-				const current = handle.instance.get();
-				if (current.crop !== crop || current.natural !== natural) return;
-				// Rejecting the restoration keeps the last accepted preview as the
-				// commit. Only an accepted restoration ends the drag without one.
-				if (restore) {
-					// setCrop would clamp the original rectangle a second time.
-					if (!options.crop) handle.instance.part("root").store.set({ crop: target });
-					return;
-				}
-			}
-			// The SDK skips change for equal rectangles across two photos, then
-			// commits the old rectangle. Offer this photo its own cancellation.
-			if (details.reason === "image-load" && load.current?.image !== natural) {
-				const cancelled = !propose(crop, details);
-				if (!finishLoad(natural, crop, cancelled)) return;
-			}
-			// A preview may be rolled back by Escape, pointercancel or a return
-			// to the starting position. Only an effective edit commits.
-			if (load.current?.cancelled && details.reason !== "image-load" && details.reason !== "aspect-ratio-change")
-				recordLoad(natural, false);
-			if (load.current?.image === natural && load.current.cancelled) return;
-			if (load.current?.image === natural) load.current.accepted = crop;
-			options.onCropCommit?.(crop, details);
-		},
+		onCropCommit: handleCommit,
 	});
+	function handleCommit(crop: Crop, details: ImageCropperCropCommitDetails): void {
+		const state = handle.instance.get();
+		const { natural } = state;
+		// A key step consumes beta.25's pending drag commit. Finish from the
+		// released rectangle after the SDK flushes any coalesced pointer moves.
+		if (state.dragging && state.dragging !== "pan" && details.reason === "step-key") {
+			lastMoves.current.clear();
+			gesture.afterKey.current = (event, commit) => {
+				const current = handle.instance.get();
+				if (current.natural !== natural || !current.crop || sameCrop(crop, current.crop)) return;
+				const source = event.pointerType === "touch" || event.pointerType === "pen" ? event.pointerType : "mouse";
+				commit(current.crop, { reason: "drag", event, source });
+			};
+		}
+		const event = details.reason === "drag" ? details.event : undefined;
+		const start = event && pointer.current.get(event.pointerType);
+		const origin = start && start.pointerId === event?.pointerId ? start.crop : dragStart.current;
+		const replacement = details.reason === "drag" ? replacementFor(origin, natural) : undefined;
+		if (replacement && (sameCrop(replacement, crop) || (!options.crop && sameCrop(replacement, state.crop)))) return;
+		// When several pointer positions hit the same image boundary, the SDK
+		// suppresses the final move. Only a return to the origin rolls it back.
+		const last = details.reason === "drag" && details.event && lastMoves.current.get(details.event.pointerType);
+		if (
+			details.reason === "drag" &&
+			last &&
+			origin &&
+			natural &&
+			details.event?.pointerId === last.pointerId &&
+			state.crop === crop &&
+			atStart(pointer.current, last, state) &&
+			(replacement || (load.current?.cancelled && atMoveLimit(origin, crop, natural, options)))
+		) {
+			const target = replacement ?? origin;
+			const restore = propose(target, { ...details, event: last });
+			const current = handle.instance.get();
+			if (current.crop !== crop || current.natural !== natural) return;
+			// Rejecting the restoration keeps the last accepted preview as the
+			// commit. Only an accepted restoration ends the drag without one.
+			if (restore) {
+				// setCrop would clamp the original rectangle a second time.
+				if (!options.crop) handle.instance.part("root").store.set({ crop: target });
+				return;
+			}
+		}
+		// The SDK skips change for equal rectangles across two photos, then
+		// commits the old rectangle. Offer this photo its own cancellation.
+		if (details.reason === "image-load" && load.current?.image !== natural) {
+			const cancelled = !propose(crop, details);
+			if (!finishLoad(natural, crop, cancelled)) return;
+		}
+		// A preview may be rolled back by Escape, pointercancel or a return
+		// to the starting position. Only an effective edit commits.
+		if (load.current?.cancelled && details.reason !== "image-load" && details.reason !== "aspect-ratio-change")
+			recordLoad(natural, false);
+		if (load.current?.image === natural && load.current.cancelled) return;
+		if (load.current?.image === natural) load.current.accepted = crop;
+		options.onCropCommit?.(crop, details);
+	}
 	const { instance } = handle;
-	useDragTracking(instance, gesture);
+	useDragTracking(instance, gesture, handleCommit);
 	const hasCrop = useSyncExternalStore(
 		instance.subscribe,
 		() => instance.get().crop !== null,

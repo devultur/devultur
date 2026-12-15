@@ -1,6 +1,7 @@
 import { settle } from "../server";
 import type { Context } from "./context";
 import { boundaryRelease, keyBeforeDrag } from "./crop-boundary";
+import { commitChecks } from "./crop-commit";
 import { cropDrag } from "./crop-drag";
 import { cropCustomHandles, cropRounded, cropShort, cropTouch, movedHandles } from "./crop-handles";
 import { gestureChecks } from "./crop-lifecycle";
@@ -260,6 +261,7 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 }
 
 export const cropBoundsChecks = {
+	...commitChecks,
 	...gestureChecks,
 	cropRejectOrigin: { run: boundaryRelease("cropRejectOrigin") },
 	cropDirectBoundary: { run: boundaryRelease("cropSaved") },

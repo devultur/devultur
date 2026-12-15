@@ -16,6 +16,7 @@ type GestureFixture =
 	| "cropSdkAncestorPress"
 	| "cropHandleAncestorParallel"
 	| "cropSmallerOrigin"
+	| "cropRejectOnce"
 	| "cropRootRender"
 	| "cropOwnerPress"
 	| "cropUnmount"
@@ -32,7 +33,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const replacement = fixture === "cropUnmount" || fixture === "cropSdkHandle";
 	const sdkPress = fixture === "cropSdkPress" || fixture === "cropSdkRenderPress";
 	const editOnPress = sdkPress || fixture === "cropRenderPress" || fixture === "cropOwnerPress";
-	const smaller = fixture === "cropSmallerOrigin";
+	const smaller = fixture === "cropSmallerOrigin" || fixture === "cropRejectOnce";
 	const ancestorPress = smaller || fixture === "cropSdkAncestorPress" || fixture === "cropHandleAncestorParallel";
 	const Selection = fixture === "cropSdkSelection" || sdkPress || ancestorPress ? SdkSelection : ImageCropperSelection;
 	window.cropper = controller;
@@ -86,7 +87,11 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 							)
 						: undefined
 				}
-				onCropChange={(_, details) => {
+				onCropChange={(crop, details) => {
+					if (fixture === "cropRejectOnce" && details.reason === "drag" && crop.x === 40) {
+						if (!events.includes("reject")) details.cancel();
+						events.push("reject");
+					}
 					if (details.reason === "image-load" && events.length) details.cancel();
 				}}
 				onCropCommit={(crop, details) => {
