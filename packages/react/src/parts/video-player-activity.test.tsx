@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function mountActivity(isControlled: boolean, shouldCancel = false, callbackMs = 0) {
+function mountActivity(isControlled: boolean, shouldCancel = false, callbackMs = 0, shouldCap = false) {
 	const controller = createVideoPlayerController();
 	const onMutedChange = vi.fn();
 	let show: () => void;
@@ -32,11 +32,13 @@ function mountActivity(isControlled: boolean, shouldCancel = false, callbackMs =
 					volume={isControlled ? volume : undefined}
 					onVolumeChange={(level, details) => {
 						if (shouldCancel) details.cancel();
+						if (shouldCap && level <= 0.2) return;
 						flushSync(() => {
 							if (isControlled && !shouldCancel) setVolume(level);
 							setVisible(false);
 						});
 						if (callbackMs) vi.advanceTimersByTime(callbackMs);
+						if (shouldCap) controller.setVolume(0.2);
 					}}
 					onMutedChange={onMutedChange}
 				>
@@ -55,6 +57,31 @@ function mountActivity(isControlled: boolean, shouldCancel = false, callbackMs =
 		replaceSource: () => view.rerender(<Page source="/next.mp4" />),
 	};
 }
+
+it.each([
+	"reveal",
+	"timeout",
+	"source",
+	"later request",
+])("keeps a capped request silent while hidden (%s)", async (scenario) => {
+	const player = mountActivity(false, false, 0, scenario !== "later request");
+	await act(settle);
+	vi.useFakeTimers();
+	act(() => {
+		player.controller.setVolume(0.4);
+		if (scenario === "later request") player.controller.setVolume(0.2);
+	});
+	expect(player.onMutedChange).not.toHaveBeenCalled();
+	if (scenario === "timeout") act(() => vi.advanceTimersByTime(1100));
+	if (scenario === "source") player.replaceSource();
+	player.reveal();
+	await act(async () => {
+		await Promise.resolve();
+	});
+	const shouldUnmute = scenario === "reveal" || scenario === "later request";
+	expect([player.video().volume, player.video().muted]).toEqual([0.2, !shouldUnmute]);
+	expect(player.onMutedChange.mock.calls.map(([next]) => next)).toEqual(shouldUnmute ? [false] : []);
+});
 
 it.each([true, false])("counts the volume callback against the deadline (controlled: %s)", async (isControlled) => {
 	const player = mountActivity(isControlled, false, 350);
