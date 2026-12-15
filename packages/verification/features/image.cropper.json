@@ -36,7 +36,9 @@
 		"cropRejectOrigin",
 		"cropOwnerPress",
 		"cropUnmount",
-		"cropFrozenUnmount"
+		"cropFrozenUnmount",
+		"cropSdkHandle",
+		"cropSdkSelection"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -63,7 +65,8 @@
 		"Rotate a free selection through the controller with drag and pinch as the change reasons.",
 		"Drag directly to the right boundary or approach it from inside. Repeat the path but return to the origin. Press ArrowUp between pointer-down and the first drag movement, then cancel.",
 		"Reject the proposed return to x=100 when the previous selection extends outside the smaller replacement.",
-		"Set the selection in the app's pointer-down handler, then return or cancel. Unmount during a drag with a frozen or retained crop."
+		"Set the selection in the app's pointer-down handler, then return or cancel. Unmount during a drag with a frozen or retained crop.",
+		"Combine the Devultur root with a handle or selection imported directly from UI SDK. Edit by keyboard after pressing, drag, then cancel with Escape."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -90,7 +93,8 @@
 		"Only the primary finger controls the resize. Neither a parallel gesture nor a return to the starting point enables export. Both rotation reasons keep the 550px minimum and export a 96×112 image.",
 		"A release at x=80 commits once and exports 800×480. Returning to the start leaves x=100 uncommitted. Escape restores the rectangle from pointer-down including when frozen.",
 		"The last accepted rectangle commits exactly once at x=80. Confirmation delivers an 800×480 file.",
-		"The gesture starts from the selection the application supplied. The last committed object survives teardown intact."
+		"The gesture starts from the selection the application supplied. The last committed object survives teardown intact.",
+		"The mixed composition restores the original rectangle and preserves both frozen and mutable references."
 	],
 	"checks": [
 		"cropBox",
@@ -130,7 +134,9 @@
 		"cropRejectOrigin",
 		"cropOwnerPress",
 		"cropUnmount",
-		"cropFrozenUnmount"
+		"cropFrozenUnmount",
+		"cropSdkHandle",
+		"cropSdkSelection"
 	],
 	"mutations": [
 		{
@@ -626,6 +632,15 @@
 			"find": "lastMoves.current.clear();",
 			"replace": "lastMoves.current.clear();dragStart.current=null;pointer.current.clear();",
 			"round": 10
+		},
+		{
+			"id": "omit-sdk-press-fallback",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"check": "cropSdkHandle",
+			"assertion": "pressed crop rollback",
+			"find": "if (!event.defaultPrevented) captureStart(event.nativeEvent);",
+			"replace": "",
+			"round": 11
 		}
 	],
 	"limits": [

@@ -84,6 +84,8 @@ commit at x=80 and a successful export of that selection.
 `cropOwnerPress` changes the crop inside the selection's pointer-down handler. The two unmount
 fixtures remove the cropper during an active drag and check that the SDK restores the original
 rectangle without changing a reference the application retained or froze.
+`cropSdkHandle` and `cropSdkSelection` mount parts imported directly from UI SDK under the Devultur root.
+They edit by keyboard between pointer-down and the first movement, then check the original crop on Escape.
 They also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.
