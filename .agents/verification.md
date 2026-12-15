@@ -11,7 +11,7 @@ pnpm --silent verify:media round --number 28 --base <PR-base> --head <reviewed-r
 pnpm --silent verify:media evidence --run <returned-run-id> --markdown
 ```
 
-The command records both commits when a stacked branch supplies the verifier. Update the verification branch onto the reviewed commit first. The runner compares all other packages with the reviewed tree and computes the change plan from the actual PR diff. A mismatched checkout, source edits or a moved review ref invalidate the result. Pass an optional `--seed` to replay the second seed. The fixed seed is 42.
+The command records both commits when a stacked branch supplies the verifier. Update the verification branch onto the reviewed commit first. If the candidate already includes the toolkit, its entire tracked tree must match the verification checkout. Otherwise the runner compares all packages except the toolkit. The plan uses the actual PR diff. A dirty checkout blocks verification, including untracked files hidden by Git status settings. Moving or deleting either ref invalidates the result and keeps the measurements. Pass an optional `--seed` to replay the second seed. The fixed seed is 42.
 
 Each round runs doctor for each engine, audits the maps and records the plan. A clean preflight starts the deep browser suite across Chromium, Firefox and WebKit, the reach oracles and all mutation challenges. The runner shares the original measurements between the checks and their challenges. It verifies coverage against the catalog and saves JSON and Markdown under `.scratch/verification/runs/` using the same run ID. Progress goes to stderr. Use the explicit run ID even when the command exits nonzero.
 
@@ -73,7 +73,7 @@ Take a new snapshot before each action and after `staleScreen`. Choose by role a
 | seek, volume | `--value 4` in seconds or `--value 0.5` for volume |
 | caption | `--value es` or `--value off` |
 
-Observe `above-seek`, `reach`, `focus`, `idle`, `playing`, `paused`, `caption` or `panel-scroll`. A successful drive only proves the action was sent. Inspect the measured values independently.
+Observe `above-seek`, `reach`, `focus`, `idle`, `playing`, `paused`, `caption` or `panel-scroll`. The last observation works in both `transcript` and `frameTranscript`. A successful drive only proves the action was sent. Inspect the measured values independently. Session JSON retains the action, ref, name and supplied value after cleanup. Use only synthetic values. Cleanup errors are recorded separately so they cannot hide a failed assertion.
 
 ## Moving controls and framed players
 

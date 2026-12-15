@@ -41,18 +41,19 @@ async function baseline(options: Options, features: Feature[]) {
 	}
 	return results;
 }
-async function challenge(edit: Mutation, original: Result, options: Options): Promise<Result> {
+async function challenge(edit: Mutation, original: Result, options: Options): Promise<Result[]> {
 	const { engine, feature, check } = original;
 	const base = { feature, check, engine, mutation: edit.id };
-	if (original.status !== "pass") return { ...base, status: "blocked", reason: "Original did not pass" };
+	if (original.status !== "pass") return [{ ...base, status: "blocked", reason: "Original did not pass" }];
 	try {
-		const mutant =
+		const [mutant, ...issues] =
 			engine === "vitest"
-				? oracle({ ...options, seed: 42 }, edit)
-				: (await runBrowser([{ feature, check, engine, profile: options.profile }], edit))[0]!;
-		return verdict(edit, original, mutant);
+				? [oracle({ ...options, seed: 42 }, edit)]
+				: await runBrowser([{ feature, check, engine, profile: options.profile }], edit);
+		if (!mutant) throw Error("Missing mutation result");
+		return [verdict(edit, original, mutant), ...issues];
 	} catch (error) {
-		return { ...base, status: "blocked", reason: message(error) };
+		return [{ ...base, status: "blocked", reason: message(error) }];
 	}
 }
 async function challenges(options: Options, features: Feature[], originals: Result[]) {
@@ -64,8 +65,18 @@ async function challenges(options: Options, features: Feature[], originals: Resu
 			if (options.command === "oracles" && edit.check !== "oracle") continue;
 			const candidates = originals.filter((result) => result.feature === feature.id && result.check === edit.check);
 			const original = candidates.find((result) => result.status === "pass") ?? candidates[0];
-			if (!original) throw Error(`Missing original for ${edit.id}`);
-			results.push(await challenge(edit, original, options));
+			if (!original) {
+				results.push({
+					feature: feature.id,
+					engine: edit.check === "oracle" ? "vitest" : feature.engines[0]!,
+					check: edit.check,
+					mutation: edit.id,
+					status: "blocked",
+					reason: "Missing original",
+				});
+				continue;
+			}
+			results.push(...(await challenge(edit, original, options)));
 		}
 	}
 	return results;
@@ -76,7 +87,7 @@ export async function execute(options: Options) {
 	const features = options.selection.features.map(describe);
 	const results = await baseline(options, features);
 	if (options.challenge) results.push(...(await challenges(options, features, results)));
-	if (version.source !== revision().source)
+	if (options.command !== "round" && version.source !== revision().source)
 		results.push({
 			feature: "workspace",
 			check: "source",

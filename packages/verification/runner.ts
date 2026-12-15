@@ -9,6 +9,7 @@ import { movementChecks } from "./checks/movement";
 import { playerChecks } from "./checks/player";
 import { reachChecks } from "./checks/reach";
 import { soundChecks } from "./checks/sound";
+import { cleanup } from "./cleanup";
 import type { Mutation } from "./mutation";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
 import { type Engine, message, type Profile, type Result } from "./workspace";
@@ -28,7 +29,7 @@ export const checks: Record<string, Check> = {
 };
 class Assertion extends Error {}
 type Job = { feature: string; check: string; engine: Engine; profile: Profile };
-async function execute(browser: Browser, job: Job): Promise<Result> {
+async function execute(browser: Browser, job: Job, issues: Result[]): Promise<Result> {
 	const { feature, check, engine, profile } = job;
 	const definition = checks[check]!;
 	const base = { feature, check, engine };
@@ -74,26 +75,28 @@ async function execute(browser: Browser, job: Job): Promise<Result> {
 			return { ...base, status: "fail", values, reason: error.message, assertion: error.message };
 		return { ...base, status: "blocked", values, reason: message(error) };
 	} finally {
-		await context.close().catch(() => {});
+		await cleanup(engine, "context", () => context.close(), issues);
 	}
 }
 export async function runBrowser(jobs: Job[], mutation?: Mutation): Promise<Result[]> {
 	const results: Result[] = [];
 	if (!jobs.length) return results;
+	const issues: Result[] = [];
+	const engine = jobs[0]!.engine;
 	const server = await serve(mutation);
 	try {
-		const browser = await startBrowser(jobs[0]!.engine);
+		const browser = await startBrowser(engine);
 		try {
-			for (const job of jobs) results.push(await execute(browser, job));
+			for (const job of jobs) results.push(await execute(browser, job, issues));
 		} finally {
-			await browser.close();
+			await cleanup(engine, "browser", () => browser.close(), issues);
 		}
 		if (mutation && !server.isApplied()) throw Error(`${mutation.id} was not loaded`);
 	} catch (error) {
 		if (mutation) results.length = 0;
 		for (const job of jobs.slice(results.length)) results.push({ ...job, status: "blocked", reason: message(error) });
 	} finally {
-		await server.close();
+		await cleanup(engine, "server", () => server.close(), issues);
 	}
-	return results;
+	return [...results, ...issues];
 }

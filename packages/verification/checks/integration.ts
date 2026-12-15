@@ -1,3 +1,4 @@
+import { observe } from "../screen";
 import { settle, slot } from "../server";
 import { type Check, type Context, near } from "./context";
 
@@ -29,6 +30,8 @@ async function panel({ page, open, verify }: Context) {
 			values.display === "flex" &&
 			!!values.text?.includes("Line 42"),
 	);
+	const observed = await observe(page, "transcript", "panel-scroll");
+	verify("panel scroll", observed.values, observed.status === "pass");
 }
 async function agent({ open, page, verify }: Context) {
 	await open("agent");

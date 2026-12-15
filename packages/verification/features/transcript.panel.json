@@ -10,7 +10,8 @@
 	"actions": ["Open the 160px panel at 41 seconds", "Render the panel inside an iframe"],
 	"observations": [
 		"Line 42 active, opacity 1 versus 0.6, panel scrolls without page scroll",
-		"The inner document gives the panel vertical scrolling"
+		"The inner document gives the panel vertical scrolling",
+		"Session panel-scroll reads the panel and page in the correct document"
 	],
 	"checks": ["panel", "framedPanel"],
 	"mutations": [
