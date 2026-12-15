@@ -1,8 +1,9 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Browser } from "playwright";
+import { cleanup } from "./cleanup";
 import type { Fixture } from "./fixtures";
-import { observeRequest } from "./observation";
+import { observeRequest, sessionAction } from "./observation";
 import { control, observe } from "./screen";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
 import type { Reply, Request } from "./session";
@@ -12,7 +13,7 @@ const [session, engine, fixture] = process.argv.slice(2) as [string, Engine, Fix
 const { temporary, socket } = paths(session);
 const version = revision();
 const results: Result[] = [];
-const actions: unknown[] = [];
+const actions: ReturnType<typeof sessionAction>[] = [];
 const sourceFree = await isSourceFree(engine);
 const hasMedia =
 	!sourceFree &&
@@ -40,10 +41,13 @@ async function close(reason: string) {
 	isClosing = true;
 	clearTimeout(idle);
 	listener.close();
-	await browser?.close();
-	await server?.close();
-	rmSync(temporary, { recursive: true, force: true });
+	const issues: Result[] = [];
+	await cleanup(engine, "browser", () => browser?.close(), issues);
+	await cleanup(engine, "server", () => server?.close(), issues);
+	await cleanup(engine, "session directory", () => rmSync(temporary, { recursive: true, force: true }), issues);
+	results.push(...issues);
 	record(reason);
+	return issues;
 }
 function refresh() {
 	clearTimeout(idle);
@@ -59,7 +63,8 @@ async function launch() {
 	const screen = control(page, fixture);
 	async function dispatch(input: Request): Promise<Reply> {
 		if (input.command === "cleanup") {
-			await close("cleanup");
+			const issues = await close("cleanup");
+			if (issues?.length) return { status: "blocked", session, cleaned: false, issues };
 			return { status: "pass", session, cleaned: true };
 		}
 		if (page.isClosed() || !browser?.isConnected()) throw Error("Browser unavailable");
@@ -75,7 +80,7 @@ async function launch() {
 		if (!["snapshot", "drive"].includes(input.command)) throw Error("Unknown command");
 		const reply = await screen(input);
 		if (input.command === "drive" && reply.status === "pass") {
-			actions.push({ action: input.action, ref: input.ref, name: input.name });
+			actions.push(sessionAction(input));
 			record();
 		}
 		return reply;

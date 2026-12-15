@@ -1,3 +1,4 @@
+import { observe } from "../screen";
 import { settle, slot } from "../server";
 import type { Check, Context } from "./context";
 
@@ -47,6 +48,9 @@ async function framedPanel({ open, page, verify }: Context) {
 		.locator("[data-dvltr-transcript]")
 		.evaluate((element) => getComputedStyle(element).overflowY);
 	verify("panel document", overflow, overflow === "auto");
+	await page.waitForTimeout(800);
+	const observed = await observe(page, "frameTranscript", "panel-scroll");
+	verify("framed panel scroll", observed.values, observed.status === "pass");
 }
 
 async function detachFrame({ open, page, verify }: Context) {

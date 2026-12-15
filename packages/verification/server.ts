@@ -103,8 +103,11 @@ export async function serve(mutation?: Mutation) {
 		oxc: { jsx: { runtime: "automatic" } },
 	});
 	async function close() {
-		await server.close();
-		rmSync(cacheDir, { force: true, recursive: true });
+		try {
+			await server.close();
+		} finally {
+			rmSync(cacheDir, { force: true, recursive: true });
+		}
 	}
 	try {
 		await server.listen();
