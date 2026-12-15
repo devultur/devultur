@@ -4,7 +4,15 @@ import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } fr
 import { TranscriptCue } from "@devultur/react/transcript";
 import { VideoPlayerVideo } from "@devultur/react/video-player";
 
-export function FocusTracks({ source, keyByStart = false }: { source?: string; keyByStart?: boolean }) {
+export function FocusTracks({
+	source,
+	keyByStart = false,
+	sharedFile = false,
+}: {
+	source?: string;
+	keyByStart?: boolean;
+	sharedFile?: boolean;
+}) {
 	const [phase, setPhase] = useState<"first" | "pending" | "detached" | "restored">("first");
 	return (
 		<>
@@ -16,7 +24,7 @@ export function FocusTracks({ source, keyByStart = false }: { source?: string; k
 					defaultCaption={phase === "restored" ? "en" : "es"}
 					captions={[
 						{ locale: "es", label: "ES", src: phase === "pending" ? "/short.vtt" : "/transcript.vtt" },
-						{ locale: "en", label: "EN", src: "/replacement.vtt" },
+						{ locale: "en", label: "EN", src: sharedFile ? "/transcript.vtt" : "/replacement.vtt" },
 					]}
 				>
 					<VideoPlayerVideo />

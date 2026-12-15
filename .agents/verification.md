@@ -59,6 +59,8 @@ The `shorterTrack` fixture replaces a focused line during a delayed download and
 
 `keyedTracks` uses cue start times as React keys. The check switches between equal-length tracks with taller translations and offsets of 100ms and one second. After React updates the list, the fourth line must be visible, focused and the sole Tab stop.
 
+`sharedTracks` switches between two locales using the same file. The check also switches away from a cached file and back in a single update. Both paths must retain focus on option four and allow ArrowUp to move to option three even when React reuses the rendered list.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium

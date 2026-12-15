@@ -11,7 +11,14 @@ import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
-import { cachedFocus, keyedFocus, manualScroll, reconnectedFocus, trackReplacement } from "./checks/track-replacement";
+import {
+	cachedFocus,
+	keyedFocus,
+	manualScroll,
+	reconnectedFocus,
+	reusedFocus,
+	trackReplacement,
+} from "./checks/track-replacement";
 import { linkedTracks, replacedPlayer, shorterTrack, trackLifecycle } from "./checks/tracks";
 import { uploads } from "./checks/uploads";
 import { cleanup } from "./cleanup";
@@ -30,6 +37,7 @@ export const checks: Record<string, Check> = {
 	reconnectedFocus: { run: reconnectedFocus, media: true },
 	cachedFocus: { run: cachedFocus, media: true },
 	keyedFocus: { run: keyedFocus, media: true },
+	reusedFocus: { run: reusedFocus, media: true },
 	manualScroll: { run: manualScroll },
 	uploads: { run: uploads },
 	...captionChecks,

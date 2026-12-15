@@ -63,6 +63,42 @@ export async function manualScroll({ page, open, verify }: Context) {
 	}
 }
 
+export async function reusedFocus({ page, open, verify }: Context) {
+	const { list, position } = transcriptControls(page);
+	await page.route("**/transcript.vtt", (route) => route.fulfill({ contentType: "text/vtt", body: numberedTrack(5) }));
+	await page.route("**/replacement.vtt", (route) => route.fulfill({ contentType: "text/vtt", body: numberedTrack(3) }));
+	for (const shared of [true, false]) {
+		await open(shared ? "sharedTracks" : "focusTracks");
+		await page.evaluate(async () => {
+			await window.player.cuesFor("en");
+		});
+		await list.getByRole("option").nth(3).focus();
+		const selection = await page.evaluate((shared) => {
+			const original = window.player.getState()?.cues;
+			window.player.setCaption("en");
+			const intermediate = window.player.getState()?.caption;
+			if (!shared) window.player.setCaption("es");
+			const current = window.player.getState();
+			return { intermediate, locale: current?.caption, reused: current?.cues === original };
+		}, shared);
+		await settle(page);
+		const current = await position();
+		verify(
+			"reused focus",
+			{ shared, selection, current },
+			selection.intermediate === "en" &&
+				selection.locale === (shared ? "en" : "es") &&
+				selection.reused &&
+				current.focus === "0:03 New 4" &&
+				current.stops.join() === "4",
+		);
+		await page.keyboard.press("ArrowUp");
+		await settle(page);
+		const moved = await position();
+		verify("reused navigation", moved, moved.focus === "0:02 New 3" && moved.stops.join() === "3");
+	}
+}
+
 export async function keyedFocus({ page, open, verify }: Context) {
 	const { list, position } = transcriptControls(page);
 	await page.route("**/transcript.vtt", (route) => route.fulfill({ contentType: "text/vtt", body: numberedTrack(5) }));
