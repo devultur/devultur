@@ -10,6 +10,9 @@ import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection 
 import { photo } from "./cropper";
 
 type GestureFixture =
+	| "cropRenderPress"
+	| "cropSdkPress"
+	| "cropSdkRenderPress"
 	| "cropRootRender"
 	| "cropOwnerPress"
 	| "cropUnmount"
@@ -24,7 +27,9 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const [source, setSource] = useState(() => photo(1000, 600).toDataURL());
 	const [mounted, setMounted] = useState(true);
 	const replacement = fixture === "cropUnmount" || fixture === "cropSdkHandle";
-	const Selection = fixture === "cropSdkSelection" ? SdkSelection : ImageCropperSelection;
+	const sdkPress = fixture === "cropSdkPress" || fixture === "cropSdkRenderPress";
+	const editOnPress = sdkPress || fixture === "cropRenderPress" || fixture === "cropOwnerPress";
+	const Selection = fixture === "cropSdkSelection" || sdkPress ? SdkSelection : ImageCropperSelection;
 	window.cropper = controller;
 	window.cropEvents = events;
 	window.cropFiles = files;
@@ -34,8 +39,9 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 			<ImageCropperImage alt="Photo" crossOrigin="anonymous" />
 			<Selection
 				aria-label="Crop"
-				onPointerDown={() => {
-					if (fixture !== "cropOwnerPress") return;
+				onPointerDown={(event) => {
+					if (!editOnPress) return;
+					if (fixture === "cropSdkPress") event.stopPropagation();
 					const crop = controller.getCrop()!;
 					controller.setCrop({ ...crop, x: crop.x === 100 ? 120 : 100 });
 				}}
@@ -43,7 +49,8 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 			{fixture === "cropSdkHandle" && <SdkHandle position="n" />}
 		</ImageCropperViewport>
 	);
-	const renderViewport = fixture === "cropRootRender";
+	const renderViewport =
+		fixture === "cropRootRender" || fixture === "cropRenderPress" || fixture === "cropSdkRenderPress";
 	return (
 		<>
 			<button type="button" onClick={() => setMounted(false)}>
@@ -70,8 +77,8 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 				onCropChange={(_, details) => {
 					if (details.reason === "image-load" && events.length) details.cancel();
 				}}
-				onCropCommit={(crop) => {
-					if (!window.savedCrop || fixture === "cropOwnerPress")
+				onCropCommit={(crop, details) => {
+					if (!window.savedCrop || (editOnPress && details.reason === "imperative"))
 						window.savedCrop = replacement ? crop : Object.freeze(crop);
 					events.push(`commit:${crop.x}`);
 				}}

@@ -23,7 +23,7 @@ async function press(page: Context["page"]) {
 	return { x, y };
 }
 
-export function unmountCrop(fixture: "cropUnmount" | "cropFrozenUnmount") {
+function unmountCrop(fixture: "cropUnmount" | "cropFrozenUnmount") {
 	return async ({ page, open, verify }: Context) => {
 		await open(fixture, 1100);
 		if (fixture === "cropUnmount") {
@@ -56,7 +56,7 @@ export function unmountCrop(fixture: "cropUnmount" | "cropFrozenUnmount") {
 	};
 }
 
-export async function cropOwnerPress({ page, open, verify }: Context) {
+async function cropOwnerPress({ page, open, verify }: Context) {
 	await open("cropOwnerPress", 1100);
 	for (const finish of ["return", "Escape"]) {
 		const { x, y } = await press(page);
@@ -82,34 +82,56 @@ export async function cropOwnerPress({ page, open, verify }: Context) {
 	}
 }
 
-export async function cropRootRender({ page, open, verify }: Context) {
-	await open("cropRootRender", 1100);
-	await nativeScale(page, 1000);
-	const { x, y } = await press(page);
-	const initial = await snapshot(page);
-	await page.getByRole("slider", { name: "Crop" }).press("ArrowRight");
-	await settle(page);
-	const keyed = await snapshot(page);
-	await page.mouse.move(x - 45, y, { steps: 4 });
-	await settle(page);
-	const preview = await snapshot(page);
-	verify(
-		"rendered preview",
-		{ initial, keyed, preview },
-		initial.frozen && initial.crop?.x === 100 && keyed.crop?.x === 101 && preview.crop?.x === 55,
-	);
-	await page.keyboard.press("Escape");
-	await page.mouse.up();
-	await settle(page);
-	const restored = await snapshot(page);
-	verify(
-		"rendered rollback",
-		restored,
-		restored.crop?.x === 100 && restored.published?.x === 100 && restored.events.join() === "commit:100,commit:101",
-	);
+type RenderFixture = "cropRootRender" | "cropRenderPress" | "cropSdkPress" | "cropSdkRenderPress" | "cropOwnerPress";
+
+function renderedSelection(fixture: RenderFixture) {
+	return async ({ page, open, verify }: Context) => {
+		const edited = fixture !== "cropRootRender";
+		const origin = edited ? 120 : 100;
+		const commits = edited ? "commit:100,commit:120" : "commit:100";
+		for (const finish of edited ? ["return", "Escape"] : ["Escape"]) {
+			await open(fixture, 1100);
+			await nativeScale(page, 1000);
+			const { x, y } = await press(page);
+			const initial = await snapshot(page);
+			verify(
+				"pressed position",
+				initial,
+				initial.frozen &&
+					initial.crop?.x === origin &&
+					initial.published?.x === origin &&
+					initial.events.join() === commits,
+			);
+			if (finish === "Escape") {
+				await page.getByRole("slider", { name: "Crop" }).press("ArrowRight");
+				await settle(page);
+				const keyed = await snapshot(page);
+				verify("keyed position", keyed, keyed.crop?.x === origin + 1);
+			}
+			await page.mouse.move(x - 45, y, { steps: 4 });
+			await settle(page);
+			const preview = await snapshot(page);
+			verify("rendered preview", preview, preview.crop?.x === origin - 45);
+			if (finish === "return") await page.mouse.move(x, y, { steps: 4 });
+			else await page.keyboard.press("Escape");
+			await page.mouse.up();
+			await settle(page);
+			const restored = await snapshot(page);
+			const expected = finish === "return" ? commits : `${commits},commit:${origin + 1}`;
+			verify(
+				"rendered rollback",
+				{ finish, restored },
+				restored.crop?.x === origin && restored.published?.x === origin && restored.events.join() === expected,
+			);
+			await checkExport({ page, verify }, origin);
+		}
+	};
+}
+
+async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, origin: number) {
 	await page.getByRole("button", { name: "Confirm" }).click();
 	await page.waitForFunction(() => window.cropFiles.length > 0);
-	const result = await page.evaluate(async () => {
+	const result = await page.evaluate(async (edge) => {
 		const image = await createImageBitmap(window.cropFiles[0]);
 		try {
 			const context = document.createElement("canvas").getContext("2d")!;
@@ -118,12 +140,12 @@ export async function cropRootRender({ page, open, verify }: Context) {
 				width: image.width,
 				height: image.height,
 				files: window.cropFiles.length,
-				edge: [...context.getImageData(109, 12, 2, 1).data],
+				edge: [...context.getImageData(edge, 12, 2, 1).data],
 			};
 		} finally {
 			image.close();
 		}
-	});
+	}, 209 - origin);
 	verify(
 		"rendered export",
 		result,
@@ -133,3 +155,14 @@ export async function cropRootRender({ page, open, verify }: Context) {
 			result.edge.join() === "255,0,0,255,0,0,255,255",
 	);
 }
+
+export const gestureChecks = {
+	cropRootRender: { run: renderedSelection("cropRootRender") },
+	cropRenderPress: { run: renderedSelection("cropRenderPress") },
+	cropSdkPress: { run: renderedSelection("cropSdkPress") },
+	cropSdkRenderPress: { run: renderedSelection("cropSdkRenderPress") },
+	cropChildPress: { run: renderedSelection("cropOwnerPress") },
+	cropOwnerPress: { run: cropOwnerPress },
+	cropUnmount: { run: unmountCrop("cropUnmount") },
+	cropFrozenUnmount: { run: unmountCrop("cropFrozenUnmount") },
+};

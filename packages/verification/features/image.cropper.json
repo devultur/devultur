@@ -39,7 +39,10 @@
 		"cropFrozenUnmount",
 		"cropSdkHandle",
 		"cropSdkSelection",
-		"cropRootRender"
+		"cropRootRender",
+		"cropRenderPress",
+		"cropSdkPress",
+		"cropSdkRenderPress"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -68,7 +71,8 @@
 		"Reject the proposed return to x=100 when the previous selection extends outside the smaller replacement.",
 		"Set the selection in the app's pointer-down handler, then return or cancel. Unmount during a drag with a frozen or retained crop.",
 		"Combine the Devultur root with a handle or selection imported directly from UI SDK. Edit by keyboard after pressing, drag, then cancel with Escape.",
-		"Render the viewport in the root render function. Press, move by keyboard, drag and cancel with Escape, then confirm."
+		"Render the viewport in the root render function. Press, move by keyboard, drag and cancel with Escape, then confirm.",
+		"Set x=120 in the press handler on both selection imports in children and custom root render functions. Return to the origin, then repeat with a keyboard edit and Escape."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -97,7 +101,8 @@
 		"The last accepted rectangle commits exactly once at x=80. Confirmation delivers an 800×480 file.",
 		"The gesture starts from the selection the application supplied. The last committed object survives teardown intact.",
 		"The mixed composition restores the original rectangle and preserves both frozen and mutable references.",
-		"The native-scale PNG encodes the restored region starting at x=100. Its color boundary falls between pixels 109 and 110."
+		"The native-scale PNG encodes the restored region starting at x=100. Its color boundary falls between pixels 109 and 110.",
+		"The four compositions return to x=120 without an extra commit, even when the app stops propagation. Every PNG has the color boundary between pixels 89 and 90."
 	],
 	"checks": [
 		"cropBox",
@@ -140,7 +145,11 @@
 		"cropFrozenUnmount",
 		"cropSdkHandle",
 		"cropSdkSelection",
-		"cropRootRender"
+		"cropRootRender",
+		"cropRenderPress",
+		"cropSdkPress",
+		"cropSdkRenderPress",
+		"cropChildPress"
 	],
 	"mutations": [
 		{
@@ -642,7 +651,7 @@
 			"file": "packages/react/src/parts/image-cropper.tsx",
 			"check": "cropSdkHandle",
 			"assertion": "pressed crop rollback",
-			"find": "if (!event.defaultPrevented) captureStart(event.nativeEvent);",
+			"find": "if (!event.defaultPrevented) captureStart(event.nativeEvent, true);",
 			"replace": "",
 			"round": 11
 		},
@@ -654,6 +663,24 @@
 			"find": "return cropImage(source, crop, settings);",
 			"replace": "return cropImage(source, { ...crop, x: crop.x - 45 }, settings);",
 			"round": 11
+		},
+		{
+			"id": "keep-pre-handler-snapshot",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSdkRenderPress",
+			"assertion": "rendered rollback",
+			"find": "if (start?.pointerId === press.pointerId) start.crop = crop;",
+			"replace": "",
+			"round": 12
+		},
+		{
+			"id": "drop-stopped-press",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSdkPress",
+			"assertion": "rendered rollback",
+			"find": "if (press?.eventPhase)",
+			"replace": "if (press?.eventPhase && !press.cancelBubble)",
+			"round": 12
 		}
 	],
 	"limits": [

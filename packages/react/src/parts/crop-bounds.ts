@@ -125,8 +125,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const load = useRef<{ image: Size | null; cancelled: boolean } | null>(null);
 	const gesture = useCropGesture();
 	const { dragStart, pointer, lastMoves } = gesture;
-	function captureStart(event: PointerEvent) {
-		gesture.captureStart(event, handle.instance);
+	function captureStart(event: PointerEvent, fallback = false) {
+		gesture.captureStart(event, handle.instance, fallback);
 	}
 	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
 		let cancelled = false;

@@ -177,12 +177,10 @@ function ImageCropper({
 			shape={shape}
 			defaults={defaults}
 		>
-			<CropperContext.Provider value={{ instance: handle.instance, captureStart }}>
-				{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
-			</CropperContext.Provider>
+			{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
 		</CroppingScope>
 	);
-	return usePart(
+	const root = usePart(
 		handle,
 		"root",
 		{},
@@ -192,12 +190,13 @@ function ImageCropper({
 			// Direct SDK parts need this fallback. Devultur parts refresh it after the app handles the press.
 			onPointerDownCapture(event) {
 				props.onPointerDownCapture?.(event);
-				if (!event.defaultPrevented) captureStart(event.nativeEvent);
+				if (!event.defaultPrevented) captureStart(event.nativeEvent, true);
 			},
 			children: content,
 		},
 		"div",
 	);
+	return <CropperContext.Provider value={{ instance: handle.instance, captureStart }}>{root}</CropperContext.Provider>;
 }
 
 type ConfirmNamed = ConfirmDefaults &
