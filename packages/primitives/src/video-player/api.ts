@@ -271,6 +271,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			attachRoot: (element) => {
 				root = element;
+				settings.handleRootBound();
 				const { ownerDocument } = element;
 				const handleFullscreenChange = () => store.set({ fullscreen: isFullscreen(element) });
 				ownerDocument.addEventListener("fullscreenchange", handleFullscreenChange);
