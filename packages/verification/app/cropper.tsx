@@ -79,11 +79,20 @@ export function CustomHandles() {
 	);
 }
 
-type ReplacementFixture = "cropMinimum" | "cropEdges" | "cropPinned" | "cropShort" | "cropRounded" | "cropHalfPixel";
+type ReplacementFixture =
+	| "cropSaved"
+	| "cropFrozen"
+	| "cropMinimum"
+	| "cropEdges"
+	| "cropPinned"
+	| "cropShort"
+	| "cropRounded"
+	| "cropHalfPixel";
 export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture }) {
 	const pinned = fixture === "cropPinned";
 	const atLimit = fixture !== "cropMinimum";
 	const short = fixture === "cropShort";
+	const smaller = fixture === "cropSaved" || fixture === "cropFrozen";
 	const [initialWidth, height, edgeWidth] =
 		fixture === "cropHalfPixel"
 			? [1200, 900, 1080]
@@ -93,7 +102,7 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 	const [files] = useState<File[]>([]);
 	const [first] = useState(() => photo(initialWidth, height).toDataURL());
 	const [second] = useState(() => {
-		const canvas = photo(atLimit ? initialWidth + 10 : initialWidth, height);
+		const canvas = photo(smaller ? 880 : atLimit ? initialWidth + 10 : initialWidth, height);
 		canvas.getContext("2d")!.clearRect(0, 0, 1, 1);
 		return canvas.toDataURL();
 	});
@@ -113,16 +122,19 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 			</button>
 			<ImageCropper
 				src={replaced ? second : first}
-				minWidth={short ? undefined : atLimit ? edgeWidth : replaced ? 655 : 320}
+				minWidth={short || smaller ? undefined : atLimit ? edgeWidth : replaced ? 655 : 320}
 				minHeight={short ? 640 : undefined}
 				controller={controller}
-				aspectRatio={short ? undefined : 16 / 9}
+				aspectRatio={short || smaller ? undefined : 16 / 9}
 				outputFormat="png"
 				onCropChange={(crop, details) => {
 					if (atLimit && replaced && details.reason === "image-load") details.cancel();
 					events.push(`${details.canceled ? "cancelled" : "proposal"}:${crop.width}`);
 				}}
-				onCropCommit={(crop) => events.push(`commit:${crop.width}`)}
+				onCropCommit={(crop) => {
+					if (!replaced && smaller) window.savedCrop = fixture === "cropFrozen" ? Object.freeze(crop) : crop;
+					events.push(`commit:${crop.width}`);
+				}}
 				onReject={(reason) => events.push(reason)}
 				onCrop={(file) => {
 					files.push(file);
@@ -178,6 +190,7 @@ type CropFixture =
 declare global {
 	interface Window {
 		cropper: ReturnType<typeof createImageCropperController>;
+		savedCrop?: ReturnType<Window["cropper"]["getCrop"]>;
 		cropFiles: File[];
 		cropEvents: string[];
 		finishCrop?: () => void;

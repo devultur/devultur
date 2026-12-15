@@ -141,9 +141,12 @@ export function cropRounded(fixture: keyof typeof roundedCases) {
 	};
 }
 
-export function cropDrag(fixture: keyof typeof roundedCases) {
+const saved = { x: 100, y: 60, width: 800, height: 480, replacementWidth: 880 };
+const dragCases = { ...roundedCases, cropSaved: saved, cropFrozen: saved };
+export function cropDrag(fixture: keyof typeof dragCases) {
 	return async ({ page, open, verify }: Context) => {
-		const target = roundedCases[fixture];
+		const target = dragCases[fixture];
+		const smaller = target === saved;
 		await open(fixture, 1100);
 		await page.getByRole("button", { name: "Replace photo" }).click();
 		await page.waitForFunction(
@@ -156,6 +159,8 @@ export function cropDrag(fixture: keyof typeof roundedCases) {
 		const snapshot = async () => ({
 			...(await page.evaluate(() => ({
 				crop: window.cropper.getCrop(),
+				savedCrop: window.savedCrop,
+				frozen: Object.isFrozen(window.savedCrop),
 				commits: window.cropEvents.filter((event) => event.startsWith("commit:")),
 				files: window.cropFiles.length,
 			}))),
@@ -170,7 +175,10 @@ export function cropDrag(fixture: keyof typeof roundedCases) {
 				original.crop.y === target.y &&
 				original.commits.join() === `commit:${target.width}`,
 		);
-		for (const finish of ["pointercancel", "Escape", "return", "release"]) {
+		const gestures = smaller
+			? ["pointercancel", "Escape"]
+			: ["pointercancel", "Escape", "return", "exact", "horizontal", "release"];
+		for (const finish of gestures) {
 			const box = await top.boundingBox();
 			if (!box) throw Error("Missing drag handle");
 			const x = box.x + box.width / 2;
@@ -186,7 +194,8 @@ export function cropDrag(fixture: keyof typeof roundedCases) {
 			);
 			await page.mouse.move(x, y);
 			await page.mouse.down();
-			await page.mouse.move(x, y - 18, { steps: 4 });
+			if (finish === "horizontal") await page.mouse.move(x + 18, y, { steps: 4 });
+			else await page.mouse.move(x, y - 18, { steps: 4 });
 			await settle(page);
 			const preview = await snapshot();
 			verify(
@@ -196,14 +205,16 @@ export function cropDrag(fixture: keyof typeof roundedCases) {
 					preview.files === 0 &&
 					preview.commits.length === 1 &&
 					!!preview.crop &&
-					preview.crop.width > target.width &&
-					preview.crop.y < target.y,
+					(finish === "horizontal"
+						? preview.crop.width === target.width && preview.crop.y === target.y
+						: preview.crop.height > target.height && preview.crop.y < target.y),
 			);
 			if (finish === "pointercancel") {
 				const pointerId = Number(await top.getAttribute("data-test-pointer"));
 				await top.dispatchEvent("pointercancel", { pointerId, pointerType: "mouse", isPrimary: true });
 			}
 			if (finish === "Escape") await page.keyboard.press("Escape");
+			if (finish === "exact") await page.mouse.move(x, y, { steps: 4 });
 			if (finish === "return") await page.mouse.move(x, y + 18, { steps: 4 });
 			await page.mouse.up();
 			await settle(page);
@@ -217,6 +228,19 @@ export function cropDrag(fixture: keyof typeof roundedCases) {
 						result.commits.join() === `commit:${target.width},commit:${preview.crop?.width}`,
 				);
 				break;
+			}
+			if (smaller) {
+				const published = result.savedCrop;
+				verify(
+					"published rectangle",
+					{ finish, original, result },
+					result.frozen === (fixture === "cropFrozen") &&
+						published?.x === saved.x &&
+						published.y === saved.y &&
+						published.width === saved.width &&
+						published.height === saved.height &&
+						JSON.stringify(published) === JSON.stringify(original.savedCrop),
+				);
 			}
 			verify(
 				"restored drag",
@@ -233,6 +257,7 @@ export function cropDrag(fixture: keyof typeof roundedCases) {
 			const files = await page.evaluate(() => window.cropFiles.length);
 			verify("no cancelled drag export", { finish, files }, files === 0);
 		}
+		if (smaller) return;
 		await button.click();
 		await page.waitForFunction(() => window.cropFiles.length === 1);
 		const result = await snapshot();

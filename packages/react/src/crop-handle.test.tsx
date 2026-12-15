@@ -149,6 +149,8 @@ describe.each([
 		"pointercancel",
 		"Escape",
 		"return",
+		"exact",
+		"horizontal",
 		"commit",
 	])("handles %s without accepting a transient crop", async (end) => {
 		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
@@ -156,7 +158,13 @@ describe.each([
 		const controller = createImageCropperController();
 		const onCropCommit = vi.fn();
 		const onCrop = vi.fn();
-		const props = { controller, onCropCommit, onCrop, aspectRatio: 16 / 9, minWidth };
+		const props = {
+			controller,
+			onCropCommit,
+			onCrop,
+			aspectRatio: 16 / 9,
+			minWidth,
+		};
 		const view = render(<ImageCropper src="/original.png" {...props} />);
 		await load(width, height);
 		const original = { ...controller.getCrop()! };
@@ -184,16 +192,17 @@ describe.each([
 			clientY: 100,
 		};
 		fireEvent.pointerDown(top, pointer);
-		fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+		fireEvent.pointerMove(document, end === "horizontal" ? { ...pointer, clientX: 518 } : { ...pointer, clientY: 82 });
 		await act(async () => {
 			await new Promise(requestAnimationFrame);
 		});
 		const preview = controller.getCrop()!;
-		expect(preview.width).toBeGreaterThan(original.width);
+		if (end !== "horizontal") expect(preview.width).toBeGreaterThan(original.width);
 		expect(button).toHaveProperty("disabled", true);
 		expect(onCropCommit).not.toHaveBeenCalled();
 		if (end === "pointercancel") fireEvent.pointerCancel(document, pointer);
 		if (end === "Escape") fireEvent.keyDown(document, { key: "Escape" });
+		if (end === "exact") fireEvent.pointerMove(document, pointer);
 		if (end === "return") fireEvent.pointerMove(document, { ...pointer, clientY: 118 });
 		fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
 		await act(settle);
@@ -210,4 +219,54 @@ describe.each([
 		await act(settle);
 		expect(onCrop).not.toHaveBeenCalled();
 	});
+});
+
+it.each([
+	"pointercancel",
+	"Escape",
+])("does not modify a published crop on %s with a smaller replacement", async (end) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const controller = createImageCropperController();
+	const onCropCommit = vi.fn();
+	const view = render(<ImageCropper controller={controller} src="/first.png" onCropCommit={onCropCommit} />);
+	await load(1000, 600);
+	const published = onCropCommit.mock.calls[0]![0];
+	const saved = { ...published };
+	expect(saved).toMatchObject({ x: 100, y: 60, width: 800, height: 480 });
+	if (end === "Escape") Object.freeze(published);
+	view.rerender(
+		<ImageCropper
+			controller={controller}
+			src="/smaller.png"
+			onCropCommit={onCropCommit}
+			onCropChange={(_, details) => {
+				if (details.reason === "image-load") details.cancel();
+			}}
+		/>,
+	);
+	await load(880, 600);
+	const pointer = {
+		pointerId: 1,
+		pointerType: "mouse",
+		isPrimary: true,
+		button: 0,
+		buttons: 1,
+		clientX: 500,
+		clientY: 100,
+	};
+	fireEvent.pointerDown(screen.getByRole("slider", { name: "Top edge" }), pointer);
+	fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+	expect(controller.getCrop()!.height).toBeGreaterThan(saved.height);
+	if (end === "Escape") fireEvent.keyDown(document, { key: "Escape" });
+	else fireEvent.pointerCancel(document, pointer);
+	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
+	await act(settle);
+	expect(published).toEqual(saved);
+	expect(controller.getCrop()).toEqual(saved);
+	expect(onCropCommit).toHaveBeenCalledOnce();
+	expect(screen.getByRole("button")).toHaveProperty("disabled", true);
 });

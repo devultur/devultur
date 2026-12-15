@@ -121,6 +121,8 @@ function App() {
 		fixture === "cropEdges" ||
 		fixture === "cropMinimum" ||
 		fixture === "cropShort" ||
+		fixture === "cropSaved" ||
+		fixture === "cropFrozen" ||
 		fixture === "cropHalfPixel" ||
 		fixture === "cropRounded"
 	)
