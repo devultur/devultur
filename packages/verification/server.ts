@@ -98,6 +98,7 @@ export async function serve(mutation?: Mutation) {
 			dedupe: ["react", "react-dom", "@ui-sdk/core"],
 			alias: [
 				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
+				{ find: /^@devultur\/react\/transcript$/, replacement: source("react/src/parts/transcript.tsx") },
 				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
 				{ find: /^@devultur\/react\/agent$/, replacement: source("react/src/agent.ts") },
 				{ find: /^@devultur\/primitives\/styles.css$/, replacement: source("primitives/src/styles.css") },

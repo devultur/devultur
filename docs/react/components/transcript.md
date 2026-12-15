@@ -52,5 +52,6 @@ If you remove a track during renewal, adding it back uses the current access. Ch
 
 When a focused line is replaced, the empty list holds focus while the file loads, even if another track supersedes the request. The new list restores focus at the same index or the last available line and scrolls that line into view inside the panel. If you move focus elsewhere before the lines arrive, it stays there.
 This also applies when the player reconnects to a mounted transcript or the next track is already cached.
+For custom lines, keep `value={index}` on each `TranscriptCue`. The index determines where focus returns even if the React key follows the cue's start time.
 
 The root is a listbox. Style `[data-slot="transcript"]` and `[data-slot="transcript-cue"][data-active]`. See [Transcript parts](../../guides/video-player-parts.md#show-a-transcript) for custom lines and localized labels.

@@ -3,7 +3,7 @@
 // The transcript as parts: `@devultur/primitives`' transcript rendered in React. Link it to a player with the same
 // controller (`createVideoPlayerController()`) on both, anywhere on the page, or give it the lines and time yourself.
 // Style it by `data-slot` and `data-active`, or with `className` and `render`.
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import {
 	type TranscriptCueState,
 	type TranscriptOptions,
@@ -38,9 +38,15 @@ function Transcript({
 }: TranscriptProps) {
 	const handle = usePrimitive(transcript, { player, locale, cues, currentTime, onSeek, labels, controller });
 	const root = usePart(handle, "root", {}, { ...props, children: children ?? everyLine }, "div");
-	// A cached track may reuse every button. Measure only after this list commits.
-	const rendered = handle.state.cues;
-	const { api } = handle;
+	// The SDK may skip an equivalent render. Subscribe only to the cue array
+	// so even equal-length cached tracks acknowledge their committed line order.
+	const { api, instance } = handle;
+	const rendered = useSyncExternalStore(
+		instance.subscribe,
+		() => instance.get().cues,
+		() => handle.state.cues,
+	);
+	useLayoutEffect(() => api.internal.waitForRender(), [api]);
 	useLayoutEffect(() => {
 		api.internal.linesRendered(rendered);
 	}, [api, rendered]);

@@ -1,8 +1,9 @@
 import { settle } from "../server";
 import type { Context } from "./context";
 
-function numberedTrack(count: number) {
-	const stamp = (index: number) => `00:00:${String(index).padStart(2, "0")}.000`;
+function numberedTrack(count: number, offsetMs = 0) {
+	const stamp = (index: number) =>
+		`00:00:${String(index + Math.floor(offsetMs / 1000)).padStart(2, "0")}.${String(offsetMs % 1000).padStart(3, "0")}`;
 	const lines = Array.from(
 		{ length: count },
 		(_, index) => `${stamp(index)} --> ${stamp(index + 1)}\nNew ${index + 1}`,
@@ -57,6 +58,47 @@ export async function manualScroll({ page, open, verify }: Context) {
 				after.focus === before.focus &&
 				after.count === (change === "Append" ? 21 : 20) &&
 				after.panel === before.panel &&
+				after.page === before.page,
+		);
+	}
+}
+
+export async function keyedFocus({ page, open, verify }: Context) {
+	const { list, position } = transcriptControls(page);
+	await page.route("**/transcript.vtt", (route) => route.fulfill({ contentType: "text/vtt", body: numberedTrack(5) }));
+	for (const offsetMs of [0, 100, 1000]) {
+		const fixture = offsetMs === 0 ? "focusTracks" : "keyedTracks";
+		const body = numberedTrack(5, offsetMs).replaceAll(
+			"New ",
+			"This translated cue wraps across several lines in the narrow panel. Translation ",
+		);
+		await page.route("**/replacement.vtt", (route) => route.fulfill({ contentType: "text/vtt", body }), { times: 1 });
+		await open(fixture);
+		await page.evaluate(async () => {
+			await window.player.cuesFor("en");
+		});
+		await list.getByRole("option").nth(3).focus();
+		const before = await position();
+		await page.evaluate(async () => {
+			await Promise.resolve();
+			window.player.setCaption("en");
+		});
+		await list.getByText(/Translation 4$/).waitFor();
+		await settle(page);
+		const after = await position();
+		verify(
+			"committed cue focus",
+			{ offsetMs, before, after },
+			before.count === 5 &&
+				before.focus === "0:03 New 4" &&
+				after.count === 5 &&
+				!!after.focus?.endsWith("Translation 4") &&
+				after.stops.join() === "4" &&
+				after.top !== null &&
+				after.top >= 0 &&
+				after.bottom !== null &&
+				after.bottom <= after.height + 0.5 &&
+				after.panel > before.panel &&
 				after.page === before.page,
 		);
 	}

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } from "@devultur/react";
+import { TranscriptCue } from "@devultur/react/transcript";
 import { VideoPlayerVideo } from "@devultur/react/video-player";
 
-export function FocusTracks({ source }: { source?: string }) {
+export function FocusTracks({ source, keyByStart = false }: { source?: string; keyByStart?: boolean }) {
 	const [phase, setPhase] = useState<"first" | "pending" | "detached" | "restored">("first");
 	return (
 		<>
@@ -21,7 +22,11 @@ export function FocusTracks({ source }: { source?: string }) {
 					<VideoPlayerVideo />
 				</VideoPlayer>
 			)}
-			<Transcript player={window.player} style={{ height: 160, width: 260 }} />
+			<Transcript player={window.player} style={{ height: 160, width: 260 }}>
+				{keyByStart
+					? ({ cues }) => cues.map((cue, index) => <TranscriptCue key={cue.start} value={index} />)
+					: undefined}
+			</Transcript>
 			<button type="button" onClick={() => setPhase("pending")}>
 				Start loading
 			</button>
