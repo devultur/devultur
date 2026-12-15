@@ -57,7 +57,7 @@ export function AlternativeSelection() {
 	);
 }
 
-export function ReplacementMinimum({ atLimit = false }: { atLimit?: boolean }) {
+export function ReplacementMinimum({ atLimit = false, pinned = false }: { atLimit?: boolean; pinned?: boolean }) {
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
@@ -73,6 +73,11 @@ export function ReplacementMinimum({ atLimit = false }: { atLimit?: boolean }) {
 	window.cropFiles = files;
 	return (
 		<>
+			{pinned && (
+				<button type="button" onClick={() => controller.setCrop({ x: 73, y: 0, width: 854, height: 480 })}>
+					Move to top
+				</button>
+			)}
 			<button type="button" onClick={() => setReplaced(true)}>
 				Replace photo
 			</button>

@@ -120,6 +120,7 @@ function App() {
 		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
+	if (fixture === "cropPinned") return <ReplacementMinimum atLimit pinned />;
 	if (fixture === "cropEdges") return <ReplacementMinimum atLimit />;
 	if (fixture === "cropMinimum") return <ReplacementMinimum />;
 	if (fixture === "cropAlternative") return <AlternativeSelection />;

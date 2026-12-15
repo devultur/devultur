@@ -63,6 +63,8 @@ native resolution so the two pixels across the color boundary pinpoint the crop 
 `cropMinimum` raises the requested width on an equal-sized replacement and compares the proposal, commit and file.
 `cropEdges` presses each horizontal edge inward at the minimum width. The selection must stay put, and
 a cancelled replacement must remain disabled until a real resize commits a new selection.
+`cropPinned` repeats the inward keys with the crop touching the top boundary. Moving the selection to the
+right must still enable confirmation even though the dimensions stay the same.
 `cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.

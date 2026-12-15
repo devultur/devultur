@@ -5,6 +5,14 @@ import { usePrimitive } from "@ui-sdk/react/primitive";
 type Size = { width: number; height: number };
 type Crop = Required<ImageCrop>;
 
+function sameDimensions(a: Crop, b: Crop) {
+	return a.width === b.width && a.height === b.height;
+}
+
+function sameTransform(a: Crop, b: Crop) {
+	return a.rotation === b.rotation && a.flipX === b.flipX && a.flipY === b.flipY;
+}
+
 function bounds(natural: Size, rotation: number, aspect?: number) {
 	const turned = rotation % 180 !== 0;
 	const width = turned ? natural.height : natural.width;
@@ -87,7 +95,20 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		...options,
 		onCropChange(crop, details) {
 			const { natural, crop: previous } = handle.instance.get();
+			const resizing =
+				previous && !sameDimensions(previous, crop) && (details.reason === "step-key" || details.reason === "drag");
 			if (natural) fitProposal(crop, natural, options);
+			// At an image boundary the SDK can shift the anchor by a pixel for
+			// a resize that rounds back to the original size. Keep the anchor
+			// fixed, while allowing a move or a new photo with the same size.
+			if (
+				previous &&
+				details.reason !== "image-load" &&
+				sameDimensions(previous, crop) &&
+				sameTransform(previous, crop)
+			) {
+				if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
+			}
 			onCropChange?.(crop, details);
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
