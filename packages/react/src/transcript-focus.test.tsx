@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createVideoPlayerController, Transcript, VideoPlayer } from "./index";
+import { TranscriptCue } from "./parts/transcript";
 import { VideoPlayerVideo } from "./parts/video-player";
 
 const spanish = { locale: "es", label: "ES", src: "/es.vtt" };
@@ -123,5 +124,59 @@ it.each([false, true])("retains focus on a preloaded track with reused buttons (
 	await act(settle);
 	expect(document.activeElement).toBe(line);
 	if (!sameText) expect(scrollTo).toHaveBeenCalledWith({ top: 280, behavior: "auto" });
+	expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each([0, 100, 1000])("restores the fourth option after a cached file shifts custom keys by %i ms", async (shift) => {
+	const player = createVideoPlayerController();
+	const fetch = vi.fn(async (url: string) => {
+		if (url === spanish.src) return track(5);
+		const stamp = (index: number) =>
+			`00:00:0${index + Math.floor(shift / 1000)}.${String(shift % 1000).padStart(3, "0")}`;
+		const lines = Array.from(
+			{ length: 5 },
+			(_, index) => `${stamp(index)} --> ${stamp(index + 1)}\nTranslated ${index + 1}`,
+		);
+		return new Response(`WEBVTT\n\n${lines.join("\n\n")}`);
+	});
+	vi.stubGlobal("fetch", fetch);
+	render(
+		<>
+			<VideoPlayer controller={player} src="/lesson.mp4" captions={[spanish, english]} defaultCaption="es">
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player}>
+				{({ cues }) => cues.map((cue, index) => <TranscriptCue key={cue.start} value={index} />)}
+			</Transcript>
+		</>,
+	);
+	await act(settle);
+	await player.cuesFor("en");
+	const panel = screen.getByRole("listbox");
+	act(() => screen.getAllByRole("option")[3]!.focus());
+	const bounds = HTMLElement.prototype.getBoundingClientRect;
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+		if (this === panel) return new DOMRect(0, 0, 260, 160);
+		if (this.getAttribute("role") !== "option") return bounds.call(this);
+		const height = this.textContent?.includes("Translated") ? 80 : 32;
+		return new DOMRect(0, [...panel.children].indexOf(this) * height - panel.scrollTop, 260, height);
+	});
+	Object.defineProperty(panel, "scrollTo", {
+		value: ({ top }: { top: number }) => {
+			panel.scrollTop = top;
+		},
+	});
+	await act(async () => {
+		await Promise.resolve();
+		player.setCaption("en");
+		await Promise.resolve();
+	});
+	await act(settle);
+	const lines = screen.getAllByRole("option");
+	expect(lines[3]?.textContent).toContain("Translated 4");
+	expect(document.activeElement).toBe(lines[3]);
+	expect(lines.map((line) => line.tabIndex)).toEqual([-1, -1, -1, 0, -1]);
+	expect(lines[3]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+	expect(lines[3]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(160);
 	expect(fetch).toHaveBeenCalledTimes(2);
 });

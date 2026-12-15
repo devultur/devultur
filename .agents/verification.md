@@ -57,6 +57,8 @@ The `shorterTrack` fixture replaces a focused line during a delayed download and
 
 `readingPanel` keeps focus on the fourth line while the viewer scrolls down 320px. Appending a line or editing the last line during the three-second pause must leave the panel and page at their previous positions.
 
+`keyedTracks` uses cue start times as React keys. The check switches between equal-length tracks with taller translations and offsets of 100ms and one second. After React updates the list, the fourth line must be visible, focused and the sole Tab stop.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium

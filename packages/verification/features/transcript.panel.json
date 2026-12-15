@@ -12,6 +12,7 @@
 	"fixtures": [
 		"transcript",
 		"readingPanel",
+		"keyedTracks",
 		"frameTranscript",
 		"linkedTracks",
 		"trackLifecycle",
@@ -21,6 +22,7 @@
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
+		"Switch asynchronously to a taller preloaded file with five cues. Repeat with React keys shifted by 100ms and one second.",
 		"Focus line four, scroll down 320px, then append or edit the final line after 100ms.",
 		"Reconnect the player during a pending track change. Repeat with focus outside the list.",
 		"Preload three taller lines, focus the fifth original line and switch to the cached track.",
@@ -34,6 +36,7 @@
 		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
 	],
 	"observations": [
+		"The fourth option retains focus, is the only tab stop and fits inside the panel after the new content renders.",
 		"An unrelated live edit keeps both the reading position and the focused option.",
 		"Reconnection preserves the last available index and ArrowUp navigation unless focus moved outside.",
 		"The cached track loads once. Its third option is focused, tabbable and visible without page scrolling.",
@@ -58,16 +61,25 @@
 		"reconnectedFocus",
 		"cachedFocus",
 		"manualScroll",
+		"keyedFocus",
 		"replacedPlayer"
 	],
 	"mutations": [
+		{
+			"id": "skip-lines-rendered",
+			"check": "keyedFocus",
+			"assertion": "committed cue focus",
+			"file": "packages/react/src/parts/transcript.tsx",
+			"find": "api.internal.linesRendered(rendered);",
+			"replace": ""
+		},
 		{
 			"id": "scroll-on-unrelated-edit",
 			"check": "manualScroll",
 			"assertion": "manual scroll",
 			"file": "packages/primitives/src/transcript/api.ts",
-			"find": "const focused = restoredLine;",
-			"replace": "const focused = panel.querySelector<HTMLElement>('[data-slot=transcript-cue]:focus');"
+			"find": "renderedCues = cues;",
+			"replace": "renderedCues = cues; const focused = panel.querySelector<HTMLElement>('[data-slot=transcript-cue]:focus'); if (focused) reveal(panel, 'auto', focused);"
 		},
 		{
 			"id": "drop-focus-on-player-detach",

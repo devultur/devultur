@@ -20,7 +20,8 @@ export interface TranscriptApi {
 	/** For the parts and the agent bridge. Not for apps. */
 	internal: {
 		attachRoot: (root: HTMLElement) => () => void;
-		/** Called after an adapter updates existing line elements in place. */
+		/** A rendering adapter can defer focus until it commits its cue elements. */
+		waitForRender: () => () => void;
 		linesRendered: (cues: VttCue[]) => void;
 		/** The viewer scrolled or moved through the lines: the playing line stops pulling the view for a while. */
 		hold: () => void;
@@ -49,7 +50,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 	const scroll = createScrollFollow();
 	let panel: HTMLElement | null = null;
 	let pendingFocus: number | undefined;
-	let restoredLine: HTMLElement | undefined;
+	let renderedCues: VttCue[] | null | undefined;
 	const roving = createRovingFocus<TranscriptState, { value: number }>(context, {
 		slot: "cue",
 		key: "focused",
@@ -60,22 +61,21 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		onItemsChange: restoreLineFocus,
 	});
 	function restoreLineFocus() {
-		if (pendingFocus === undefined || !store.get().cues.length) return;
+		const { cues } = store.get();
+		if (pendingFocus === undefined || !cues.length) return;
+		// Even a list of the same length can remap keys to different indices.
+		if (renderedCues !== undefined && renderedCues !== cues) return;
 		const lines = roving.items();
 		// The adapter may still have the previous, longer list mounted. Let its
 		// bind pass choose the surviving line instead of focusing a stale button.
-		const count = store.get().cues.length;
-		if (!lines.length || lines.some((line) => line.props.value >= count)) return;
+		if (!lines.length || lines.some((line) => line.props.value >= cues.length)) return;
 		const index = pendingFocus;
 		pendingFocus = undefined;
 		if (!panel?.matches(":focus")) return;
 		const target = lines.filter((line) => line.props.value <= index).at(-1) ?? lines[0];
 		target?.el.focus({ preventScroll: true });
 		roving.check();
-		if (panel && target?.el.matches(":focus")) {
-			restoredLine = target.el;
-			reveal(panel, "auto", target.el);
-		}
+		if (panel && target?.el.matches(":focus")) reveal(panel, "auto", target.el);
 	}
 
 	// Hold focus in the listbox while the old buttons are absent. If the viewer
@@ -106,13 +106,12 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		if (active !== store.get().active) store.set({ active });
 	};
 	const show = (cues: VttCue[], locale: string | null) => {
-		restoredLine = undefined;
 		// A track switch can briefly publish no track between requests. The list
 		// keeps the viewer's position until a replacement binds or focus leaves.
 		if (!cues.length) holdLineFocus();
 		store.set({ cues, locale, isLoading: false, active: lineAt(cues, time) });
 		// Fixed markup can keep all its buttons without another bind pass.
-		if (cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
+		if (renderedCues === undefined && cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
 	};
 
 	const load = (player: VideoPlayerController, locale: string) => {
@@ -229,13 +228,16 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			pickActive();
 		},
 		internal: {
+			waitForRender: () => {
+				renderedCues = null;
+				return () => {
+					renderedCues = undefined;
+				};
+			},
 			linesRendered: (cues) => {
 				if (!panel || cues !== store.get().cues) return;
-				// Only remeasure a button restored for this render. An unrelated edit
-				// must respect the viewer's scroll position even if a cue has focus.
-				const focused = restoredLine;
-				restoredLine = undefined;
-				if (focused?.matches(":focus") && panel.contains(focused)) reveal(panel, "auto", focused);
+				renderedCues = cues;
+				restoreLineFocus();
 			},
 			attachRoot: (root) => {
 				panel = root;
@@ -250,7 +252,6 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 					isAttached = false;
 					panel = null;
 					pendingFocus = undefined;
-					restoredLine = undefined;
 					// A load still on the way lands nowhere.
 					request++;
 					stopScrolling();
