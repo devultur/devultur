@@ -26,8 +26,7 @@ import {
 	ImageCropperZoom,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
-import { useControlledCommits } from "./controlled-crop";
-import { useCropPrimitive } from "./crop-steps";
+import { useBoundedCropper } from "./crop-bounds";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -52,6 +51,7 @@ type ImageCropperProps = Omit<CropperRootProps, "src" | keyof ConfirmDefaults> &
 type Cropping = {
 	source: Blob | string | null;
 	getCrop: ImageCropperController["getCrop"];
+	getImageSize: ImageCropperConfirmOptions["getImageSize"];
 	/** Whether the cropper has a crop: its image loaded. */
 	isReady: boolean;
 	isDisabled: boolean;
@@ -81,10 +81,10 @@ function useShownImage(src: string | Blob | null | undefined): { source: Blob | 
 
 // Booleans, not the cropper's state: a part reading `crop` would render on every step of a drag.
 function CroppingScope({ children, ...cropping }: Cropping & { children: React.ReactNode }) {
-	const { source, getCrop, isReady, isDisabled, minWidth, shape, defaults } = cropping;
+	const { source, getCrop, getImageSize, isReady, isDisabled, minWidth, shape, defaults } = cropping;
 	const value = React.useMemo(
-		() => ({ source, getCrop, isReady, isDisabled, minWidth, shape, defaults }),
-		[source, getCrop, isReady, isDisabled, minWidth, shape, defaults],
+		() => ({ source, getCrop, getImageSize, isReady, isDisabled, minWidth, shape, defaults }),
+		[source, getCrop, getImageSize, isReady, isDisabled, minWidth, shape, defaults],
 	);
 	return <CroppingContext.Provider value={value}>{children}</CroppingContext.Provider>;
 }
@@ -131,6 +131,16 @@ function ImageCropper({
 	src,
 	controller,
 	children,
+	crop,
+	defaultCrop,
+	onCropChange,
+	onCropCommit,
+	mode,
+	aspectRatio,
+	maxZoom,
+	minHeight,
+	disabled,
+	debug,
 	minWidth,
 	shape,
 	labels,
@@ -150,11 +160,28 @@ function ImageCropper({
 		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
 		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
 	);
+	const { handle, getImageSize } = useBoundedCropper({
+		src: shown?.url,
+		controller: cropper,
+		crop,
+		defaultCrop,
+		onCropChange,
+		onCropCommit,
+		mode,
+		aspectRatio,
+		maxZoom,
+		minWidth,
+		minHeight,
+		shape,
+		disabled,
+		debug,
+	});
 	const content = (state: ImageCropperState) => (
 		<CroppingScope
 			source={shown?.source ?? null}
 			getCrop={cropper.getCrop}
-			isReady={!!state.crop && !state.loading && !state.error && (!!crop || blocked !== shown?.url)}
+			getImageSize={getImageSize}
+			isReady={!state.loading && !state.error}
 			isDisabled={state.disabled}
 			minWidth={minWidth}
 			shape={shape}
@@ -163,17 +190,16 @@ function ImageCropper({
 			{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
 		</CroppingScope>
 	);
-	return (
-		<CropperRoot
-			aria-label={children == null ? text.image : undefined}
-			{...props}
-			src={shown?.url}
-			controller={cropper}
-			minWidth={minWidth}
-			shape={shape}
-		>
-			{content}
-		</CropperRoot>
+	return usePart(
+		handle,
+		"root",
+		{},
+		{
+			"aria-label": children == null ? text.image : undefined,
+			...props,
+			children: content,
+		},
+		"div",
 	);
 }
 
@@ -213,6 +239,7 @@ function ImageCropperConfirm({
 	const handle = usePrimitive(imageCropperConfirm, {
 		source: cropping.source,
 		getCrop: cropping.getCrop,
+		getImageSize: cropping.getImageSize,
 		disabled: !cropping.isReady || cropping.isDisabled || Boolean(disabled),
 		minWidth: cropping.minWidth,
 		shape: cropping.shape,

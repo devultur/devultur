@@ -22,6 +22,8 @@ export const soundFixtures = {
 };
 
 export const fixtures = {
+	cropTurn: "Turn a landscape image narrower than the requested minimum after rotation.",
+	cropControlled: "A controlled selection extends beyond the rotated photo.",
 	cropBox: "Move a box by keyboard and encode a picked file while the app holds confirmation.",
 	cropFrame: "Zoom a fixed circle and inspect the pixels of the exported PNG.",
 	cropUpload: "Cancel a photo, pick it again and inspect the file passed to the simulated Convex upload hook.",

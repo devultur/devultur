@@ -95,7 +95,13 @@ function App() {
 	window.replaceSource = () => setSource("/classic.webm");
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
 	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
-	if (fixture === "cropBox" || fixture === "cropFrame" || fixture === "cropReject")
+	if (
+		fixture === "cropBox" ||
+		fixture === "cropFrame" ||
+		fixture === "cropReject" ||
+		fixture === "cropTurn" ||
+		fixture === "cropControlled"
+	)
 		return <CropPhoto fixture={fixture} />;
 	if (fixture === "cropUpload") return <UploadPhoto />;
 	if (fixture === "uploads") return <Uploads />;

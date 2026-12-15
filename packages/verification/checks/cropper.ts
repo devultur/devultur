@@ -133,6 +133,47 @@ async function cropReject({ page, open, verify }: Context) {
 	verify("undersized source", { events }, events.join() === "too_small");
 }
 
+async function cropTurn({ page, open, verify }: Context) {
+	await open("cropTurn");
+	await page.locator(selection).press("r");
+	await settle(page);
+	const crop = await page.evaluate(() => window.cropper.getCrop());
+	verify(
+		"rotated selection",
+		crop,
+		crop?.rotation === 90 &&
+			crop.width === 300 &&
+			crop.height === 169 &&
+			crop.x === 0 &&
+			crop.y >= 0 &&
+			crop.y + crop.height <= 400,
+	);
+	const limits = await page.getByRole("slider").evaluateAll((sliders) =>
+		sliders.map((element) => ({
+			min: Number(element.getAttribute("aria-valuemin")),
+			now: Number(element.getAttribute("aria-valuenow")),
+			max: Number(element.getAttribute("aria-valuemax")),
+		})),
+	);
+	verify(
+		"reachable handles",
+		limits,
+		limits.length === 9 && limits.every(({ min, now, max }) => min <= now && now <= max),
+	);
+	await page.locator(confirm).click();
+	await settle(page);
+	const events = await page.evaluate(() => window.cropEvents);
+	verify("turned minimum", { events }, events.join() === "too_small");
+}
+
+async function cropControlled({ page, open, verify }: Context) {
+	await open("cropControlled");
+	await page.locator(confirm).click();
+	await settle(page);
+	const events = await page.evaluate(() => window.cropEvents);
+	verify("outside image", { events }, events.join() === "too_small");
+}
+
 async function cropUpload({ page, open, verify }: Context) {
 	await open("cropUpload");
 	async function pickPhoto() {
@@ -184,9 +225,13 @@ async function cropUpload({ page, open, verify }: Context) {
 			uploaded.height === 36 &&
 			!uploaded.open,
 	);
+	const errors = await page.evaluate(() => window.cropEvents);
+	verify("completion rejection", { errors }, errors.join() === "Could not save reference");
 }
 
 export const cropperChecks = {
+	cropTurn: { run: cropTurn },
+	cropControlled: { run: cropControlled },
 	cropUpload: { run: cropUpload },
 	cropBox: { run: cropBox },
 	cropFrame: { run: cropFrame },

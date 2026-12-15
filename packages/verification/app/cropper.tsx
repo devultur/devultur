@@ -6,9 +6,19 @@ import { cropUploadLabels } from "../../convex/src/locales/es";
 export function UploadPhoto() {
 	useEffect(() => {
 		window.cropFiles = [];
+		window.cropEvents = [];
 	}, []);
 	return (
-		<CropUpload labels={cropUploadLabels} aspectRatio={1} maxWidth={36} outputFormat="png">
+		<CropUpload
+			labels={cropUploadLabels}
+			aspectRatio={1}
+			maxWidth={36}
+			outputFormat="png"
+			onComplete={async () => {
+				throw Error("Could not save reference");
+			}}
+			onError={(error) => window.cropEvents.push(error.message)}
+		>
 			{({ pickFile }) => (
 				<button type="button" onClick={pickFile}>
 					Pick photo
@@ -18,7 +28,7 @@ export function UploadPhoto() {
 	);
 }
 
-type CropFixture = "cropBox" | "cropFrame" | "cropReject";
+type CropFixture = "cropBox" | "cropFrame" | "cropReject" | "cropTurn" | "cropControlled";
 declare global {
 	interface Window {
 		cropper: ReturnType<typeof createImageCropperController>;
@@ -48,6 +58,7 @@ export function CropPhoto({ fixture }: { fixture: CropFixture }) {
 	const [file, setFile] = useState<File>();
 	const isFrame = fixture === "cropFrame";
 	const shouldReject = fixture === "cropReject";
+	const shouldTurn = fixture === "cropTurn" || fixture === "cropControlled";
 	useEffect(() => {
 		window.cropper = controller;
 		window.cropEvents = [];
@@ -60,9 +71,10 @@ export function CropPhoto({ fixture }: { fixture: CropFixture }) {
 			src={shouldReject ? "/sprite.png" : file}
 			mode={isFrame ? "frame" : "box"}
 			shape={isFrame ? "circle" : "rectangle"}
-			aspectRatio={1}
+			aspectRatio={shouldTurn ? 16 / 9 : 1}
+			crop={fixture === "cropControlled" ? { x: 0, y: 0, width: 320, height: 180, rotation: 90 } : undefined}
 			maxZoom={3}
-			minWidth={shouldReject ? 200 : undefined}
+			minWidth={shouldReject ? 200 : shouldTurn ? 320 : undefined}
 			maxWidth={96}
 			outputFormat="png"
 			onReject={(reason) => window.cropEvents.push(reason)}

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ImageCropper, type ImageCropperProps } from "./index";
+import { createImageCropperController, ImageCropper, type ImageCropperProps } from "./index";
 import {
 	ImageCropperConfirm,
 	ImageCropperImage,
@@ -124,6 +124,61 @@ it("lets a custom confirm override only the options it supplies", async () => {
 	);
 	expect(ownCrop).toHaveBeenCalledWith(baked);
 	expect(rootCrop).not.toHaveBeenCalled();
+});
+
+it("fits the turned selection to the photo and still enforces the requested width", async () => {
+	const controller = createImageCropperController();
+	const onReject = vi.fn();
+	const onCrop = vi.fn();
+	render(
+		<ImageCropper
+			src={src}
+			controller={controller}
+			aspectRatio={16 / 9}
+			minWidth={640}
+			onReject={onReject}
+			onCrop={onCrop}
+		/>,
+	);
+	await load();
+	const area = screen.getByRole("slider", { name: "Crop" });
+	fireEvent.keyDown(area, { key: "r" });
+	await act(settle);
+	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: 600, height: 338, x: 0 });
+	for (const part of screen.getAllByRole("slider")) {
+		const now = Number(part.getAttribute("aria-valuenow"));
+		expect(now).toBeGreaterThanOrEqual(Number(part.getAttribute("aria-valuemin")));
+		expect(now).toBeLessThanOrEqual(Number(part.getAttribute("aria-valuemax")));
+	}
+	await confirm();
+	expect(onReject).toHaveBeenCalledWith("too_small");
+	expect(onCrop).not.toHaveBeenCalled();
+	expect(cropImage).not.toHaveBeenCalled();
+	await act(async () => {
+		controller.rotate(-1);
+	});
+	await act(async () => {
+		controller.setZoom(3);
+	});
+	expect(controller.getCrop()).toMatchObject({ rotation: 0, width: 640, height: 360 });
+	await confirm();
+	expect(onCrop).toHaveBeenCalledWith(baked);
+});
+
+it("rejects a controlled selection beyond the image even if it meets minWidth", async () => {
+	const onReject = vi.fn();
+	render(
+		<ImageCropper
+			src={src}
+			minWidth={640}
+			crop={{ x: 0, y: 0, width: 640, height: 360, rotation: 90 }}
+			onReject={onReject}
+		/>,
+	);
+	await load();
+	await confirm();
+	expect(onReject).toHaveBeenCalledWith("too_small");
+	expect(cropImage).not.toHaveBeenCalled();
 });
 
 it("routes rejections and failures to the root with no successful crop", async () => {
