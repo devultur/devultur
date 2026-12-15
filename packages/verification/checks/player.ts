@@ -129,7 +129,7 @@ async function seekTargets(page: Context["page"], allowOverlap: boolean) {
 			samples,
 			intercepted,
 			opacity,
-			visible: opacity > 0 && getComputedStyle(big).visibility === "visible",
+			visible: circle.width > 0 && circle.height > 0 && opacity > 0 && getComputedStyle(big).visibility === "visible",
 			centerOffsetX: circle.x + circle.width / 2 - (player.x + player.width / 2),
 			centerOffsetY: circle.y + circle.height / 2 - (player.y + player.height / 2),
 			misses: misses.slice(0, 5),
@@ -174,10 +174,18 @@ async function placement({ page, open, verify, profile }: Context) {
 		);
 	}
 	await open("nested", 312);
-	const hit = await aboveSeek(page);
 	const targets = await seekTargets(page, true);
+	await verifyCircle(page, verify, "wrapped circle", targets);
+}
+async function verifyCircle(
+	page: Context["page"],
+	verify: Context["verify"],
+	assertion: string,
+	targets: Awaited<ReturnType<typeof seekTargets>>,
+) {
+	const hit = await aboveSeek(page);
 	verify(
-		"wrapped circle",
+		assertion,
 		{ hit, targets },
 		hit.hit &&
 			targets.visible &&
@@ -206,6 +214,7 @@ async function loadedSeek(context: Context) {
 			};
 		});
 		const targets = await seekTargets(page, fixture === "nested");
+		if (fixture === "nested") await verifyCircle(page, verify, "loaded wrapped circle", targets);
 		verify(
 			"enabled seek target",
 			{ fixture, ready, targets },

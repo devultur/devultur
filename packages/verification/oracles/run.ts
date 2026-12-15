@@ -8,7 +8,12 @@ import type { Mutation } from "../mutation";
 import { directory, message, type Profile, type Result } from "../workspace";
 import { budgets } from "./settings";
 
-type Assertion = { fullName: string; status: string; failureMessages: string[] };
+type Assertion = {
+	fullName: string;
+	status: string;
+	failureMessages: string[];
+	meta?: { reach?: { expected: number; actual: number } };
+};
 type Report = { success: boolean; testResults: { assertionResults: Assertion[] }[] };
 export interface Campaign {
 	profile: Profile;
@@ -77,7 +82,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		"run",
 		"--config",
 		"oracles/challenge.config.ts",
-		"--reporter=default",
+		`--reporter=${join(directory, "oracles/measurements.ts")}`,
 		"--reporter=json",
 		"--outputFile.json",
 		output,
@@ -111,22 +116,20 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 	const failed = assertions.filter((test) => test.status === "failed");
 	const passed = assertions.filter((test) => test.status === "passed");
 	const messages = failed.flatMap((test) => test.failureMessages).join("\n");
-	const example = witness(messages, profile, mutation);
-	const measurements = /^- ([\d.-]+)\n\+ ([\d.-]+)$/m.exec(run.stdout + run.stderr);
+	const failure = failed.find((test) => test.meta?.reach) ?? failed[0];
+	const example = failure && witness(failure.failureMessages.join("\n"), profile, mutation);
+	const measurements = failure?.meta?.reach;
 	const values = {
 		seeds: mutation || path ? [seed] : [42, seed],
 		runsPerSeed: path ? replayCount(replayFile, seed, path, failed.length > 0) : budgets[profile],
 		passed: passed.length,
-		...(measurements ? { expected: Number(measurements[1]), actual: Number(measurements[2]) } : {}),
+		...measurements,
 		example,
 	};
 	if (path && values.runsPerSeed !== 1)
 		return { ...base, status: "blocked", reason: "Replay did not confirm exactly one matching history", values };
 	if (failed.length) {
-		const isViolation =
-			run.status === 1 &&
-			(run.stdout + run.stderr).includes('player.reach violated at checkpoint "reach"') &&
-			!!example;
+		const isViolation = run.status === 1 && failed.length === 1 && !!measurements && !!example;
 		return {
 			...base,
 			status: "fail",
