@@ -257,7 +257,8 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 
 export const cropBoundsChecks = {
 	cropCustomHandles: { run: cropCustomHandles },
-	cropRounded: { run: cropRounded },
+	cropRounded: { run: cropRounded("cropRounded") },
+	cropHalfPixel: { run: cropRounded("cropHalfPixel") },
 	cropShort: { run: cropShort },
 	cropPinnedLeft: { run: minimumEdge("Left", true) },
 	cropPinnedRight: { run: minimumEdge("Right", true) },

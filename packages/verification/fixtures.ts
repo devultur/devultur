@@ -27,6 +27,7 @@ export const fixtures = {
 	cropCancelled: "Cancel initial, equal-sized and larger photos, accepting only the second selection.",
 	cropAlternative: "Replace a photo and apply a custom region during a cancelled load.",
 	cropRestoreFree: "Restore the original orientation with a free selection, then decode the file and check its origin.",
+	cropHalfPixel: "Try the upper handles on a scaled photo when 607.5px rounds to 608px.",
 	cropRounded: "Try the upper handles when the crop height rounds from 481.5 to 482px.",
 	cropShort: "Cancel a free replacement whose minimum height exceeds the photo and try to shrink the bottom edge.",
 	cropCustomHandles: "Move a rotated selection with custom right and top handles.",

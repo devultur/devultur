@@ -79,19 +79,21 @@ export function CustomHandles() {
 	);
 }
 
-type ReplacementFixture = "cropMinimum" | "cropEdges" | "cropPinned" | "cropShort" | "cropRounded";
+type ReplacementFixture = "cropMinimum" | "cropEdges" | "cropPinned" | "cropShort" | "cropRounded" | "cropHalfPixel";
 export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture }) {
 	const pinned = fixture === "cropPinned";
 	const atLimit = fixture !== "cropMinimum";
 	const short = fixture === "cropShort";
-	const edgeWidth = fixture === "cropRounded" ? 856 : 854;
-	const initialWidth = short ? 800 : atLimit ? 1000 : 818;
+	const [initialWidth, height, edgeWidth] =
+		fixture === "cropHalfPixel"
+			? [1200, 900, 1080]
+			: [short ? 800 : atLimit ? 1000 : 818, 600, fixture === "cropRounded" ? 856 : 854];
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
-	const [first] = useState(() => photo(initialWidth, 600).toDataURL());
+	const [first] = useState(() => photo(initialWidth, height).toDataURL());
 	const [second] = useState(() => {
-		const canvas = photo(atLimit ? initialWidth + 10 : initialWidth, 600);
+		const canvas = photo(atLimit ? initialWidth + 10 : initialWidth, height);
 		canvas.getContext("2d")!.clearRect(0, 0, 1, 1);
 		return canvas.toDataURL();
 	});
