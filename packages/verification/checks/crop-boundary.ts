@@ -141,7 +141,9 @@ export function keyBeforeDrag(fixture: Fixture | "cropSdkHandle" | "cropSdkSelec
 			{ initial, result },
 			result.saved?.x === 100 &&
 				result.frozen === frozen &&
-				JSON.stringify(result.crop) === JSON.stringify(initial.crop) &&
+				JSON.stringify(result.crop) === JSON.stringify(frozen ? initial.crop : keyed.crop) &&
+				!!result.crop &&
+				result.crop.x + result.crop.width <= (frozen ? 1000 : 880) &&
 				JSON.stringify(result.saved) === JSON.stringify(initial.saved) &&
 				result.commits.length === 2,
 		);

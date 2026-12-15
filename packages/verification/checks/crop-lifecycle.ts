@@ -183,6 +183,45 @@ async function resizeAfterKey({ page, open, verify }: Context) {
 	}
 }
 
+async function smallerOrigin({ page, open, verify }: Context) {
+	for (const finish of ["parallel", "key", "return", "Escape"]) {
+		await open("cropSmallerOrigin", 1100);
+		await page.getByRole("button", { name: "Replace photo" }).click();
+		await page.waitForFunction(() => document.querySelector("img")?.naturalWidth === 880);
+		await nativeScale(page, 880);
+		const { x, y } = await press(page, "Top edge");
+		if (finish === "key") await page.getByRole("slider", { name: "Crop" }).press("ArrowRight");
+		await settle(page);
+		const accepted = await snapshot(page);
+		const expectedX = finish === "key" ? 41 : 40;
+		verify(
+			"accepted alternative",
+			accepted,
+			accepted.crop?.x === expectedX && accepted.crop.width === 800 && accepted.published?.x === 100 && accepted.frozen,
+		);
+		if (finish === "parallel" || finish === "key") await page.mouse.move(x - 45, y, { steps: 3 });
+		else {
+			await page.mouse.move(x, y - 18, { steps: 3 });
+			await settle(page);
+			const preview = await snapshot(page);
+			verify("smaller preview", preview, preview.crop?.width !== accepted.crop?.width);
+			if (finish === "return") await page.mouse.move(x, y);
+			else await page.keyboard.press("Escape");
+		}
+		await page.mouse.up();
+		await settle(page);
+		const restored = await snapshot(page);
+		verify(
+			"smaller origin",
+			{ finish, accepted, restored },
+			JSON.stringify(restored.crop) === JSON.stringify(accepted.crop) &&
+				restored.published?.x === 100 &&
+				restored.events.join() === accepted.events.join(),
+		);
+		await checkExport({ page, verify }, expectedX);
+	}
+}
+
 async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, origin: number, height = 480) {
 	await page.getByRole("button", { name: "Confirm" }).click();
 	await page.waitForFunction(() => window.cropFiles.length > 0);
@@ -215,6 +254,7 @@ export const gestureChecks = {
 	cropRootRender: { run: renderedSelection("cropRootRender") },
 	cropRenderPress: { run: renderedSelection("cropRenderPress") },
 	cropSdkPress: { run: renderedSelection("cropSdkPress") },
+	cropSmallerOrigin: { run: smallerOrigin },
 	cropResizeAfterKey: { run: resizeAfterKey },
 	cropHandleAncestorParallel: { run: renderedSelection("cropHandleAncestorParallel") },
 	cropSdkAncestorPress: { run: renderedSelection("cropSdkAncestorPress") },

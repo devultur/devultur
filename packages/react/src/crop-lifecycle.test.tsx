@@ -140,7 +140,8 @@ it.each(["selection", "handle"])("restores a mixed SDK %s after editing before t
 	expect(capture).toHaveBeenCalledOnce();
 	fireEvent.keyDown(target, { key: "ArrowUp" });
 	await act(settle);
-	expect(controller.getCrop()).not.toEqual(saved);
+	const keyed = controller.getCrop();
+	expect(keyed).not.toEqual(saved);
 	onCropCommit.mockClear();
 	fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
 	await act(async () => {
@@ -151,7 +152,8 @@ it.each(["selection", "handle"])("restores a mixed SDK %s after editing before t
 	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
 	await act(settle);
 	expect(published).toEqual(saved);
-	expect(controller.getCrop()).toEqual(saved);
+	// Only the handle case replaced the photo. Its old crop exceeds the new width.
+	expect(controller.getCrop()).toEqual(part === "handle" ? keyed : saved);
 	expect(onCropCommit).not.toHaveBeenCalled();
 });
 

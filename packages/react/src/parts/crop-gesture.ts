@@ -4,6 +4,7 @@ import type { ImageCrop, imageCropper } from "@ui-sdk/core/image-cropper";
 type Instance = ReturnType<typeof imageCropper>;
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
 	crop: Required<ImageCrop> | null;
+	edge: ReturnType<Instance["get"]>["dragging"];
 };
 
 export function useCropGesture() {
@@ -20,11 +21,11 @@ function pressFeature(
 	instance: Instance,
 	pointer: ReturnType<typeof useCropGesture>["pointer"],
 ): Parameters<Instance["use"]>[0] {
-	function capture(event: PointerEvent) {
+	function capture(event: PointerEvent, edge: PointerStart["edge"] = null) {
 		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
 		if (event.button !== 0 || event.defaultPrevented) return;
 		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
-		pointer.current.set(pointerType, { pointerId, clientX, clientY, crop: instance.get().crop });
+		pointer.current.set(pointerType, { pointerId, clientX, clientY, edge, crop: instance.get().crop });
 	}
 	return {
 		slots: {},
@@ -34,7 +35,7 @@ function pressFeature(
 				// A nested handle's press also reaches the surrounding selection.
 				const target = event.target as Element | null;
 				const fromHandle = handle === "move" && target?.closest?.('[data-slot="image-cropper-handle"]');
-				if (!fromHandle && instance.get().mode === "box") capture(event);
+				if (!fromHandle && instance.get().mode === "box") capture(event, handle);
 				selectionPointerdown(event, element, handle);
 			};
 			internal.viewportPointerdown = (event, element) => {
@@ -77,7 +78,7 @@ export function useDragTracking(
 			const { dragging, crop } = instance.get();
 			if (dragging && !active) {
 				dragStart.current = crop;
-				if (dragging === "move") stop = trackMoves(instance, { pointer, lastMoves });
+				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves });
 			}
 			if (!dragging && active) {
 				stop?.();

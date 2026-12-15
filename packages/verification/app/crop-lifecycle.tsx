@@ -15,6 +15,7 @@ type GestureFixture =
 	| "cropSdkRenderPress"
 	| "cropSdkAncestorPress"
 	| "cropHandleAncestorParallel"
+	| "cropSmallerOrigin"
 	| "cropRootRender"
 	| "cropOwnerPress"
 	| "cropUnmount"
@@ -31,7 +32,8 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const replacement = fixture === "cropUnmount" || fixture === "cropSdkHandle";
 	const sdkPress = fixture === "cropSdkPress" || fixture === "cropSdkRenderPress";
 	const editOnPress = sdkPress || fixture === "cropRenderPress" || fixture === "cropOwnerPress";
-	const ancestorPress = fixture === "cropSdkAncestorPress" || fixture === "cropHandleAncestorParallel";
+	const smaller = fixture === "cropSmallerOrigin";
+	const ancestorPress = smaller || fixture === "cropSdkAncestorPress" || fixture === "cropHandleAncestorParallel";
 	const Selection = fixture === "cropSdkSelection" || sdkPress || ancestorPress ? SdkSelection : ImageCropperSelection;
 	window.cropper = controller;
 	window.cropEvents = events;
@@ -39,7 +41,9 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	if (!mounted) return <p>Unmounted</p>;
 	const viewport = (
 		<ImageCropperViewport
-			onPointerDown={ancestorPress ? () => controller.setCrop({ ...controller.getCrop()!, x: 120 }) : undefined}
+			onPointerDown={
+				ancestorPress ? () => controller.setCrop({ ...controller.getCrop()!, x: smaller ? 40 : 120 }) : undefined
+			}
 		>
 			<ImageCropperImage alt="Photo" crossOrigin="anonymous" />
 			<Selection
@@ -51,7 +55,9 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					controller.setCrop({ ...crop, x: crop.x === 100 ? 120 : 100 });
 				}}
 			/>
-			{(fixture === "cropSdkHandle" || fixture === "cropHandleAncestorParallel") && <SdkHandle position="n" />}
+			{(smaller || fixture === "cropSdkHandle" || fixture === "cropHandleAncestorParallel") && (
+				<SdkHandle position="n" />
+			)}
 		</ImageCropperViewport>
 	);
 	const renderViewport =
@@ -68,6 +74,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 				aria-label="Photo"
 				controller={controller}
 				src={source}
+				aspectRatio={smaller ? 5 / 3 : undefined}
 				outputFormat="png"
 				render={
 					renderViewport

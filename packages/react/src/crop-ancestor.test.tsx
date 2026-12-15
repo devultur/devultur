@@ -37,9 +37,12 @@ const pointer = {
 	clientY: 100,
 };
 
-async function loadPhoto() {
+async function loadPhoto(width = 1000) {
 	const image = screen.getByRole("img");
-	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	Object.defineProperties(image, {
+		naturalWidth: { value: width, configurable: true },
+		naturalHeight: { value: 600, configurable: true },
+	});
 	fireEvent.load(image);
 	await act(settle);
 }
@@ -168,6 +171,84 @@ it.each(
 	expect(cropImage).toHaveBeenCalledWith(
 		"/first.png",
 		expect.objectContaining({ x: 100, y: 59, height: 481 }),
+		expect.anything(),
+	);
+});
+
+it.each(
+	["SDK", "Devultur"].flatMap((source) =>
+		["parallel", "key", "return", "Escape", "pointercancel", "resize", "reject return"].map((end) => ({ source, end })),
+	),
+)("keeps the smaller photo's accepted crop after $source $end", async ({ source, end }) => {
+	const controller = createImageCropperController();
+	const Handle = source === "SDK" ? SdkHandle : ImageCropperHandle;
+	const commits = vi.fn();
+	const onReject = vi.fn();
+	const rejected = vi.fn();
+	const renderPhoto = (src: string) => (
+		<ImageCropper
+			src={src}
+			controller={controller}
+			aspectRatio={5 / 3}
+			onCropCommit={commits}
+			onReject={onReject}
+			onCropChange={(crop, details) => {
+				if (src === "/small.png" && details.reason === "image-load") details.cancel();
+				if (end === "reject return" && details.reason === "drag" && crop.x === 40) {
+					rejected(crop);
+					details.cancel();
+				}
+			}}
+		>
+			<ImageCropperViewport onPointerDown={() => controller.setCrop({ ...controller.getCrop()!, x: 40 })}>
+				<ImageCropperImage alt="Photo" />
+				<ImageCropperSelection aria-label="Crop" />
+				<Handle position="n" />
+			</ImageCropperViewport>
+			<ImageCropperConfirm>Save</ImageCropperConfirm>
+		</ImageCropper>
+	);
+	const view = render(renderPhoto("/first.png"));
+	await loadPhoto();
+	const original = Object.freeze(controller.getCrop()!);
+	view.rerender(renderPhoto("/small.png"));
+	await loadPhoto(880);
+	fireEvent.pointerDown(screen.getByRole("slider", { name: "Top edge" }), pointer);
+	if (end === "key") fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "ArrowRight" });
+	const accepted = Object.freeze(controller.getCrop()!);
+	expect(accepted.x).toBe(end === "key" ? 41 : 40);
+	commits.mockClear();
+	if (end === "parallel" || end === "key") await move(455);
+	else {
+		fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+		await act(async () => {
+			await new Promise(requestAnimationFrame);
+		});
+		expect(controller.getCrop()).not.toEqual(accepted);
+		if (end === "return" || end === "reject return") await move(500);
+		if (end === "Escape") fireEvent.keyDown(document, { key: "Escape" });
+		if (end === "pointercancel") fireEvent.pointerCancel(document, pointer);
+	}
+	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
+	await act(settle);
+	expect(original.x).toBe(100);
+	if (end === "resize" || end === "reject return") {
+		const crop = controller.getCrop()!;
+		expect(rejected).toHaveBeenCalledTimes(end === "resize" ? 0 : 1);
+		expect(crop.x + crop.width).toBeLessThanOrEqual(880);
+		expect(crop).not.toEqual(accepted);
+		expect(commits).toHaveBeenCalledOnce();
+		expect(commits).toHaveBeenCalledWith(crop, expect.objectContaining({ reason: "drag" }));
+		return;
+	}
+	expect(controller.getCrop()).toEqual(accepted);
+	expect(commits).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await act(settle);
+	expect(onReject).not.toHaveBeenCalled();
+	expect(cropImage).toHaveBeenCalledWith(
+		"/small.png",
+		expect.objectContaining({ x: accepted.x, width: 800 }),
 		expect.anything(),
 	);
 });
