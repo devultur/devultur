@@ -2,6 +2,21 @@
 
 Use Node 24 or later and the workspace lockfile. From the repository root run `pnpm install --frozen-lockfile`. Browser work also needs `pnpm --filter @devultur/verification exec playwright install chromium firefox webkit`. Add `--with-deps` on a fresh Linux runner with package installation privileges. No app build, account or external media is needed.
 
+## Required step for every review round
+
+Run this command after the fixes are committed and the checkout is clean. Use the target branch for the base and the candidate branch for the head. For a PR that already includes the toolkit, the head defaults to `HEAD`.
+
+```sh
+pnpm --silent verify:media round --number 28 --base <PR-base> --head <reviewed-ref> --json
+pnpm --silent verify:media evidence --run <returned-run-id> --markdown
+```
+
+The command records both commits when a stacked branch supplies the verifier. Update the verification branch onto the reviewed commit first. The runner compares all other packages with the reviewed tree and computes the change plan from the actual PR diff. A mismatched checkout, source edits or a moved review ref invalidate the result. Pass an optional `--seed` to replay the second seed. The fixed seed is 42.
+
+Each round runs doctor for each engine, audits the maps and records the plan. A clean preflight starts the deep browser suite across Chromium, Firefox and WebKit, the reach oracles and all mutation challenges. The runner shares the original measurements between the checks and their challenges. It verifies coverage against the catalog and saves JSON and Markdown under `.scratch/verification/runs/` using the same run ID. Progress goes to stderr. Use the explicit run ID even when the command exits nonzero.
+
+Include the Markdown in the PR along with both reviews and CI. Resolve failures and surviving mutations before continuing. Record blocked checks and rerun on a compatible host. Never reuse evidence from an earlier commit or report partial coverage as a pass.
+
 ## Review a change
 
 Replace `<PR-base>` with the target ref. Start with the first two commands.
@@ -63,6 +78,8 @@ Observe `above-seek`, `reach`, `focus`, `idle`, `playing`, `paused`, `caption` o
 Run `pnpm --silent verify:media challenge player.reach` after changing how the player measures its controls. For event-driven checks the fixture suppresses 500ms intervals before the player mounts. This keeps polling from hiding a broken resize, mutation, hover, focus or transition listener. The fixed-height wrapper includes a neighboring note that grows, gains a margin, disappears mid-transition and is replaced.
 
 The scripted animation, delayed animation and late stylesheet checks use real timers. Each allows 600ms after the position settles. The four-second playback check allows the periodic reads and requires zero root style writes.
+
+The sound checks exercise controlled and native changes, agent attribution, keyboard adjustments, source changes and replacements of the video, the root tag and the whole player. They compare actual element properties with controller state without playing a clip. The lifecycle checks use a simulated clock and persisted page events for startup and rebuffering. They also verify interval cleanup on frame removal. The synthetic HLS fixture counts writes to the selected level.
 
 Use `launch --fixture frame` to inspect the inner document. The browser suite checks fullscreen entry and exit, focus, and Space on the mute button. The `frameMetrics` fixture serves a local clip through a synthetic media path. Its check intercepts beacon calls while dispatching pagehide in each window. This verifies which window triggers the flush. It does not measure delivery.
 

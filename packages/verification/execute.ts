@@ -24,6 +24,7 @@ async function baseline(options: Options, features: Feature[]) {
 	if (options.command !== "oracles") {
 		for (const engine of options.engines) {
 			const jobs = features.flatMap((feature) => jobsFor(feature, options, engine));
+			if (options.command === "round") console.error(`Running ${jobs.length} checks on ${engine}`);
 			try {
 				results.push(...(await runBrowser(jobs)));
 			} catch (error) {
@@ -34,8 +35,10 @@ async function baseline(options: Options, features: Feature[]) {
 	const edits = features.flatMap((feature) => feature.mutations).filter((edit) => edit.check === "oracle");
 	const edit = edits.find((edit) => edit.id === options.mutation);
 	if (options.mutation && !edit) throw Error("Unknown oracle mutation");
-	if (features.some((feature) => feature.checks.includes("oracle")))
+	if (features.some((feature) => feature.checks.includes("oracle"))) {
+		if (options.command === "round") console.error(`Running reach oracle with seeds 42 and ${options.seed}`);
 		results.push({ ...oracle(options, edit), mutation: edit?.id });
+	}
 	return results;
 }
 async function challenge(edit: Mutation, original: Result, options: Options): Promise<Result> {
@@ -55,6 +58,8 @@ async function challenge(edit: Mutation, original: Result, options: Options): Pr
 async function challenges(options: Options, features: Feature[], originals: Result[]) {
 	const results: Result[] = [];
 	for (const feature of features) {
+		if (options.command === "round")
+			console.error(`Challenging ${feature.id} with ${feature.mutations.length} mutations`);
 		for (const edit of feature.mutations) {
 			if (options.command === "oracles" && edit.check !== "oracle") continue;
 			const candidates = originals.filter((result) => result.feature === feature.id && result.check === edit.check);
@@ -81,6 +86,6 @@ export async function execute(options: Options) {
 		});
 	const status: Status = overall(results.map((result) => result.status));
 	const report = { run, ...version, ...options, status, results };
-	save(run, report);
+	if (options.command !== "round") save(run, report);
 	return report;
 }
