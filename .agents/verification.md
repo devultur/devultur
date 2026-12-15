@@ -76,6 +76,9 @@ the minimum, and releasing an actual resize. Only the last gesture should commit
 They also exercise returning exactly to the pointer origin and moving parallel to the edge.
 `cropSaved` and `cropFrozen` keep the first committed rectangle while a smaller replacement is visible.
 Cancelling the drag must preserve that rectangle even if the app froze it.
+They also move the entire selection away and back on each axis. The return through the smaller image's
+right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
+photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.
 `cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.

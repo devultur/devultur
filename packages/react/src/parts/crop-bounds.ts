@@ -72,16 +72,32 @@ function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
 }
 
 type CropperInstance = ReturnType<typeof imageCropper>;
-type Dragging = ReturnType<CropperInstance["get"]>["dragging"];
+type CropperState = ReturnType<CropperInstance["get"]>;
+type Dragging = CropperState["dragging"];
 type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY">;
 
-function atStart(start: PointerStart | null, event: PointerEvent | undefined, edge: Dragging) {
+function atStart(start: PointerStart | null, event: PointerEvent | undefined, state: CropperState) {
 	if (!start || !event || start.pointerId !== event.pointerId) return false;
-	const sameX = event.clientX === start.clientX;
-	const sameY = event.clientY === start.clientY;
+	const { dragging: edge, natural, box, crop } = state;
+	if (!natural || !box || !crop) return false;
+	// The SDK can skip the final pointer move when two proposals round to
+	// the same rectangle. Snap in source pixels before that comparison.
+	const { width, height } = bounds(natural, crop.rotation);
+	const scale = Math.min(box.width / width, box.height / height);
+	const sameX = Math.round(Math.abs(event.clientX - start.clientX) / scale) === 0;
+	const sameY = Math.round(Math.abs(event.clientY - start.clientY) / scale) === 0;
 	if (edge === "n" || edge === "s") return sameY;
 	if (edge === "w" || edge === "e") return sameX;
 	return sameX && sameY;
+}
+
+// The cancelled replacement can be narrower than the previous selection.
+// In that case several pointer positions, including the origin, map to the
+// same constrained box and the SDK only reports the first one.
+function atMoveLimit(anchor: Crop, crop: Crop, natural: Size, options: ImageCropperOptions) {
+	const fitted = { ...anchor };
+	fitProposal(fitted, natural, options);
+	return sameDimensions(fitted, crop) && fitted.x === crop.x && fitted.y === crop.y;
 }
 
 export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
@@ -133,7 +149,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		onCropChange(crop, details) {
-			const { natural, crop: previous, dragging } = handle.instance.get();
+			const state = handle.instance.get();
+			const { natural, crop: previous, dragging } = state;
 			const resizing = isHandleResize(details, dragging);
 			// On cancellation the SDK clears dragging before handing back the original
 			// object. It can already belong to the app and may even be frozen.
@@ -143,11 +160,13 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// returns to its starting size, rounding must preserve that anchor.
 			const anchor = dragStart.current;
 			if (
-				resizing &&
 				details.reason === "drag" &&
 				anchor &&
 				sameTransform(anchor, crop) &&
-				(sameDimensions(anchor, crop) || atStart(pointer.current, details.event, dragging))
+				(resizing || dragging === "move") &&
+				((resizing && sameDimensions(anchor, crop)) ||
+					atStart(pointer.current, details.event, state) ||
+					(dragging === "move" && natural && atMoveLimit(anchor, crop, natural, options)))
 			) {
 				Object.assign(crop, anchor);
 			}

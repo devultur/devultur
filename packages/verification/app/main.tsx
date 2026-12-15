@@ -53,6 +53,7 @@ const query = new URLSearchParams(location.search);
 const fixture = (query.get("fixture") ?? "default") as Fixture;
 const host = document.querySelector<HTMLElement>("#app")!;
 if (fixture === "web") await import("@ui-sdk/core/web.css");
+if (fixture === "cropStepped") host.style.setProperty("--dvltr-crop-max-height", "680px");
 if (fixture === "hidden") host.style.visibility = "hidden";
 if (fixture === "tab") host.style.display = "none";
 window.presses = window.videoFocus = 0;
@@ -134,6 +135,7 @@ function App() {
 		fixture === "cropMinimum" ||
 		fixture === "cropShort" ||
 		fixture === "cropSaved" ||
+		fixture === "cropStepped" ||
 		fixture === "cropFrozen" ||
 		fixture === "cropHalfPixel" ||
 		fixture === "cropRounded"
