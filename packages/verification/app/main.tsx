@@ -16,7 +16,7 @@ import {
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";
-import { LinkedTracks, Panel, TrackLifecycle, Uploads } from "./media";
+import { LinkedTracks, Panel, ShorterTrack, TrackLifecycle, Uploads } from "./media";
 import * as positioning from "./positioning";
 import * as rows from "./rows";
 import { Sound } from "./sound";
@@ -97,6 +97,7 @@ function App() {
 	if (fixture === "uploads") return <Uploads />;
 	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;
 	if (fixture === "trackLifecycle") return <TrackLifecycle source={source} />;
+	if (fixture === "shorterTrack") return <ShorterTrack source={source} />;
 	return (
 		<VideoPlayer
 			src={src}

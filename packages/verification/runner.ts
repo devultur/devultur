@@ -11,7 +11,7 @@ import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekLifecycle, seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
-import { linkedTracks, trackLifecycle } from "./checks/tracks";
+import { linkedTracks, shorterTrack, trackLifecycle } from "./checks/tracks";
 import { uploads } from "./checks/uploads";
 import { cleanup } from "./cleanup";
 import type { Mutation } from "./mutation";
@@ -24,6 +24,7 @@ export const checks: Record<string, Check> = {
 	stoppedSeek: { run: stoppedSeek, media: true },
 	linkedTracks: { run: linkedTracks, media: true },
 	trackLifecycle: { run: trackLifecycle, media: true },
+	shorterTrack: { run: shorterTrack, media: true },
 	uploads: { run: uploads },
 	...captionChecks,
 	...reachChecks,

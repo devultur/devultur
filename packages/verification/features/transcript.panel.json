@@ -9,26 +9,44 @@
 		"packages/primitives/src/styles.css",
 		"packages/primitives/src/vtt-parser.ts"
 	],
-	"fixtures": ["transcript", "frameTranscript", "linkedTracks", "trackLifecycle"],
+	"fixtures": ["transcript", "frameTranscript", "linkedTracks", "trackLifecycle", "shorterTrack"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Open the 160px panel at 41 seconds",
-		"Tab to the active line, move down one line and press Enter",
+		"Tab to the active line, move down one line and press Enter. Record every seek callback.",
+		"Replace a focused second option with one delayed line, then repeat while leaving the panel",
 		"Render the panel inside an iframe",
 		"Load an external caption track, switch locale while a file is pending, replace the lesson with a refused track and renew access",
 		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
 	],
 	"observations": [
 		"Line 42 selected and visible with a distinct border, panel scrolls without page scroll",
-		"Only line 42 is initially tabbable. ArrowDown moves focus to line 43. Only Enter seeks to 42 seconds.",
+		"Only line 42 is initially tabbable. Tab and ArrowDown issue no seek. Enter seeks exactly once to 42 seconds.",
+		"Focus stays in the empty list during replacement and moves to its last remaining line unless the viewer left.",
 		"The inner document gives the panel vertical scrolling",
 		"Session panel-scroll reads the panel and page in the correct document",
 		"One current token and session header for the local track, neither for an external track",
 		"Pending and refused tracks have no selectable stale lines. Renewed credentials restore the transcript.",
 		"A delayed old response cannot replace the current lines. Relabeling preserves focus. Detaching clears the loading state."
 	],
-	"checks": ["panel", "framedPanel", "linkedTracks", "trackLifecycle"],
+	"checks": ["panel", "framedPanel", "linkedTracks", "trackLifecycle", "shorterTrack"],
 	"mutations": [
+		{
+			"id": "lose-replacement-focus",
+			"check": "shorterTrack",
+			"assertion": "replacement focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "target?.el.focus({ preventScroll: true });",
+			"replace": "return;"
+		},
+		{
+			"id": "steal-replacement-focus",
+			"check": "shorterTrack",
+			"assertion": "replacement focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (!panel?.matches(\":focus\")) return;",
+			"replace": ""
+		},
 		{
 			"id": "reuse-withdrawn-request",
 			"check": "trackLifecycle",
@@ -72,10 +90,18 @@
 		{
 			"id": "seek-on-focus",
 			"check": "panel",
+			"assertion": "tab entry",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "on: { keydown: (event, { el, api })",
+			"replace": "on: { focusin: (_event, {api, props, el})=>{if(el?.hasAttribute('data-active'))api.internal.choose(props.value)}, keydown: (event, { el, api })"
+		},
+		{
+			"id": "seek-on-arrow-focus",
+			"check": "panel",
 			"assertion": "move without seeking",
 			"file": "packages/primitives/src/transcript/transcript.ts",
 			"find": "on: { keydown: (event, { el, api })",
-			"replace": "on: { focusin: (_event, {api, props})=>api.internal.choose(props.value), keydown: (event, { el, api })"
+			"replace": "on: { focusin: (_event, {api, props, el})=>{if(!el?.hasAttribute('data-active'))api.internal.choose(props.value)}, keydown: (event, { el, api })"
 		},
 		{
 			"id": "skip-caption-refresh",

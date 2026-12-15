@@ -120,3 +120,74 @@ it("keeps keyboard focus and the loaded cues when just the label changes", async
 	expect(document.activeElement).toBe(option);
 	expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("recovers the last remaining option when a shorter file resolves immediately", async () => {
+	const player = createVideoPlayerController();
+	const twoLines = `${vtt("First")}\n00:00:05.000 --> 00:00:06.000\nSecond\n`;
+	vi.stubGlobal(
+		"fetch",
+		vi
+			.fn()
+			.mockResolvedValueOnce(new Response(twoLines))
+			.mockResolvedValueOnce(new Response(vtt("Replacement"))),
+	);
+	const page = (src: string) => (
+		<>
+			{lesson(player, "fresh", [{ ...track, src }])}
+			<Transcript player={player} />
+		</>
+	);
+	const view = render(page("/first.vtt"));
+	await act(settle);
+	act(() => screen.getByRole("option", { name: "0:05 Second" }).focus());
+	view.rerender(page("/next.vtt"));
+	await act(settle);
+	expect(document.activeElement).toBe(screen.getByRole("option", { name: "0:00 Replacement" }));
+});
+
+it.each([
+	{ count: 1, index: 0, leave: false },
+	{ count: 3, index: 1, leave: false },
+	{ count: 1, index: 0, leave: true },
+])("restores focus after replacing a track with $count lines unless the viewer leaves ($leave)", async ({
+	count,
+	index,
+	leave,
+}) => {
+	const player = createVideoPlayerController();
+	const lines = (n: number) =>
+		"WEBVTT\n\n" +
+		Array.from({ length: n }, (_, i) => `00:00:0${i}.000 --> 00:00:0${i + 1}.000\nLine ${i}`).join("\n\n");
+	let answer = () => {};
+	const pending = new Promise<Response>((resolve) => {
+		answer = () => resolve(new Response(lines(count)));
+	});
+	vi.stubGlobal(
+		"fetch",
+		vi
+			.fn()
+			.mockResolvedValueOnce(new Response(lines(2)))
+			.mockReturnValueOnce(pending),
+	);
+	const page = (src: string) => (
+		<>
+			{lesson(player, "fresh", [{ ...track, src }])}
+			<Transcript player={player} />
+			<button type="button">Next</button>
+		</>
+	);
+	const view = render(page("/first.vtt"));
+	await act(settle);
+	act(() => screen.getAllByRole("option")[1]!.focus());
+	view.rerender(page("/second.vtt"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(0);
+	expect(document.activeElement).toBe(screen.getByRole("listbox"));
+	const next = screen.getByRole("button", { name: "Next" });
+	if (leave) act(() => next.focus());
+	await act(answer);
+	await act(settle);
+	const options = screen.getAllByRole("option");
+	expect(document.activeElement).toBe(leave ? next : options[index]);
+	if (!leave) expect(options[index]?.tabIndex).toBe(0);
+});
