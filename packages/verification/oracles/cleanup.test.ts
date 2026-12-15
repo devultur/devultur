@@ -26,16 +26,15 @@ vi.mock("node:child_process", async (importOriginal) => {
 	const { writeFileSync } = await import("node:fs");
 	return {
 		...(await importOriginal<typeof import("node:child_process")>()),
-		spawnSync(_command: string, args: string[]) {
-			const output = args[args.indexOf("--outputFile.json") + 1]!;
-			const assertionResults = [
+		spawnSync(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string } }) {
+			const assertions = [
 				"fixed seed 42: generated",
 				"random seed: generated",
 				"calibration:",
 				"fixed history:",
 				"determinism:",
 			].map((fullName) => ({ fullName, status: "passed" }));
-			writeFileSync(output, JSON.stringify({ success: true, testResults: [{ assertionResults }] }));
+			writeFileSync(options.env.MEDIA_REPORT, JSON.stringify({ success: true, issues: [], assertions }));
 			return { status: 0, stdout: "", stderr: "" };
 		},
 	};
