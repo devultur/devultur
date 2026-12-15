@@ -167,7 +167,7 @@ Once the player has focus (a click on it or Tab), these keys work anywhere insid
 | --- | --- |
 | Space, K | Play or pause |
 | ← → | Back or forward 10 seconds |
-| ↑ ↓ | Volume up or down 10% |
+| ↑ ↓ | Volume up or down 10 percentage points. Lowering the volume keeps a muted player silent. |
 | M | Mute or unmute |
 | C | Show or hide captions |
 | F | Fullscreen |
