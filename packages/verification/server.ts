@@ -147,6 +147,11 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 		await page.getByRole("button", { name: "Pick photo" }).waitFor();
 		return;
 	}
+	if (fixture === "cropCancelled") {
+		await page.waitForFunction(() => window.cropEvents?.length === 1);
+		await settle(page);
+		return;
+	}
 	if (fixture.startsWith("crop")) {
 		await page.locator('[data-slot="image-cropper-confirm"]:enabled').waitFor();
 		await settle(page);

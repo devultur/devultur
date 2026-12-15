@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { type ImageCrop, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
 
@@ -42,6 +42,7 @@ type Limits = Pick<ImageCropperOptions, "minWidth" | "minHeight">;
 export function useBoundedCropper(options: ImageCropperOptions) {
 	const { minWidth, minHeight, aspectRatio, onCropChange } = options;
 	const [limits, setLimits] = useState<Limits>();
+	const [cancelledSource, setCancelledSource] = useState<string>();
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		minWidth: Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity),
@@ -50,9 +51,20 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const { natural } = handle.instance.get();
 			if (natural) fitProposal(crop, natural, aspectRatio);
 			onCropChange?.(crop, details);
+			// On a cancelled load the SDK can retain the previous photo's rectangle.
+			// A queued aspect change can subsequently resize that stale crop.
+			if (details.reason === "image-load") setCancelledSource(details.canceled ? options.src : undefined);
+			else if (cancelledSource && !details.canceled && details.reason !== "aspect-ratio-change")
+				setCancelledSource(undefined);
 		},
 	});
 	const { instance } = handle;
+	const hasCrop = useSyncExternalStore(
+		instance.subscribe,
+		() => instance.get().crop !== null,
+		() => false,
+	);
+	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource);
 	const getImageSize = useCallback((): Size | null => instance.get().natural, [instance]);
 	useLayoutEffect(() => {
 		let previous: Size | null | undefined;
@@ -69,5 +81,5 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		reconcile();
 		return instance.subscribe(reconcile);
 	}, [instance, aspectRatio]);
-	return { handle, getImageSize };
+	return { handle, getImageSize, hasSelection };
 }

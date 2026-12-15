@@ -14,7 +14,7 @@ import {
 } from "@devultur/react/video-player";
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
-import { CropPhoto, UploadPhoto } from "./cropper";
+import { CancelSelection, CropPhoto, UploadPhoto } from "./cropper";
 import type Manifest from "./hls";
 import {
 	FocusTracks,
@@ -100,9 +100,11 @@ function App() {
 		fixture === "cropFrame" ||
 		fixture === "cropReject" ||
 		fixture === "cropTurn" ||
-		fixture === "cropControlled"
+		fixture === "cropControlled" ||
+		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
+	if (fixture === "cropCancelled") return <CancelSelection />;
 	if (fixture === "cropUpload") return <UploadPhoto />;
 	if (fixture === "uploads") return <Uploads />;
 	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;

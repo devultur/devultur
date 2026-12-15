@@ -8,7 +8,8 @@ const handles = '[data-slot="image-cropper-handle"]';
 const zoom = '[data-slot="image-cropper-zoom"]';
 const confirm = '[data-slot="image-cropper-confirm"]';
 
-async function bakedFile({ page, verify }: Context, isCircle: boolean) {
+async function bakedFile({ page, verify }: Context, mode: "box" | "frame" | "initial") {
+	const isCircle = mode === "frame";
 	await page.waitForFunction(() => window.cropEvents.length > 0);
 	const result = await page.evaluate(async () => {
 		const file = window.cropFiles[0];
@@ -29,6 +30,7 @@ async function bakedFile({ page, verify }: Context, isCircle: boolean) {
 				width: canvas.width,
 				height: canvas.height,
 				center: [...context.getImageData(48, 48, 1, 1).data],
+				zoomSample: [...context.getImageData(54, 48, 1, 1).data],
 				corner: [...context.getImageData(0, 0, 1, 1).data],
 				right: [...context.getImageData(82, 48, 1, 1).data],
 			};
@@ -49,9 +51,10 @@ async function bakedFile({ page, verify }: Context, isCircle: boolean) {
 		"baked pixels",
 		result,
 		result.corner?.[3] === (isCircle ? 0 : 255) &&
-			result.center?.join() === (isCircle ? "255,0,0,255" : "0,0,255,255") &&
-			result.right?.join() === "0,0,255,255",
+			result.center?.join() === (mode === "box" ? "0,0,255,255" : "255,0,0,255") &&
+			result.right?.join() === (mode === "initial" ? "255,0,0,255" : "0,0,255,255"),
 	);
+	if (isCircle) verify("exported zoom", result, result.zoomSample?.join() === "255,0,0,255");
 }
 
 async function cropBox(context: Context) {
@@ -85,7 +88,7 @@ async function cropBox(context: Context) {
 	);
 	const button = page.locator(confirm);
 	await button.click();
-	await bakedFile(context, false);
+	await bakedFile(context, "box");
 	const busy = await button.getAttribute("aria-busy");
 	const text = await button.textContent();
 	await button.evaluate((button) => (button as HTMLButtonElement).click());
@@ -120,7 +123,7 @@ async function cropFrame(context: Context) {
 		value === "3" && crop?.width === 100 && crop.height === 100 && crop.x === 150 && crop.y === 100,
 	);
 	await page.locator(confirm).click();
-	await bakedFile(context, true);
+	await bakedFile(context, "frame");
 }
 
 async function cropReject({ page, open, verify }: Context) {
@@ -194,7 +197,12 @@ async function cropUpload({ page, open, verify }: Context) {
 	};
 	verify("cancel crop", cancelled, cancelled.images === 0 && cancelled.files === 0);
 	await pickPhoto();
-	await page.getByRole("button", { name: "Recortar y subir" }).click();
+	await page.getByRole("button", { name: "Recortar y subir" }).waitFor();
+	await page.getByRole("button", { name: "English" }).click();
+	await settle(page);
+	const english = await page.locator(selection).getAttribute("aria-valuetext");
+	verify("upload description", { english }, english === "90 by 90 pixels, at 35, 0");
+	await page.getByRole("button", { name: "Crop and upload" }).click();
 	await page.waitForFunction(() => window.cropFiles.length > 0);
 	await settle(page);
 	const uploaded = await page.evaluate(async () => {
@@ -229,7 +237,51 @@ async function cropUpload({ page, open, verify }: Context) {
 	verify("completion rejection", { errors }, errors.join() === "Could not save reference");
 }
 
+async function cropInitial(context: Context) {
+	const { open, page, verify } = context;
+	await open("cropInitial");
+	const crop = await page.evaluate(() => window.cropper.getCrop());
+	verify("initial file crop", crop, crop?.x === 12 && crop.y === 20 && crop.width === 160 && crop.height === 160);
+	const spanish = await page.locator(selection).getAttribute("aria-valuetext");
+	await page.getByRole("button", { name: "English" }).click();
+	await settle(page);
+	const english = await page.locator(selection).getAttribute("aria-valuetext");
+	const descriptions = await page
+		.locator(handles)
+		.evaluateAll((items) => items.map((item) => item.getAttribute("aria-valuetext")));
+	verify(
+		"crop descriptions",
+		{ spanish, english, descriptions },
+		spanish === "160 por 160 píxeles, en 12, 20" &&
+			english === "160 by 160 pixels, at 12, 20" &&
+			descriptions.length === 8 &&
+			descriptions.every((description) => description === "160 by 160 pixels"),
+	);
+	await page.locator(confirm).click();
+	await bakedFile(context, "initial");
+}
+
+async function cropCancelled({ open, page, verify }: Context) {
+	await open("cropCancelled");
+	const button = page.locator(confirm);
+	const initial = await button.isDisabled();
+	verify("cancel initial", { initial }, initial);
+	await page.getByRole("button", { name: "Next photo" }).click();
+	await page.waitForFunction(() => window.cropEvents.length >= 2);
+	await settle(page);
+	const enabled = await button.isEnabled();
+	verify("accept replacement", { enabled }, enabled);
+	await page.getByRole("button", { name: "Next photo" }).click();
+	await page.waitForFunction(() => window.cropEvents.length >= 3);
+	await settle(page);
+	const disabled = await button.isDisabled();
+	const events = await page.evaluate(() => window.cropEvents);
+	verify("cancel replacement", { disabled, events }, disabled && events.join() === "cancelled,accepted,cancelled");
+}
+
 export const cropperChecks = {
+	cropInitial: { run: cropInitial },
+	cropCancelled: { run: cropCancelled },
 	cropTurn: { run: cropTurn },
 	cropControlled: { run: cropControlled },
 	cropUpload: { run: cropUpload },

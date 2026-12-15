@@ -33,4 +33,8 @@ export const defaultImageCropperLabels: ImageCropperLabels = {
 	zoom: "Zoom",
 	confirm: "Crop image",
 	processing: "Processing…",
+	describeCrop: ({ width, height, x, y }, part) => {
+		const size = `${width} by ${height} pixels`;
+		return part === "selection" ? `${size}, at ${x}, ${y}` : size;
+	},
 };
