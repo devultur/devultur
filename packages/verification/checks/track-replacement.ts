@@ -34,6 +34,34 @@ function transcriptControls(page: Context["page"]) {
 	return { list, update, position };
 }
 
+export async function manualScroll({ page, open, verify }: Context) {
+	for (const change of ["Append", "Edit"]) {
+		await open("readingPanel");
+		const { list, update, position } = transcriptControls(page);
+		await list.getByRole("option").nth(3).focus();
+		await list.dispatchEvent("wheel", { deltaY: 320 });
+		await list.evaluate((panel) => {
+			panel.scrollTop = 320;
+		});
+		await page.waitForTimeout(100);
+		const before = await position();
+		await update(change);
+		await list.getByText(change === "Append" ? "Line 21" : "Corrected", { exact: true }).waitFor();
+		await settle(page);
+		const after = await position();
+		verify(
+			"manual scroll",
+			{ change, before, after },
+			before.panel === 320 &&
+				before.focus === "0:03 Line 4" &&
+				after.focus === before.focus &&
+				after.count === (change === "Append" ? 21 : 20) &&
+				after.panel === before.panel &&
+				after.page === before.page,
+		);
+	}
+}
+
 export async function cachedFocus({ page, open, verify }: Context) {
 	const { list, position } = transcriptControls(page);
 	let downloads = 0;

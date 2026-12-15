@@ -55,6 +55,8 @@ The `shorterTrack` fixture replaces a focused line during a delayed download and
 
 `focusTracks` checks reconnection during a pending download and selection of a preloaded track with taller lines. The focused line must fit inside the panel without moving the page.
 
+`readingPanel` keeps focus on the fourth line while the viewer scrolls down 320px. Appending a line or editing the last line during the three-second pause must leave the panel and page at their previous positions.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium

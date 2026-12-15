@@ -177,6 +177,30 @@ export function LinkedTracks({ source }: { source?: string }) {
 	);
 }
 
+export function ReadingPanel() {
+	const [cues, setCues] = useState(() =>
+		Array.from({ length: 20 }, (_, index) => ({ start: index, end: index + 1, text: `Line ${index + 1}` })),
+	);
+	return (
+		<>
+			<Transcript cues={cues} currentTime={3} style={{ height: 160 }} />
+			<button type="button" onClick={() => setCues((lines) => [...lines, { start: 20, end: 21, text: "Line 21" }])}>
+				Append
+			</button>
+			<button
+				type="button"
+				onClick={() =>
+					setCues((lines) =>
+						lines.map((line, index) => (index === lines.length - 1 ? { ...line, text: "Corrected" } : line)),
+					)
+				}
+			>
+				Edit
+			</button>
+		</>
+	);
+}
+
 export function Panel() {
 	const [cues, setCues] = useState<VttCue[]>([]);
 	const [seeks, setSeeks] = useState<number[]>([]);

@@ -24,6 +24,31 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+it.each(["append", "edit"])("respects manual scrolling when a live transcript receives an %s", async (change) => {
+	const cues = Array.from({ length: 20 }, (_, index) => ({ start: index, end: index + 1, text: `Line ${index + 1}` }));
+	const view = render(<Transcript cues={cues} currentTime={3} />);
+	await act(settle);
+	const panel = screen.getByRole("listbox");
+	const fourth = screen.getAllByRole("option")[3]!;
+	act(() => fourth.focus());
+	fireEvent.wheel(panel, { deltaY: 320 });
+	panel.scrollTop = 320;
+	vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 260, 160));
+	vi.spyOn(fourth, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 96 - panel.scrollTop, 260, 32));
+	Object.defineProperty(panel, "scrollTo", {
+		value: ({ top }: { top: number }) => {
+			panel.scrollTop = top;
+		},
+	});
+	const updated = [...cues];
+	if (change === "append") updated.push({ start: 20, end: 21, text: "Line 21" });
+	else updated[19] = { start: 19, end: 20, text: "Corrected" };
+	view.rerender(<Transcript cues={updated} currentTime={3} />);
+	await act(settle);
+	expect(document.activeElement).toBe(fourth);
+	expect(panel.scrollTop).toBe(320);
+});
+
 it.each([false, true])("restores focus after reconnecting unless the viewer has left (%s)", async (leave) => {
 	const player = createVideoPlayerController();
 	let release = () => {};

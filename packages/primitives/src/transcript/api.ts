@@ -49,6 +49,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 	const scroll = createScrollFollow();
 	let panel: HTMLElement | null = null;
 	let pendingFocus: number | undefined;
+	let restoredLine: HTMLElement | undefined;
 	const roving = createRovingFocus<TranscriptState, { value: number }>(context, {
 		slot: "cue",
 		key: "focused",
@@ -71,7 +72,10 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		const target = lines.filter((line) => line.props.value <= index).at(-1) ?? lines[0];
 		target?.el.focus({ preventScroll: true });
 		roving.check();
-		if (panel && target?.el.matches(":focus")) reveal(panel, "auto", target.el);
+		if (panel && target?.el.matches(":focus")) {
+			restoredLine = target.el;
+			reveal(panel, "auto", target.el);
+		}
 	}
 
 	// Hold focus in the listbox while the old buttons are absent. If the viewer
@@ -102,6 +106,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		if (active !== store.get().active) store.set({ active });
 	};
 	const show = (cues: VttCue[], locale: string | null) => {
+		restoredLine = undefined;
 		// A track switch can briefly publish no track between requests. The list
 		// keeps the viewer's position until a replacement binds or focus leaves.
 		if (!cues.length) holdLineFocus();
@@ -225,10 +230,12 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		},
 		internal: {
 			linesRendered: (cues) => {
-				if (!panel?.matches(":focus-within") || cues !== store.get().cues) return;
-				// When React reuses a button, its text can wrap differently after focus was restored.
-				const focused = panel.querySelector<HTMLElement>('[data-slot="transcript-cue"]:focus');
-				if (focused) reveal(panel, "auto", focused);
+				if (!panel || cues !== store.get().cues) return;
+				// Only remeasure a button restored for this render. An unrelated edit
+				// must respect the viewer's scroll position even if a cue has focus.
+				const focused = restoredLine;
+				restoredLine = undefined;
+				if (focused?.matches(":focus") && panel.contains(focused)) reveal(panel, "auto", focused);
 			},
 			attachRoot: (root) => {
 				panel = root;
@@ -243,6 +250,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 					isAttached = false;
 					panel = null;
 					pendingFocus = undefined;
+					restoredLine = undefined;
 					// A load still on the way lands nowhere.
 					request++;
 					stopScrolling();
