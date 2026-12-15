@@ -172,7 +172,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (parent) parent.isSuperseded = true;
 		cancelUnmute();
 		const isSame = store.get()[key] === value;
-		const hadRoot = !!context.element("root");
+		const hadRoot = hasBoundRoot();
 		// A callback can cap a keyboard request by calling setVolume again without the original event.
 		const shouldKeepMuted =
 			parent?.shouldKeepMuted ||
@@ -181,8 +181,8 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		activeRequest = request;
 		try {
 			const isAccepted = change<"volume" | "muted">(key, value, details);
-			// A synchronous render can rebind the root tag. Only a player that lost its root must stop here.
-			if (hadRoot && !context.element("root")) return false;
+			// A detached container can still own a bound root. Check the binding after a synchronous render.
+			if (hadRoot && !hasBoundRoot()) return false;
 			return !request.isSuperseded && !shouldKeepMuted && (isAccepted || (isSame && !parent));
 		} finally {
 			activeRequest = parent;
