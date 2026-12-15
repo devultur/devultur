@@ -90,7 +90,8 @@
 		"Resize the controlled crop, press ArrowUp and flush the final move on release. Repeat with a zoom, rotation or controller edit after the key.",
 		"After ArrowUp, finish the resize with synthetic events and then with the browser mouse.",
 		"Cancel the next proposal after a controlled preview at y=55. Restore the keyboard selection through the crop prop before releasing.",
-		"Update a controlled crop synchronously in onPointerUp and while cancelling a final move flushed at release."
+		"Update a controlled crop synchronously in onPointerUp and while cancelling a final move flushed at release.",
+		"Release in the next callback of the same animation frame. Then let the owner replace the final proposal with and without cancelling it."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -130,7 +131,8 @@
 		"A return to the keyboard selection exports 800×499 without a duplicate save. A further resize commits and exports 800×501. A later edit is saved only once.",
 		"Both paths commit y=30 and height=510. Synthetic input reports programmatic. Browser input matches the SDK's uninterrupted drag in the same engine.",
 		"Release keeps y=41 and height=499 without another save. The PNG contains the 800×499 keyboard selection.",
-		"Restoring y=41 exports 800×499 without a duplicate commit. A replacement at y=44 commits once and exports 800×496."
+		"Restoring y=41 exports 800×499 without a duplicate commit. A replacement at y=44 commits once and exports 800×496.",
+		"The committed crop agrees with the controlled selection and decoded PNG after React applies batched updates."
 	],
 	"checks": [
 		"cropBox",
@@ -190,7 +192,9 @@
 		"cropLatestEdit",
 		"cropReleaseSource",
 		"cropControlledRestore",
-		"cropDuringRelease"
+		"cropDuringRelease",
+		"cropFrameRelease",
+		"cropBatchedOwner"
 	],
 	"mutations": [
 		{
@@ -806,11 +810,11 @@
 		},
 		{
 			"id": "read-stale-controlled-crop",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropControlledRelease",
 			"assertion": "controlled release",
-			"find": "const released = options.crop ? preview : current.crop;",
-			"replace": "const released = current.crop;",
+			"find": "if (release.gesture.controlled)",
+			"replace": "if (false)",
 			"round": 17
 		},
 		{
@@ -833,11 +837,11 @@
 		},
 		{
 			"id": "reuse-discarded-preview",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropControlledRestore",
 			"assertion": "discarded preview",
-			"find": "const finalCrop = !flushed && updated ? rendered : interrupted.preview;",
-			"replace": "const finalCrop = interrupted.preview;",
+			"find": "onCropChange?.(crop, details);",
+			"replace": "onCropChange?.(crop, details); if (event && details.canceled && previous && gesture.afterKey.current) gesture.afterKey.current.finish = (up, commit) => commit(previous, { reason: \"drag\", event: up, source: sourceOf(up) });",
 			"round": 18
 		},
 		{
@@ -845,8 +849,26 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropDuringRelease",
 			"assertion": "owner during release",
-			"find": "const finalCrop = !flushed && updated ? rendered : interrupted.preview;",
-			"replace": "const finalCrop = !flushed && updated ? renderedAtRelease : interrupted.preview;",
+			"find": "if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;",
+			"replace": "if (afterKey.current?.controlled) { const gesture=afterKey.current; afterKey.current=null; finish({instance,event,gesture:{...gesture,controlled:false},moves}); }",
+			"round": 19
+		},
+		{
+			"id": "forget-frame-release",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropFrameRelease",
+			"assertion": "frame release",
+			"find": "startTransition(() => setPending(release));",
+			"replace": "return;",
+			"round": 19
+		},
+		{
+			"id": "commit-before-batched-owner",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropBatchedOwner",
+			"assertion": "batched owner",
+			"find": "startTransition(() => setPending(release));",
+			"replace": "release.gesture.finish(release.event, latest.current);",
 			"round": 19
 		}
 	],

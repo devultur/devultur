@@ -103,6 +103,12 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					events.push("owner-up");
 				}}
 				onCropChange={(crop, details) => {
+					if (duringRelease && (crop.y === 29 || crop.y === 31)) {
+						if (crop.y === 29) details.cancel();
+						setCrop({ ...crop, y: 44, height: 496 });
+						events.push(details.canceled ? "cancelled" : "replaced");
+						return;
+					}
 					if (duringRelease && crop.y === 30) {
 						details.cancel();
 						flushSync(() => setCrop({ ...crop, y: 41, height: 499 }));

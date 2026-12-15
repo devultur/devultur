@@ -36,7 +36,12 @@ async function move(clientY: number, pointerType = "mouse") {
 
 async function start(
 	controlled: boolean,
-	options: { pointerType?: string; restoreY?: number; releaseWithKey?: boolean; restoreDuring?: "change" | "up" } = {},
+	options: {
+		pointerType?: string;
+		restoreY?: number;
+		releaseWithKey?: boolean;
+		restoreDuring?: "change" | "up" | "batched" | "substitute";
+	} = {},
 ) {
 	const { pointerType = "mouse", restoreY, releaseWithKey, restoreDuring } = options;
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -48,12 +53,12 @@ async function start(
 		function restore() {
 			if (restoreY === undefined) return;
 			const next = { x: 100, y: restoreY, width: 800, height: 540 - restoreY };
-			if (restoreDuring) flushSync(() => setCrop(next));
+			if (restoreDuring === "up" || restoreDuring === "change") flushSync(() => setCrop(next));
 			else setCrop(next);
 		}
 		const handleChange: NonNullable<ImageCropperProps["onCropChange"]> = (next, details) => {
 			if (restoreY !== undefined && restoreDuring !== "up" && next.y === 30) {
-				details.cancel();
+				if (restoreDuring !== "substitute") details.cancel();
 				restore();
 				return;
 			}
@@ -190,4 +195,54 @@ it.each(
 	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
 	await act(settle);
 	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(restored), expect.anything());
+});
+
+it.each([
+	79, 81,
+])("uses the controlled crop if pointerup follows the SDK callback in one frame at %i", async (clientY) => {
+	const { controller, commits } = await start(true);
+	await move(95);
+	expect(controller.getCrop()).toMatchObject({ y: 55, height: 485 });
+	const last = { ...pointer, clientY };
+	await act(async () => {
+		fireEvent.pointerMove(document, last);
+		await new Promise<void>((done) =>
+			requestAnimationFrame(() => {
+				fireEvent.pointerUp(document, { ...last, buttons: 0 });
+				done();
+			}),
+		);
+	});
+	await act(settle);
+	const final = { y: clientY - 40, height: 580 - clientY };
+	expect(controller.getCrop()).toMatchObject(final);
+	expect(commits).toHaveBeenCalledTimes(clientY === 81 ? 0 : 1);
+	if (clientY === 79)
+		expect(commits).toHaveBeenCalledWith(controller.getCrop(), expect.objectContaining({ reason: "drag" }));
+	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(final), expect.anything());
+});
+
+it.each(
+	(["batched", "substitute"] as const).flatMap((restoreDuring) =>
+		[41, 44].map((restoreY) => ({ restoreDuring, restoreY })),
+	),
+)("honors the $restoreDuring selection at y=$restoreY from the final change", async ({ restoreDuring, restoreY }) => {
+	const { controller, commits, top } = await start(true, { restoreDuring, restoreY });
+	await move(95);
+	const last = { ...pointer, clientY: 70 };
+	act(() => {
+		fireEvent.pointerMove(top, last);
+		fireEvent.pointerUp(top, { ...last, buttons: 0 });
+	});
+	await act(settle);
+	const final = { y: restoreY, height: 540 - restoreY };
+	expect(controller.getCrop()).toMatchObject(final);
+	expect(commits).toHaveBeenCalledTimes(restoreY === 41 ? 0 : 1);
+	if (restoreY === 44)
+		expect(commits).toHaveBeenCalledWith(controller.getCrop(), expect.objectContaining({ reason: "drag" }));
+	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(final), expect.anything());
 });

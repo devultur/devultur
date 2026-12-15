@@ -3,7 +3,15 @@ import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
 import { checkExport, snapshot } from "./crop-lifecycle";
 
-const down = { pointerId: 7, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientX: 500, clientY: 100 };
+export const down = {
+	pointerId: 7,
+	pointerType: "mouse",
+	isPrimary: true,
+	button: 0,
+	buttons: 1,
+	clientX: 500,
+	clientY: 100,
+};
 
 async function openReplacement({ open, page }: Context, reject = false) {
 	await open(reject ? "cropRejectOnce" : "cropSmallerOrigin", 1100);
@@ -110,7 +118,7 @@ async function keyedReturn(context: Context) {
 	await checkExport(context, 121, 455, 758);
 }
 
-const pressToResize = async (
+export const pressToResize = async (
 	{ page, open }: Context,
 	fixture: "cropDuringRelease" | "cropReleaseControlled" | "cropControlledRestore" | "cropRelease",
 ) => {
@@ -124,69 +132,6 @@ const pressToResize = async (
 	await settle(page);
 	return top;
 };
-
-async function controlledRestore(context: Context) {
-	const { page, verify } = context;
-	const top = await pressToResize(context, "cropControlledRestore");
-	await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
-	await settle(page);
-	const preview = await snapshot(page);
-	verify(
-		"discardable preview",
-		preview,
-		preview.crop?.y === 55 && preview.crop.height === 485 && preview.events.at(-1) === "step-key:41:499",
-	);
-	await top.dispatchEvent("pointermove", { ...down, clientY: 70 });
-	await settle(page);
-	const restored = await snapshot(page);
-	verify(
-		"owner restored",
-		restored,
-		restored.crop?.y === 41 && restored.crop.height === 499 && restored.events.at(-1) === "restored",
-	);
-	await top.dispatchEvent("pointerup", { ...down, clientY: 70, buttons: 0 });
-	await settle(page);
-	const result = await snapshot(page);
-	verify(
-		"discarded preview",
-		{ restored, result },
-		JSON.stringify(result.crop) === JSON.stringify(restored.crop) && result.events.join() === restored.events.join(),
-	);
-	await checkExport(context, 100, 499);
-}
-
-async function controlledRelease(context: Context) {
-	const { page, verify } = context;
-	for (const clientY of [81, 79]) {
-		const top = await pressToResize(context, "cropReleaseControlled");
-		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
-		await settle(page);
-		const preview = await snapshot(page);
-		verify(
-			"controlled preview",
-			preview,
-			preview.crop?.y === 55 && preview.crop.height === 485 && preview.events.at(-1) === "step-key:41:499",
-		);
-		await top.evaluate(
-			(node, pointer) => {
-				node.dispatchEvent(new PointerEvent("pointermove", pointer));
-				node.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0 }));
-			},
-			{ ...down, clientY, bubbles: true },
-		);
-		await settle(page);
-		const result = await snapshot(page);
-		const expected = clientY === 81 ? preview.events : [...preview.events, "drag:39:501"];
-		verify(
-			"controlled release",
-			{ clientY, result },
-			result.events.join() === expected.join() &&
-				result.crop?.y === clientY - 40 &&
-				result.crop.height === 580 - clientY,
-		);
-		await checkExport(context, 100, 580 - clientY);
-	}
-}
 
 async function latestEdit(context: Context) {
 	const { page, verify } = context;
@@ -254,42 +199,8 @@ async function releaseSource(context: Context) {
 	);
 }
 
-async function duringRelease(context: Context) {
-	const { page, verify } = context;
-	for (const change of [true, false]) {
-		const top = await pressToResize(context, "cropDuringRelease");
-		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
-		await settle(page);
-		const preview = await snapshot(page);
-		verify("pending preview", preview, preview.crop?.y === 55 && preview.crop.height === 485);
-		await top.evaluate(
-			(node, { pointer, change }) => {
-				const input = { ...pointer, bubbles: true, clientY: change ? 70 : 77 };
-				if (change) node.dispatchEvent(new PointerEvent("pointermove", input));
-				node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
-			},
-			{ pointer: down, change },
-		);
-		await settle(page);
-		const result = await snapshot(page);
-		const expected = change ? ["owner-change"] : ["owner-up", "drag:44:496"];
-		const height = change ? 499 : 496;
-		verify(
-			"owner during release",
-			result,
-			result.crop?.y === 540 - height &&
-				result.crop.height === height &&
-				result.events.join() === [...preview.events, ...expected].join(),
-		);
-		await checkExport(context, 100, height);
-	}
-}
-
 export const commitChecks = {
-	cropDuringRelease: { run: duringRelease },
 	cropReleaseSource: { run: releaseSource },
-	cropControlledRestore: { run: controlledRestore },
-	cropControlledRelease: { run: controlledRelease },
 	cropLatestEdit: { run: latestEdit },
 	cropInterleavedKey: { run: interleavedResize },
 	cropRejectOnce: { run: rejectOnce },

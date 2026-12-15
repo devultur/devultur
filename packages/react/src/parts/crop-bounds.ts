@@ -123,6 +123,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
 	const gesture = useCropGesture();
+	const committed = useRef<Crop | null>(null);
 	const { dragStart, pointer, lastMoves } = gesture;
 	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
 		let cancelled = false;
@@ -211,13 +212,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				const blockedKey = resizing && details.reason === "step-key";
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
-			const interrupted = gesture.afterKey.current;
 			onCropChange?.(crop, details);
-			// React may not have rendered the final controlled proposal by pointerup.
-			if (interrupted && event && dragging && !details.canceled) {
-				const rendered = handle.instance.get().crop;
-				interrupted.preview = rendered === previous ? crop : (rendered ?? undefined);
-			}
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
@@ -232,9 +227,11 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		if (state.dragging && state.dragging !== "pan" && (details.reason === "step-key" || gesture.afterKey.current)) {
 			lastMoves.current.clear();
 			gesture.afterKey.current = {
-				finish(event, commit, preview) {
+				controlled: options.crop !== undefined,
+				finish(event, commit) {
 					const current = handle.instance.get();
-					const released = options.crop ? preview : current.crop;
+					const released = current.crop;
+					if (options.crop && committed.current !== crop) return;
 					if (current.natural !== natural || !released || sameCrop(crop, released)) return;
 					const source = sourceOf(event);
 					commit(released, { reason: "drag", event, source });
@@ -283,6 +280,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			recordLoad(natural, false);
 		if (load.current?.image === natural && load.current.cancelled) return;
 		if (load.current?.image === natural) load.current.accepted = crop;
+		committed.current = crop;
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
