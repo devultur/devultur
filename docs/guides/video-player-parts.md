@@ -310,6 +310,8 @@ with no player). The parts hand their state to a function as `children` or `clas
 An out-of-range value throws without changing the volume or mute state.
 Setting a positive volume requests an unmute once that volume takes effect. If you control `volume`, the player
 waits up to one second for that value. Canceling the change or keeping the old volume leaves the video muted.
+If React hides the player in an `Activity` during the callback, the request can resume when the same player and
+source return within that second. Replacing the player, changing its source or requesting mute cancels it.
 
 ## Show a Transcript
 

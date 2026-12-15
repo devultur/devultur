@@ -49,7 +49,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		options: (): VideoPlayerOptions => {
 			const options = context.options();
 			const request = activeRequest;
-			if (!request || options.volume === undefined) return options;
+			if (request?.key !== "volume") return options;
 			return {
 				...options,
 				onVolumeChange: (volume, details) => {
@@ -70,7 +70,9 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	};
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = store.get().volume > 0 ? store.get().volume : 1;
-	let pendingUnmute: { volume: number; details: SoundDetails; src?: string } | undefined;
+	let pendingUnmute:
+		| { volume: number; details: SoundDetails; src?: string; isControlled: boolean; expires: number }
+		| undefined;
 	let unmuteTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const cancelUnmute = () => {
@@ -81,8 +83,19 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	context.onOptions(({ src, volume }) => {
 		// The app can replace the source synchronously inside a change callback, before an unmute is pending.
 		if (activeRequest && src !== activeRequest.src) activeRequest.isSuperseded = true;
-		if (pendingUnmute && (src !== pendingUnmute.src || volume === undefined)) cancelUnmute();
+		if (pendingUnmute && (src !== pendingUnmute.src || pendingUnmute.isControlled !== (volume !== undefined)))
+			cancelUnmute();
 	});
+
+	const resumeUnmute = () => {
+		if (!pendingUnmute || !hasBoundRoot()) return;
+		if (Date.now() >= pendingUnmute.expires || context.options().src !== pendingUnmute.src) return cancelUnmute();
+		// Earlier responses to a controlled slider can still arrive during a drag.
+		if (store.get().volume !== pendingUnmute.volume) return;
+		const { details } = pendingUnmute;
+		cancelUnmute();
+		if (store.get().muted) requestSound("muted", false, details);
+	};
 
 	const write: Record<Setting, (element: HTMLVideoElement, state: VideoPlayerState) => void> = {
 		volume: (element, { volume }) => {
@@ -118,11 +131,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		apply(SOUND_SETTINGS);
 		if (!pendingUnmute) return;
 		if (changed.includes("muted")) return cancelUnmute();
-		// A controlled slider may still be applying earlier requests from the same drag.
-		if (store.get().volume !== pendingUnmute.volume) return;
-		const { details } = pendingUnmute;
-		cancelUnmute();
-		if (store.get().muted) requestSound("muted", false, details);
+		resumeUnmute();
 	});
 
 	// The element changed on its own, like from the browser's controls or an extension. A change the state didn't take
@@ -181,9 +190,10 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		activeRequest = request;
 		try {
 			const isAccepted = change<"volume" | "muted">(key, value, details);
-			// A detached container can still own a bound root. Check the binding after a synchronous render.
-			if (hadRoot && !hasBoundRoot()) return false;
-			return !request.isSuperseded && !shouldKeepMuted && (isAccepted || (isSame && !parent));
+			if (request.isSuperseded || shouldKeepMuted || (!isAccepted && (!isSame || parent))) return false;
+			// React Activity can temporarily unbind a live player. Only that same instance can resume.
+			if (hadRoot && !hasBoundRoot()) return "unbound";
+			return true;
 		} finally {
 			activeRequest = parent;
 		}
@@ -191,7 +201,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 
 	const setMuted = (muted: boolean, options?: VideoPlayerChangeOptions) => {
 		const details = detailsOf(options);
-		if (!requestSound("muted", muted, details)) return;
+		if (requestSound("muted", muted, details) !== true) return;
 		// Unmuting at volume 0 would stay silent: the last audible volume comes back.
 		if (!muted && store.get().volume === 0) requestSound("volume", audibleVolume, details);
 	};
@@ -204,14 +214,21 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	});
 
 	return {
+		handleRootBound: () => {
+			// Let the adapter deliver new options, including a possible source change, first.
+			if (pendingUnmute) queueMicrotask(resumeUnmute);
+		},
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
 			const details = detailsOf(options);
-			if (!requestSound("volume", volume, details)) return;
+			const accepted = requestSound("volume", volume, details);
+			if (!accepted) return;
 			if (volume === 0 || !store.get().muted) return;
 			// Never expose the old volume while the app decides whether to accept a controlled change.
-			if (store.get().volume === volume) return void requestSound("muted", false, details);
-			if (context.options().volume === undefined) return;
-			pendingUnmute = { volume, details, src: context.options().src };
+			const isApplied = store.get().volume === volume;
+			if (isApplied && accepted !== "unbound") return void requestSound("muted", false, details);
+			const isControlled = context.options().volume !== undefined;
+			if (!isControlled && !isApplied) return;
+			pendingUnmute = { volume, details, src: context.options().src, isControlled, expires: Date.now() + SETTLE_MS };
 			unmuteTimer = setTimeout(cancelUnmute, SETTLE_MS);
 		},
 		setMuted,
