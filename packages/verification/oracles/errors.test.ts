@@ -6,6 +6,7 @@ import { markdown } from "../evidence";
 import { execute } from "../execute";
 import { apply } from "../mutation";
 import * as workspace from "../workspace";
+import { diagnostic } from "./diagnostic";
 
 // Inject into the child process only, so the parent still evaluates an unmodified baseline.
 const injection = vi.hoisted(() => ({ edit: "" }));
@@ -216,11 +217,16 @@ function fixture(scope: "file" | "worker", cleanup: string) {
 	`;
 }
 
+it("keeps a symbol message when the cleanup error is formatted locally", () => {
+	expect(diagnostic({ message: Symbol("cleanup") })).toContain("Symbol(cleanup)");
+});
+
 const rejectedFixtures = [
 	["file", 'throw Error("BASELINE_CLEANUP");', "BASELINE_CLEANUP"],
 	["file", "await Promise.any([]);", "file"],
 	["file", "await Promise.reject([]);", "file"],
 	["worker", 'throw Error("WORKER_FAILED");', "WORKER_FAILED"],
+	["worker", 'throw { message: Symbol("cleanup") };', "Symbol(cleanup)"],
 	[
 		"worker",
 		'void Promise.reject(Error("WORKER_UNHANDLED")); await new Promise(done => setImmediate(done));',

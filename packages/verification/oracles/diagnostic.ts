@@ -12,13 +12,14 @@ export function diagnostic(error: unknown, depth = 0): string {
 function describeError(error: unknown, depth: number): string {
 	if (error === null || typeof error !== "object") return String(error);
 	const { message, name, cause, errors, code } = error as {
-		message?: string;
-		name?: string;
+		message?: unknown;
+		name?: unknown;
 		cause?: unknown;
 		errors?: unknown;
 		code?: unknown;
 	};
-	const details = [message || name || inspect(error, { depth: 4, customInspect: false })];
+	const label = message || name;
+	const details = [typeof label === "string" ? label : inspect(error, { depth: 4, customInspect: false })];
 	if ((message || name) && code !== undefined) details.push(`Code ${inspect(code, { customInspect: false })}`);
 	if (cause !== undefined) details.push(`Caused by ${diagnostic(cause, depth + 1)}`);
 	if (Array.isArray(errors)) {
