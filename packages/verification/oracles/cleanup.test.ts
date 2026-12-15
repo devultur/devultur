@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { execute } from "../execute";
 import * as runner from "../runner";
 import { type Result, save } from "../workspace";
+import { requiredTests } from "./settings";
 
 const failure = vi.hoisted(() => ({ stage: "cleanup" }));
 vi.mock("../workspace", async (importOriginal) => ({
@@ -27,13 +28,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 	return {
 		...(await importOriginal<typeof import("node:child_process")>()),
 		spawnSync(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string } }) {
-			const assertions = [
-				"fixed seed 42: generated",
-				"random seed: generated",
-				"calibration:",
-				"fixed history:",
-				"determinism:",
-			].map((fullName) => ({ fullName, status: "passed" }));
+			const assertions = requiredTests.map((fullName) => ({ fullName, status: "passed" }));
 			writeFileSync(options.env.MEDIA_REPORT, JSON.stringify({ success: true, issues: [], assertions }));
 			return { status: 0, stdout: "", stderr: "" };
 		},
@@ -76,7 +71,11 @@ it.each([
 	);
 	if (stage === "cleanup")
 		expect(report.results).toContainEqual(
-			expect.objectContaining({ check: "oracle", status: "pass", values: expect.objectContaining({ passed: 5 }) }),
+			expect.objectContaining({
+				check: "oracle",
+				status: "pass",
+				values: expect.objectContaining({ passed: requiredTests.length }),
+			}),
 		);
 	expect(save).toHaveBeenCalledWith(report.run, expect.objectContaining({ status: "fail", results: report.results }));
 });

@@ -5,5 +5,5 @@ const mutation: Mutation | undefined = process.env.MEDIA_EDIT ? JSON.parse(proce
 export default defineConfig({
 	cacheDir: process.env.MEDIA_CACHE,
 	plugins: [mutationPlugin(mutation).plugin],
-	test: { maxWorkers: 1, include: ["oracles/reach.test.ts"] },
+	test: { runner: "./oracles/runner.ts", maxWorkers: 1, include: ["oracles/reach.test.ts"] },
 });
