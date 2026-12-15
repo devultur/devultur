@@ -54,12 +54,14 @@ export function Sound({ mode }: { mode: Mode }) {
 	const handleVolumeChange = (level: number, details: VideoPlayerChangeDetails) => {
 		changes.push(`volume:${details.source}`);
 		volumeRequests.push({ level, reason: details.reason, source: details.source });
+		if (mode === "soundActivityCap" && level <= 0.2) return;
 		if (isActivity && !restoresVolume) {
 			const callbackMs = window.sound.callbackMs;
 			flushSync(() => {
 				if (isControlled) setVolume(level);
 				setVisible(false);
 			});
+			if (mode === "soundActivityCap") player.setVolume(0.2);
 			if (callbackMs) {
 				const now = Date.now() + callbackMs;
 				Date.now = () => now;
@@ -107,7 +109,7 @@ export function Sound({ mode }: { mode: Mode }) {
 			metrics={false}
 			key={replacesPlayer ? key : 0}
 			render={mode === "soundRootTag" && volume !== 1 ? <section /> : <div />}
-			src={mode.startsWith("soundSource") && key ? "/mock.m3u8" : undefined}
+			src={(mode.startsWith("soundSource") || mode === "soundActivityCap") && key ? "/mock.m3u8" : undefined}
 			volume={isControlled ? volume : undefined}
 			defaultVolume={isControlled ? undefined : isActivity ? 0.6 : mode === "soundLimit" ? 0.35 : 0.2}
 			muted={isMutedControlled ? muted : undefined}
