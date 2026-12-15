@@ -116,11 +116,12 @@ const shared = [
 	"packages/react/src/parts/video-player.tsx",
 	"packages/primitives/src/video-player/{video-player,api,state}.ts",
 ];
-export function plan(ids: string[], options: { changed?: boolean; base?: string; file?: string }) {
+export function plan(ids: string[], options: { changed?: boolean; base?: string; file?: string | string[] }) {
+	const requested = typeof options.file === "string" ? [options.file] : (options.file ?? []);
 	const files = [
 		...new Set([
 			...(options.changed ? changedFiles(options.base) : []),
-			...(options.file ? [options.file.replace(/^\.\//, "")] : []),
+			...requested.map((file) => file.replace(/^\.\//, "")),
 		]),
 	];
 	const selected = new Set(ids.map((id) => describe(id).id));
@@ -130,6 +131,6 @@ export function plan(ids: string[], options: { changed?: boolean; base?: string;
 		if (!matches.length || shared.some((source) => matchesGlob(file, source))) fallback.push(file);
 		for (const feature of matches) selected.add(feature.id);
 	}
-	const all = !!fallback.length || (!ids.length && !options.file && !options.changed);
+	const all = !!fallback.length || (!ids.length && !requested.length && !options.changed);
 	return { files, base: options.base, fallback, features: all ? features.map((feature) => feature.id) : [...selected] };
 }
