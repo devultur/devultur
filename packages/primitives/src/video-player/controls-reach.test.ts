@@ -150,6 +150,76 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("64px");
 	});
 
+	it("measures past the top border of an offset parent between a group and the player", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(360);
+		const wrapper = wrapperIn(root, { top: 264, height: 96 });
+		// The seek row in a positioned box of the app's own with a 4px top border, right over the buttons.
+		const bordered = root.ownerDocument.createElement("div");
+		wrapper.append(bordered);
+		layOut(bordered, { top: 0, height: 52, parent: wrapper });
+		Object.defineProperty(bordered, "clientTop", { configurable: true, value: 4 });
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		reach.attachControls(controlsIn(wrapper, { top: 52, height: 44 }));
+		reach.attachControls(controlsIn(bordered, { top: 0, height: 48 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("60px");
+	});
+
+	it("leaves a drawer parked at the bottom edge out, its offsets rounded a pixel short of it", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(361);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		reach.attachControls(controlsIn(root, { top: 257, height: 104 }));
+		reach.attachControls(controlsIn(root, { top: 360, height: 104 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+	});
+
+	it("measures again when an attribute moves a group without resizing anything: its style, class or the player's state", async () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const controls = controlsIn(root, { top: 346, height: 104 });
+		const detach = reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+
+		// Measured again with nothing moved: the player's style, which is watched, stays untouched.
+		const setProperty = vi.spyOn(root.style, "setProperty");
+		resize();
+		await Promise.resolve();
+		expect(setProperty).not.toHaveBeenCalled();
+		setProperty.mockRestore();
+
+		// A bottom margin of the app's own raises it 48px; no box changes size.
+		layOut(controls, { top: 298, height: 104, parent: root });
+		controls.style.marginBottom = "48px";
+		await Promise.resolve();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("120px");
+
+		layOut(controls, { top: 346, height: 104, parent: root });
+		controls.className = "flush";
+		await Promise.resolve();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+
+		// A rule of the app's own on the player's state, `[data-started]`, raising the controls 24px.
+		layOut(controls, { top: 322, height: 104, parent: root });
+		root.dataset.started = "";
+		await Promise.resolve();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("96px");
+
+		// Let go: nothing is watched, and a later change writes nothing.
+		detach();
+		layOut(controls, { top: 298, height: 104, parent: root });
+		controls.style.marginBottom = "48px";
+		await Promise.resolve();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+	});
+
 	it("leaves a row stacked by a margin as the player's own child, laid out on its own", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(360);

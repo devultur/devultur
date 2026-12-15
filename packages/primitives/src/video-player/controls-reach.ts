@@ -24,10 +24,13 @@ function topWithin(group: HTMLElement, root: HTMLElement): number | undefined {
 		// Not `instanceof HTMLElement`: a player in a frame has its own window's elements.
 		const parent = element.offsetParent as HTMLElement | null;
 		if (!parent) return undefined;
+		if (parent === root) return top;
 		// An offset parent outside the player (the player itself unpositioned): measure from the player's own.
-		if (parent !== root && !root.contains(parent)) {
-			return root.offsetParent === parent ? top - root.offsetTop : undefined;
+		if (!root.contains(parent)) {
+			return root.offsetParent === parent ? top - root.offsetTop - root.clientTop : undefined;
 		}
+		// An offset runs from its parent's padding edge: past the parent's top border, as ui-sdk's layout adds it.
+		top += parent.clientTop;
 		element = parent;
 	}
 	return top;
@@ -56,7 +59,8 @@ function containerOf(group: HTMLElement, root: HTMLElement): Element {
 function placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {
 	if (!group.offsetParent || !root.contains(group)) return undefined;
 	const top = topWithin(group, root);
-	if (top === undefined || top >= root.clientHeight) return undefined;
+	// Starting at the bottom edge, within the offsets' rounding: parked there, not standing in the way.
+	if (top === undefined || top >= root.clientHeight - ROUNDING) return undefined;
 	const bottom = top + group.offsetHeight;
 	const edge = top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0);
 	return { top, bottom, edge, container: containerOf(group, root) };
@@ -106,6 +110,10 @@ export function createControlsReach(): ControlsReach {
 	let root: HTMLElement | null = null;
 	const groups = new Set<HTMLElement>();
 	let observer: ResizeObserver | undefined;
+	// A group's own margin, or a wrapper's, or a rule on the player's state moves it without resizing anything: their
+	// attributes and the player's are watched too, as ui-sdk's popups watch attributes for layout that moves.
+	let restyles: MutationObserver | undefined;
+	let restyled: HTMLElement | null = null;
 	const watched = new Set<HTMLElement>();
 	// The root written to, which the player may let go of before its controls do.
 	let written: HTMLElement | null = null;
@@ -114,21 +122,30 @@ export function createControlsReach(): ControlsReach {
 		written?.style.removeProperty(CONTROLS_REACH);
 		written = null;
 	};
-	const watch = (boxes: Set<HTMLElement>) => {
+	const watch = (boxes: Set<HTMLElement>, player: HTMLElement | null) => {
+		const count = watched.size;
+		let isChanged = restyled !== player;
 		for (const box of watched) {
 			if (boxes.has(box)) continue;
 			observer?.unobserve(box);
 			watched.delete(box);
+			isChanged = true;
 		}
 		for (const box of boxes) {
 			if (watched.has(box)) continue;
 			watched.add(box);
 			observer?.observe(box, { box: "border-box" });
 		}
+		if (!isChanged && watched.size === count) return;
+		// A MutationObserver can't let go of one element: start over with the current set.
+		restyles?.disconnect();
+		restyled = player;
+		if (watched.size === 0) return;
+		for (const box of [...watched, ...(player ? [player] : [])]) restyles?.observe(box, { attributes: true });
 	};
 	const write = () => {
 		const player = root;
-		watch(new Set(player ? [...groups].flatMap((group) => boxesOf(group, player)) : []));
+		watch(new Set(player ? [...groups].flatMap((group) => boxesOf(group, player)) : []), player);
 		// No controls: the stylesheet's fallbacks.
 		if (!player || groups.size === 0) return clear();
 		// Not laid out (hidden in a tab): nothing to measure, so what's there stays until it shows and resizes, as
@@ -136,14 +153,19 @@ export function createControlsReach(): ControlsReach {
 		if (player.clientHeight === 0) return;
 		if (written !== player) clear();
 		written = player;
-		player.style.setProperty(CONTROLS_REACH, `${reachOf([...groups], player)}px`);
+		// Only a new reach touches the player's style, which is watched with its attributes.
+		const reach = `${reachOf([...groups], player)}px`;
+		if (player.style.getPropertyValue(CONTROLS_REACH) !== reach) player.style.setProperty(CONTROLS_REACH, reach);
 	};
 	// Without one (a server, an old browser), the stylesheet's fallbacks apply: a single row of controls.
 	// The element's own window's, as ui-sdk observes an element in a frame.
 	const canObserve = (element: HTMLElement) => {
-		const Observer = element.ownerDocument.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+		const view = element.ownerDocument.defaultView;
+		const Observer = view?.ResizeObserver ?? globalThis.ResizeObserver;
 		if (!Observer) return false;
 		observer ??= new Observer(write);
+		const Restyles = view?.MutationObserver ?? globalThis.MutationObserver;
+		if (Restyles) restyles ??= new Restyles(write);
 		return true;
 	};
 

@@ -140,6 +140,24 @@ describe("storyboard loads", () => {
 		}
 	});
 
+	it("marks the preview with its own player's start, which a player nested in one yet to start reads", async () => {
+		const { answer } = stubSlowFetch();
+		const { view, pointAt } = mountPlayer({ storyboard: STORYBOARD });
+		try {
+			answer(STORYBOARD, new Response(storyboardWith("sprite.jpg")));
+			await tick();
+			pointAt(50);
+			expect(view.part("seek-preview")?.hasAttribute("data-started")).toBe(false);
+
+			view.part("video")?.dispatchEvent(new Event("play"));
+			pointAt(60);
+			expect(view.state.started).toBe(true);
+			expect(view.part("seek-preview")?.hasAttribute("data-started")).toBe(true);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("previews nothing on a live stream, whose duration never ends", async () => {
 		const { answer } = stubSlowFetch();
 		const { view, pointAt } = mountPlayer({ storyboard: STORYBOARD });
