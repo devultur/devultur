@@ -81,20 +81,25 @@ async function challenges(options: Options, features: Feature[], originals: Resu
 	}
 	return results;
 }
+function checkSource(start: ReturnType<typeof revision>, results: Result[]) {
+	const base = { feature: "workspace", check: "source", engine: "vitest" } as const;
+	try {
+		const end = revision();
+		if (end.source === start.source && end.commit === start.commit && end.dirty === start.dirty) return;
+		results.push({ ...base, status: "partial", reason: "Source changed during verification" });
+	} catch (error) {
+		results.push({ ...base, status: "blocked", reason: message(error) });
+	}
+}
+
 export async function execute(options: Options) {
 	const run = newId();
 	const version = revision();
 	const features = options.selection.features.map(describe);
 	const results = await baseline(options, features);
 	if (options.challenge) results.push(...(await challenges(options, features, results)));
-	if (options.command !== "round" && version.source !== revision().source)
-		results.push({
-			feature: "workspace",
-			check: "source",
-			engine: "vitest",
-			status: "partial",
-			reason: "Source changed during verification",
-		});
+	// Rounds recheck both refs and the checkout before saving their combined evidence.
+	if (options.command !== "round") checkSource(version, results);
 	const status: Status = overall(results.map((result) => result.status));
 	const report = { run, ...version, ...options, status, results };
 	if (options.command !== "round") save(run, report);
