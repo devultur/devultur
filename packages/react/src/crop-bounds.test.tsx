@@ -231,3 +231,51 @@ it.each([
 	await act(settle);
 	expect(cropImage).toHaveBeenCalledWith("/second.png", expect.objectContaining({ width: 855 }), expect.anything());
 });
+
+it.each([
+	{ edge: "Left edge", key: "ArrowRight", y: 0 },
+	{ edge: "Right edge", key: "ArrowLeft", y: 0 },
+	{ edge: "Left edge", key: "ArrowRight", y: 120 },
+	{ edge: "Right edge", key: "ArrowLeft", y: 120 },
+])("ignores a blocked $edge resize at y=$y after cancellation", async ({ edge, key, y }) => {
+	const controller = createImageCropperController();
+	const onCropCommit = vi.fn();
+	const onCropChange = vi.fn<NonNullable<ImageCropperProps["onCropChange"]>>((_, details) => {
+		if (details.reason === "image-load") details.cancel();
+	});
+	const props = { controller, aspectRatio: 16 / 9, minWidth: 854, onCropCommit };
+	const view = render(<ImageCropper src="/first.png" {...props} />);
+	await load(1000, 600);
+	const original = { x: 73, y, width: 854, height: 480 };
+	await act(async () => {
+		controller.setCrop(original);
+	});
+	expect(controller.getCrop()).toMatchObject(original);
+	onCropCommit.mockClear();
+	view.rerender(<ImageCropper src="/second.png" {...props} onCropChange={onCropChange} />);
+	await load(1010, 600);
+	const button = screen.getByRole("button");
+	expect(button).toHaveProperty("disabled", true);
+	expect(onCropChange).toHaveBeenCalledOnce();
+	onCropChange.mockClear();
+	fireEvent.keyDown(screen.getByRole("slider", { name: edge }), { key });
+	await act(settle);
+	expect(controller.getCrop()).toMatchObject(original);
+	expect(button).toHaveProperty("disabled", true);
+	expect(onCropChange).not.toHaveBeenCalled();
+	expect(onCropCommit).not.toHaveBeenCalled();
+	fireEvent.click(button);
+	expect(cropImage).not.toHaveBeenCalled();
+	// Moving the whole selection keeps its dimensions but is a genuine edit.
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "ArrowRight" });
+	await act(settle);
+	expect(onCropCommit).toHaveBeenCalledOnce();
+	expect(button).toHaveProperty("disabled", false);
+	fireEvent.click(button);
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith(
+		"/second.png",
+		expect.objectContaining({ ...original, x: 74 }),
+		expect.anything(),
+	);
+});
