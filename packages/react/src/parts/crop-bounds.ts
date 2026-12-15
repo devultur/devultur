@@ -183,9 +183,10 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				sameDimensions(previous, crop) &&
 				sameTransform(previous, crop)
 			) {
-				// A parent or a key can move the crop after pointer-down. Returning a
-				// handle to its origin must undo that move even at the same size.
-				if ((resizing && !restoresOrigin) || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
+				// Keys resize from the previous crop. A drag resizes from pointer-down,
+				// so a preview or keyboard edit of the same size can have a different origin.
+				const blockedKey = resizing && details.reason === "step-key";
+				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			onCropChange?.(crop, details);
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
