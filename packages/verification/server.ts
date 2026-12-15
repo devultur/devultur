@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer as createProbe } from "node:net";
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,10 +11,49 @@ import { directory, type Engine, root } from "./workspace";
 
 export const port = Number(process.env.MEDIA_PORT ?? 5217);
 export const origin = `http://127.0.0.1:${port}`;
-export const playbackGap = "WebKit video crashes under WSL (GStreamer). Repeat playback on a native host.";
-export const isSourceFree = (engine: Engine) => engine === "webkit" && /microsoft|wsl/i.test(release());
+export const playbackGap = "WebKit could not play the local VP8 clip on WSL. Check GStreamer WebM and VP8 support.";
+const isWSL = /microsoft|wsl/i.test(release());
+const plugins = join(root, ".scratch/verification/gstreamer");
+let playbackProbe: Promise<boolean> | undefined;
 export function startBrowser(engine: Engine) {
+	if (engine === "webkit" && isWSL && existsSync(plugins)) {
+		const path = [plugins, process.env.GST_PLUGIN_PATH_1_0 ?? process.env.GST_PLUGIN_PATH].filter(Boolean).join(":");
+		return webkit.launch({ headless: true, env: { ...process.env, GST_PLUGIN_PATH_1_0: path } });
+	}
 	return { chromium, firefox, webkit }[engine].launch({ headless: true });
+}
+
+// A missing decoder can terminate a WebKit page on WSL. Probe in a separate process before the real checks.
+async function canPlayClip() {
+	const browser = await startBrowser("webkit");
+	try {
+		const page = await browser.newPage();
+		page.setDefaultTimeout(6000);
+		const clip = readFileSync(join(directory, "app/public/wide.webm"));
+		await page.route(`${origin}/**`, (route) =>
+			route.request().url().endsWith(".webm")
+				? route.fulfill({ body: clip, contentType: "video/webm" })
+				: route.fulfill({
+						body: '<video autoplay muted playsinline src="/wide.webm"></video>',
+						contentType: "text/html",
+					}),
+		);
+		await page.goto(origin, { waitUntil: "domcontentloaded" });
+		await page.waitForFunction(() => {
+			const video = document.querySelector("video")!;
+			return video.videoWidth > 0 && video.currentTime > 0.3;
+		});
+		return true;
+	} catch {
+		return false;
+	} finally {
+		await browser.close().catch(() => {});
+	}
+}
+export async function isSourceFree(engine: Engine) {
+	if (engine !== "webkit" || !isWSL) return false;
+	playbackProbe ??= canPlayClip().catch(() => false);
+	return !(await playbackProbe);
 }
 export async function freePort() {
 	if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid MEDIA_PORT");

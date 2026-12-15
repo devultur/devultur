@@ -94,11 +94,34 @@ pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge
 
 The generator uses 1/64px units. The model merges true intervals in the lowest bar's wrapper. Rails, parked drawers and separate siblings stay outside the stack. The driver rounds each DOM offset and height independently before calling the real reach observer. Root height, wrapper offset and local top each contribute at most 0.5px, giving a 1.5 CSS pixel tolerance. Border widths are integral. Generated rows touch, overlap or have a gap of at least 8px, avoiding ambiguous near-contact. The browser sweep separately checks rounding in real layouts.
 
+## WebKit on WSL
+
+Run `pnpm --silent verify:media doctor --engine webkit`. The verifier probes actual playback in an isolated WebKit process. A result of `sourceFree: true` means the clip did not play. The suite records the affected checks as blocked and continues with the others.
+
+On Ubuntu 24.04, the system package `gstreamer1.0-plugins-good` supplies the WebM demuxer and VP8 decoder. If you cannot install system packages, extract these plugins from the distribution into the ignored verification directory. Use only packages from the system's trusted repositories. Run from the repo root.
+
+```sh
+(
+  set -e
+  mkdir -p .scratch/verification/gstreamer
+  cd .scratch/verification
+  work=$(mktemp -d)
+  (cd "$work" && apt-get download gstreamer1.0-plugins-good)
+  dpkg-deb -x "$work"/gstreamer1.0-plugins-good_*.deb "$work"
+  for plugin in matroska vpx autodetect; do
+    cp "$work"/usr/lib/*/gstreamer-1.0/libgst"$plugin".so gstreamer/
+  done
+)
+pnpm --silent verify:media doctor --engine webkit
+```
+
+Only WebKit on WSL receives this additional plugin directory. Repeat the round after fixing playback.
+
 ## Evidence and limits
 
 Use the returned `run` ID. Without an ID `evidence` reads the most recently written report. JSON reports in `.scratch/verification/runs/` retain the commit, dirty flag, source hash, selection and measurements. Keep raw reports local. Use synthetic data only. The [verification skill](skills/verify-media/SKILL.md) covers reviews and the [maintenance skill](skills/maintain-media-verification/SKILL.md) covers turning every new finding into a fixture, check and mutation.
 
-- WebKit on WSL crashes when given video. Playback checks are blocked there. Layout, hit testing, focus, the transcript and the bridge still run. Repeat playback on a native host.
+- A missing WebKit decoder can stop a playback check on WSL. See the [playback probe](#webkit-on-wsl).
 - Chromium emulates coarse pointers. Verify real touch, native fullscreen, assistive technology and adaptive streaming separately. The agent check uses the actual bridge with a synthetic manifest and reads the selected level at the adapter. It also checks that a mocked playlist 401 survives two successful agent actions.
 - A three-line cue can clip in a short custom wrapper. A tall root cue can run under controls. Group transforms and moving a mounted player between documents are outside the model.
 
