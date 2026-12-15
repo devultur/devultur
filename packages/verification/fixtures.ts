@@ -30,6 +30,8 @@ export const fixtures = {
 	cropStepped: "Return to the top edge of a magnified crop through a position one CSS pixel past the origin.",
 	cropRenderPress: "Apply an app-selected position from a viewport in the root render function.",
 	cropSdkPress: "Edit the selection in the SDK handler and stop the press from bubbling.",
+	cropReleaseControlled: "Release a controlled resize before React renders its last proposal.",
+	cropRelease: "Apply a second edit during an interrupted drag.",
 	cropRejectOnce: "Decline only the first request to restore the viewport edit.",
 	cropSmallerOrigin: "Accept a crop inside a smaller photo after pressing the old top edge.",
 	cropHandleAncestorParallel: "Slide along the top edge after the viewport moves the selection.",

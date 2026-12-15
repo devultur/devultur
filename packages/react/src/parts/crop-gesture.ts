@@ -1,19 +1,36 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import type { ImageCrop, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
+import type {
+	ImageCrop,
+	ImageCropperCropChangeDetails,
+	ImageCropperOptions,
+	imageCropper,
+} from "@ui-sdk/core/image-cropper";
 
 type Instance = ReturnType<typeof imageCropper>;
+type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
+type InterruptedDrag = {
+	preview?: Required<ImageCrop>;
+	finish: (event: PointerEvent, commit: Commit, preview?: Required<ImageCrop>) => void;
+};
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
 	crop: Required<ImageCrop> | null;
 	edge: ReturnType<Instance["get"]>["dragging"];
 };
 
+// The SDK rounds before notifying us. An edge can shift by one pixel while
+// the rounded size stays unchanged. Identify the interaction by its handle.
+export function isHandleResize(details: ImageCropperCropChangeDetails, dragging: PointerStart["edge"]) {
+	if (details.reason === "drag") return dragging !== null && dragging !== "move" && dragging !== "pan";
+	if (details.reason !== "step-key") return false;
+	const target = details.event?.target as Element | null;
+	return !!target?.closest?.('[data-slot="image-cropper-handle"]');
+}
+
 export function useCropGesture() {
 	const dragStart = useRef<Required<ImageCrop> | null>(null);
 	const pointer = useRef(new Map<string, PointerStart>());
 	const lastMoves = useRef(new Map<string, PointerEvent>());
-	const afterKey = useRef<
-		((event: PointerEvent, commit: NonNullable<ImageCropperOptions["onCropCommit"]>) => void) | null
-	>(null);
+	const afterKey = useRef<InterruptedDrag | null>(null);
 	return { dragStart, pointer, lastMoves, afterKey };
 }
 
@@ -54,7 +71,7 @@ function pressFeature(
 function trackMoves(
 	instance: Instance,
 	{ lastMoves, pointer, afterKey }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer" | "afterKey">,
-	commit: NonNullable<ImageCropperOptions["onCropCommit"]>,
+	commit: Commit,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
 	const moves = new Map<string, PointerEvent>();
@@ -71,9 +88,9 @@ function trackMoves(
 	return () => {
 		doc?.removeEventListener("pointermove", track, true);
 		doc?.removeEventListener("pointerup", handleRelease, true);
-		const finish = afterKey.current;
+		const interrupted = afterKey.current;
 		afterKey.current = null;
-		if (release && !instance.get().dragging) finish?.(release, commit);
+		if (release && !instance.get().dragging) interrupted?.finish(release, commit, interrupted.preview);
 		queueMicrotask(() => moves.clear());
 	};
 }
@@ -81,7 +98,7 @@ function trackMoves(
 export function useDragTracking(
 	instance: Instance,
 	{ dragStart, pointer, lastMoves, afterKey }: ReturnType<typeof useCropGesture>,
-	onCommit: NonNullable<ImageCropperOptions["onCropCommit"]>,
+	onCommit: Commit,
 ) {
 	const latest = useRef(onCommit);
 	useLayoutEffect(() => {

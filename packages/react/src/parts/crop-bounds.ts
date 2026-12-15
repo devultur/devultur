@@ -1,13 +1,12 @@
 import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import {
 	type ImageCrop,
-	type ImageCropperCropChangeDetails,
 	type ImageCropperCropCommitDetails,
 	type ImageCropperOptions,
 	imageCropper,
 } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
-import { type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
+import { isHandleResize, type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
 
 type Size = { width: number; height: number };
 type Crop = Required<ImageCrop>;
@@ -76,7 +75,6 @@ function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
 
 type CropperInstance = ReturnType<typeof imageCropper>;
 type CropperState = ReturnType<CropperInstance["get"]>;
-type Dragging = CropperState["dragging"];
 function atStart(starts: ReadonlyMap<string, PointerStart>, event: PointerEvent | undefined, state: CropperState) {
 	if (!event) return false;
 	const start = starts.get(event.pointerType);
@@ -105,15 +103,6 @@ function atMoveLimit(anchor: Crop, crop: Crop, natural: Size, options: ImageCrop
 }
 
 export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
-
-// The SDK rounds before notifying us. An edge can shift by one pixel while
-// the rounded size stays unchanged. Identify the interaction by its handle.
-function isHandleResize(details: ImageCropperCropChangeDetails, dragging: Dragging) {
-	if (details.reason === "drag") return dragging !== null && dragging !== "move" && dragging !== "pan";
-	if (details.reason !== "step-key") return false;
-	const target = details.event?.target as Element | null;
-	return !!target?.closest?.('[data-slot="image-cropper-handle"]');
-}
 
 // SDK geometry uses the requested limits in whichever orientation comes next.
 // Only the displayed handle range is capped and rounded to the current pixels.
@@ -221,7 +210,10 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				const blockedKey = resizing && details.reason === "step-key";
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
+			const interrupted = gesture.afterKey.current;
 			onCropChange?.(crop, details);
+			// React may not have rendered the final controlled proposal by pointerup.
+			if (interrupted && event && dragging && !details.canceled) interrupted.preview = crop;
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
@@ -231,15 +223,18 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	function handleCommit(crop: Crop, details: ImageCropperCropCommitDetails): void {
 		const state = handle.instance.get();
 		const { natural } = state;
-		// A key step consumes beta.25's pending drag commit. Finish from the
-		// released rectangle after the SDK flushes any coalesced pointer moves.
-		if (state.dragging && state.dragging !== "pan" && details.reason === "step-key") {
+		// Each SDK step consumes the pending drag commit. The latest edit
+		// becomes the baseline for any pointer movement that follows.
+		if (state.dragging && state.dragging !== "pan" && (details.reason === "step-key" || gesture.afterKey.current)) {
 			lastMoves.current.clear();
-			gesture.afterKey.current = (event, commit) => {
-				const current = handle.instance.get();
-				if (current.natural !== natural || !current.crop || sameCrop(crop, current.crop)) return;
-				const source = event.pointerType === "touch" || event.pointerType === "pen" ? event.pointerType : "mouse";
-				commit(current.crop, { reason: "drag", event, source });
+			gesture.afterKey.current = {
+				finish(event, commit, preview) {
+					const current = handle.instance.get();
+					const released = options.crop ? preview : current.crop;
+					if (current.natural !== natural || !released || sameCrop(crop, released)) return;
+					const source = event.pointerType === "touch" || event.pointerType === "pen" ? event.pointerType : "mouse";
+					commit(released, { reason: "drag", event, source });
+				},
 			};
 		}
 		const event = details.reason === "drag" ? details.event : undefined;
