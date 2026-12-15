@@ -31,8 +31,12 @@ const SLIDER = "[role='slider'], input[type='range']";
 const SLIDER_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 const PRESSABLE = "button, [role='button'], summary, input[type='checkbox'], input[type='radio'], input[type='button']";
 
+// Not `instanceof Element`: a player in a frame has its own window's elements.
+const isElement = (target: EventTarget | null): target is Element =>
+	typeof (target as Element | null)?.closest === "function";
+
 function ownsKey(target: EventTarget | null, key: string): boolean {
-	if (!(target instanceof Element)) return false;
+	if (!isElement(target)) return false;
 	if (target.closest(OWNS_EVERY_KEY)) return true;
 	if (SLIDER_KEYS.has(key)) return target.closest(SLIDER) !== null;
 	return (key === " " || key === "Enter") && target.closest(PRESSABLE) !== null;

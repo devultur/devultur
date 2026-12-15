@@ -173,6 +173,15 @@ describe("keyboard and pointer", () => {
 		expect(keydown(button, " ")).toBeNull();
 		expect(keydown(field, "m")).toBeNull();
 		expect(keydown(button, "ArrowRight")).toEqual({ action: "seekBy", seconds: 10 });
+
+		// In a frame, whose elements are its own window's.
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		const framedButton = (frame.contentDocument as Document).createElement("button");
+		expect(framedButton instanceof Element).toBe(false);
+		expect(keydown(framedButton, " ")).toBeNull();
+		expect(keydown(framedButton, "m")).toEqual({ action: "toggleMuted" });
+		frame.remove();
 	});
 
 	it("keeps the player's other keys working on a focused slider, as after a drag on the seek bar", () => {

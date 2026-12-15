@@ -80,14 +80,17 @@ export function attachPlaybackMetrics(
 			if (!unfollowHls) collector.handleError({ code: nativeErrorCode(video), isFatal: true }, now());
 		},
 	};
+	// The video's own document and window: a frame going away fires them there, not in the page around it.
+	const { ownerDocument } = video;
+	const view = ownerDocument.defaultView;
 	const handleVisibilityChange = () => {
-		if (document.visibilityState === "hidden") session.flush();
+		if (ownerDocument.visibilityState === "hidden") session.flush();
 	};
 	const handlePageHide = () => session.flush();
 
 	for (const [type, listener] of Object.entries(videoListeners)) video.addEventListener(type, listener);
-	document.addEventListener("visibilitychange", handleVisibilityChange);
-	window.addEventListener("pagehide", handlePageHide);
+	ownerDocument.addEventListener("visibilitychange", handleVisibilityChange);
+	view?.addEventListener("pagehide", handlePageHide);
 	const flushTimer = setInterval(() => session.flush(), FLUSH_INTERVAL_MS);
 
 	return {
@@ -104,8 +107,8 @@ export function attachPlaybackMetrics(
 			unfollowHls?.();
 			unfollowHls = null;
 			for (const [type, listener] of Object.entries(videoListeners)) video.removeEventListener(type, listener);
-			document.removeEventListener("visibilitychange", handleVisibilityChange);
-			window.removeEventListener("pagehide", handlePageHide);
+			ownerDocument.removeEventListener("visibilitychange", handleVisibilityChange);
+			view?.removeEventListener("pagehide", handlePageHide);
 			session.flush();
 		},
 	};
