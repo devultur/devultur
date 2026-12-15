@@ -50,4 +50,6 @@ The old panel forwarded credentials to the selected track regardless of origin. 
 When the player's token or session secret changes, a linked transcript retries its failed or pending same-origin track. It keeps successfully loaded files, including an empty WebVTT file.
 If you remove a track during renewal, adding it back uses the current access. Changing only its label preserves the focused line. Removing the player ends the loading state and ignores late responses.
 
+When a focused line is replaced, the empty list holds focus while the file loads. The new list restores focus at the same index or the last available line. If you move focus elsewhere before the lines arrive, it stays there.
+
 The root is a listbox. Style `[data-slot="transcript"]` and `[data-slot="transcript-cue"][data-active]`. See [Transcript parts](../../guides/video-player-parts.md#show-a-transcript) for custom lines and localized labels.

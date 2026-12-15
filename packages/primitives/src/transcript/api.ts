@@ -45,14 +45,37 @@ const isSameCues = (next: readonly VttCue[], previous: readonly VttCue[]) =>
 export function createTranscriptApi(context: Context): TranscriptApi {
 	const { store } = context;
 	const scroll = createScrollFollow();
-	const roving = createRovingFocus(context, {
+	let panel: HTMLElement | null = null;
+	let pendingFocus: number | undefined;
+	const roving = createRovingFocus<TranscriptState, { value: number }>(context, {
 		slot: "cue",
 		key: "focused",
 		// Tab lands on the line playing, like a list on its selected option.
 		remember: false,
 		preferred: (item) => item.key === String(store.get().active),
 		claims: (state, item) => state.active < 0 || item.key === String(state.active),
+		onItemsChange: restoreLineFocus,
 	});
+	function restoreLineFocus() {
+		if (pendingFocus === undefined || store.get().isLoading) return;
+		const lines = roving.items();
+		if (!lines.length) return;
+		const index = pendingFocus;
+		pendingFocus = undefined;
+		if (!panel?.matches(":focus")) return;
+		const target = lines.filter((line) => line.props.value <= index).at(-1) ?? lines[0];
+		target?.el.focus({ preventScroll: true });
+		roving.check();
+	}
+
+	// Hold focus in the listbox while the old buttons are absent. If the viewer
+	// leaves the list, the new file must not take focus back.
+	const holdLineFocus = () => {
+		const focused = roving.items().find((line) => line.el.matches(":focus-within"));
+		if (!focused || !panel) return;
+		pendingFocus = focused.props.value;
+		panel.focus({ preventScroll: true });
+	};
 	const recovery = createFocusRecovery<{ value: number }>({
 		fallback: (lost) => {
 			const lines = roving.items();
@@ -72,14 +95,18 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		const active = lineAt(store.get().cues, time);
 		if (active !== store.get().active) store.set({ active });
 	};
-	const show = (cues: VttCue[], locale: string | null) =>
+	const show = (cues: VttCue[], locale: string | null) => {
+		if (!cues.length) pendingFocus = undefined;
 		store.set({ cues, locale, isLoading: false, active: lineAt(cues, time) });
+		if (pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
+	};
 
 	const load = (player: VideoPlayerController, locale: string) => {
 		const current = ++request;
 		// Undefined once the player has gone; it shows no lines until one comes.
 		const loading = player.cuesFor(locale);
 		if (!loading) return show([], locale);
+		holdLineFocus();
 		store.set({ isLoading: true, locale, cues: [], active: -1 });
 		loading
 			.then((cues) => {
@@ -137,6 +164,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 			if (!state) {
 				// Keep the visible lines, but ignore any late response from the detached player.
 				shownTrack = undefined;
+				pendingFocus = undefined;
 				request++;
 				if (wasFirst) show([], null);
 				if (store.get().isLoading) store.set({ isLoading: false });
@@ -187,6 +215,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		},
 		internal: {
 			attachRoot: (root) => {
+				panel = root;
 				isAttached = true;
 				follow();
 				const stopScrolling = scroll.attach(root, {
@@ -196,6 +225,8 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 				});
 				return () => {
 					isAttached = false;
+					panel = null;
+					pendingFocus = undefined;
 					// A load still on the way lands nowhere.
 					request++;
 					stopScrolling();

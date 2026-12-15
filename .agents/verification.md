@@ -51,6 +51,8 @@ The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. T
 
 The `trackLifecycle` fixture holds an old response while the app removes a track, renews access and restores it. The check confirms the new lines survive the delayed response, the same DOM node keeps focus through a label change and a detached transcript leaves its loading state.
 
+The `shorterTrack` fixture replaces a focused line during a delayed download and checks both recovery and leaving the list. The standalone transcript records every seek callback. Tab and ArrowDown must produce none and Enter must produce exactly one.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium

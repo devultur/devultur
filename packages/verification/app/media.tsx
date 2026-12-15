@@ -3,6 +3,27 @@ import { flushSync } from "react-dom";
 import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } from "@devultur/react";
 import { VideoPlayerVideo } from "@devultur/react/video-player";
 
+export function ShorterTrack({ source }: { source?: string }) {
+	const [shortened, setShortened] = useState(false);
+	const src = shortened ? "/short.vtt" : "/transcript.vtt";
+	return (
+		<>
+			<VideoPlayer
+				controller={window.player}
+				src={source}
+				metrics={false}
+				captions={[{ locale: "es", label: "ES", src }]}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={window.player} style={{ height: 160 }} />
+			<button type="button" onClick={() => setShortened(true)}>
+				Shorten track
+			</button>
+		</>
+	);
+}
+
 export function TrackLifecycle({ source }: { source?: string }) {
 	const [phase, setPhase] = useState<"initial" | "removed" | "restored" | "renamed" | "pending" | "detached">(
 		"initial",
@@ -86,14 +107,20 @@ export function LinkedTracks({ source }: { source?: string }) {
 
 export function Panel() {
 	const [cues, setCues] = useState<VttCue[]>([]);
-	const [time, setTime] = useState(41);
+	const [seeks, setSeeks] = useState<number[]>([]);
+	const time = seeks.at(-1) ?? 41;
 	useEffect(() => {
 		void fetchCaptionCues({ locale: "en", label: "English", src: "/transcript.vtt" }).then(setCues);
 	}, []);
 	return (
 		<>
-			<Transcript cues={cues} currentTime={time} onSeek={setTime} style={{ height: 160 }} />
-			<output>{time}</output>
+			<Transcript
+				cues={cues}
+				currentTime={time}
+				onSeek={(seconds) => setSeeks((previous) => [...previous, seconds])}
+				style={{ height: 160 }}
+			/>
+			<output data-seeks={JSON.stringify(seeks)}>{time}</output>
 			<div style={{ height: 1200 }} />
 		</>
 	);

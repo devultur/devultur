@@ -15,6 +15,50 @@ function deferredResponse() {
 	return { gate, release };
 }
 
+export async function shorterTrack({ page, open, verify }: Context) {
+	for (const leave of [false, true]) {
+		const { gate, release } = deferredResponse();
+		await page.route(
+			"**/short.vtt",
+			async (route) => {
+				await gate;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		const list = page.getByRole("listbox");
+		const options = list.getByRole("option");
+		const change = page.getByRole("button", { name: "Shorten track" });
+		try {
+			await open("shorterTrack");
+			await options.nth(1).focus();
+			await Promise.all([
+				page.waitForRequest("**/short.vtt"),
+				change.evaluate((button) => (button as HTMLElement).click()),
+			]);
+			await settle(page);
+			const busy = await list.getAttribute("aria-busy");
+			const held = await list.evaluate((panel) => panel === document.activeElement);
+			const count = await options.count();
+			verify("pending focus", { held, count, busy }, held && count === 0 && busy === "true");
+			if (leave) await page.keyboard.press("Tab");
+		} finally {
+			release();
+		}
+		await list.getByText("Hola mundo").waitFor();
+		await settle(page);
+		const line = await options.evaluateAll((items) =>
+			items.map((item) => ({ focused: item === document.activeElement, tabIndex: (item as HTMLElement).tabIndex })),
+		);
+		const outside = await change.evaluate((button) => button === document.activeElement);
+		verify(
+			"replacement focus",
+			{ leave, line, outside },
+			line.length === 1 && line[0]?.tabIndex === 0 && line[0]?.focused === !leave && outside === leave,
+		);
+	}
+}
+
 export async function trackLifecycle({ page, open, verify }: Context) {
 	const first = deferredResponse();
 	const last = deferredResponse();
