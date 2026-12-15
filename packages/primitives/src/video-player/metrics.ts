@@ -52,7 +52,15 @@ export function attachPlaybackMetrics(
 	const target = metricsTargetFor(options.src, options.isEnabled);
 	if (!target) return null;
 	const engine = isHlsUrl(options.src) ? PlaybackEngine.NATIVE : PlaybackEngine.PROGRESSIVE;
-	const session = createMetricsSession({ target, engine, viewerToken: options.token });
+	// Freeze the whole view's clock in the back-forward cache. Startup, stalls and bitrate samples all use it.
+	let cachedAt: number | undefined;
+	let cachedMs = 0;
+	const session = createMetricsSession({
+		target,
+		engine,
+		viewerToken: options.token,
+		now: () => (cachedAt ?? Date.now()) - cachedMs,
+	});
 	const { collector, now } = session;
 	let unfollowHls: (() => void) | null = null;
 	let isDetached = false;
@@ -88,12 +96,14 @@ export function attachPlaybackMetrics(
 	};
 	const handlePageHide = (event: PageTransitionEvent) => {
 		if (!event.persisted) return detach();
-		// A cached page may return to the same view. Time in the cache isn't playback.
-		collector.handlePause(now());
+		cachedAt ??= Date.now();
 		session.flush();
 	};
 	const handlePageShow = (event: PageTransitionEvent) => {
-		if (event.persisted && !video.paused && !video.ended && video.readyState >= 3) collector.handlePlaying(now());
+		if (!event.persisted || cachedAt === undefined) return;
+		cachedMs += Math.max(0, Date.now() - cachedAt);
+		cachedAt = undefined;
+		if (video.paused || video.ended) collector.handlePause(now());
 	};
 
 	for (const [type, listener] of Object.entries(videoListeners)) video.addEventListener(type, listener);
