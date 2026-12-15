@@ -4,6 +4,12 @@ import { apply } from "./mutation";
 import { overall } from "./workspace";
 
 it("maps every check and anchors every mutation exactly once", () => expect(audit().errors).toEqual([]));
+it("selects loaded and split seek checks for scrub changes", () => {
+	expect(plan([], { file: "packages/primitives/src/video-player/scrub.ts" }).features).toEqual([
+		"player.big-play",
+		"player.reach",
+	]);
+});
 it("selects all keyboard journeys for shortcut changes", () => {
 	expect(plan([], { file: "packages/primitives/src/video-player/shortcuts.ts" }).features).toEqual([
 		"player.big-play",

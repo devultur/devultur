@@ -1,5 +1,6 @@
 import { settle, slot } from "../server";
 import { box, type Check, type Context, near } from "./context";
+import { seekAtThreeQuarters } from "./seek";
 
 async function layout({ page, open, verify }: Context) {
 	await open("default", 752);
@@ -99,6 +100,10 @@ async function seekTargets(page: Context["page"], allowOverlap: boolean) {
 		const circle = big.getBoundingClientRect();
 		const rect = seek.getBoundingClientRect();
 		const radius = circle.width / 2;
+		let opacity = 1;
+		for (let element: Element | null = big; element; element = element.parentElement) {
+			opacity *= Number(getComputedStyle(element).opacity);
+		}
 		const misses = [];
 		let intercepted = 0;
 		let samples = 0;
@@ -123,6 +128,8 @@ async function seekTargets(page: Context["page"], allowOverlap: boolean) {
 		return {
 			samples,
 			intercepted,
+			opacity,
+			visible: opacity > 0 && getComputedStyle(big).visibility === "visible",
 			centerOffsetX: circle.x + circle.width / 2 - (player.x + player.width / 2),
 			centerOffsetY: circle.y + circle.height / 2 - (player.y + player.height / 2),
 			misses: misses.slice(0, 5),
@@ -160,7 +167,11 @@ async function placement({ page, open, verify, profile }: Context) {
 		await settle(page);
 		const position = await aboveSeek(page);
 		const targets = await seekTargets(page, false);
-		verify("phone hit", { width, ...position, targets }, position.hit && position.clear && !targets.misses.length);
+		verify(
+			"phone hit",
+			{ width, ...position, targets },
+			position.hit && position.clear && targets.visible && !targets.misses.length,
+		);
 	}
 	await open("nested", 312);
 	const hit = await aboveSeek(page);
@@ -169,6 +180,7 @@ async function placement({ page, open, verify, profile }: Context) {
 		"wrapped circle",
 		{ hit, targets },
 		hit.hit &&
+			targets.visible &&
 			!hit.clear &&
 			targets.intercepted > 0 &&
 			targets.intercepted < targets.samples &&
@@ -179,6 +191,33 @@ async function placement({ page, open, verify, profile }: Context) {
 			near(targets.height, 64, 0.5) &&
 			!targets.misses.length,
 	);
+}
+async function loadedSeek(context: Context) {
+	const { page, open, verify } = context;
+	for (const fixture of ["default", "nested"] as const) {
+		const width = fixture === "nested" ? 312 : 390;
+		await open(fixture, width);
+		const ready = await page.locator(slot("seek")).evaluate((element) => {
+			const control = element.querySelector("[data-slot=slider-control]");
+			return {
+				duration: document.querySelector("video")!.duration,
+				controller: window.player.getState()?.duration,
+				enabled: !!control && !control.hasAttribute("data-disabled"),
+			};
+		});
+		const targets = await seekTargets(page, fixture === "nested");
+		verify(
+			"enabled seek target",
+			{ fixture, ready, targets },
+			ready.enabled &&
+				ready.duration > 0 &&
+				ready.controller === ready.duration &&
+				targets.visible &&
+				targets.samples > 0 &&
+				!targets.misses.length,
+		);
+		await seekAtThreeQuarters(context, fixture, width);
+	}
 }
 async function lifecycle({ page, open, verify }: Context) {
 	await open();
@@ -245,6 +284,7 @@ export const playerChecks: Record<string, Check> = {
 	layout: { run: layout },
 	sizing: { run: sizing, media: true },
 	placement: { run: placement },
+	loadedSeek: { run: loadedSeek, media: true, touch: true },
 	lifecycle: { run: lifecycle, media: true },
 	taps: { run: taps, media: true, touch: true },
 };
