@@ -23,6 +23,45 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("video player volume", () => {
+	it.each([
+		"same render",
+		"later render",
+		"new source",
+		"new root",
+	])("scopes pending unmute to the player and source across video replacement (%s)", async (scenario) => {
+		const controller = createVideoPlayerController();
+		const onMutedChange = vi.fn();
+		const player = (key: number, volume: number) => {
+			const src = key > 0 && scenario === "new source" ? `${SRC}?next` : SRC;
+			const rootKey = scenario === "new root" ? key : 0;
+			return (
+				<VideoPlayer
+					key={rootKey}
+					src={src}
+					controller={controller}
+					defaultMuted
+					volume={volume}
+					onMutedChange={onMutedChange}
+				>
+					<VideoPlayerVideo key={key} />
+				</VideoPlayer>
+			);
+		};
+		const view = render(player(0, 1));
+		await act(settle);
+		const original = videoIn(view.container);
+		act(() => controller.setVolume(0.4));
+		if (scenario === "later render") view.rerender(player(1, 1));
+		view.rerender(player(1, 0.4));
+		await act(settle);
+		const replacement = videoIn(view.container);
+		const shouldUnmute = scenario === "same render" || scenario === "later render";
+		expect(replacement).not.toBe(original);
+		expect(original.muted).toBe(true);
+		expect([replacement.volume, replacement.muted]).toEqual([0.4, !shouldUnmute]);
+		expect(onMutedChange.mock.calls.map(([muted]) => muted)).toEqual(shouldUnmute ? [false] : []);
+	});
+
 	it("gives native volume and speed changes independent deadlines", async () => {
 		const onPlaybackRateChange = vi.fn();
 		const onVolumeChange = vi.fn();
