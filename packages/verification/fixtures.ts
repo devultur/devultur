@@ -29,6 +29,7 @@ export const fixtures = {
 	cropRestoreFree: "Restore the original orientation with a free selection, then decode the file and check its origin.",
 	cropHalfPixel: "Try the upper handles on a scaled photo when 607.5px rounds to 608px.",
 	cropStepped: "Return to the top edge of a magnified crop through a position one CSS pixel past the origin.",
+	cropRootRender: "Compose a viewport in the root render function and inspect the file after Escape.",
 	cropSdkHandle: "Cancel an edit made with a direct UI SDK handle on a smaller replacement.",
 	cropSdkSelection: "Cancel a drag on a direct UI SDK selection with a frozen initial crop.",
 	cropOwnerPress: "The app chooses a different selection on pointer-down before the SDK begins its drag.",

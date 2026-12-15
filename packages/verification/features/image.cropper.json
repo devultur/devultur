@@ -38,7 +38,8 @@
 		"cropUnmount",
 		"cropFrozenUnmount",
 		"cropSdkHandle",
-		"cropSdkSelection"
+		"cropSdkSelection",
+		"cropRootRender"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -66,7 +67,8 @@
 		"Drag directly to the right boundary or approach it from inside. Repeat the path but return to the origin. Press ArrowUp between pointer-down and the first drag movement, then cancel.",
 		"Reject the proposed return to x=100 when the previous selection extends outside the smaller replacement.",
 		"Set the selection in the app's pointer-down handler, then return or cancel. Unmount during a drag with a frozen or retained crop.",
-		"Combine the Devultur root with a handle or selection imported directly from UI SDK. Edit by keyboard after pressing, drag, then cancel with Escape."
+		"Combine the Devultur root with a handle or selection imported directly from UI SDK. Edit by keyboard after pressing, drag, then cancel with Escape.",
+		"Render the viewport in the root render function. Press, move by keyboard, drag and cancel with Escape, then confirm."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -94,7 +96,8 @@
 		"A release at x=80 commits once and exports 800×480. Returning to the start leaves x=100 uncommitted. Escape restores the rectangle from pointer-down including when frozen.",
 		"The last accepted rectangle commits exactly once at x=80. Confirmation delivers an 800×480 file.",
 		"The gesture starts from the selection the application supplied. The last committed object survives teardown intact.",
-		"The mixed composition restores the original rectangle and preserves both frozen and mutable references."
+		"The mixed composition restores the original rectangle and preserves both frozen and mutable references.",
+		"The native-scale PNG encodes the restored region starting at x=100. Its color boundary falls between pixels 109 and 110."
 	],
 	"checks": [
 		"cropBox",
@@ -136,7 +139,8 @@
 		"cropUnmount",
 		"cropFrozenUnmount",
 		"cropSdkHandle",
-		"cropSdkSelection"
+		"cropSdkSelection",
+		"cropRootRender"
 	],
 	"mutations": [
 		{
@@ -640,6 +644,15 @@
 			"assertion": "pressed crop rollback",
 			"find": "if (!event.defaultPrevented) captureStart(event.nativeEvent);",
 			"replace": "",
+			"round": 11
+		},
+		{
+			"id": "export-rendered-preview",
+			"file": "packages/primitives/src/image-cropper/bake.ts",
+			"check": "cropRootRender",
+			"assertion": "rendered export",
+			"find": "return cropImage(source, crop, settings);",
+			"replace": "return cropImage(source, { ...crop, x: crop.x - 45 }, settings);",
 			"round": 11
 		}
 	],

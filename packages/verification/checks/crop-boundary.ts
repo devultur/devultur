@@ -6,13 +6,17 @@ type Fixture = "cropSaved" | "cropFrozen";
 async function replaceAtNativeScale(page: Context["page"]) {
 	await page.getByRole("button", { name: "Replace photo" }).click();
 	await page.waitForFunction(() => document.querySelector("img")?.naturalWidth === 880);
-	await page.locator('[data-slot="image-cropper-viewport"]').evaluate((node) => {
+	await nativeScale(page, 880);
+}
+
+export async function nativeScale(page: Context["page"], width: number) {
+	await page.locator('[data-slot="image-cropper-viewport"]').evaluate((node, width) => {
 		const viewport = node as HTMLElement;
 		const style = getComputedStyle(viewport);
 		viewport.style.maxHeight = "none";
-		viewport.style.width = `${880 + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)}px`;
+		viewport.style.width = `${width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)}px`;
 		viewport.style.height = `${600 + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)}px`;
-	});
+	}, width);
 	await settle(page);
 }
 
