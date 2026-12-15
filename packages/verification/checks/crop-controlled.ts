@@ -199,7 +199,56 @@ async function nextGesture(context: Context) {
 	await checkExport(context, 100, 485);
 }
 
+async function releaseHandoff(context: Context) {
+	const { page, verify } = context;
+	for (const end of ["close", "press", "Escape", "blur"]) {
+		for (const clientY of [79, 81]) {
+			const top = await pressToResize(context, end === "close" ? "cropCloseOnRelease" : "cropPendingSave");
+			if (end !== "press") await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+			await settle(page);
+			const before = await snapshot(page);
+			verify(
+				"before handoff",
+				before,
+				before.crop?.y === (end === "press" ? 41 : 55) && before.events.at(-1) === "step-key:41:499",
+			);
+			await top.evaluate(
+				(node, { pointer, end, clientY }) => {
+					const input = { ...pointer, bubbles: true };
+					node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY }));
+					node.dispatchEvent(new PointerEvent("pointerup", { ...input, clientY, buttons: 0 }));
+					if (end === "close") return;
+					node.dispatchEvent(new PointerEvent("pointerdown", input));
+					if (end === "press") {
+						node.dispatchEvent(new PointerEvent("pointercancel", { ...input, buttons: 0 }));
+						return;
+					}
+					node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY: 80 }));
+					if (end === "Escape")
+						node.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+					else window.dispatchEvent(new Event("blur"));
+					node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+				},
+				{ pointer: down, end, clientY },
+			);
+			await settle(page);
+			const expected = clientY === 79 ? [...before.events, "drag:39:501"] : before.events;
+			const y = clientY - 40;
+			if (end === "close") {
+				const parent = await page.getByText("Unmounted").getAttribute("data-crop-y");
+				const events = await page.evaluate(() => window.cropEvents);
+				verify("closed final proposal", { parent, events }, parent === String(y) && events.join() === expected.join());
+				continue;
+			}
+			const after = await snapshot(page);
+			verify(`handoff ${end}`, { before, after }, after.crop?.y === y && after.events.join() === expected.join());
+			await checkExport(context, 100, 540 - y);
+		}
+	}
+}
+
 export const controlledChecks = {
+	cropReleaseHandoff: { run: releaseHandoff },
 	cropCloseOnRelease: { run: closeOnRelease },
 	cropNextGesture: { run: nextGesture },
 	cropPendingSave: { run: pendingSave },

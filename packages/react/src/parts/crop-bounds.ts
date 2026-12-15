@@ -172,8 +172,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// object. It can already belong to the app and may even be frozen.
 			const event = details.reason === "drag" ? details.event : undefined;
 			const start = event && pointer.current.get(event.pointerType);
-			// The SDK flushes pending moves before rolling back a pointercancel.
-			// A controlled parent must not receive that discarded final preview.
+			// The SDK flushes moves before rollback. Suppress the discarded controlled preview.
 			if (dragging && options.crop && start?.cancelled && start.pointerId === event?.pointerId) return details.cancel();
 			if (start && start.pointerId === event?.pointerId && dragging) dragStart.current = start.crop;
 			const restoring = crop === dragStart.current || crop === start?.crop;
@@ -215,9 +214,11 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				const blockedKey = resizing && details.reason === "step-key";
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
+			const interrupted = gesture.afterKey.current;
 			onCropChange?.(crop, details);
-			// On a cancelled load the SDK can retain the previous photo's rectangle.
-			// A queued aspect change can subsequently resize that stale crop.
+			if (interrupted?.controlled && event && dragging)
+				interrupted.proposal = details.canceled ? undefined : { before: previous, next: crop };
+			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
 		onCropCommit: handleCommit,
@@ -231,9 +232,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			lastMoves.current.clear();
 			gesture.afterKey.current = {
 				controlled: options.crop !== undefined,
-				finish(event, commit) {
+				finish(event, commit, proposal) {
 					const current = handle.instance.get();
-					const released = current.crop;
+					const released = proposal ?? current.crop;
 					if (options.crop && committed.current !== crop) return;
 					if (current.natural !== natural || !released || sameCrop(crop, released)) return;
 					const source = sourceOf(event);
