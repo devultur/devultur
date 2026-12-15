@@ -27,7 +27,8 @@
 		"liveBar",
 		"hidden",
 		"tab",
-		"frame"
+		"frame",
+		"beside"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -35,14 +36,36 @@
 		"Hide, reveal and remove controls",
 		"Seek at 75%",
 		"Ease controls up 48px",
-		"Cross a height media query with the player size unchanged"
+		"Cross a height media query with the player size unchanged",
+		"Move the pointer and keyboard focus into and out of the player",
+		"Grow a neighboring note, adjust its margin and remove it mid-transition",
+		"Stop transition propagation, start animations and inject a stylesheet"
 	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
 		"No hidden write or observer feedback",
-		"Both transitions and window resizes update reach from 72px to 120px"
+		"Both transitions and window resizes update reach from 72px to 120px",
+		"Capture and observer checks run with the 500ms fallback disabled",
+		"Eventless movement is reflected within 600ms of settling"
 	],
-	"checks": ["geometry", "update", "restyle", "transition", "seekTap", "observers", "sweep", "oracle", "resize"],
+	"checks": [
+		"geometry",
+		"update",
+		"restyle",
+		"transition",
+		"seekTap",
+		"observers",
+		"sweep",
+		"oracle",
+		"resize",
+		"capturedEnd",
+		"note",
+		"hover",
+		"focusWithin",
+		"scripted",
+		"stylesheet",
+		"endless"
+	],
 	"mutations": [
 		{
 			"id": "ignore-floating-gap",
@@ -76,8 +99,8 @@
 			"check": "update",
 			"assertion": "liveBar",
 			"file": "packages/primitives/src/video-player/controls-reach.ts",
-			"find": "return boxes;",
-			"replace": "return [group];",
+			"find": "boxes.push(wrapper, ...wrapper.children);",
+			"replace": "boxes.push(...wrapper.children);",
 			"round": 14
 		},
 		{
@@ -166,8 +189,8 @@
 			"check": "transition",
 			"assertion": "transitionend",
 			"file": "packages/primitives/src/video-player/controls-reach.ts",
-			"find": "for (const type of EASINGS) element.addEventListener(type, write);",
-			"replace": "",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) if (!type.startsWith('transition')) element.addEventListener(type, write, true);",
 			"round": 20
 		},
 		{
@@ -205,6 +228,87 @@
 			"find": "view?.addEventListener(\"resize\", write);",
 			"replace": "",
 			"round": 20
+		},
+		{
+			"id": "bubble-only",
+			"check": "capturedEnd",
+			"assertion": "captured end",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, false);",
+			"round": 21
+		},
+		{
+			"id": "skip-siblings",
+			"check": "note",
+			"assertion": "taller sibling",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "boxes.push(wrapper, ...wrapper.children);",
+			"replace": "boxes.push(wrapper);",
+			"round": 21
+		},
+		{
+			"id": "skip-sibling-attributes",
+			"check": "note",
+			"assertion": "sibling margin",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "restyles?.observe(box, { attributes: true, childList: true });",
+			"replace": "restyles?.observe(box, { attributes: [...groups].some(group => box.contains(group)), childList: true });",
+			"round": 21
+		},
+		{
+			"id": "ignore-child-list",
+			"check": "note",
+			"assertion": "inserted sibling",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "attributes: true, childList: true",
+			"replace": "attributes: true",
+			"round": 21
+		},
+		{
+			"id": "ignore-hover",
+			"check": "hover",
+			"assertion": "hover",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) if (!type.startsWith('pointer')) element.addEventListener(type, write, true);",
+			"round": 21
+		},
+		{
+			"id": "ignore-focus-within",
+			"check": "focusWithin",
+			"assertion": "focus-within",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) if (!type.startsWith('focus')) element.addEventListener(type, write, true);",
+			"round": 21
+		},
+		{
+			"id": "miss-scripted-animation",
+			"check": "scripted",
+			"assertion": "scripted",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "slowCheck ??= setInterval(write, SLOW_CHECK_MS);",
+			"replace": "",
+			"round": 21
+		},
+		{
+			"id": "late-stylesheet-check",
+			"check": "stylesheet",
+			"assertion": "stylesheet",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const SLOW_CHECK_MS = 500;",
+			"replace": "const SLOW_CHECK_MS = 5000;",
+			"round": 21
+		},
+		{
+			"id": "skip-animation-poll",
+			"check": "endless",
+			"assertion": "endless",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "slowCheck ??= setInterval(write, SLOW_CHECK_MS);",
+			"replace": "slowCheck ??= setInterval(() => { if (!player.getAnimations({subtree:true}).length) write() }, SLOW_CHECK_MS);",
+			"round": 21
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],

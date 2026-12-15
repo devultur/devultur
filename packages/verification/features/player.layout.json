@@ -5,13 +5,26 @@
 		"packages/react/src/parts/video-player-icons.tsx",
 		"packages/react/src/index.ts",
 		"packages/react/src/parts/video-player-menus.tsx",
-		"packages/primitives/src/styles.css"
+		"packages/primitives/src/styles.css",
+		"packages/primitives/src/video-player/api.ts",
+		"packages/primitives/src/video-player/metrics.ts"
 	],
-	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic"],
+	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic", "frame", "frameMetrics"],
 	"engines": ["chromium", "firefox", "webkit"],
-	"actions": ["Inspect controls", "Open fullscreen", "Supply custom children"],
-	"observations": ["Icon and button sizes, order and hit targets", "Video and controls stay in bounds"],
-	"checks": ["layout", "sizing"],
+	"actions": [
+		"Inspect controls",
+		"Open fullscreen",
+		"Supply custom children",
+		"Enter and leave fullscreen in a frame",
+		"Dispatch pagehide on each window during playback"
+	],
+	"observations": [
+		"Icon and button sizes, order and hit targets",
+		"Video and controls stay in bounds",
+		"Fullscreen element, label and state agree in the frame",
+		"Only the frame flushes the local metrics beacon"
+	],
+	"checks": ["layout", "sizing", "frameFullscreen", "frameMetrics"],
 	"mutations": [
 		{
 			"id": "no-fullscreen-icon",
@@ -28,8 +41,35 @@
 			"file": "packages/primitives/src/styles.css",
 			"find": "grid-template: minmax(0, 1fr) / minmax(0, 1fr);",
 			"replace": "grid-template: auto / auto;"
+		},
+		{
+			"id": "outer-fullscreen-state",
+			"check": "frameFullscreen",
+			"assertion": "frame entered fullscreen",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "fullscreen: ownerDocument.fullscreenElement === element",
+			"replace": "fullscreen: document.fullscreenElement === element",
+			"round": 21
+		},
+		{
+			"id": "outer-fullscreen-exit",
+			"check": "frameFullscreen",
+			"assertion": "frame left fullscreen",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "target.ownerDocument.fullscreenElement === target",
+			"replace": "document.fullscreenElement === target",
+			"round": 21
+		},
+		{
+			"id": "outer-pagehide",
+			"check": "frameMetrics",
+			"assertion": "frame beacon",
+			"file": "packages/primitives/src/video-player/metrics.ts",
+			"find": "view?.addEventListener(\"pagehide\", handlePageHide);",
+			"replace": "window.addEventListener(\"pagehide\", handlePageHide);",
+			"round": 21
 		}
 	],
-	"limits": ["Fullscreen needs a browser grant."],
+	"limits": ["Fullscreen needs a browser grant.", "A local beacon sink records pagehide delivery calls."],
 	"manual": ["Inspect native fullscreen and min-content parents."]
 }

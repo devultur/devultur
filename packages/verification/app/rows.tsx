@@ -171,3 +171,23 @@ export const split = (
 		</div>
 	</>
 );
+
+export const beside = (
+	<>
+		<VideoPlayerVideo />
+		<VideoPlayerBigPlay />
+		<div
+			data-name="app-wrapper"
+			style={{ alignSelf: "end", height: 240, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}
+		>
+			<VideoPlayerControls>
+				<VideoPlayerSeek />
+				<VideoPlayerPlay />
+				<VideoPlayerMute />
+			</VideoPlayerControls>
+			<p data-name="note" style={{ margin: 0, height: 24, flexShrink: 0, overflow: "hidden" }}>
+				A note
+			</p>
+		</div>
+	</>
+);

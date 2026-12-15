@@ -2,8 +2,9 @@ import type { Browser } from "playwright";
 import { captionChecks } from "./checks/captions";
 import type { Check } from "./checks/context";
 import { focusChecks } from "./checks/focus";
-import { frameSession } from "./checks/frame";
+import { frameFullscreen, frameKeys, frameMetrics, frameSession } from "./checks/frame";
 import { integrations } from "./checks/integration";
+import { movementChecks } from "./checks/movement";
 import { playerChecks } from "./checks/player";
 import { reachChecks } from "./checks/reach";
 import type { Mutation } from "./mutation";
@@ -12,9 +13,13 @@ import { type Engine, message, type Profile, type Result } from "./workspace";
 export const checks: Record<string, Check> = {
 	...captionChecks,
 	...reachChecks,
+	...movementChecks,
 	...playerChecks,
 	...focusChecks,
-	frameSession: { run: frameSession },
+	frameSession: { run: frameSession, withoutPolling: true },
+	frameKeys: { run: frameKeys, media: true },
+	frameFullscreen: { run: frameFullscreen },
+	frameMetrics: { run: frameMetrics, media: true },
 	...integrations,
 };
 class Assertion extends Error {}
@@ -33,6 +38,13 @@ async function execute(browser: Browser, job: Job): Promise<Result> {
 	try {
 		const page = await context.newPage();
 		page.setDefaultTimeout(7000);
+		// Keep the periodic fallback from repairing an omitted event listener during a slow run.
+		if (definition.withoutPolling)
+			await page.addInitScript(() => {
+				const interval = window.setInterval.bind(window);
+				window.setInterval = ((handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+					delay === 500 ? 0 : interval(handler, delay, ...args)) as typeof window.setInterval;
+			});
 
 		page.on("pageerror", (error) => errors.push(message(error)));
 		page.on("console", (entry) => {

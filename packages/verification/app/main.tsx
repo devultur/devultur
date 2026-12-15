@@ -49,7 +49,7 @@ const captions = [{ locale: "es", label: "Español", src: `/${cue}.vtt` }];
 const height = fixture === "fixed" ? 500 : fixture === "split" ? 180 : fixture === "drawer" ? 360.75 : undefined;
 const style = height ? { height } : ["unsized", "double", "long"].includes(fixture) ? {} : { aspectRatio: "16/9" };
 const clip = fixture === "classic" || fixture === "portrait" ? fixture : "wide";
-const source = query.has("media") ? `/${clip}.webm` : undefined;
+const source = query.has("media") ? (fixture === "frameMetrics" ? "/v1/media/wide.webm" : `/${clip}.webm`) : undefined;
 function LiveBar() {
 	const [isLive, setLive] = useState(true);
 	window.hideLive = () => setLive(false);
@@ -92,7 +92,7 @@ function App() {
 		<VideoPlayer
 			src={src}
 			controller={window.player}
-			metrics={false}
+			metrics={fixture === "frameMetrics"}
 			captions={captions}
 			style={style}
 			storyboard={fixture === "storyboard" ? `${location.origin}/storyboard.vtt` : undefined}
@@ -102,7 +102,7 @@ function App() {
 	);
 }
 function mount() {
-	if (fixture !== "frame") return createRoot(host).render(<App />);
+	if (fixture !== "frame" && fixture !== "frameMetrics") return createRoot(host).render(<App />);
 	const frame = document.createElement("iframe");
 	frame.allowFullscreen = true;
 	frame.width = "640";

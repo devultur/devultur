@@ -12,12 +12,14 @@
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Send setCaption and setQuality through the bridge",
-		"Choose Spanish and mute while a mocked playlist 401 persists"
+		"Choose Spanish and mute while a mocked playlist 401 persists",
+		"Repeat quality requests with 1 and 1.0 as strings"
 	],
 	"observations": [
 		"Controller locale and manifest level",
 		"Invalid quality reports choices",
-		"Both steps succeed, the 401 stays visible"
+		"Both steps succeed, the 401 stays visible",
+		"Canonical levels succeed twice, 1.0 always reports the choices"
 	],
 	"checks": ["agent", "refusedPlaylist"],
 	"mutations": [
@@ -47,6 +49,15 @@
 			"find": "store.set({ playbackError: error });",
 			"replace": "store.set({ error });",
 			"round": 20
+		},
+		{
+			"id": "permissive-quality",
+			"check": "agent",
+			"assertion": "noncanonical quality",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "String(Number(level)) === level.trim()",
+			"replace": "level.trim()",
+			"round": 21
 		}
 	],
 	"limits": ["Synthetic HLS manifest and level sink."],
