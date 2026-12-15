@@ -9,7 +9,13 @@ import {
 import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
 import { photo } from "./cropper";
 
-type GestureFixture = "cropOwnerPress" | "cropUnmount" | "cropFrozenUnmount" | "cropSdkHandle" | "cropSdkSelection";
+type GestureFixture =
+	| "cropRootRender"
+	| "cropOwnerPress"
+	| "cropUnmount"
+	| "cropFrozenUnmount"
+	| "cropSdkHandle"
+	| "cropSdkSelection";
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const [controller] = useState(createImageCropperController);
@@ -23,6 +29,21 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	window.cropEvents = events;
 	window.cropFiles = files;
 	if (!mounted) return <p>Unmounted</p>;
+	const viewport = (
+		<ImageCropperViewport>
+			<ImageCropperImage alt="Photo" crossOrigin="anonymous" />
+			<Selection
+				aria-label="Crop"
+				onPointerDown={() => {
+					if (fixture !== "cropOwnerPress") return;
+					const crop = controller.getCrop()!;
+					controller.setCrop({ ...crop, x: crop.x === 100 ? 120 : 100 });
+				}}
+			/>
+			{fixture === "cropSdkHandle" && <SdkHandle position="n" />}
+		</ImageCropperViewport>
+	);
+	const renderViewport = fixture === "cropRootRender";
 	return (
 		<>
 			<button type="button" onClick={() => setMounted(false)}>
@@ -35,6 +56,17 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 				aria-label="Photo"
 				controller={controller}
 				src={source}
+				outputFormat="png"
+				render={
+					renderViewport
+						? ({ children, ...props }) => (
+								<div {...props}>
+									{viewport}
+									{children}
+								</div>
+							)
+						: undefined
+				}
 				onCropChange={(_, details) => {
 					if (details.reason === "image-load" && events.length) details.cancel();
 				}}
@@ -48,18 +80,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					events.push("export");
 				}}
 			>
-				<ImageCropperViewport>
-					<ImageCropperImage alt="Photo" crossOrigin="anonymous" />
-					<Selection
-						aria-label="Crop"
-						onPointerDown={() => {
-							if (fixture !== "cropOwnerPress") return;
-							const crop = controller.getCrop()!;
-							controller.setCrop({ ...crop, x: crop.x === 100 ? 120 : 100 });
-						}}
-					/>
-					{fixture === "cropSdkHandle" && <SdkHandle position="n" />}
-				</ImageCropperViewport>
+				{!renderViewport && viewport}
 				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
 			</ImageCropper>
 		</>

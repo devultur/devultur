@@ -1,5 +1,6 @@
 import { settle } from "../server";
 import type { Context } from "./context";
+import { nativeScale } from "./crop-boundary";
 
 async function snapshot(page: Context["page"]) {
 	return page.evaluate(() => ({
@@ -79,4 +80,56 @@ export async function cropOwnerPress({ page, open, verify }: Context) {
 				result.events.join() === down.events.join(),
 		);
 	}
+}
+
+export async function cropRootRender({ page, open, verify }: Context) {
+	await open("cropRootRender", 1100);
+	await nativeScale(page, 1000);
+	const { x, y } = await press(page);
+	const initial = await snapshot(page);
+	await page.getByRole("slider", { name: "Crop" }).press("ArrowRight");
+	await settle(page);
+	const keyed = await snapshot(page);
+	await page.mouse.move(x - 45, y, { steps: 4 });
+	await settle(page);
+	const preview = await snapshot(page);
+	verify(
+		"rendered preview",
+		{ initial, keyed, preview },
+		initial.frozen && initial.crop?.x === 100 && keyed.crop?.x === 101 && preview.crop?.x === 55,
+	);
+	await page.keyboard.press("Escape");
+	await page.mouse.up();
+	await settle(page);
+	const restored = await snapshot(page);
+	verify(
+		"rendered rollback",
+		restored,
+		restored.crop?.x === 100 && restored.published?.x === 100 && restored.events.join() === "commit:100,commit:101",
+	);
+	await page.getByRole("button", { name: "Confirm" }).click();
+	await page.waitForFunction(() => window.cropFiles.length > 0);
+	const result = await page.evaluate(async () => {
+		const image = await createImageBitmap(window.cropFiles[0]);
+		try {
+			const context = document.createElement("canvas").getContext("2d")!;
+			context.drawImage(image, 0, 0);
+			return {
+				width: image.width,
+				height: image.height,
+				files: window.cropFiles.length,
+				edge: [...context.getImageData(109, 12, 2, 1).data],
+			};
+		} finally {
+			image.close();
+		}
+	});
+	verify(
+		"rendered export",
+		result,
+		result.files === 1 &&
+			result.width === 800 &&
+			result.height === 480 &&
+			result.edge.join() === "255,0,0,255,0,0,255,255",
+	);
 }

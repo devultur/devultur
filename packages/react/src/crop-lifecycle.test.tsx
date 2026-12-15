@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle, ImageCropperSelection as SdkSelection } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
-import { ImageCropperImage, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
+import {
+	ImageCropperConfirm,
+	ImageCropperImage,
+	ImageCropperSelection,
+	ImageCropperViewport,
+} from "./parts/image-cropper";
 
 beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -14,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+	vi.clearAllMocks();
 });
 
 async function load(width = 1000) {
@@ -146,4 +153,61 @@ it.each(["selection", "handle"])("restores a mixed SDK %s after editing before t
 	expect(published).toEqual(saved);
 	expect(controller.getCrop()).toEqual(saved);
 	expect(onCropCommit).not.toHaveBeenCalled();
+});
+
+vi.mock("@ui-sdk/core/image", () => ({ cropImage: vi.fn(async () => new File(["crop"], "photo.png")) }));
+it.each([
+	"Devultur",
+	"SDK",
+])("exports the original %s selection after Escape in a root render function", async (source) => {
+	const Selection = source === "SDK" ? SdkSelection : ImageCropperSelection;
+	const controller = createImageCropperController();
+	const onCrop = vi.fn();
+	const commits = vi.fn();
+	render(
+		<ImageCropper
+			src="/first.png"
+			controller={controller}
+			onCropCommit={commits}
+			onCrop={onCrop}
+			render={({ children, ...props }) => (
+				<div {...props}>
+					<ImageCropperViewport>
+						<ImageCropperImage alt="Photo" />
+						<Selection aria-label="Crop" />
+					</ImageCropperViewport>
+					{children}
+				</div>
+			)}
+		>
+			<ImageCropperConfirm>Save</ImageCropperConfirm>
+		</ImageCropper>,
+	);
+	await load();
+	const published = Object.freeze(commits.mock.calls[0]![0]);
+	expect(published.x).toBe(100);
+	const selection = screen.getByRole("slider", { name: "Crop" });
+	fireEvent.pointerDown(selection, pointer);
+	fireEvent.keyDown(selection, { key: "ArrowRight" });
+	await act(settle);
+	expect(controller.getCrop()?.x).toBe(101);
+	commits.mockClear();
+	await move(-45);
+	expect(controller.getCrop()?.x).toBe(55);
+	fireEvent.keyDown(document, { key: "Escape" });
+	fireEvent.pointerUp(document, { ...pointer, buttons: 0 });
+	await act(settle);
+	expect(controller.getCrop()).toEqual(published);
+	expect(commits).not.toHaveBeenCalled();
+	const save = screen.getByRole("button", { name: "Save" });
+	fireEvent.pointerDown(save, pointer);
+	fireEvent.pointerUp(save, { ...pointer, buttons: 0 });
+	fireEvent.click(save);
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith(
+		"/first.png",
+		expect.objectContaining({ x: 100, y: 60, width: 800, height: 480 }),
+		expect.anything(),
+	);
+	expect(onCrop).toHaveBeenCalledOnce();
 });

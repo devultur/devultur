@@ -86,6 +86,8 @@ fixtures remove the cropper during an active drag and check that the SDK restore
 rectangle without changing a reference the application retained or froze.
 `cropSdkHandle` and `cropSdkSelection` mount parts imported directly from UI SDK under the Devultur root.
 They edit by keyboard between pointer-down and the first movement, then check the original crop on Escape.
+`cropRootRender` puts the viewport in the root's render function. After Escape the decoded PNG must
+place the original red-to-blue boundary between pixels 109 and 110.
 They also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.

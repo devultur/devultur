@@ -3,7 +3,7 @@ import type { Context } from "./context";
 import { boundaryRelease, keyBeforeDrag } from "./crop-boundary";
 import { cropDrag } from "./crop-drag";
 import { cropCustomHandles, cropRounded, cropShort, cropTouch, movedHandles } from "./crop-handles";
-import { cropOwnerPress, unmountCrop } from "./crop-lifecycle";
+import { cropOwnerPress, cropRootRender, unmountCrop } from "./crop-lifecycle";
 
 const confirm = '[data-slot="image-cropper-confirm"]';
 const turns = {
@@ -260,6 +260,7 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 }
 
 export const cropBoundsChecks = {
+	cropRootRender: { run: cropRootRender },
 	cropOwnerPress: { run: cropOwnerPress },
 	cropUnmount: { run: unmountCrop("cropUnmount") },
 	cropFrozenUnmount: { run: unmountCrop("cropFrozenUnmount") },

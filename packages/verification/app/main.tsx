@@ -118,6 +118,7 @@ function App() {
 	)
 		return <CropPhoto fixture={fixture} />;
 	if (
+		fixture === "cropRootRender" ||
 		fixture === "cropOwnerPress" ||
 		fixture === "cropUnmount" ||
 		fixture === "cropFrozenUnmount" ||
