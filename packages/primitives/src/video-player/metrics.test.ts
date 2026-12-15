@@ -35,6 +35,33 @@ function stubBeacons() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("attachPlaybackMetrics", () => {
+	it.each(["startup", "rebuffer"])("excludes time in the back-forward cache during %s", (phase) => {
+		vi.useFakeTimers({ now: 0 });
+		try {
+			const beacons = stubBeacons();
+			const video = document.createElement("video");
+			const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+			Object.defineProperty(video, "paused", { value: false });
+			Object.defineProperty(video, "readyState", { value: 2 });
+			video.dispatchEvent(new Event("play"));
+			if (phase === "rebuffer") video.dispatchEvent(new Event("playing"));
+			video.dispatchEvent(new Event("waiting"));
+			vi.advanceTimersByTime(100);
+			window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+			vi.advanceTimersByTime(60_000);
+			window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+			vi.advanceTimersByTime(200);
+			video.dispatchEvent(new Event("playing"));
+			metrics?.detach();
+			const total = (key: string) => beacons.reduce((elapsed, beacon) => elapsed + Number(beacon[key]), 0);
+			expect(total("watchMs")).toBe(0);
+			expect(total("rebufferCount")).toBe(phase === "startup" ? 0 : 1);
+			expect(total(phase === "startup" ? "startupMs" : "rebufferMs")).toBe(300);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it.each(["pagehide", "timer", "detach"])("never counts time after losing a frame (%s)", (exit) => {
 		vi.useFakeTimers({ now: 0 });
 		const frame = document.createElement("iframe");
