@@ -1,0 +1,180 @@
+{
+	"id": "player.reach",
+	"sources": [
+		"packages/primitives/src/video-player/controls-reach.ts",
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/styles.css"
+	],
+	"fixtures": [
+		"default",
+		"twoControls",
+		"twoControlsReversed",
+		"centerCluster",
+		"stacked",
+		"split",
+		"insetTitle",
+		"rail",
+		"marginStack",
+		"fracStack",
+		"stackRem",
+		"railRem",
+		"railFloat",
+		"bordered",
+		"drawer",
+		"translateCluster",
+		"floating",
+		"nestedPlayer",
+		"liveBar",
+		"hidden",
+		"tab",
+		"frame"
+	],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Resize and restyle groups", "Hide, reveal and remove controls", "Seek at 75%", "Ease controls up 48px"],
+	"observations": [
+		"Written reach within 1.5 CSS pixels of measured edge",
+		"No hidden write or observer feedback",
+		"Round 20 requires the transition listeners on the PR base"
+	],
+	"checks": ["geometry", "update", "restyle", "transition", "seekTap", "observers", "sweep", "oracle"],
+	"mutations": [
+		{
+			"id": "ignore-floating-gap",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "root.clientHeight - Math.min(...stack.map((group) => group.edge))",
+			"replace": "lowest.bottom - Math.min(...stack.map((group) => group.edge))",
+			"round": 13
+		},
+		{
+			"id": "inherit-reach",
+			"check": "update",
+			"file": "packages/primitives/src/styles.css",
+			"find": "--dvltr-controls-reach: initial;",
+			"replace": "",
+			"round": 13
+		},
+		{
+			"id": "no-controls-id",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "props: { id: \"id\" },",
+			"replace": "",
+			"round": 14
+		},
+		{
+			"id": "ignore-wrapper",
+			"check": "update",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "return boxes;",
+			"replace": "return [group];",
+			"round": 14
+		},
+		{
+			"id": "same-realm-only",
+			"check": "update",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "if (!parent) return undefined;",
+			"replace": "if (!(parent instanceof HTMLElement)) return undefined;",
+			"round": 15
+		},
+		{
+			"id": "single-group",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const stack = [lowest];",
+			"replace": "return root.clientHeight - lowest.edge; const stack = [lowest];",
+			"round": 15
+		},
+		{
+			"id": "write-hidden",
+			"check": "update",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "if (player.clientHeight === 0) return;",
+			"replace": "",
+			"round": 16
+		},
+		{
+			"id": "discard-high-rows",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "group.bottom >= stackTop - ROUNDING",
+			"replace": "group.bottom > root.clientHeight / 2 && group.bottom >= stackTop - ROUNDING",
+			"round": 16
+		},
+		{
+			"id": "include-title",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "group.container === lowest.container",
+			"replace": "true",
+			"round": 17
+		},
+		{
+			"id": "round-17-walk",
+			"check": "sweep",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const ROUNDING = 2;\n\ninterface Placed {\n\ttop: number;\n\tbottom: number;\n\t/** Its top with its top padding: where the reach ends when it's the stack's top group. */\n\tedge: number;\n\t/** The player's child it's in: an element of the app's own, or the group itself. */\n\tcontainer: Element;\n}\n\nfunction containerOf(group: HTMLElement, root: HTMLElement): Element {\n\tlet element: Element = group;\n\twhile (element.parentElement && element.parentElement !== root) element = element.parentElement;\n\treturn element;\n}\n\n// Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a\n// portal), or parked below the bottom edge (a drawer).\nfunction placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {\n\tif (!group.offsetParent || !root.contains(group)) return undefined;\n\tconst top = topWithin(group, root);\n\t// Starting at the bottom edge, within the offsets' rounding: parked there, not standing in the way.\n\tif (top === undefined || top >= root.clientHeight - ROUNDING) return undefined;\n\tconst bottom = top + group.offsetHeight;\n\tconst edge = top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0);\n\treturn { top, bottom, edge, container: containerOf(group, root) };\n}\n\n// The lowest group, if it ends in the bottom half, with the groups the app stacked it with in an element of its own:\n// those resting on it or beside it, a seek row over a row of buttons, say, however high a short player puts it. A\n// group laid out on its own, as the player's child, stands apart: a title bar, a cluster over the middle, a rail down\n// the side.\nfunction reachOf(groups: HTMLElement[], root: HTMLElement): number {\n\tconst placed = groups.flatMap((group) => placeOf(group, root) ?? []);\n\t// One from the top edge (a rail down the side) is the lowest only alone, even beside a bar floating over the edge.\n\tconst fromBelowTop = placed.filter((group) => group.top > ROUNDING);\n\tconst candidates = fromBelowTop.length > 0 ? fromBelowTop : placed;\n\tconst lowestBottom = Math.max(...candidates.map((group) => group.bottom));\n\t// Of the groups ending there, the one starting lowest: a bar, not a rail down the side ending with it.\n\tconst lowest = candidates\n\t\t.filter((group) => group.bottom >= lowestBottom - ROUNDING)\n\t\t.reduce<Placed | undefined>((found, group) => (found && found.top >= group.top ? found : group), undefined);\n\tif (!lowest || lowest.bottom <= root.clientHeight / 2) return 0;\n\tconst stack = [lowest];\n\tlet pending = placed.filter((group) => group !== lowest && group.container === lowest.container);\n\t// Each group joining raises the stack, which another may now rest on.\n\tfor (let isGrowing = true; isGrowing; ) {\n\t\tconst stackTop = Math.min(...stack.map((group) => group.top));\n\t\tconst joining = pending.filter((group) => group.bottom >= stackTop - ROUNDING);\n\t\tstack.push(...joining);\n\t\tpending = pending.filter((group) => !joining.includes(group));\n\t\tisGrowing = joining.length > 0;\n\t}\n\treturn Math.max(0, root.clientHeight - Math.min(...stack.map((group) => group.edge)));\n}",
+			"replace": "const ROUNDING = 1;\n\ninterface Placed {\n\ttop: number;\n\tbottom: number;\n\t/** Its top with its top padding: where the reach ends when it's the stack's top group. */\n\tedge: number;\n\t/** Where it's laid out from: the bottom of its margin box, or of its wrapper's (the player's child it's in). */\n\tbase: number;\n}\n\nconst marginBottomOf = (element: Element) => Number.parseFloat(getComputedStyle(element).marginBottom) || 0;\n\n// The bottom of the margin box of the player's child a group is in: the player's bottom edge, or where a bar floats,\n// for one laid out from there.\nfunction baseOf(group: HTMLElement, bottom: number, root: HTMLElement): number {\n\tlet container: HTMLElement = group;\n\twhile (container.parentElement && container.parentElement !== root) container = container.parentElement;\n\tif (container === group) return bottom + marginBottomOf(group);\n\tconst top = topWithin(container, root);\n\treturn top === undefined ? bottom : top + container.offsetHeight + marginBottomOf(container);\n}\n\n// Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a\n// portal), or parked below the bottom edge (a drawer).\nfunction placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {\n\tif (!group.offsetParent || !root.contains(group)) return undefined;\n\tconst top = topWithin(group, root);\n\tif (top === undefined || top >= root.clientHeight) return undefined;\n\tconst bottom = top + group.offsetHeight;\n\tconst edge = top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0);\n\treturn { top, bottom, edge, base: baseOf(group, bottom, root) };\n}\n\n// The stack along the bottom edge: the lowest group, if it ends in the bottom half, and the groups resting on it that\n// are laid out from the bottom as it is, one row of seek bar above a row of buttons, say, however high a short player\n// puts it. Never a group from the top edge (a rail down the side), and never one laid out apart, like a cluster over the\n// middle or a title bar, even one a short player brings down to the stack.\nfunction reachOf(groups: HTMLElement[], root: HTMLElement): number {\n\t// Lowest first; of two ending together, the one starting lower (a bar before a rail down the side).\n\tconst placed = groups\n\t\t.flatMap((group) => placeOf(group, root) ?? [])\n\t\t.sort((a, b) => b.bottom - a.bottom || b.top - a.top);\n\tconst [lowest, ...rest] = placed;\n\tif (!lowest || lowest.bottom <= root.clientHeight / 2) return 0;\n\tconst stack = [lowest];\n\tlet pending = rest.filter((group) => group.top > ROUNDING && Math.abs(group.base - lowest.base) <= ROUNDING);\n\t// Each group joining raises the stack, which another may now rest on.\n\tfor (let isGrowing = true; isGrowing; ) {\n\t\tconst stackTop = Math.min(...stack.map((group) => group.top));\n\t\tconst joining = pending.filter((group) => group.bottom >= stackTop - ROUNDING);\n\t\tstack.push(...joining);\n\t\tpending = pending.filter((group) => !joining.includes(group));\n\t\tisGrowing = joining.length > 0;\n\t}\n\treturn Math.max(0, root.clientHeight - Math.min(...stack.map((group) => group.edge)));\n}",
+			"round": 18
+		},
+		{
+			"id": "ignore-border",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "top += parent.clientTop;",
+			"replace": "",
+			"round": 19
+		},
+		{
+			"id": "count-drawer",
+			"check": "geometry",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "top >= root.clientHeight - ROUNDING",
+			"replace": "top >= root.clientHeight",
+			"round": 19
+		},
+		{
+			"id": "ignore-attributes",
+			"check": "restyle",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "if (Restyles) restyles ??= new Restyles(write);",
+			"replace": "",
+			"round": 19
+		},
+		{
+			"id": "no-transition-listeners",
+			"check": "transition",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "root = element;",
+			"replace": "root = element; for (const type of [\"transitionend\",\"transitioncancel\",\"animationend\",\"animationcancel\"]) element.addEventListener(type, event => event.stopImmediatePropagation(), true);",
+			"round": 20
+		},
+		{
+			"id": "count-rail",
+			"check": "oracle",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const candidates = fromBelowTop.length > 0 ? fromBelowTop : placed;",
+			"replace": "const candidates = placed;",
+			"round": 18
+		},
+		{
+			"id": "skip-parent-border",
+			"check": "oracle",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "top += parent.clientTop;",
+			"replace": "",
+			"round": 19
+		},
+		{
+			"id": "merge-siblings",
+			"check": "oracle",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "group.container === lowest.container",
+			"replace": "true",
+			"round": 15
+		}
+	],
+	"limits": ["Round 20 fails until the base includes transition listeners. The sweep needs deep."],
+	"manual": ["Inspect transforms, zoom and moving the player between windows."]
+}

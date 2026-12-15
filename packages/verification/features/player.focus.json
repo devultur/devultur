@@ -1,0 +1,50 @@
+{
+	"id": "player.focus",
+	"sources": [
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/video-player/api.ts",
+		"packages/primitives/src/video-player/idle.ts",
+		"packages/primitives/src/video-player/shortcuts.ts"
+	],
+	"fixtures": ["default", "wrapped", "noClickPause"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Click or tap video", "Press M then Tab", "Release off big play", "Wait for idle and wake"],
+	"observations": ["No video focus or pointer ring, page receives press", "Tab moves focus and controls hide"],
+	"checks": ["focus", "idle"],
+	"mutations": [
+		{
+			"id": "allow-video-focus",
+			"check": "focus",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "mousedown: holdFocus,\n\t\t\t\tclick:",
+			"replace": "click:",
+			"round": 8
+		},
+		{
+			"id": "suppress-mouse",
+			"check": "focus",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "mousedown: holdFocus,\n\t\t\t\tclick:",
+			"replace": "pointerdown: holdFocus,\n\t\t\t\tclick:",
+			"round": 9
+		},
+		{
+			"id": "force-ring",
+			"check": "focus",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "focusVisible: false",
+			"replace": "focusVisible: true",
+			"round": 9
+		},
+		{
+			"id": "hold-big-play",
+			"check": "focus",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "on: { mousedown: holdFocus }",
+			"replace": "on: {}",
+			"round": 9
+		}
+	],
+	"limits": ["WebKit may show a ring after M. The pointer press must stay ringless."],
+	"manual": ["Check keyboard navigation with a screen reader."]
+}

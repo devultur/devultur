@@ -1,0 +1,34 @@
+{
+	"id": "player.agent",
+	"sources": [
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/video-player/api.ts",
+		"packages/primitives/src/video-player/media-source.ts",
+		"packages/react/src/agent.ts"
+	],
+	"fixtures": ["agent"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Send setCaption and setQuality through the bridge"],
+	"observations": ["Controller locale and manifest level", "Invalid quality reports choices"],
+	"checks": ["agent"],
+	"mutations": [
+		{
+			"id": "plural-action",
+			"check": "agent",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "\"setCaption\",",
+			"replace": "\"setCaptions\",",
+			"round": 7
+		},
+		{
+			"id": "string-quality",
+			"check": "agent",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "const level = toLevel(input);",
+			"replace": "const level = input;",
+			"round": 9
+		}
+	],
+	"limits": ["Synthetic HLS manifest and level sink."],
+	"manual": ["Try an adaptive stream with real renditions."]
+}

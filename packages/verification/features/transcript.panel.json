@@ -1,0 +1,24 @@
+{
+	"id": "transcript.panel",
+	"sources": [
+		"packages/react/src/transcript-panel.tsx",
+		"packages/react/src/use-vtt-fetch.ts",
+		"packages/primitives/src/vtt-parser.ts"
+	],
+	"fixtures": ["transcript"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Open the 160px panel at 41 seconds"],
+	"observations": ["Line 42 active, opacity 1 versus 0.6, panel scrolls without page scroll"],
+	"checks": ["panel"],
+	"mutations": [
+		{
+			"id": "no-panel-scroll",
+			"check": "panel",
+			"file": "packages/react/src/transcript-panel.tsx",
+			"find": "overflow-y: auto;",
+			"replace": "overflow-y: visible;"
+		}
+	],
+	"limits": ["Root panel only."],
+	"manual": ["Update the fixture and selectors when replacing the root panel."]
+}

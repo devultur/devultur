@@ -1,0 +1,20 @@
+{
+	"id": "player.web-css",
+	"sources": ["packages/primitives/src/styles.css", "packages/react/src/parts/video-player-menus.tsx"],
+	"fixtures": ["default", "web"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Load layered web.css", "Focus speed item", "Set volume to zero"],
+	"observations": ["Menu width, dot and focus ring", "Slider geometry and mute hit targets"],
+	"checks": ["webCss", "targets"],
+	"mutations": [
+		{
+			"id": "widen-thumb",
+			"check": "targets",
+			"file": "packages/primitives/src/styles.css",
+			"find": "inset-inline: 0;\n\t\t\t}",
+			"replace": "inset-inline: -20px;\n\t\t\t}"
+		}
+	],
+	"limits": ["Only Chromium emulates a coarse pointer."],
+	"manual": ["Test touch targets on a phone."]
+}

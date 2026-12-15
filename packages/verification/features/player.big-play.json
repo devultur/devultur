@@ -1,0 +1,44 @@
+{
+	"id": "player.big-play",
+	"sources": [
+		"packages/react/src/parts/video-player.tsx",
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/video-player/mirror.ts",
+		"packages/primitives/src/video-player/source-loading.ts",
+		"packages/primitives/src/styles.css"
+	],
+	"fixtures": ["default", "nested"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Tap the circle", "Pause with K", "Change source"],
+	"observations": [
+		"64px circle and unobstructed seek",
+		"Playback starts near zero, focus returns and source changes reset"
+	],
+	"checks": ["placement", "lifecycle", "taps"],
+	"mutations": [
+		{
+			"id": "center-over-controls",
+			"check": "placement",
+			"file": "packages/primitives/src/styles.css",
+			"find": "bottom: var(--dvltr-controls-reach, 4.5rem);",
+			"replace": "bottom: 0;",
+			"round": 12
+		},
+		{
+			"id": "return-on-pause",
+			"check": "lifecycle",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "present: (state) => !state.started",
+			"replace": "present: (state) => !state.playing"
+		},
+		{
+			"id": "keep-started",
+			"check": "lifecycle",
+			"file": "packages/primitives/src/video-player/source-loading.ts",
+			"find": "...(resume ? {} : { started: false })",
+			"replace": "...{}"
+		}
+	],
+	"limits": ["Touch emulation in Chromium, mouse elsewhere."],
+	"manual": ["Try a physical phone and an iframe."]
+}
