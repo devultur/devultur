@@ -6,6 +6,7 @@ const turns = {
 	cropTurn: { width: 300, height: 169, x: 0, availableHeight: 400 },
 	cropTurnWide: { width: 900, height: 506, x: 0, availableHeight: 1600 },
 	cropTurnOdd: { width: 601, height: 338, x: 0, availableHeight: 800 },
+	cropRestoreFree: { width: 601, height: 640, x: 0, availableHeight: 800 },
 	cropTurnFree: { width: 550, height: 640, x: 25, availableHeight: 800 },
 };
 
@@ -44,7 +45,8 @@ function turn(fixture: keyof typeof turns) {
 		const events = await page.evaluate(() => window.cropEvents);
 		if (fixture !== "cropTurnFree") {
 			verify("turned minimum", { events }, events.join() === "too_small");
-			if (fixture === "cropTurnOdd") await restoreOrientation(context);
+			if (fixture === "cropTurnOdd" || fixture === "cropRestoreFree")
+				await restoreOrientation(context, fixture === "cropRestoreFree");
 			return;
 		}
 		const output = await outputSize(page);
@@ -64,14 +66,21 @@ function outputSize(page: Context["page"]) {
 		image.src = URL.createObjectURL(file);
 		try {
 			await image.decode();
-			return { width: image.naturalWidth, height: image.naturalHeight };
+			const canvas = document.createElement("canvas");
+			const context = canvas.getContext("2d")!;
+			context.drawImage(image, 0, 0);
+			return {
+				width: image.naturalWidth,
+				height: image.naturalHeight,
+				boundary: image.naturalWidth === 640 ? [...context.getImageData(109, 12, 2, 1).data] : undefined,
+			};
 		} finally {
 			URL.revokeObjectURL(image.src);
 		}
 	});
 }
 
-async function restoreOrientation({ page, verify }: Context) {
+async function restoreOrientation({ page, verify }: Context, isFree: boolean) {
 	await page.evaluate(() => window.cropper.setCrop({ x: 100, y: 100, width: 320, height: 180, rotation: 0 }));
 	await settle(page);
 	const crop = await page.evaluate(() => window.cropper.getCrop());
@@ -79,7 +88,7 @@ async function restoreOrientation({ page, verify }: Context) {
 	verify(
 		"restored orientation",
 		{ crop, minimum },
-		crop?.rotation === 0 && crop.width === 640 && crop.height === 360 && minimum === "640",
+		crop?.rotation === 0 && crop.width === 640 && crop.height === (isFree ? 180 : 360) && minimum === "640",
 	);
 	verify("restored position", crop, crop?.x === 100 && crop.y === 100);
 	await page.locator(confirm).click();
@@ -89,8 +98,27 @@ async function restoreOrientation({ page, verify }: Context) {
 	verify(
 		"restored export",
 		{ events, output },
-		events.join() === "too_small,crop" && output?.width === 96 && output.height === 54,
+		events.join() === "too_small,crop" && output?.width === 640 && output.height === (isFree ? 180 : 360),
 	);
+	// At native scale the edge at x=210 must fall between pixels 109 and 110.
+	verify("exported origin", output, output?.boundary?.join() === "255,0,0,255,0,0,255,255");
+}
+
+async function cropMinimum({ page, open, verify }: Context) {
+	await open("cropMinimum");
+	await page.getByRole("button", { name: "Replace photo" }).click();
+	await page.waitForFunction(() => window.cropEvents.length >= 4);
+	await settle(page);
+	const { crop, events } = await page.evaluate(() => ({ crop: window.cropper.getCrop(), events: window.cropEvents }));
+	verify(
+		"replacement minimum",
+		{ crop, events },
+		crop?.width === 655 && events.join() === "proposal:654,commit:654,proposal:655,commit:655",
+	);
+	await page.locator(confirm).click();
+	await page.waitForFunction(() => window.cropEvents.length > 4);
+	const output = await outputSize(page);
+	verify("replacement export", output, output?.width === 655 && output.height === 368);
 }
 
 async function cropAlternative({ page, open, verify }: Context) {
@@ -157,6 +185,8 @@ async function cropCancelled({ open, page, verify }: Context) {
 }
 
 export const cropBoundsChecks = {
+	cropRestoreFree: { run: turn("cropRestoreFree") },
+	cropMinimum: { run: cropMinimum },
 	cropAlternative: { run: cropAlternative },
 	cropTurnOdd: { run: turn("cropTurnOdd") },
 	cropCancelled: { run: cropCancelled },

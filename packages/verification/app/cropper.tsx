@@ -57,6 +57,43 @@ export function AlternativeSelection() {
 	);
 }
 
+export function ReplacementMinimum() {
+	const [controller] = useState(createImageCropperController);
+	const [events] = useState<string[]>([]);
+	const [files] = useState<File[]>([]);
+	const [first] = useState(() => photo(818, 600).toDataURL());
+	const [second] = useState(() => {
+		const canvas = photo(818, 600);
+		canvas.getContext("2d")!.clearRect(0, 0, 1, 1);
+		return canvas.toDataURL();
+	});
+	const [replaced, setReplaced] = useState(false);
+	window.cropper = controller;
+	window.cropEvents = events;
+	window.cropFiles = files;
+	return (
+		<>
+			<button type="button" onClick={() => setReplaced(true)}>
+				Replace photo
+			</button>
+			<ImageCropper
+				src={replaced ? second : first}
+				minWidth={replaced ? 655 : 320}
+				controller={controller}
+				aspectRatio={16 / 9}
+				outputFormat="png"
+				onCropChange={(crop) => events.push(`proposal:${crop.width}`)}
+				onCropCommit={(crop) => events.push(`commit:${crop.width}`)}
+				onReject={(reason) => events.push(reason)}
+				onCrop={(file) => {
+					files.push(file);
+					events.push("export");
+				}}
+			/>
+		</>
+	);
+}
+
 export function UploadPhoto() {
 	const [isSpanish, setSpanish] = useState(true);
 	useEffect(() => {
@@ -97,6 +134,7 @@ type CropFixture =
 	| "cropInitial"
 	| "cropTurnWide"
 	| "cropTurnOdd"
+	| "cropRestoreFree"
 	| "cropTurnFree";
 declare global {
 	interface Window {
@@ -123,6 +161,7 @@ function preparePhoto(show: (file: File) => void, fixture: CropFixture) {
 	const sizes: Partial<Record<CropFixture, [number, number]>> = {
 		cropTurnWide: [1600, 900],
 		cropTurnOdd: [800, 601],
+		cropRestoreFree: [800, 601],
 		cropTurnFree: [800, 600],
 	};
 	const [width, height] = sizes[fixture] ?? [400, 300];
@@ -147,6 +186,7 @@ export function CropPhoto({ fixture }: { fixture: CropFixture }) {
 		cropControlled: 320,
 		cropTurnWide: 1280,
 		cropTurnOdd: 640,
+		cropRestoreFree: 640,
 		cropTurnFree: 550,
 	};
 	useEffect(() => {
@@ -169,11 +209,11 @@ export function CropPhoto({ fixture }: { fixture: CropFixture }) {
 				src={shouldReject ? "/sprite.png" : file}
 				mode={isFrame ? "frame" : "box"}
 				shape={isFrame ? "circle" : "rectangle"}
-				aspectRatio={shouldTurn ? 16 / 9 : fixture === "cropTurnFree" ? undefined : 1}
+				aspectRatio={shouldTurn ? 16 / 9 : fixture === "cropTurnFree" || fixture === "cropRestoreFree" ? undefined : 1}
 				crop={fixture === "cropControlled" ? { x: 0, y: 0, width: 320, height: 180, rotation: 90 } : undefined}
-				maxZoom={3}
+				maxZoom={fixture === "cropRestoreFree" ? 10 : 3}
 				minWidth={minimums[fixture]}
-				maxWidth={96}
+				maxWidth={fixture === "cropRestoreFree" || fixture === "cropTurnOdd" ? 640 : 96}
 				outputFormat="png"
 				onReject={(reason) => window.cropEvents.push(reason)}
 				onError={(error) => window.cropEvents.push(error.message)}

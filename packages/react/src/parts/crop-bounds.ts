@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { type ImageCrop, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
 
@@ -50,20 +50,24 @@ function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
 	crop.y = Math.max(0, Math.min(crop.y, height - crop.height));
 }
 
-// The SDK rounds the actual crop to whole pixels but rounds each ARIA minimum
-// up. Bound the latter to the nearest reachable pixel on the opposite axis.
-function reachableMinimum(value: number, ratio?: number) {
-	if (!ratio || ratio <= 0) return value;
-	return Math.min(value, Math.round(value / ratio) * ratio);
+type CropperInstance = ReturnType<typeof imageCropper>;
+export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
+
+// SDK geometry uses the requested limits in whichever orientation comes next.
+// Only the displayed handle range is capped and rounded to the current pixels.
+export function handleMinimum(instance: CropperInstance | null, vertical: boolean) {
+	if (!instance) return undefined;
+	const { natural, crop, minWidth, minHeight, maxZoom, aspectRatio } = instance.get();
+	if (!natural || !crop) return undefined;
+	const { maxWidth, maxHeight } = bounds(natural, crop.rotation, aspectRatio);
+	const width = Math.max(minWidth, maxWidth / maxZoom, aspectRatio ? minHeight * aspectRatio : 0);
+	const height = Math.max(minHeight, maxHeight / maxZoom, aspectRatio ? minWidth / aspectRatio : 0);
+	const minimum = vertical ? Math.min(height, maxHeight) : Math.min(width, maxWidth);
+	return Math.max(1, Math.round(minimum));
 }
 
-type Limits = Pick<ImageCropperOptions, "minWidth" | "minHeight">;
-
-// The handles should advertise only reachable limits. The confirm still enforces
-// the original minimum and reads the actual image dimensions at the time of use.
 export function useBoundedCropper(options: ImageCropperOptions) {
-	const { minWidth, minHeight, aspectRatio, onCropChange } = options;
-	const [limits, setLimits] = useState<Limits>();
+	const { onCropChange } = options;
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean } | null>(null);
 	function recordLoad(image: Size | null, cancelled: boolean) {
@@ -81,11 +85,6 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	}
 	const handle = usePrimitive(imageCropper, {
 		...options,
-		minWidth: reachableMinimum(Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity), aspectRatio),
-		minHeight: reachableMinimum(
-			Math.min(minHeight ?? 1, limits?.minHeight ?? Infinity),
-			aspectRatio ? 1 / aspectRatio : undefined,
-		),
 		onCropChange(crop, details) {
 			const { natural, crop: previous } = handle.instance.get();
 			if (natural) fitProposal(crop, natural, options);
@@ -128,20 +127,5 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	);
 	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource);
 	const getImageSize = useCallback((): Size | null => instance.get().natural, [instance]);
-	useLayoutEffect(() => {
-		let previous: Size | null | undefined;
-		let rotation: number | undefined;
-		function reconcile() {
-			const { natural, crop } = instance.get();
-			if (previous === natural && rotation === crop?.rotation) return;
-			previous = natural;
-			rotation = crop?.rotation;
-			if (!natural) return setLimits(undefined);
-			const { maxWidth, maxHeight } = bounds(natural, rotation ?? 0, aspectRatio);
-			setLimits({ minWidth: maxWidth, minHeight: maxHeight });
-		}
-		reconcile();
-		return instance.subscribe(reconcile);
-	}, [instance, aspectRatio]);
 	return { handle, getImageSize, hasSelection };
 }
