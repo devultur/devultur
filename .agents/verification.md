@@ -61,6 +61,8 @@ The `shorterTrack` fixture replaces a focused line during a delayed download and
 
 `sharedTracks` switches between two locales using the same file. The check also switches away from a cached file and back in a single update. Both paths must retain focus on option four and allow ArrowUp to move to option three even when React reuses the rendered list.
 
+`localeTracks` shares one file across languages but keys each option by locale and start time. The translated options are 80px tall. The fourth option must be visible and the only tab stop after the new locale commits. The primitive test also holds back the adapter notification to check that an old locale cannot restore focus early.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium

@@ -14,6 +14,7 @@
 		"readingPanel",
 		"keyedTracks",
 		"sharedTracks",
+		"localeTracks",
 		"frameTranscript",
 		"linkedTracks",
 		"trackLifecycle",
@@ -23,6 +24,7 @@
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
+		"Use ArrowDown to reach the fourth line, then change the locale used in React keys while keeping the same file.",
 		"Switch locales sharing one file, then switch away and back to a cached file in one update.",
 		"Switch asynchronously to a taller preloaded file with five cues. Repeat with React keys shifted by 100ms and one second.",
 		"Focus line four, scroll down 320px, then append or edit the final line after 100ms.",
@@ -38,6 +40,7 @@
 		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
 	],
 	"observations": [
+		"With locale and start-time keys, the taller fourth line remains visible, focused and the only tab stop.",
 		"With the original cues still rendered, option four keeps the only tab stop and ArrowUp moves to option three.",
 		"The fourth option retains focus, is the only tab stop and fits inside the panel after the new content renders.",
 		"An unrelated live edit keeps both the reading position and the focused option.",
@@ -66,23 +69,32 @@
 		"manualScroll",
 		"keyedFocus",
 		"reusedFocus",
+		"localeFocus",
 		"replacedPlayer"
 	],
 	"mutations": [
+		{
+			"id": "stale-rendered-locale",
+			"check": "localeFocus",
+			"assertion": "locale key focus",
+			"file": "packages/react/src/parts/transcript.tsx",
+			"find": "api.internal.linesRendered(rendered, renderedLocale);",
+			"replace": "api.internal.linesRendered(rendered, 'es');"
+		},
 		{
 			"id": "drop-focus-on-reused-cues",
 			"check": "reusedFocus",
 			"assertion": "reused focus",
 			"file": "packages/primitives/src/transcript/api.ts",
 			"find": "if (cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);",
-			"replace": "if (renderedCues === undefined && cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);"
+			"replace": "if (rendered === undefined && cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);"
 		},
 		{
 			"id": "skip-lines-rendered",
 			"check": "keyedFocus",
 			"assertion": "committed cue focus",
 			"file": "packages/react/src/parts/transcript.tsx",
-			"find": "api.internal.linesRendered(rendered);",
+			"find": "api.internal.linesRendered(rendered, renderedLocale);",
 			"replace": ""
 		},
 		{
@@ -90,8 +102,8 @@
 			"check": "manualScroll",
 			"assertion": "manual scroll",
 			"file": "packages/primitives/src/transcript/api.ts",
-			"find": "renderedCues = cues;",
-			"replace": "renderedCues = cues; const focused = panel.querySelector<HTMLElement>('[data-slot=transcript-cue]:focus'); if (focused) reveal(panel, 'auto', focused);"
+			"find": "rendered = { cues, locale };",
+			"replace": "rendered = { cues, locale }; const focused = panel.querySelector<HTMLElement>('[data-slot=transcript-cue]:focus'); if (focused) reveal(panel, 'auto', focused);"
 		},
 		{
 			"id": "drop-focus-on-player-detach",

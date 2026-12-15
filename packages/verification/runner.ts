@@ -11,6 +11,7 @@ import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
+import { localeFocus } from "./checks/track-keys";
 import {
 	cachedFocus,
 	keyedFocus,
@@ -38,6 +39,7 @@ export const checks: Record<string, Check> = {
 	cachedFocus: { run: cachedFocus, media: true },
 	keyedFocus: { run: keyedFocus, media: true },
 	reusedFocus: { run: reusedFocus, media: true },
+	localeFocus: { run: localeFocus, media: true },
 	manualScroll: { run: manualScroll },
 	uploads: { run: uploads },
 	...captionChecks,

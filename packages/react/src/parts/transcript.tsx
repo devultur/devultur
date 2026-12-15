@@ -38,18 +38,23 @@ function Transcript({
 }: TranscriptProps) {
 	const handle = usePrimitive(transcript, { player, locale, cues, currentTime, onSeek, labels, controller });
 	const root = usePart(handle, "root", {}, { ...props, children: children ?? everyLine }, "div");
-	// The SDK may skip an equivalent render. Subscribe only to the cue array
-	// so even equal-length cached tracks acknowledge their committed line order.
+	// The same cue array can have different React keys in each locale. Both
+	// values must match the committed list before the primitive restores focus.
 	const { api, instance } = handle;
 	const rendered = useSyncExternalStore(
 		instance.subscribe,
 		() => instance.get().cues,
 		() => handle.state.cues,
 	);
+	const renderedLocale = useSyncExternalStore(
+		instance.subscribe,
+		() => instance.get().locale,
+		() => handle.state.locale,
+	);
 	useLayoutEffect(() => api.internal.waitForRender(), [api]);
 	useLayoutEffect(() => {
-		api.internal.linesRendered(rendered);
-	}, [api, rendered]);
+		api.internal.linesRendered(rendered, renderedLocale);
+	}, [api, rendered, renderedLocale]);
 	return root;
 }
 
