@@ -57,6 +57,28 @@ async function move(clientX: number) {
 	});
 }
 
+async function pressHandle(source: string) {
+	const Handle = source === "SDK" ? SdkHandle : ImageCropperHandle;
+	const controller = createImageCropperController();
+	const commits = vi.fn();
+	render(
+		<ImageCropper src="/first.png" controller={controller} onCropCommit={commits}>
+			<ImageCropperViewport onPointerDown={() => controller.setCrop({ ...controller.getCrop()!, x: 120 })}>
+				<ImageCropperImage alt="Photo" />
+				<ImageCropperSelection aria-label="Crop" />
+				<Handle position="n" />
+			</ImageCropperViewport>
+			<ImageCropperConfirm>Save</ImageCropperConfirm>
+		</ImageCropper>,
+	);
+	await loadPhoto();
+	const origin = Object.freeze(controller.getCrop()!);
+	expect(origin.x).toBe(100);
+	fireEvent.pointerDown(screen.getByRole("slider", { name: "Top edge" }), pointer);
+	expect(controller.getCrop()?.x).toBe(120);
+	return { controller, commits, origin };
+}
+
 it.each(
 	["SDK", "Devultur"].flatMap((source) =>
 		["root", "viewport"].flatMap((ancestor) =>
@@ -108,24 +130,7 @@ it.each(
 it.each(
 	["SDK", "Devultur"].flatMap((source) => ["parallel", "coalesced", "keyboard"].map((path) => ({ source, path }))),
 )("restores the $source top handle origin on a $path return after a viewport edit", async ({ source, path }) => {
-	const Handle = source === "SDK" ? SdkHandle : ImageCropperHandle;
-	const controller = createImageCropperController();
-	const commits = vi.fn();
-	render(
-		<ImageCropper src="/first.png" controller={controller} onCropCommit={commits}>
-			<ImageCropperViewport onPointerDown={() => controller.setCrop({ ...controller.getCrop()!, x: 120 })}>
-				<ImageCropperImage alt="Photo" />
-				<ImageCropperSelection aria-label="Crop" />
-				<Handle position="n" />
-			</ImageCropperViewport>
-			<ImageCropperConfirm>Save</ImageCropperConfirm>
-		</ImageCropper>,
-	);
-	await loadPhoto();
-	const origin = Object.freeze(controller.getCrop()!);
-	expect(origin.x).toBe(100);
-	fireEvent.pointerDown(screen.getByRole("slider", { name: "Top edge" }), pointer);
-	expect(controller.getCrop()?.x).toBe(120);
+	const { controller, commits, origin } = await pressHandle(source);
 	if (path === "keyboard") {
 		fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "ArrowRight" });
 		expect(controller.getCrop()?.x).toBe(121);
@@ -139,4 +144,30 @@ it.each(
 	expect(controller.getCrop()).toEqual(origin);
 	expect(commits).not.toHaveBeenCalled();
 	await expectOriginalExport();
+});
+
+it.each(
+	["Devultur", "SDK"].flatMap((source) => ["separate", "coalesced"].map((frames) => ({ source, frames }))),
+)("applies the $source handle resize with $frames moves after a keyboard edit", async ({ source, frames }) => {
+	const { controller, commits, origin } = await pressHandle(source);
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Top edge" }), { key: "ArrowUp" });
+	const resized = { ...origin, y: 59, height: 481 };
+	expect(controller.getCrop()).toEqual({ ...resized, x: 120 });
+	commits.mockClear();
+	if (frames === "separate") await move(470);
+	else fireEvent.pointerMove(document, { ...pointer, clientX: 470 });
+	const last = { ...pointer, clientX: 455, clientY: 99 };
+	fireEvent.pointerMove(document, last);
+	fireEvent.pointerUp(document, { ...last, buttons: 0 });
+	await act(settle);
+	expect(controller.getCrop()).toEqual(resized);
+	expect(commits).toHaveBeenCalledOnce();
+	expect(commits).toHaveBeenCalledWith(resized, expect.objectContaining({ reason: "drag" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith(
+		"/first.png",
+		expect.objectContaining({ x: 100, y: 59, height: 481 }),
+		expect.anything(),
+	);
 });

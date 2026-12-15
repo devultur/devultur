@@ -137,7 +137,53 @@ function renderedSelection(fixture: RenderFixture) {
 	};
 }
 
-async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, origin: number) {
+async function resizeAfterKey({ page, open, verify }: Context) {
+	for (const grouped of [false, true]) {
+		await open("cropHandleAncestorParallel", 1100);
+		await nativeScale(page, 1000);
+		const top = page.getByRole("slider", { name: "Top edge" });
+		const pointer = {
+			pointerId: 1,
+			pointerType: "mouse",
+			isPrimary: true,
+			button: 0,
+			buttons: 1,
+			clientX: 500,
+			clientY: 100,
+		};
+		await top.dispatchEvent("pointerdown", pointer);
+		await top.press("ArrowUp");
+		await settle(page);
+		const keyed = await snapshot(page);
+		verify("resized by key", keyed, keyed.crop?.x === 120 && keyed.crop.y === 59 && keyed.crop.height === 481);
+		// The same task delivers both moves before the SDK's animation frame.
+		await top.evaluate(
+			async (node, { pointer, grouped }) => {
+				const start = { ...pointer, bubbles: true, clientX: 470 };
+				const end = { ...start, clientX: 455, clientY: 99 };
+				node.dispatchEvent(new PointerEvent("pointermove", start));
+				if (!grouped) await new Promise(requestAnimationFrame);
+				node.dispatchEvent(new PointerEvent("pointermove", end));
+				node.dispatchEvent(new PointerEvent("pointerup", { ...end, buttons: 0 }));
+			},
+			{ pointer, grouped },
+		);
+		await settle(page);
+		const result = await snapshot(page);
+		verify(
+			grouped ? "coalesced resize" : "separate resize",
+			result,
+			result.crop?.x === 100 &&
+				result.crop.y === 59 &&
+				result.crop.width === 800 &&
+				result.crop.height === 481 &&
+				result.events.join() === "commit:100,commit:120,commit:120,commit:100",
+		);
+		await checkExport({ page, verify }, 100, 481);
+	}
+}
+
+async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, origin: number, height = 480) {
 	await page.getByRole("button", { name: "Confirm" }).click();
 	await page.waitForFunction(() => window.cropFiles.length > 0);
 	const result = await page.evaluate(async (edge) => {
@@ -160,7 +206,7 @@ async function checkExport({ page, verify }: Pick<Context, "page" | "verify">, o
 		result,
 		result.files === 1 &&
 			result.width === 800 &&
-			result.height === 480 &&
+			result.height === height &&
 			result.edge.join() === "255,0,0,255,0,0,255,255",
 	);
 }
@@ -169,6 +215,7 @@ export const gestureChecks = {
 	cropRootRender: { run: renderedSelection("cropRootRender") },
 	cropRenderPress: { run: renderedSelection("cropRenderPress") },
 	cropSdkPress: { run: renderedSelection("cropSdkPress") },
+	cropResizeAfterKey: { run: resizeAfterKey },
 	cropHandleAncestorParallel: { run: renderedSelection("cropHandleAncestorParallel") },
 	cropSdkAncestorPress: { run: renderedSelection("cropSdkAncestorPress") },
 	cropSdkRenderPress: { run: renderedSelection("cropSdkRenderPress") },
