@@ -231,7 +231,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 			element.addEventListener("volumechange", handleElementChange);
 			element.addEventListener("ratechange", handleElementChange);
 			return () => {
-				cancelUnmute();
+				// The pending unmute belongs to the player and source, which can outlive this element.
 				element.removeEventListener("volumechange", handleElementChange);
 				element.removeEventListener("ratechange", handleElementChange);
 				clearSettleTimers();
