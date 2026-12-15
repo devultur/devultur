@@ -81,6 +81,9 @@ export the crop at x=80. Returning through that boundary to the starting point r
 committing. A keyboard edit before the drag threshold must preserve the original object on Escape.
 When the app rejects restoring x=100 on the smaller image, `cropRejectOrigin` requires exactly one new
 commit at x=80 and a successful export of that selection.
+`cropOwnerPress` changes the crop inside the selection's pointer-down handler. The two unmount
+fixtures remove the cropper during an active drag and check that the SDK restores the original
+rectangle without changing a reference the application retained or froze.
 They also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.

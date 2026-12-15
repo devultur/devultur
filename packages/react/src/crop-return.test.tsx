@@ -211,6 +211,7 @@ it.each([
 	{ path: "return through boundary", offsets: [-45, -20, -8, 0], accepted: false },
 	{ path: "return after touching boundary", offsets: [-20, 0], accepted: false },
 	{ path: "reject outside", offsets: [-45, -20, -8, 0], accepted: true, rejectOutside: true },
+	{ path: "reject outside after boundary", offsets: [-45, -20, 0], accepted: true, rejectOutside: true },
 	{ path: "reject and replace", offsets: [-45, -20, -8, 0], accepted: true, rejectOutside: true, alternative: 40 },
 ])("distinguishes a boundary release from a return ($path)", async ({
 	offsets,

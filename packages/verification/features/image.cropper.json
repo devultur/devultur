@@ -33,7 +33,10 @@
 		"cropSaved",
 		"cropFrozen",
 		"cropStepped",
-		"cropRejectOrigin"
+		"cropRejectOrigin",
+		"cropOwnerPress",
+		"cropUnmount",
+		"cropFrozenUnmount"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -59,7 +62,8 @@
 		"Press a second touch before the primary finger crosses the drag threshold. Move parallel to the top edge, return to the origin and complete a valid drag.",
 		"Rotate a free selection through the controller with drag and pinch as the change reasons.",
 		"Drag directly to the right boundary or approach it from inside. Repeat the path but return to the origin. Press ArrowUp between pointer-down and the first drag movement, then cancel.",
-		"Reject the proposed return to x=100 when the previous selection extends outside the smaller replacement."
+		"Reject the proposed return to x=100 when the previous selection extends outside the smaller replacement.",
+		"Set the selection in the app's pointer-down handler, then return or cancel. Unmount during a drag with a frozen or retained crop."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -85,7 +89,8 @@
 		"A horizontal return through the clamped region preserves the stored x=100 coordinate without exporting.",
 		"Only the primary finger controls the resize. Neither a parallel gesture nor a return to the starting point enables export. Both rotation reasons keep the 550px minimum and export a 96×112 image.",
 		"A release at x=80 commits once and exports 800×480. Returning to the start leaves x=100 uncommitted. Escape restores the rectangle from pointer-down including when frozen.",
-		"The last accepted rectangle commits exactly once at x=80. Confirmation delivers an 800×480 file."
+		"The last accepted rectangle commits exactly once at x=80. Confirmation delivers an 800×480 file.",
+		"The gesture starts from the selection the application supplied. The last committed object survives teardown intact."
 	],
 	"checks": [
 		"cropBox",
@@ -122,7 +127,10 @@
 		"cropFrozenBoundary",
 		"cropPressed",
 		"cropFrozenPress",
-		"cropRejectOrigin"
+		"cropRejectOrigin",
+		"cropOwnerPress",
+		"cropUnmount",
+		"cropFrozenUnmount"
 	],
 	"mutations": [
 		{
@@ -599,6 +607,24 @@
 			"assertion": "rejected restoration",
 			"find": "if (restore) {",
 			"replace": "if (!restore) return; if (restore) {",
+			"round": 10
+		},
+		{
+			"id": "snapshot-before-owner",
+			"file": "packages/react/src/parts/crop-handle.tsx",
+			"check": "cropOwnerPress",
+			"assertion": "owner drag origin",
+			"find": "onPointerDown?.(event);\n\t\tif (!event.defaultPrevented && scope?.instance.get().mode === mode) scope.captureStart(event.nativeEvent);",
+			"replace": "if (!event.defaultPrevented && scope?.instance.get().mode === mode) scope.captureStart(event.nativeEvent);\n\t\tonPointerDown?.(event);",
+			"round": 10
+		},
+		{
+			"id": "forget-drag-on-unmount",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropUnmount",
+			"assertion": "unmounted rectangle",
+			"find": "lastMoves.current.clear();",
+			"replace": "lastMoves.current.clear();dragStart.current=null;pointer.current.clear();",
 			"round": 10
 		}
 	],

@@ -16,14 +16,12 @@ import {
 	type ImageCropperController,
 	ImageCropperGrid,
 	ImageCropperImage,
-	ImageCropperSelection,
 	type ImageCropperState,
-	ImageCropperViewport,
 	ImageCropperZoom,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { CropperContext, useBoundedCropper } from "./crop-bounds";
-import { ImageCropperHandle } from "./crop-handle";
+import { ImageCropperHandle, ImageCropperSelection, ImageCropperViewport } from "./crop-handle";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -184,7 +182,7 @@ function ImageCropper({
 			shape={shape}
 			defaults={defaults}
 		>
-			<CropperContext.Provider value={handle.instance}>
+			<CropperContext.Provider value={{ instance: handle.instance, captureStart }}>
 				{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
 			</CropperContext.Provider>
 		</CroppingScope>
@@ -196,10 +194,6 @@ function ImageCropper({
 		{
 			"aria-label": children == null ? text.image : undefined,
 			...props,
-			onPointerDownCapture(event) {
-				captureStart(event.nativeEvent);
-				props.onPointerDownCapture?.(event);
-			},
 			children: content,
 		},
 		"div",
@@ -289,11 +283,17 @@ export {
 	type ImageCropperOptions,
 	type ImageCropperPrimitive,
 	ImageCropperRotate,
-	ImageCropperSelection,
 	type ImageCropperShape,
 	type ImageCropperState,
-	ImageCropperViewport,
 	ImageCropperZoom,
 	type ImageRotation,
 } from "@ui-sdk/react/image-cropper";
-export { ImageCropper, ImageCropperConfirm, type ImageCropperConfirmProps, ImageCropperHandle, type ImageCropperProps };
+export {
+	ImageCropper,
+	ImageCropperConfirm,
+	type ImageCropperConfirmProps,
+	ImageCropperHandle,
+	type ImageCropperProps,
+	ImageCropperSelection,
+	ImageCropperViewport,
+};

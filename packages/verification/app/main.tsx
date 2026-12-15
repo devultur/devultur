@@ -15,6 +15,7 @@ import {
 } from "@devultur/react/video-player";
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
+import { GestureLifecycle } from "./crop-lifecycle";
 import {
 	AlternativeSelection,
 	CancelSelection,
@@ -128,6 +129,8 @@ function App() {
 		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
+	if (fixture === "cropOwnerPress" || fixture === "cropUnmount" || fixture === "cropFrozenUnmount")
+		return <GestureLifecycle fixture={fixture} />;
 	if (fixture === "cropCustomHandles") return <CustomHandles />;
 	if (
 		fixture === "cropPinned" ||

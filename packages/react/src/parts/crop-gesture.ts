@@ -62,8 +62,8 @@ export function useDragTracking(
 			stop?.();
 			unsubscribe();
 			lastMoves.current.clear();
-			dragStart.current = null;
-			pointer.current.clear();
+			// React detaches before the SDK rolls back an unfinished drag.
+			// Keep the plain crop snapshots alive for that final callback.
 		};
 	}, [instance, dragStart, pointer, lastMoves]);
 }
