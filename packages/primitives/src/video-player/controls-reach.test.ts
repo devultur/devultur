@@ -137,6 +137,23 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("64px");
 	});
 
+	it("reaches a seek row a short player puts above its middle, but never a title bar touching it", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(203);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		// A title bar alone, along the top: no stack.
+		reach.attachControls(controlsIn(root, { top: 0, height: 23 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("0px");
+
+		// Two rows of buttons, and the seek row over them ending above the middle (101.5px), the title bar on it.
+		reach.attachControls(controlsIn(root, { top: 83, height: 120 }));
+		reach.attachControls(controlsIn(root, { top: 23, height: 60 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("148px");
+	});
+
 	it("measures a player in a frame, whose elements are the frame window's", () => {
 		const { resize } = stubResizeObserver();
 		const frame = document.createElement("iframe");
@@ -160,6 +177,30 @@ describe("createControlsReach", () => {
 		const controls = controlsIn(root, { top: 346, height: 104 });
 		controls.style.visibility = "hidden";
 		reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+	});
+
+	it("keeps what it wrote while the player is hidden, and writes nothing for one mounted hidden", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(0);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const controls = controlsIn(root, { top: 0, height: 0 });
+		layOut(controls, { parent: null });
+		reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
+
+		// Shown: laid out, and resized.
+		Object.defineProperty(root, "clientHeight", { configurable: true, value: 450 });
+		layOut(controls, { top: 346, height: 104, parent: root });
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+
+		// Hidden again (a tab away): the caption keeps its place for when it's back.
+		Object.defineProperty(root, "clientHeight", { configurable: true, value: 0 });
+		layOut(controls, { parent: null });
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 	});
