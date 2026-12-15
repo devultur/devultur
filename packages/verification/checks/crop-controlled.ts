@@ -247,7 +247,32 @@ async function releaseHandoff(context: Context) {
 	}
 }
 
+async function otherPointer(context: Context) {
+	const { page, verify } = context;
+	for (const pointerType of ["touch", "pen"]) {
+		const top = await pressToResize(context, "cropCloseOnRelease");
+		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+		await settle(page);
+		const preview = await snapshot(page);
+		verify("mouse owns resize", preview, preview.crop?.y === 55 && preview.events.at(-1) === "step-key:41:499");
+		const contact = { ...down, pointerType, pointerId: 2 };
+		await top.dispatchEvent("pointerdown", contact);
+		await top.dispatchEvent("pointermove", { ...contact, clientY: 62 });
+		await top.dispatchEvent("pointerup", { ...contact, buttons: 0 });
+		await page.getByText("Unmounted").waitFor();
+		await settle(page);
+		const y = await page.getByText("Unmounted").getAttribute("data-crop-y");
+		const events = await page.evaluate(() => window.cropEvents);
+		verify(
+			"foreign release",
+			{ pointerType, y, events },
+			y === "60" && events.join() === [...preview.events, `up:${pointerType}:2`].join(),
+		);
+	}
+}
+
 export const controlledChecks = {
+	cropOtherPointer: { run: otherPointer },
 	cropReleaseHandoff: { run: releaseHandoff },
 	cropCloseOnRelease: { run: closeOnRelease },
 	cropNextGesture: { run: nextGesture },

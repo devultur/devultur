@@ -171,3 +171,60 @@ it.each(
 		expect.anything(),
 	);
 });
+
+it.each(
+	["before", "after"].flatMap((when) =>
+		["touch", "pen"].flatMap((pointerType) => [true, false].map((close) => ({ when, pointerType, close }))),
+	),
+)("ignores the $pointerType released $when the mouse threshold (close=$close)", async ({
+	when,
+	pointerType,
+	close,
+}) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const commits = vi.fn();
+	function Editor() {
+		const [visible, setVisible] = useState(true);
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		if (!visible) return null;
+		return (
+			<ImageCropper
+				src="/photo.png"
+				crop={crop}
+				onCropChange={setCrop}
+				onCropCommit={commits}
+				onPointerUp={(e) => {
+					if (close && e.pointerId === 2) setVisible(false);
+				}}
+			/>
+		);
+	}
+	render(<Editor />);
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	const edge = screen.getByRole("slider", { name: "Top edge" });
+	const second = { ...pointer, pointerId: 2, pointerType };
+	fireEvent.pointerDown(edge, pointer);
+	if (when === "before") fireEvent.pointerDown(edge, second);
+	await move(82);
+	fireEvent.keyDown(edge, { key: "ArrowUp" });
+	await move(95);
+	commits.mockClear();
+	if (when === "after") fireEvent.pointerDown(edge, second);
+	fireEvent.pointerMove(document, { ...second, clientY: 62 });
+	fireEvent.pointerUp(edge, { ...second, buttons: 0 });
+	await act(settle);
+	expect(commits).not.toHaveBeenCalled();
+	if (close) {
+		expect(screen.queryByRole("img")).toBeNull();
+		return;
+	}
+	fireEvent.pointerUp(edge, { ...pointer, clientY: 95, buttons: 0 });
+	await act(settle);
+	expect(commits).toHaveBeenCalledOnce();
+	expect(commits.mock.calls[0]![0]).toMatchObject({ y: 55, height: 485 });
+	expect(commits.mock.calls[0]![1].event.pointerId).toBe(1);
+});

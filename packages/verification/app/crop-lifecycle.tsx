@@ -119,6 +119,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						: undefined
 				}
 				onPointerUp={(event) => {
+					if (pendingSave && event.pointerId === 2) events.push(`up:${event.pointerType}:${event.pointerId}`);
 					if (fixture === "cropCloseOnRelease") {
 						if (event.clientX === 501) flushSync(() => setMounted(false));
 						else setMounted(false);
