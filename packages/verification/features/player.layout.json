@@ -29,6 +29,15 @@
 	"checks": ["layout", "sizing", "frameFullscreen", "frameMetrics", "shadowFullscreen"],
 	"mutations": [
 		{
+			"id": "skip-fullscreen-exit",
+			"check": "shadowFullscreen",
+			"assertion": "shadow exit",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "if (!fullscreen) return target.ownerDocument.exitFullscreen();",
+			"replace": "if (!fullscreen) return undefined;",
+			"round": 28
+		},
+		{
 			"id": "no-fullscreen-icon",
 			"check": "layout",
 			"assertion": "buttons",

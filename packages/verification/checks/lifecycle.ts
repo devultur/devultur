@@ -12,13 +12,32 @@ async function shadowFullscreen({ page, open, verify }: Context) {
 	const button = page.locator(slot("fullscreen"));
 	await button.click();
 	await page.waitForFunction(() => !!document.fullscreenElement);
+	await page
+		.getByRole("button", { name: "Exit fullscreen", exact: true })
+		.waitFor({ timeout: 1800 })
+		.catch(() => {});
 	await settle(page);
 	const entered = await button.getAttribute("aria-label");
 	verify("shadow fullscreen", entered, entered === "Exit fullscreen");
 	await button.click();
+	// The document can leave fullscreen before fullscreenchange has reached the player.
 	await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 1800 }).catch(() => {});
-	const label = await button.getAttribute("aria-label");
-	verify("shadow exit", label, label === "Fullscreen" && (await page.evaluate(() => !document.fullscreenElement)));
+	const initialLabel = await button.getAttribute("aria-label");
+	await page
+		.getByRole("button", { name: "Fullscreen", exact: true })
+		.waitFor({ timeout: 1800 })
+		.catch(() => {});
+	const left = await button.evaluate((element) => ({
+		label: element.getAttribute("aria-label"),
+		document: !!document.fullscreenElement,
+		shadow: !!(element.getRootNode() as ShadowRoot).fullscreenElement,
+		player: window.player.getState()?.fullscreen,
+	}));
+	verify(
+		"shadow exit",
+		{ initialLabel, ...left },
+		left.label === "Fullscreen" && !left.document && !left.shadow && left.player === false,
+	);
 }
 
 async function framedPanel({ open, page, verify }: Context) {
