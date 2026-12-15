@@ -47,7 +47,7 @@ In the default player each sample must reach the slider control that receives po
 
 ## Explore
 
-The transcript fixtures load synthetic WebVTT cues with `fetchCaptionCues`. The panel follows line 42 and the keyboard check selects line 43, seeking to 42 seconds. The `uploads` fixture sends only synthetic files to a loopback PUT endpoint that discards the bytes. Its browser check verifies the selected names, the rejected file, the PUT paths and both completion keys.
+The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
 
 ```sh
 pnpm --silent verify:media doctor

@@ -13,6 +13,8 @@ upload zone now use the same components at the package root and in the parts ent
   The player adds its token and session header only for tracks on the video's origin. For a trusted external
   track, supply credentials directly to `fetchCaptionCues`. An explicit token replaces any previous URL token.
   Changing tracks clears the previous lines immediately, including when the next file is empty or unavailable.
+  Renewing the player token or session secret retries a failed or pending same-origin transcript track. Tab moves
+  directly to a line even in browsers that focus scrollable containers.
 - In `UploadZone`, rename `onUploadUrl` to `getUploadUrl`. Read `target.key` in `onComplete({ id, file, target })`
   and handle validation in `onReject` and transfer errors in `onError({ id, file, error })`. Send metadata in your
   URL request. The unused `metadata` prop is gone. File rules now match MIME types and extensions literally.

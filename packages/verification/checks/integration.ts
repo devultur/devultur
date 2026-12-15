@@ -37,8 +37,32 @@ async function panel({ page, open, verify }: Context) {
 	const observed = await observe(page, "transcript", "panel-scroll");
 	verify("panel scroll", observed.values, observed.status === "pass");
 	const list = page.getByRole("listbox", { name: "Transcript" });
-	await list.getByRole("option", { selected: true }).focus();
+	const position = () =>
+		list.evaluate((panel) => {
+			const lines = [...panel.querySelectorAll<HTMLElement>('[role="option"]')];
+			return {
+				stops: lines.flatMap((line, index) => (line.tabIndex >= 0 ? [index + 1] : [])),
+				focus: document.activeElement instanceof HTMLElement ? lines.indexOf(document.activeElement) + 1 : 0,
+				selected: lines.findIndex((line) => line.getAttribute("aria-selected") === "true") + 1,
+				time: document.querySelector("output")?.textContent,
+			};
+		});
+	await page.keyboard.press("Tab");
+	await settle(page);
+	const entry = await position();
+	verify(
+		"tab entry",
+		entry,
+		entry.stops.join() === "42" && entry.focus === 42 && entry.selected === 42 && entry.time === "41",
+	);
 	await page.keyboard.press("ArrowDown");
+	await settle(page);
+	const moved = await position();
+	verify(
+		"move without seeking",
+		moved,
+		moved.stops.join() === "43" && moved.focus === 43 && moved.selected === 42 && moved.time === "41",
+	);
 	await page.keyboard.press("Enter");
 	await settle(page);
 	const chosen = await list.getByRole("option", { selected: true }).allTextContents();

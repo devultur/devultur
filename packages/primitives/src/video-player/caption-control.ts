@@ -101,19 +101,37 @@ export function createCaptionControl(context: Context) {
 			const { caption } = store.get();
 			if (caption !== shown) showCues(caption);
 		},
-		// New credentials keep the files already loaded: they stay valid, and the next download uses them.
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
 			const isNewTracks = !isSameTracks(options.captions, previous.captions);
-			if (isNewTracks) {
+			const isNewAccess = options.token !== previous.token || options.sessionSecret !== previous.sessionSecret;
+			if (!isNewTracks && !isNewAccess && options.defaultCaption === previous.defaultCaption) return;
+			const tracks = isNewTracks ? (options.captions ?? []) : store.get().captions;
+			const refreshed = new Set<CaptionTrack>();
+			if (isNewAccess && options.src) {
+				for (const track of tracks) {
+					if (isSameOrigin(track.src, options.src) && cueFiles.renew(track)) refreshed.add(track);
+				}
+			}
+			if (isNewTracks || refreshed.size) {
+				// Keep the player's existing track while another locale changes. A renewed
+				// track gets a new identity so every linked transcript retries exactly once.
+				const current = store.get().captions;
+				const captions = tracks.map((track) => {
+					if (refreshed.has(track)) return { ...track };
+					const known = current.find((item) => item.locale === track.locale);
+					return known && known.src === track.src && known.label === track.label ? known : { ...track };
+				});
 				// Subscribers must never see a replacement URL paired with the previous file's lines.
-				store.set({ captions: options.captions ?? [], cues: [] });
+				store.set(isNewTracks ? { captions, cues: [] } : { captions });
 				// The track showing stays if it's still offered, from its file as it is now; one that isn't stops showing.
 				// A controlled one comes with these options, before `sync` writes it.
 				const caption = options.caption !== undefined ? options.caption : store.get().caption;
 				const isStillOffered = options.captions?.some((track) => track.locale === caption);
-				if (caption && !isStillOffered) change("caption", null, { reason: "media" });
+				if (isNewTracks && caption && !isStillOffered) change("caption", null, { reason: "media" });
 				// A controlled `caption` still names it: it shows nothing.
-				if (isAttached) showCues(store.get().caption);
+				const selected = store.get().caption;
+				if (isAttached && (isNewTracks || tracks.some((track) => track.locale === selected && refreshed.has(track))))
+					showCues(selected);
 			}
 			if (isNewTracks || options.defaultCaption !== previous.defaultCaption) applyDefault();
 		},

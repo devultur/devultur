@@ -12,7 +12,13 @@ export async function linkedTracks({ page, open, verify }: Context) {
 	page.on("request", (request) => {
 		if (new URL(request.url()).pathname === "/short.vtt") initial.push(request);
 	});
-	await page.route("**/refused.vtt*", (route) => route.fulfill({ status: 401, body: "" }));
+	const attempts: string[] = [];
+	await page.route("**/refused.vtt*", (route) => {
+		const token = new URL(route.request().url()).searchParams.get("token") ?? "";
+		attempts.push(token);
+		if (token !== "renewed") return route.fulfill({ status: 401, body: "" });
+		return route.fulfill({ contentType: "text/vtt", body: "WEBVTT\n\n00:00.000 --> 00:02.000\nRestored\n" });
+	});
 	await page.route("https://captions.example.invalid/**", (route) =>
 		route.fulfill({
 			headers: { "Access-Control-Allow-Origin": "*" },
@@ -71,4 +77,15 @@ export async function linkedTracks({ page, open, verify }: Context) {
 	const remaining = await options.allTextContents();
 	const busy = await panel.getAttribute("aria-busy");
 	verify("refused replacement", { status, remaining, busy }, status === 401 && !busy && remaining.length === 0);
+	await page.getByRole("button", { name: "Renew access" }).click();
+	await panel
+		.getByText("Restored")
+		.waitFor({ timeout: 2000 })
+		.catch(() => {});
+	const restored = await options.allTextContents();
+	verify(
+		"renewed track",
+		{ attempts, restored },
+		attempts.join() === "fresh,renewed" && restored.join() === "0:00 Restored",
+	);
 }

@@ -13,20 +13,52 @@
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Open the 160px panel at 41 seconds",
-		"Move down one line and press Enter",
+		"Tab to the active line, move down one line and press Enter",
 		"Render the panel inside an iframe",
-		"Load an external caption track, switch locale while a file is pending and replace the lesson with a refused track"
+		"Load an external caption track, switch locale while a file is pending, replace the lesson with a refused track and renew access"
 	],
 	"observations": [
 		"Line 42 selected and visible with a distinct border, panel scrolls without page scroll",
-		"Line 43 is selected and the app receives its start time of 42 seconds",
+		"Only line 42 is initially tabbable. ArrowDown moves focus to line 43. Only Enter seeks to 42 seconds.",
 		"The inner document gives the panel vertical scrolling",
 		"Session panel-scroll reads the panel and page in the correct document",
 		"One current token and session header for the local track, neither for an external track",
-		"Pending and refused tracks have no selectable stale lines"
+		"Pending and refused tracks have no selectable stale lines. Renewed credentials restore the transcript."
 	],
 	"checks": ["panel", "framedPanel", "linkedTracks"],
 	"mutations": [
+		{
+			"id": "tab-to-scroll-container",
+			"check": "panel",
+			"assertion": "tab entry",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "tabindex: \"-1\",",
+			"replace": "tabindex: \"0\","
+		},
+		{
+			"id": "skip-transcript-tab",
+			"check": "panel",
+			"assertion": "tab entry",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "tabindex: part.api.internal.roving.tabIndex(state, part)",
+			"replace": "tabindex: \"-1\""
+		},
+		{
+			"id": "seek-on-focus",
+			"check": "panel",
+			"assertion": "move without seeking",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "on: { keydown: (event, { el, api })",
+			"replace": "on: { focusin: (_event, {api, props})=>api.internal.choose(props.value), keydown: (event, { el, api })"
+		},
+		{
+			"id": "skip-caption-refresh",
+			"check": "linkedTracks",
+			"assertion": "renewed track",
+			"file": "packages/primitives/src/video-player/caption-control.ts",
+			"find": "cueFiles.renew(track)",
+			"replace": "false"
+		},
 		{
 			"id": "retain-pending-lines",
 			"check": "linkedTracks",
@@ -40,8 +72,8 @@
 			"check": "linkedTracks",
 			"assertion": "refused replacement",
 			"file": "packages/primitives/src/video-player/caption-control.ts",
-			"find": "store.set({ captions: options.captions ?? [], cues: [] });",
-			"replace": "store.set({ captions: options.captions ?? [] });"
+			"find": "store.set(isNewTracks ? { captions, cues: [] } : { captions });",
+			"replace": "store.set({ captions });"
 		},
 		{
 			"id": "append-stale-token",
