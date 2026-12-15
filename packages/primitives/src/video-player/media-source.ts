@@ -119,7 +119,8 @@ export function attachSource(video: HTMLVideoElement, options: MediaSourceOption
 
 	return {
 		setQuality: (level) => {
-			if (hls) hls.currentLevel = level;
+			// Assigning currentLevel flushes the buffer. The playing level can lag behind the viewer's choice.
+			if (hls && hls.manualLevel !== level) hls.currentLevel = level;
 		},
 		detach,
 	};
