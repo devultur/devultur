@@ -6,11 +6,11 @@ import { VideoPlayerVideo } from "@devultur/react/video-player";
 
 export function FocusTracks({
 	source,
-	keyByStart = false,
+	keyBy,
 	sharedFile = false,
 }: {
 	source?: string;
-	keyByStart?: boolean;
+	keyBy?: "start" | "locale";
 	sharedFile?: boolean;
 }) {
 	const [phase, setPhase] = useState<"first" | "pending" | "detached" | "restored">("first");
@@ -31,9 +31,19 @@ export function FocusTracks({
 				</VideoPlayer>
 			)}
 			<Transcript player={window.player} style={{ height: 160, width: 260 }}>
-				{keyByStart
-					? ({ cues }) => cues.map((cue, index) => <TranscriptCue key={cue.start} value={index} />)
-					: undefined}
+				{keyBy === "locale"
+					? ({ cues, locale }) =>
+							cues.map((cue, index) => (
+								<TranscriptCue
+									key={`${locale}:${cue.start}`}
+									value={index}
+									data-locale={locale}
+									style={{ height: locale === "en" ? 80 : 32 }}
+								/>
+							))
+					: keyBy === "start"
+						? ({ cues }) => cues.map((cue, index) => <TranscriptCue key={cue.start} value={index} />)
+						: undefined}
 			</Transcript>
 			<button type="button" onClick={() => setPhase("pending")}>
 				Start loading

@@ -167,6 +167,63 @@ it.each([
 	expect(document.activeElement).toBe(options[2]);
 });
 
+it("waits for locale-based keys to commit even when both tracks share their cue array", async () => {
+	const player = createVideoPlayerController();
+	const fetch = vi.fn(async () => track(5));
+	vi.stubGlobal("fetch", fetch);
+	render(
+		<>
+			<VideoPlayer
+				controller={player}
+				src="/lesson.mp4"
+				captions={[spanish, { ...english, src: spanish.src }]}
+				defaultCaption="es"
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player}>
+				{({ locale, cues }) =>
+					cues.map((cue, index) => <TranscriptCue key={`${locale}:${cue.start}`} data-locale={locale} value={index} />)
+				}
+			</Transcript>
+		</>,
+	);
+	await act(settle);
+	const panel = screen.getByRole("listbox");
+	const bounds = HTMLElement.prototype.getBoundingClientRect;
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+		if (this === panel) return new DOMRect(0, 0, 260, 160);
+		if (this.getAttribute("role") !== "option") return bounds.call(this);
+		const height = this.dataset.locale === "en" ? 80 : 32;
+		return new DOMRect(0, [...panel.children].indexOf(this) * height - panel.scrollTop, 260, height);
+	});
+	Object.defineProperty(panel, "scrollTo", {
+		value: ({ top }: { top: number }) => {
+			panel.scrollTop = top;
+		},
+	});
+	act(() => screen.getAllByRole("option")[0]!.focus());
+	for (let step = 0; step < 3; step++) fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+	const previous = screen.getAllByRole("option")[3]!;
+	expect(document.activeElement).toBe(previous);
+	await act(async () => {
+		await Promise.resolve();
+		player.setCaption("en");
+		await Promise.resolve();
+	});
+	await act(settle);
+	const lines = screen.getAllByRole("option");
+	expect(fetch).toHaveBeenCalledTimes(1);
+	expect(lines[3]).not.toBe(previous);
+	expect(lines[3]?.dataset.locale).toBe("en");
+	expect(document.activeElement).toBe(lines[3]);
+	expect(lines.map((line) => line.tabIndex)).toEqual([-1, -1, -1, 0, -1]);
+	expect(lines[3]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(160);
+	fireEvent.keyDown(lines[3]!, { key: "ArrowUp" });
+	await act(settle);
+	expect(document.activeElement).toBe(lines[2]);
+});
+
 it.each([0, 100, 1000])("restores the fourth option after a cached file shifts custom keys by %i ms", async (shift) => {
 	const player = createVideoPlayerController();
 	const fetch = vi.fn(async (url: string) => {

@@ -22,7 +22,7 @@ export interface TranscriptApi {
 		attachRoot: (root: HTMLElement) => () => void;
 		/** A rendering adapter can defer focus until it commits its cue elements. */
 		waitForRender: () => () => void;
-		linesRendered: (cues: VttCue[]) => void;
+		linesRendered: (cues: VttCue[], locale: string | null) => void;
 		/** The viewer scrolled or moved through the lines: the playing line stops pulling the view for a while. */
 		hold: () => void;
 		/** Each line as an agent names it: its index, and its start and text. */
@@ -50,7 +50,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 	const scroll = createScrollFollow();
 	let panel: HTMLElement | null = null;
 	let pendingFocus: number | undefined;
-	let renderedCues: VttCue[] | null | undefined;
+	let rendered: Pick<TranscriptState, "cues" | "locale"> | null | undefined;
 	const roving = createRovingFocus<TranscriptState, { value: number }>(context, {
 		slot: "cue",
 		key: "focused",
@@ -61,10 +61,10 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		onItemsChange: restoreLineFocus,
 	});
 	function restoreLineFocus() {
-		const { cues } = store.get();
+		const { cues, locale } = store.get();
 		if (pendingFocus === undefined || !cues.length) return;
-		// Even a list of the same length can remap keys to different indices.
-		if (renderedCues !== undefined && renderedCues !== cues) return;
+		// Even the same file can remount every option if the keys include the locale.
+		if (rendered !== undefined && (rendered?.cues !== cues || rendered.locale !== locale)) return;
 		const lines = roving.items();
 		// The adapter may still have the previous, longer list mounted. Let its
 		// bind pass choose the surviving line instead of focusing a stale button.
@@ -230,14 +230,15 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		},
 		internal: {
 			waitForRender: () => {
-				renderedCues = null;
+				rendered = null;
 				return () => {
-					renderedCues = undefined;
+					rendered = undefined;
 				};
 			},
-			linesRendered: (cues) => {
-				if (!panel || cues !== store.get().cues) return;
-				renderedCues = cues;
+			linesRendered: (cues, locale) => {
+				const current = store.get();
+				if (!panel || cues !== current.cues || locale !== current.locale) return;
+				rendered = { cues, locale };
 				restoreLineFocus();
 			},
 			attachRoot: (root) => {

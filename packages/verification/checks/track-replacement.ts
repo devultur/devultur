@@ -1,7 +1,7 @@
 import { settle } from "../server";
 import type { Context } from "./context";
 
-function numberedTrack(count: number, offsetMs = 0) {
+export function numberedTrack(count: number, offsetMs = 0) {
 	const stamp = (index: number) =>
 		`00:00:${String(index + Math.floor(offsetMs / 1000)).padStart(2, "0")}.${String(offsetMs % 1000).padStart(3, "0")}`;
 	const lines = Array.from(
@@ -11,7 +11,7 @@ function numberedTrack(count: number, offsetMs = 0) {
 	return `WEBVTT\n\n${lines.join("\n\n")}`;
 }
 
-function transcriptControls(page: Context["page"]) {
+export function transcriptControls(page: Context["page"]) {
 	const list = page.getByRole("listbox");
 	const update = (name: string) =>
 		page.getByRole("button", { name }).evaluate((button) => (button as HTMLButtonElement).click());
