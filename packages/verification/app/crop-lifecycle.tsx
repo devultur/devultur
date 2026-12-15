@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import {
@@ -20,6 +20,7 @@ type GestureFixture =
 	| "cropRejectOnce"
 	| "cropDuringRelease"
 	| "cropControlledRestore"
+	| "cropPendingSave"
 	| "cropReleaseControlled"
 	| "cropRelease"
 	| "cropRootRender"
@@ -31,7 +32,16 @@ type GestureFixture =
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const duringRelease = fixture === "cropDuringRelease";
-	const controlled = duringRelease || fixture === "cropReleaseControlled" || fixture === "cropControlledRestore";
+	const pendingSave = fixture === "cropPendingSave";
+	const [save] = useState(() => {
+		let resolve!: () => void;
+		const promise = new Promise<void>((finish) => {
+			resolve = finish;
+		});
+		return { promise, resolve };
+	});
+	const controlled =
+		pendingSave || duringRelease || fixture === "cropReleaseControlled" || fixture === "cropControlledRestore";
 	const release = controlled || fixture === "cropRelease";
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	const [controller] = useState(createImageCropperController);
@@ -80,6 +90,16 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 			<button type="button" onClick={() => setSource(photo(880, 600).toDataURL())}>
 				Replace photo
 			</button>
+			{pendingSave && (
+				<>
+					<button type="button" onClick={() => setCrop({ ...crop, y: 20, height: 520 })}>
+						Later crop
+					</button>
+					<button type="button" onClick={() => save.resolve()}>
+						Finish save
+					</button>
+				</>
+			)}
 			<ImageCropper
 				aria-label="Photo"
 				controller={controller}
@@ -129,6 +149,11 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					if (details.reason === "image-load" && events.length) details.cancel();
 				}}
 				onCropCommit={(crop, details) => {
+					if (pendingSave && details.reason === "step-key")
+						startTransition(async () => {
+							await save.promise;
+							events.push("saved");
+						});
 					if (!window.savedCrop || (editOnPress && details.reason === "imperative"))
 						window.savedCrop = replacement ? crop : Object.freeze(crop);
 					events.push(release ? `${details.reason}:${crop.y}:${crop.height}` : `commit:${crop.x}`);

@@ -50,7 +50,8 @@
 		"cropReleaseControlled",
 		"cropRelease",
 		"cropControlledRestore",
-		"cropDuringRelease"
+		"cropDuringRelease",
+		"cropPendingSave"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -91,7 +92,8 @@
 		"After ArrowUp, finish the resize with synthetic events and then with the browser mouse.",
 		"Cancel the next proposal after a controlled preview at y=55. Restore the keyboard selection through the crop prop before releasing.",
 		"Update a controlled crop synchronously in onPointerUp and while cancelling a final move flushed at release.",
-		"Release in the next callback of the same animation frame. Then let the owner replace the final proposal with and without cancelling it."
+		"Release in the next callback of the same animation frame. Then let the owner replace the final proposal with and without cancelling it.",
+		"Start an asynchronous transition on the keyboard commit. Release, export, change the crop and complete the pending save."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -132,7 +134,8 @@
 		"Both paths commit y=30 and height=510. Synthetic input reports programmatic. Browser input matches the SDK's uninterrupted drag in the same engine.",
 		"Release keeps y=41 and height=499 without another save. The PNG contains the 800×499 keyboard selection.",
 		"Restoring y=41 exports 800×499 without a duplicate commit. A replacement at y=44 commits once and exports 800×496.",
-		"The committed crop agrees with the controlled selection and decoded PNG after React applies batched updates."
+		"The committed crop agrees with the controlled selection and decoded PNG after React applies batched updates.",
+		"The released selection matches the PNG before the save settles. Completing it does not commit a later selection."
 	],
 	"checks": [
 		"cropBox",
@@ -194,7 +197,8 @@
 		"cropControlledRestore",
 		"cropDuringRelease",
 		"cropFrameRelease",
-		"cropBatchedOwner"
+		"cropBatchedOwner",
+		"cropPendingSave"
 	],
 	"mutations": [
 		{
@@ -858,7 +862,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropFrameRelease",
 			"assertion": "frame release",
-			"find": "startTransition(() => setPending(release));",
+			"find": "setPending(release);",
 			"replace": "return;",
 			"round": 19
 		},
@@ -867,9 +871,18 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropBatchedOwner",
 			"assertion": "batched owner",
-			"find": "startTransition(() => setPending(release));",
+			"find": "setPending(release);",
 			"replace": "release.gesture.finish(release.event, latest.current);",
 			"round": 19
+		},
+		{
+			"id": "join-pending-save",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropPendingSave",
+			"assertion": "no late commit",
+			"find": "setPending(release);",
+			"replace": "import(\"react\").then(({startTransition})=>startTransition(()=>setPending(release)));",
+			"round": 20
 		}
 	],
 	"limits": [

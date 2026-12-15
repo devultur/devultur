@@ -127,6 +127,7 @@ function App() {
 		fixture === "cropRejectOnce" ||
 		fixture === "cropDuringRelease" ||
 		fixture === "cropControlledRestore" ||
+		fixture === "cropPendingSave" ||
 		fixture === "cropReleaseControlled" ||
 		fixture === "cropRelease" ||
 		fixture === "cropRootRender" ||
