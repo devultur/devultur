@@ -55,6 +55,14 @@ function controlsIn(parent: HTMLElement, box: { top: number; height: number; off
 	return controls;
 }
 
+// A wrapper of the app's own, laid out in the player.
+function wrapperIn(root: HTMLElement, box: { top: number; height: number }) {
+	const wrapper = root.ownerDocument.createElement("div");
+	root.append(wrapper);
+	layOut(wrapper, { ...box, parent: root });
+	return wrapper;
+}
+
 afterEach(() => {
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
@@ -104,9 +112,10 @@ describe("createControlsReach", () => {
 		reach.attachRoot(root);
 		const bottom = controlsIn(root, { top: 346, height: 104 });
 		const wrapped = controlsIn(root, { top: 302, height: 148 });
-		// Never a cluster over the middle with a gap below it, one along the top, a hidden one, one parked below the
-		// bottom edge, or one rendered elsewhere.
+		// Never a cluster over the middle with a gap below it or resting on them, one along the top, a hidden one, one
+		// parked below the bottom edge, or one rendered elsewhere.
 		const cluster = controlsIn(root, { top: 160, height: 130 });
+		const resting = controlsIn(root, { top: 226, height: 76 });
 		const topBar = controlsIn(root, { top: 0, height: 76 });
 		const hidden = controlsIn(root, { top: 0, height: 0 });
 		layOut(hidden, { parent: null });
@@ -114,7 +123,7 @@ describe("createControlsReach", () => {
 		const portaled = controlsIn(document.body, { top: 474, height: 104 });
 		reach.attachControls(bottom);
 		const detachWrapped = reach.attachControls(wrapped);
-		for (const group of [cluster, topBar, hidden, parked, portaled]) reach.attachControls(group);
+		for (const group of [cluster, resting, topBar, hidden, parked, portaled]) reach.attachControls(group);
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("116px");
 		expect(observed).toContain(bottom);
@@ -127,11 +136,26 @@ describe("createControlsReach", () => {
 	it("reaches to the top of groups stacked along the bottom, a seek row over a row of buttons", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(360);
+		const wrapper = wrapperIn(root, { top: 264, height: 96 });
 		const reach = createControlsReach();
 		reach.attachRoot(root);
-		// The buttons' row, and the seek row right above it with its own top padding.
+		// The buttons' row, and the seek row right above it with its own top padding, in the app's wrapper. Their
+		// offsets round apart, so the seek row reads a pixel short of the buttons.
+		reach.attachControls(controlsIn(wrapper, { top: 52, height: 44 }));
+		reach.attachControls(controlsIn(wrapper, { top: 0, height: 51 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("64px");
+	});
+
+	it("reaches a seek row stacked on the buttons with a bottom margin, its offsets rounded apart", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(360);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
 		reach.attachControls(controlsIn(root, { top: 316, height: 44 }));
-		const seekRow = controlsIn(root, { top: 264, height: 52 });
+		// Laid out from the bottom edge, over the buttons' row by its margin: 36.4px over 44.4px reads 264 + 51.
+		const seekRow = controlsIn(root, { top: 264, height: 51 });
+		seekRow.style.marginBottom = "44.4px";
 		reach.attachControls(seekRow);
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("64px");
@@ -147,11 +171,26 @@ describe("createControlsReach", () => {
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("0px");
 
-		// Two rows of buttons, and the seek row over them ending above the middle (101.5px), the title bar on it.
-		reach.attachControls(controlsIn(root, { top: 83, height: 120 }));
-		reach.attachControls(controlsIn(root, { top: 23, height: 60 }));
+		// Two rows of buttons, and the seek row over them ending above the middle (101.5px), in the app's wrapper. One
+		// title bar on the seek row, another 8px in from the top edge across it: laid out apart, so neither joins.
+		const wrapper = wrapperIn(root, { top: 23, height: 180 });
+		reach.attachControls(controlsIn(wrapper, { top: 60, height: 120 }));
+		reach.attachControls(controlsIn(wrapper, { top: 0, height: 60 }));
+		reach.attachControls(controlsIn(root, { top: 8, height: 40 }));
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("148px");
+	});
+
+	it("counts the bar along the bottom, not a rail down the side ending with it, whichever comes first", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(360);
+		const reach = createControlsReach();
+		reach.attachRoot(root);
+		const rail = controlsIn(root, { top: 0, height: 360 });
+		reach.attachControls(rail);
+		reach.attachControls(controlsIn(root, { top: 256, height: 104 }));
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 	});
 
 	it("measures a player in a frame, whose elements are the frame window's", () => {
