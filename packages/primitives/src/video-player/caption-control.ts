@@ -3,7 +3,7 @@
 import { createChange, type PrimitiveContext } from "@ui-sdk/core";
 import type { CaptionTrack } from "../types";
 import type { VttCue } from "../vtt-parser";
-import { createCueFiles } from "./captions";
+import { createCueFiles, relabelTrack } from "./captions";
 import { isSameOrigin } from "./origin";
 import { detailsOf, type VideoPlayerChangeOptions, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
@@ -20,14 +20,15 @@ function isSameTracks(next: CaptionTrack[] = [], previous: CaptionTrack[] = []):
 	});
 }
 
+// Compare the credentials each request actually receives, including when the video changes origin.
+function accessFor(url: string, { src, token, sessionSecret }: VideoPlayerOptions) {
+	return src && isSameOrigin(url, src) ? { token, sessionSecret } : {};
+}
+
 export function createCaptionControl(context: Context) {
 	const { store } = context;
 	const change = createChange(context);
-	// Credentials only go to tracks on the source's own origin, as the source's own requests do.
-	const cueFiles = createCueFiles((track) => {
-		const { src, token, sessionSecret } = context.options();
-		return src && isSameOrigin(track.src, src) ? { token, sessionSecret } : {};
-	});
+	const cueFiles = createCueFiles((track) => accessFor(track.src, context.options()));
 	let request = 0;
 	let isAttached = false;
 	let hasAppliedDefault = false;
@@ -103,13 +104,22 @@ export function createCaptionControl(context: Context) {
 		},
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
 			const isNewTracks = !isSameTracks(options.captions, previous.captions);
-			const isNewAccess = options.token !== previous.token || options.sessionSecret !== previous.sessionSecret;
+			const isNewAccess =
+				options.token !== previous.token ||
+				options.sessionSecret !== previous.sessionSecret ||
+				options.src !== previous.src;
 			if (!isNewTracks && !isNewAccess && options.defaultCaption === previous.defaultCaption) return;
 			const tracks = isNewTracks ? (options.captions ?? []) : store.get().captions;
 			const refreshed = new Set<CaptionTrack>();
-			if (isNewAccess && options.src) {
+			if (isNewAccess) {
+				const needsNewAccess = (url: string) => {
+					const before = accessFor(url, previous);
+					const after = accessFor(url, options);
+					return before.token !== after.token || before.sessionSecret !== after.sessionSecret;
+				};
+				cueFiles.invalidatePending(needsNewAccess);
 				for (const track of tracks) {
-					if (isSameOrigin(track.src, options.src) && cueFiles.renew(track)) refreshed.add(track);
+					if (needsNewAccess(track.src) && !cueFiles.hasLoaded(track)) refreshed.add(track);
 				}
 			}
 			if (isNewTracks || refreshed.size) {
@@ -119,7 +129,7 @@ export function createCaptionControl(context: Context) {
 				const captions = tracks.map((track) => {
 					if (refreshed.has(track)) return { ...track };
 					const known = current.find((item) => item.locale === track.locale);
-					return known && known.src === track.src && known.label === track.label ? known : { ...track };
+					return known && known.src === track.src ? relabelTrack(known, track.label) : { ...track };
 				});
 				// Subscribers must never see a replacement URL paired with the previous file's lines.
 				store.set(isNewTracks ? { captions, cues: [] } : { captions });

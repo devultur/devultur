@@ -48,5 +48,6 @@ Replace `TranscriptPanel` with `Transcript`. Move `captions`, `token` and `sessi
 The old panel forwarded credentials to the selected track regardless of origin. The linked player adds its viewer token and `X-Devultur-Session` header only when the track shares the video's origin. For a trusted external track that needs separate credentials, load it with `fetchCaptionCues(track, { token, sessionSecret })` and pass the resulting `cues` to a standalone transcript. An explicit token replaces existing `token` parameters. Changing tracks clears the old lines while the new file loads.
 
 When the player's token or session secret changes, a linked transcript retries its failed or pending same-origin track. It keeps successfully loaded files, including an empty WebVTT file.
+If you remove a track during renewal, adding it back uses the current access. Changing only its label preserves the focused line. Removing the player ends the loading state and ignores late responses.
 
 The root is a listbox. Style `[data-slot="transcript"]` and `[data-slot="transcript-cue"][data-active]`. See [Transcript parts](../../guides/video-player-parts.md#show-a-transcript) for custom lines and localized labels.

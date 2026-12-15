@@ -49,6 +49,8 @@ In the default player each sample must reach the slider control that receives po
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
 
+The `trackLifecycle` fixture holds an old response while the app removes a track, renews access and restores it. The check confirms the new lines survive the delayed response, the same DOM node keeps focus through a label change and a detached transcript leaves its loading state.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium

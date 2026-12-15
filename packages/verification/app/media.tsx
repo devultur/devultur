@@ -1,6 +1,49 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } from "@devultur/react";
 import { VideoPlayerVideo } from "@devultur/react/video-player";
+
+export function TrackLifecycle({ source }: { source?: string }) {
+	const [phase, setPhase] = useState<"initial" | "removed" | "restored" | "renamed" | "pending" | "detached">(
+		"initial",
+	);
+	const track = {
+		locale: "es",
+		label: phase === "renamed" ? "Español" : "ES",
+		src: phase === "pending" ? "/long.vtt" : "/short.vtt",
+	};
+	return (
+		<>
+			{phase !== "detached" && (
+				<VideoPlayer
+					controller={window.player}
+					src={source}
+					metrics={false}
+					token={phase === "initial" ? "old" : "fresh"}
+					captions={phase === "removed" ? [] : [track]}
+				>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+			)}
+			<Transcript player={window.player} />
+			<button type="button" onClick={() => setPhase("removed")}>
+				Remove and renew
+			</button>
+			<button type="button" onClick={() => setPhase("restored")}>
+				Restore track
+			</button>
+			<button type="button" onClick={() => flushSync(() => setPhase("renamed"))}>
+				Rename track
+			</button>
+			<button type="button" onClick={() => setPhase("pending")}>
+				Load another file
+			</button>
+			<button type="button" onClick={() => setPhase("detached")}>
+				Detach player
+			</button>
+		</>
+	);
+}
 
 export function LinkedTracks({ source }: { source?: string }) {
 	const [locale, setLocale] = useState("es");

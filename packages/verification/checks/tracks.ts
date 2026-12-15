@@ -7,6 +7,90 @@ function access(request: Request) {
 	return { tokens: url.searchParams.getAll("token"), session: request.headers()["x-devultur-session"] };
 }
 
+function deferredResponse() {
+	let release = () => {};
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { gate, release };
+}
+
+export async function trackLifecycle({ page, open, verify }: Context) {
+	const first = deferredResponse();
+	const last = deferredResponse();
+	const requests: string[] = [];
+	await page.route("**/short.vtt*", async (route) => {
+		const token = new URL(route.request().url()).searchParams.get("token");
+		requests.push(token ?? "");
+		if (token === "old") await first.gate;
+		await route.fulfill({
+			contentType: "text/vtt",
+			body: `WEBVTT\n\n00:00.000 --> 00:02.000\n${token === "fresh" ? "Current" : "Old"}\n`,
+		});
+	});
+	await page.route("**/long.vtt*", async (route) => {
+		await last.gate;
+		await route.continue();
+	});
+	const button = (name: string) => page.getByRole("button", { name, exact: true });
+	const panel = page.getByRole("listbox");
+	const options = panel.getByRole("option");
+	try {
+		await Promise.all([page.waitForRequest("**/short.vtt*"), open("trackLifecycle")]);
+		await button("Remove and renew").click();
+		await button("Restore track").click();
+		await panel
+			.getByText("Current")
+			.waitFor({ timeout: 2000 })
+			.catch(() => {});
+		const early = await options.allTextContents();
+		const late = page.waitForResponse((response) => response.url().includes("short.vtt?token=old"));
+		first.release();
+		await (await late).finished();
+		await settle(page);
+		const visible = await options.allTextContents();
+		verify(
+			"restore after renewal",
+			{ requests: [...requests], early, visible },
+			requests.join() === "old,fresh" && early.join() === "0:00 Current" && visible.join() === early.join(),
+		);
+
+		await options.first().focus();
+		const focusedLine = await options.first().elementHandle();
+		// Trigger the app's label update without moving focus onto its button.
+		await button("Rename track").evaluate((element) => (element as HTMLButtonElement).click());
+		await settle(page);
+		const label = await page.evaluate(() => window.player.getState()?.captions[0]?.label);
+		const focused = await panel.locator(":focus").allTextContents();
+		const sameLine = await focusedLine.evaluate((line) => line === document.activeElement && line.isConnected);
+		verify(
+			"retain line focus",
+			{ label, focused, sameLine, requests: [...requests] },
+			label === "Español" && sameLine && focused.join() === "0:00 Current" && requests.length === 2,
+		);
+
+		await Promise.all([page.waitForRequest("**/long.vtt*"), button("Load another file").click()]);
+		const pending = await panel.getAttribute("aria-busy");
+		await button("Detach player").click();
+		await settle(page);
+		const busy = await panel.getAttribute("aria-busy");
+		const response = page.waitForResponse("**/long.vtt*");
+		last.release();
+		await (await response).finished();
+		await settle(page);
+		const loading = await panel.getAttribute("data-loading");
+		const remaining = await options.allTextContents();
+		verify(
+			"detached loading",
+			{ pending, busy, loading, remaining },
+			pending === "true" && busy === null && loading === null && remaining.length === 0,
+		);
+	} finally {
+		first.release();
+		last.release();
+	}
+}
+
 export async function linkedTracks({ page, open, verify }: Context) {
 	const initial: Request[] = [];
 	page.on("request", (request) => {
@@ -48,10 +132,7 @@ export async function linkedTracks({ page, open, verify }: Context) {
 		external.tokens.length === 0 && external.session === undefined && lines?.join() === "Ciao",
 	);
 
-	let release = () => {};
-	const gate = new Promise<void>((resolve) => {
-		release = resolve;
-	});
+	const { gate, release } = deferredResponse();
 	await page.route("**/long.vtt*", async (route) => {
 		await gate;
 		await route.continue();

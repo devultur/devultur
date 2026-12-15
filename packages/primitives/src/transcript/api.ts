@@ -8,6 +8,7 @@ import {
 	type RovingFocus,
 } from "@ui-sdk/core";
 import { formatTime } from "../time";
+import { captionIdentity } from "../video-player/captions";
 import type { VideoPlayerController, VideoPlayerState } from "../video-player/video-player";
 import type { VttCue } from "../vtt-parser";
 import { createScrollFollow } from "./scroll";
@@ -98,7 +99,8 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		if (state.caption) lastCaption = state.caption;
 		const hasLast = state.captions.some((caption) => caption.locale === lastCaption);
 		const locale = context.options().locale ?? state.caption ?? (hasLast ? lastCaption : state.captions[0]?.locale);
-		const track = state.captions.find((caption) => caption.locale === locale) ?? null;
+		const offered = state.captions.find((caption) => caption.locale === locale);
+		const track = offered ? captionIdentity(offered) : null;
 		const isShowing = track !== null && state.caption === track.locale && state.cues.length > 0;
 		const { isLoading, cues } = store.get();
 		// Turning captions off keeps the same track. A different track clears the old lines while loading.
@@ -137,6 +139,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 				shownTrack = undefined;
 				request++;
 				if (wasFirst) show([], null);
+				if (store.get().isLoading) store.set({ isLoading: false });
 				return;
 			}
 			time = state.currentTime;
