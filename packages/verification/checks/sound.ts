@@ -170,7 +170,30 @@ async function detached(context: Context, replacesPlayer: boolean) {
 	);
 }
 
+async function activityUnmute(context: Context) {
+	const { open, page, verify } = context;
+	for (const fixture of ["soundActivity", "soundActivityDefault"] as const) {
+		await open(fixture);
+		const hidden = await page.evaluate(() => {
+			const video = document.querySelector("video")!;
+			video.dataset.original = "yes";
+			window.player.setVolume(0.4);
+			return { hidden: video.getClientRects().length === 0, requests: window.sound.muted.length };
+		});
+		verify("silent while hidden", hidden, hidden.hidden && !hidden.requests);
+		await page.evaluate(() => window.sound.reveal());
+		await page.locator(slot("")).waitFor({ state: "visible" });
+		const state = await read(context);
+		const same = await page.locator("video[data-original]").count();
+		verify(
+			"activity unmute",
+			{ fixture, state, same },
+			same === 1 && matches(state, 0.4, false) && state.requests.length === 1 && state.requests[0] === false,
+		);
+	}
+}
 export const soundChecks: Record<string, Check> = {
+	activityUnmute: { run: activityUnmute },
 	detachedRoot: { run: (context) => detached(context, true) },
 	detachedContainer: { run: (context) => detached(context, false) },
 	volume: { run: volume },

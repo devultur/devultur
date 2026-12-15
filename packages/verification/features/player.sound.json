@@ -6,6 +6,8 @@
 		"packages/react/src/parts/video-player.tsx"
 	],
 	"fixtures": [
+		"soundActivity",
+		"soundActivityDefault",
 		"default",
 		"soundLimit",
 		"soundReaffirm",
@@ -25,14 +27,17 @@
 	"actions": [
 		"Change volume via agent, keyboard, native events and controller",
 		"Replace the video, root element, player or source during a request",
-		"Remove the host before replacing the player or during a change to the same player"
+		"Remove the host before replacing the player or during a change to the same player",
+		"Hide a React Activity during controlled and uncontrolled volume changes, then reveal it"
 	],
 	"observations": [
 		"Read mute, volume and speed from both the video and controller",
 		"Count mute requests and inspect input sources",
-		"Keep a replacement muted and unmute the temporarily detached player exactly once"
+		"Keep a replacement muted and unmute the temporarily detached player exactly once",
+		"The same video stays silent while hidden and requests one unmute at the accepted level on return"
 	],
 	"checks": [
+		"activityUnmute",
 		"volume",
 		"nestedVolume",
 		"delayedVolume",
@@ -155,7 +160,7 @@
 			"id": "cascade-after-root-loss",
 			"check": "replaceVideo",
 			"assertion": "soundRoot",
-			"find": "if (hadRoot && !hasBoundRoot()) return false;",
+			"find": "if (hadRoot && !hasBoundRoot()) return \"unbound\";",
 			"replace": "",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		},
@@ -164,8 +169,8 @@
 			"id": "pin-unmute-to-element",
 			"check": "replaceVideo",
 			"assertion": "soundRootTag",
-			"find": "pendingUnmute = { volume, details, src: context.options().src };",
-			"replace": "const original = context.element(\"root\"); pendingUnmute = { get volume() { return context.element(\"root\") === original ? volume : -1; }, details, src: context.options().src };",
+			"find": "pendingUnmute = { volume, details, src: context.options().src, isControlled, expires: Date.now() + SETTLE_MS };",
+			"replace": "const original = context.element(\"root\"); pendingUnmute = { get volume() { return context.element(\"root\") === original ? volume : -1; }, details, src: context.options().src, isControlled, expires: Date.now() + SETTLE_MS };",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
 		},
 		{
@@ -182,9 +187,27 @@
 			"id": "drop-detached-owner",
 			"check": "detachedContainer",
 			"assertion": "detached live player",
-			"find": "if (hadRoot && !hasBoundRoot()) return false;",
+			"find": "if (hadRoot && !hasBoundRoot()) return \"unbound\";",
 			"replace": "if (hadRoot && !context.element(\"root\")) return false;",
 			"file": "packages/primitives/src/video-player/playback-settings.ts"
+		},
+		{
+			"round": 30,
+			"id": "drop-unmute-on-activity-hide",
+			"check": "activityUnmute",
+			"assertion": "activity unmute",
+			"file": "packages/primitives/src/video-player/playback-settings.ts",
+			"find": "if (hadRoot && !hasBoundRoot()) return \"unbound\";",
+			"replace": "if (hadRoot && !hasBoundRoot()) return false;"
+		},
+		{
+			"round": 30,
+			"id": "skip-unmute-on-rebind",
+			"check": "activityUnmute",
+			"assertion": "activity unmute",
+			"file": "packages/primitives/src/video-player/playback-settings.ts",
+			"find": "if (pendingUnmute) queueMicrotask(resumeUnmute);",
+			"replace": ""
 		}
 	],
 	"limits": ["Synthetic state changes without media playback."],
