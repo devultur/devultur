@@ -26,7 +26,8 @@
 		"cropEdges",
 		"cropPinned",
 		"cropShort",
-		"cropCustomHandles"
+		"cropCustomHandles",
+		"cropRounded"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -43,7 +44,8 @@
 		"Reset a free selection to the original orientation. Replace a photo with one of the same size while increasing the minimum width.",
 		"Press each edge inward four times at the minimum width before and after cancelling a replacement. Then increase the width by one pixel and export.",
 		"Move the minimum crop to the top of the photo, cancel a replacement and try both edges. Then move the entire selection one pixel.",
-		"Move the turned 1600×900 crop down and up with both standard and custom handles. Press ArrowUp on the bottom edge after cancelling a replacement shorter than minHeight."
+		"Move the turned 1600×900 crop down and up with both standard and custom handles. Press ArrowUp on the bottom edge after cancelling a replacement shorter than minHeight.",
+		"With a fractional minimum height, cancel a replacement, press ArrowDown on the upper handles, drag the top edge and then move the whole selection."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -60,7 +62,8 @@
 		"The encoded color boundary retains the requested origin. The replacement proposes, commits and exports a 655px width.",
 		"An inward key keeps x=73 and width=854 without a proposal or commit. The cancelled crop remains disabled until the first real change, which exports 855×481.",
 		"At y=0 the fixed-size selection stays at x=73 without committing or enabling export. Moving it to x=74 enables one 854×480 export.",
-		"After each move the right edge announces 900/900/900 and the top edge 506/506/1600. A blocked vertical resize keeps confirmation disabled and produces no commit or file."
+		"After each move the right edge announces 900/900/900 and the top edge 506/506/1600. A blocked vertical resize keeps confirmation disabled and produces no commit or file.",
+		"The 856×482 rectangle stays at y=59 through the blocked resizes. Moving the whole box to y=60 commits once and enables export."
 	],
 	"checks": [
 		"cropBox",
@@ -82,7 +85,8 @@
 		"cropPinnedLeft",
 		"cropPinnedRight",
 		"cropShort",
-		"cropCustomHandles"
+		"cropCustomHandles",
+		"cropRounded"
 	],
 	"mutations": [
 		{
@@ -407,6 +411,24 @@
 			"find": "if (resizing || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "",
 			"round": 4
+		},
+		{
+			"id": "infer-resize-from-size",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropRounded",
+			"assertion": "rounded handle key",
+			"find": "const resizing = isHandleResize(details, dragging);",
+			"replace": "const resizing = previous && !sameDimensions(previous, crop) && (details.reason === \"step-key\" || details.reason === \"drag\");",
+			"round": 5
+		},
+		{
+			"id": "ignore-rounded-drag",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropRounded",
+			"assertion": "rounded handle drag",
+			"find": "if (details.reason === \"drag\") return dragging !== null && dragging !== \"move\" && dragging !== \"pan\";",
+			"replace": "if (details.reason === \"drag\") return false;",
+			"round": 5
 		}
 	],
 	"limits": [

@@ -1,5 +1,10 @@
 import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { type ImageCrop, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
+import {
+	type ImageCrop,
+	type ImageCropperCropChangeDetails,
+	type ImageCropperOptions,
+	imageCropper,
+} from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
 
 type Size = { width: number; height: number };
@@ -61,6 +66,18 @@ function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
 type CropperInstance = ReturnType<typeof imageCropper>;
 export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
 
+// The SDK rounds before notifying us. An edge can shift by one pixel while
+// the rounded size stays unchanged. Identify the interaction by its handle.
+function isHandleResize(
+	details: ImageCropperCropChangeDetails,
+	dragging: ReturnType<CropperInstance["get"]>["dragging"],
+) {
+	if (details.reason === "drag") return dragging !== null && dragging !== "move" && dragging !== "pan";
+	if (details.reason !== "step-key") return false;
+	const target = details.event?.target as Element | null;
+	return !!target?.closest?.('[data-slot="image-cropper-handle"]');
+}
+
 // SDK geometry uses the requested limits in whichever orientation comes next.
 // Only the displayed handle range is capped and rounded to the current pixels.
 export function handleMinimum(instance: CropperInstance | null, vertical: boolean) {
@@ -94,13 +111,10 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		onCropChange(crop, details) {
-			const { natural, crop: previous } = handle.instance.get();
-			const resizing =
-				previous && !sameDimensions(previous, crop) && (details.reason === "step-key" || details.reason === "drag");
+			const { natural, crop: previous, dragging } = handle.instance.get();
+			const resizing = isHandleResize(details, dragging);
 			if (natural) fitProposal(crop, natural, options);
-			// At an image boundary the SDK can shift the anchor by a pixel for
-			// a resize that rounds back to the original size. Keep the anchor
-			// fixed, while allowing a move or a new photo with the same size.
+			// Moves and new photos can legitimately keep the same dimensions.
 			if (
 				previous &&
 				details.reason !== "image-load" &&

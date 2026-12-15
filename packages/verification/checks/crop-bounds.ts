@@ -1,6 +1,6 @@
 import { settle } from "../server";
 import type { Context } from "./context";
-import { cropCustomHandles, cropShort, movedHandles } from "./crop-handles";
+import { cropCustomHandles, cropRounded, cropShort, movedHandles } from "./crop-handles";
 
 const confirm = '[data-slot="image-cropper-confirm"]';
 const turns = {
@@ -257,6 +257,7 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 
 export const cropBoundsChecks = {
 	cropCustomHandles: { run: cropCustomHandles },
+	cropRounded: { run: cropRounded },
 	cropShort: { run: cropShort },
 	cropPinnedLeft: { run: minimumEdge("Left", true) },
 	cropPinnedRight: { run: minimumEdge("Right", true) },

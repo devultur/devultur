@@ -79,11 +79,12 @@ export function CustomHandles() {
 	);
 }
 
-type ReplacementFixture = "cropMinimum" | "cropEdges" | "cropPinned" | "cropShort";
+type ReplacementFixture = "cropMinimum" | "cropEdges" | "cropPinned" | "cropShort" | "cropRounded";
 export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture }) {
 	const pinned = fixture === "cropPinned";
 	const atLimit = fixture !== "cropMinimum";
 	const short = fixture === "cropShort";
+	const edgeWidth = fixture === "cropRounded" ? 856 : 854;
 	const initialWidth = short ? 800 : atLimit ? 1000 : 818;
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
@@ -110,7 +111,7 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 			</button>
 			<ImageCropper
 				src={replaced ? second : first}
-				minWidth={short ? undefined : atLimit ? 854 : replaced ? 655 : 320}
+				minWidth={short ? undefined : atLimit ? edgeWidth : replaced ? 655 : 320}
 				minHeight={short ? 640 : undefined}
 				controller={controller}
 				aspectRatio={short ? undefined : 16 / 9}

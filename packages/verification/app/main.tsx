@@ -128,7 +128,13 @@ function App() {
 	)
 		return <CropPhoto fixture={fixture} />;
 	if (fixture === "cropCustomHandles") return <CustomHandles />;
-	if (fixture === "cropPinned" || fixture === "cropEdges" || fixture === "cropMinimum" || fixture === "cropShort")
+	if (
+		fixture === "cropPinned" ||
+		fixture === "cropEdges" ||
+		fixture === "cropMinimum" ||
+		fixture === "cropShort" ||
+		fixture === "cropRounded"
+	)
 		return <ReplacementMinimum fixture={fixture} />;
 	if (fixture === "cropAlternative") return <AlternativeSelection />;
 	if (fixture === "cropCancelled") return <CancelSelection />;

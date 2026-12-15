@@ -3,7 +3,7 @@ import { createRef, StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, expect, it, vi } from "vitest";
-import { ImageCropper, type ImageCropperProps } from "./index";
+import { createImageCropperController, ImageCropper, type ImageCropperProps } from "./index";
 import {
 	ImageCropperHandle,
 	ImageCropperImage,
@@ -87,4 +87,49 @@ it("keeps a cancelled free selection disabled when the image is shorter than min
 	await act(settle);
 	expect(onCropCommit).not.toHaveBeenCalled();
 	expect(onCrop).not.toHaveBeenCalled();
+});
+
+it.each([
+	["Top edge", "ArrowDown"],
+	["Bottom edge", "ArrowUp"],
+	["Left edge", "ArrowRight"],
+	["Right edge", "ArrowLeft"],
+	["Top left corner", "ArrowDown"],
+	["Top right corner", "ArrowDown"],
+	["Bottom left corner", "ArrowUp"],
+	["Bottom right corner", "ArrowUp"],
+])("ignores a rounded resize from %s but accepts moving the same box", async (edge, key) => {
+	const controller = createImageCropperController();
+	const onCrop = vi.fn();
+	const onCropCommit = vi.fn();
+	const onCropChange = vi.fn<NonNullable<ImageCropperProps["onCropChange"]>>((_, details) => {
+		if (details.reason === "image-load") details.cancel();
+	});
+	const props = { controller, aspectRatio: 16 / 9, minWidth: 856, onCrop, onCropCommit };
+	const view = render(<ImageCropper src="/first.png" {...props} />);
+	await load(1000, 600);
+	const original = { x: 72, y: 59, width: 856, height: 482 };
+	expect(controller.getCrop()).toMatchObject(original);
+	onCropCommit.mockClear();
+	view.rerender(<ImageCropper src="/second.png" {...props} onCropChange={onCropChange} />);
+	await load(1010, 600);
+	expect(onCropChange).toHaveBeenCalledOnce();
+	onCropChange.mockClear();
+	const button = screen.getByRole("button");
+	expect(button).toHaveProperty("disabled", true);
+	fireEvent.keyDown(screen.getByRole("slider", { name: edge }), { key });
+	await act(settle);
+	expect(controller.getCrop()).toMatchObject(original);
+	expect(onCropChange).not.toHaveBeenCalled();
+	expect(onCropCommit).not.toHaveBeenCalled();
+	expect(button).toHaveProperty("disabled", true);
+	fireEvent.click(button);
+	await act(settle);
+	expect(onCrop).not.toHaveBeenCalled();
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "ArrowDown" });
+	await act(settle);
+	expect(controller.getCrop()).toMatchObject({ ...original, y: 60 });
+	expect(onCropChange).toHaveBeenCalledOnce();
+	expect(onCropCommit).toHaveBeenCalledOnce();
+	expect(button).toHaveProperty("disabled", false);
 });
