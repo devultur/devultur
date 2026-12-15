@@ -125,6 +125,41 @@ describe("attachPlaybackMetrics", () => {
 		expect(beacons).toHaveLength(1);
 	});
 
+	it("sends a view as the video's own page goes: a frame's, not the page around it", () => {
+		const beacons = stubBeacons();
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		const frameDocument = frame.contentDocument as Document;
+		const frameWindow = frame.contentWindow as Window;
+		const hide = (page: Document) => {
+			Object.defineProperty(page, "visibilityState", { configurable: true, value: "hidden" });
+			page.dispatchEvent(new Event("visibilitychange"));
+			Reflect.deleteProperty(page, "visibilityState");
+		};
+		const leaving: Array<[string, () => void, number]> = [
+			["the page around it hides", () => hide(document), 0],
+			["the page around it goes", () => window.dispatchEvent(new Event("pagehide")), 0],
+			["its own hides", () => hide(frameDocument), 1],
+			["its own goes", () => frameWindow.dispatchEvent(new Event("pagehide")), 1],
+		];
+		for (const [name, leave, sent] of leaving) {
+			beacons.length = 0;
+			const video = frameDocument.createElement("video");
+			const metrics = attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+			video.dispatchEvent(new Event("play"));
+			leave();
+			expect(beacons, name).toHaveLength(sent);
+			metrics?.detach();
+
+			// Let go of: nothing more to send.
+			beacons.length = 0;
+			video.dispatchEvent(new Event("play"));
+			leave();
+			expect(beacons, name).toHaveLength(0);
+		}
+		frame.remove();
+	});
+
 	it("carries a viewer token (a JWT) in the beacon, read when it leaves, and no other kind of token", () => {
 		const beacons = stubBeacons();
 		const sendView = (tokens: { atStart: string; atEnd: string }) => {

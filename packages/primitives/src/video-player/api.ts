@@ -171,9 +171,10 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 
 	const setFullscreen = (fullscreen: boolean) => {
 		const target = root ?? video;
-		// This player's own state: another element in fullscreen is no reason to skip or to exit.
-		if (!target || fullscreen === (document.fullscreenElement === target)) return undefined;
-		if (!fullscreen) return document.exitFullscreen();
+		// This player's own state: another element in fullscreen is no reason to skip or to exit. Its own document's too: a
+		// player in a frame is fullscreen there, while the page around it sees the frame.
+		if (!target || fullscreen === (target.ownerDocument.fullscreenElement === target)) return undefined;
+		if (!fullscreen) return target.ownerDocument.exitFullscreen();
 		if (typeof target.requestFullscreen === "function") return target.requestFullscreen();
 		// iPhone Safari has no element fullscreen: only the video goes fullscreen, in the system player.
 		(video as WebkitVideo | null)?.webkitEnterFullscreen?.();
@@ -266,12 +267,12 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			attachRoot: (element) => {
 				root = element;
-				settings.handleRootBound();
-				const handleFullscreenChange = () => store.set({ fullscreen: document.fullscreenElement === element });
-				document.addEventListener("fullscreenchange", handleFullscreenChange);
+				const { ownerDocument } = element;
+				const handleFullscreenChange = () => store.set({ fullscreen: ownerDocument.fullscreenElement === element });
+				ownerDocument.addEventListener("fullscreenchange", handleFullscreenChange);
 				const detachReach = reach.attachRoot(element);
 				return () => {
-					document.removeEventListener("fullscreenchange", handleFullscreenChange);
+					ownerDocument.removeEventListener("fullscreenchange", handleFullscreenChange);
 					detachReach();
 					if (root === element) root = null;
 				};
