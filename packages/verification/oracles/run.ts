@@ -6,15 +6,9 @@ import { z } from "zod";
 import { cleanup } from "../cleanup";
 import type { Mutation } from "../mutation";
 import { directory, message, type Profile, type Result } from "../workspace";
+import type { OracleReport } from "./measurements";
 import { budgets } from "./settings";
 
-type Assertion = {
-	fullName: string;
-	status: string;
-	failureMessages: string[];
-	meta?: { reach?: { expected: number; actual: number } };
-};
-type Report = { success: boolean; testResults: { assertionResults: Assertion[] }[] };
 export interface Campaign {
 	profile: Profile;
 	seed: number;
@@ -83,9 +77,6 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		"--config",
 		"oracles/challenge.config.ts",
 		`--reporter=${join(directory, "oracles/measurements.ts")}`,
-		"--reporter=json",
-		"--outputFile.json",
-		output,
 	];
 	if (mutation || path) args.push("-t", "random seed: generated");
 	const run = spawnSync(process.execPath, [join(directory, "node_modules/vitest/vitest.mjs"), ...args], {
@@ -97,6 +88,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 			...env,
 			FORCE_COLOR: "0",
 			MEDIA_CACHE: cacheDir,
+			MEDIA_REPORT: output,
 			MEDIA_EDIT: JSON.stringify(mutation),
 			MEDIA_PROFILE: profile,
 			ORACLE_SEED: String(seed),
@@ -111,14 +103,15 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		},
 	});
 	if (!existsSync(output)) return { ...base, status: "blocked", reason: run.error?.message ?? "Missing Vitest report" };
-	const report: Report = JSON.parse(readFileSync(output, "utf8"));
-	const assertions = report.testResults.flatMap((test) => test.assertionResults);
+	const report: OracleReport = JSON.parse(readFileSync(output, "utf8"));
+	const { assertions, issues } = report;
 	const failed = assertions.filter((test) => test.status === "failed");
 	const passed = assertions.filter((test) => test.status === "passed");
-	const messages = failed.flatMap((test) => test.failureMessages).join("\n");
-	const failure = failed.find((test) => test.meta?.reach) ?? failed[0];
+	const causes = failed.flatMap((test) => test.causes);
+	const messages = [...causes, ...failed.flatMap((test) => test.failureMessages)].join("\n");
+	const failure = failed.find((test) => test.reach) ?? failed[0];
 	const example = failure && witness(failure.failureMessages.join("\n"), profile, mutation);
-	const measurements = failure?.meta?.reach;
+	const measurements = failure?.reach;
 	const values = {
 		seeds: mutation || path ? [seed] : [42, seed],
 		runsPerSeed: path ? replayCount(replayFile, seed, path, failed.length > 0) : budgets[profile],
@@ -126,8 +119,14 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		...measurements,
 		example,
 	};
-	if (path && values.runsPerSeed !== 1)
-		return { ...base, status: "blocked", reason: "Replay did not confirm exactly one matching history", values };
+	const hasInvalidReplay = path && values.runsPerSeed !== 1;
+	if (hasInvalidReplay) issues.push("Replay did not confirm exactly one matching history");
+	if (issues.length) {
+		// An unrelated error invalidates mutation credit, but a real baseline failure still matters.
+		const status = !mutation && measurements && !hasInvalidReplay ? "fail" : "blocked";
+		const reason = [...issues, ...causes].join("\n");
+		return { ...base, status, reason, values };
+	}
 	if (failed.length) {
 		const isViolation = run.status === 1 && failed.length === 1 && !!measurements && !!example;
 		return {

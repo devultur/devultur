@@ -87,6 +87,8 @@ Use `launch --fixture frame` to inspect the inner document. The browser suite ch
 
 ## Reach oracle
 
+The Vitest reporter records the expected and observed reach on the failing test. A suite error or unhandled rejection blocks mutation credit even when the reach differs. Inspect the saved measurements and error causes before retrying.
+
 ```sh
 pnpm --silent verify:media oracles --profile quick
 pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge
