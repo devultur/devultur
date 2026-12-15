@@ -33,6 +33,7 @@ export const fixtures = {
 	cropSdkPress: "Edit the selection in the SDK handler and stop the press from bubbling.",
 	cropDuringRelease: "Restore or replace the controlled crop synchronously during pointer release.",
 	cropControlledRestore: "Replace a discarded drag preview with the last committed keyboard selection.",
+	cropCloseOnRelease: "Close the editor from the pointerup handler while a keyboard save is still pending.",
 	cropPendingSave: "Keep a keyboard save pending while releasing, exporting and editing again.",
 	cropReleaseControlled: "Release a controlled resize before React renders its last proposal.",
 	cropRelease: "Apply a second edit during an interrupted drag.",

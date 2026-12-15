@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
 	ImageCrop,
 	ImageCropperCropChangeDetails,
@@ -21,6 +21,7 @@ type Release = {
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
 	crop: Required<ImageCrop> | null;
 	edge: ReturnType<Instance["get"]>["dragging"];
+	cancelled?: boolean;
 };
 
 // The SDK rounds before notifying us. An edge can shift by one pixel while
@@ -46,11 +47,13 @@ export function useCropGesture() {
 function pressFeature(
 	instance: Instance,
 	pointer: ReturnType<typeof useCropGesture>["pointer"],
+	flush: () => void,
 ): Parameters<Instance["use"]>[0] {
 	function capture(event: PointerEvent, edge: PointerStart["edge"] = null) {
 		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
 		if (event.button !== 0 || event.defaultPrevented) return;
 		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
+		flush();
 		pointer.current.set(pointerType, { pointerId, clientX, clientY, edge, crop: instance.get().crop });
 	}
 	return {
@@ -86,17 +89,23 @@ function trackMoves(
 	function handleRelease(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;
 	}
+	function handleCancel(event: PointerEvent) {
+		const start = pointer.current.get(event.pointerType);
+		if (start?.pointerId === event.pointerId) start.cancelled = true;
+	}
 	function track(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);
 	}
 	doc?.addEventListener("pointermove", track, true);
 	doc?.addEventListener("pointerup", handleRelease, true);
+	doc?.addEventListener("pointercancel", handleCancel, true);
 	return () => {
 		doc?.removeEventListener("pointermove", track, true);
 		doc?.removeEventListener("pointerup", handleRelease, true);
+		doc?.removeEventListener("pointercancel", handleCancel, true);
 		const interrupted = afterKey.current;
 		afterKey.current = null;
-		if (release && interrupted && !instance.get().dragging) {
+		if (release && interrupted) {
 			finish({ instance, event: release, gesture: interrupted, moves });
 			return;
 		}
@@ -111,19 +120,30 @@ export function useDragTracking(
 ) {
 	const latest = useRef(onCommit);
 	const [pending, setPending] = useState<Release>();
+	const waiting = useRef<Release | null>(null);
+	// A release may close the editor or be followed immediately by another
+	// press. Consume it exactly once, before either can replace the gesture.
+	const flush = useCallback(() => {
+		const release = waiting.current;
+		if (!release) return;
+		waiting.current = null;
+		release.gesture.finish(release.event, latest.current);
+		release.moves.clear();
+	}, []);
 	useLayoutEffect(() => {
 		latest.current = onCommit;
 		if (!pending) return;
 		setPending(undefined);
-		if (pending.instance !== instance || pending.moves !== lastMoves.current || instance.get().dragging) return;
-		pending.gesture.finish(pending.event, onCommit);
-		pending.moves.clear();
-	}, [instance, lastMoves, onCommit, pending]);
-	const feature = useMemo(() => pressFeature(instance, pointer), [instance, pointer]);
+		if (waiting.current === pending) flush();
+	}, [flush, onCommit, pending]);
+	const feature = useMemo(() => pressFeature(instance, pointer, flush), [instance, pointer, flush]);
 	useLayoutEffect(() => {
 		instance.use(feature);
+		let mounted = true;
 		function finishRelease(release: Release) {
 			if (release.gesture.controlled) {
+				waiting.current = release;
+				if (!mounted) return;
 				// Reconcile in layout after the SDK receives the controlled props.
 				// Joining an async transition could defer this past another edit.
 				setPending(release);
@@ -149,11 +169,13 @@ export function useDragTracking(
 			}
 		});
 		return () => {
+			mounted = false;
 			stop?.();
 			unsubscribe();
+			flush();
 			lastMoves.current.clear();
 			// React detaches before the SDK rolls back an unfinished drag.
 			// Keep the plain crop snapshots alive for that final callback.
 		};
-	}, [instance, feature, dragStart, pointer, lastMoves, afterKey]);
+	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, flush]);
 }

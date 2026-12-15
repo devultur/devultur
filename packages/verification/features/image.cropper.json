@@ -51,7 +51,8 @@
 		"cropRelease",
 		"cropControlledRestore",
 		"cropDuringRelease",
-		"cropPendingSave"
+		"cropPendingSave",
+		"cropCloseOnRelease"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -93,7 +94,8 @@
 		"Cancel the next proposal after a controlled preview at y=55. Restore the keyboard selection through the crop prop before releasing.",
 		"Update a controlled crop synchronously in onPointerUp and while cancelling a final move flushed at release.",
 		"Release in the next callback of the same animation frame. Then let the owner replace the final proposal with and without cancelling it.",
-		"Start an asynchronous transition on the keyboard commit. Release, export, change the crop and complete the pending save."
+		"Start an asynchronous transition on the keyboard commit. Release, export, change the crop and complete the pending save.",
+		"Close the editor in pointerup, including a synchronous unmount. In a separate gesture release, press again and cancel before the next render."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -135,7 +137,8 @@
 		"Release keeps y=41 and height=499 without another save. The PNG contains the 800×499 keyboard selection.",
 		"Restoring y=41 exports 800×499 without a duplicate commit. A replacement at y=44 commits once and exports 800×496.",
 		"The committed crop agrees with the controlled selection and decoded PNG after React applies batched updates.",
-		"The released selection matches the PNG before the save settles. Completing it does not commit a later selection."
+		"The released selection matches the PNG before the save settles. Completing it does not commit a later selection.",
+		"The first release commits y=55 exactly once. Cancelling the second press leaves that selection and exports 800×485."
 	],
 	"checks": [
 		"cropBox",
@@ -198,7 +201,9 @@
 		"cropDuringRelease",
 		"cropFrameRelease",
 		"cropBatchedOwner",
-		"cropPendingSave"
+		"cropPendingSave",
+		"cropCloseOnRelease",
+		"cropNextGesture"
 	],
 	"mutations": [
 		{
@@ -808,7 +813,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropKeyedReturn",
 			"assertion": "keyed clamped return",
-			"find": "if (release && interrupted && !instance.get().dragging)",
+			"find": "if (release && interrupted)",
 			"replace": "if (release && interrupted && !moves.has(release.pointerType))",
 			"round": 16
 		},
@@ -882,6 +887,33 @@
 			"assertion": "no late commit",
 			"find": "setPending(release);",
 			"replace": "import(\"react\").then(({startTransition})=>startTransition(()=>setPending(release)));",
+			"round": 20
+		},
+		{
+			"id": "lose-release-on-unmount",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropCloseOnRelease",
+			"assertion": "saved on close",
+			"find": "unsubscribe();\n\t\t\tflush();",
+			"replace": "unsubscribe();",
+			"round": 20
+		},
+		{
+			"id": "forget-pending-gesture",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropNextGesture",
+			"assertion": "saved before next gesture",
+			"find": "pressFeature(instance, pointer, flush)",
+			"replace": "pressFeature(instance, pointer, () => { waiting.current = null; })",
+			"round": 20
+		},
+		{
+			"id": "commit-cancelled-pointer-move",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropNextGesture",
+			"assertion": "saved before next gesture",
+			"find": "start.cancelled = true;",
+			"replace": "start.cancelled = false;",
 			"round": 20
 		}
 	],
