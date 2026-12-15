@@ -59,8 +59,7 @@ type Cropping = {
 
 const CroppingContext = React.createContext<Cropping | null>(null);
 
-// The image shown, with the URL it's shown from: a file's object URL, let go once it isn't shown. The two change
-// together, so what's baked is always what's shown.
+// Revoke the object URL when the photo changes and always bake the visible source.
 function useShownImage(src: string | Blob | null | undefined): { source: Blob | string; url: string } | null {
 	const [shownFile, setShownFile] = React.useState<{ source: Blob; url: string } | null>(null);
 	React.useEffect(() => {
@@ -157,7 +156,7 @@ function ImageCropper({
 		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
 		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
 	);
-	const { handle, getImageSize, hasSelection } = useBoundedCropper({
+	const { handle, getImageSize, hasSelection, captureStart } = useBoundedCropper({
 		src: shown?.url,
 		controller: cropper,
 		crop,
@@ -197,6 +196,10 @@ function ImageCropper({
 		{
 			"aria-label": children == null ? text.image : undefined,
 			...props,
+			onPointerDownCapture(event) {
+				captureStart(event.nativeEvent);
+				props.onPointerDownCapture?.(event);
+			},
 			children: content,
 		},
 		"div",

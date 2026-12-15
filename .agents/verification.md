@@ -73,6 +73,9 @@ key on an upper handle nor a pointer drag on the top edge may move the selection
 on the selection itself must still move it and enable export.
 The drag checks on both photos expand the top edge and exercise pointer cancellation, Escape, returning to
 the minimum, and releasing an actual resize. Only the last gesture should commit and enable export.
+They also exercise returning exactly to the pointer origin and moving parallel to the edge.
+`cropSaved` and `cropFrozen` keep the first committed rectangle while a smaller replacement is visible.
+Cancelling the drag must preserve that rectangle even if the app froze it.
 `cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
