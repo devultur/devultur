@@ -1,5 +1,7 @@
+import { writeFileSync } from "node:fs";
 import type { RunnerTestCase, RunnerTestSuite } from "vitest";
 import { VitestTestRunner } from "vitest/runners";
+import { diagnostic } from "./diagnostic";
 
 // Vitest 4.1 flattens a thrown AggregateError into its members. With no members
 // even a rejected cleanup can disappear behind the expected property failure.
@@ -36,6 +38,30 @@ function finalizers(name: string, hooks: object[] = []) {
 }
 
 export default class OracleRunner extends VitestTestRunner {
+	private readonly cleanupIssues: string[] = [];
+
+	override async onAfterRunSuite(suite: RunnerTestSuite) {
+		await super.onAfterRunSuite(suite);
+		// A failed child leaves suite.errors absent. Vitest creates an empty array
+		// when the suite itself rejects with an empty AggregateError.
+		if (suite.result?.state === "fail" && suite.result.errors?.length === 0)
+			this.cleanupIssues.push(`Vitest file or suite cleanup failed without error details in ${suite.name}`);
+	}
+
+	// The isolated worker tears down its fixtures after the test report is emitted.
+	override onCleanupWorkerContext(cleanup: () => unknown) {
+		super.onCleanupWorkerContext(async () => {
+			try {
+				await cleanup();
+			} catch (error) {
+				this.cleanupIssues.push(`Vitest worker cleanup failed. ${diagnostic(error)}`);
+				throw error;
+			} finally {
+				writeFileSync(process.env.MEDIA_CLEANUP!, JSON.stringify(this.cleanupIssues));
+			}
+		});
+	}
+
 	override async onBeforeRunSuite(suite: RunnerTestSuite) {
 		await super.onBeforeRunSuite(suite);
 		for (const [name, hooks] of Object.entries(VitestTestRunner.getSuiteHooks(suite))) {

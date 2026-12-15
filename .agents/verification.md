@@ -91,6 +91,8 @@ The Vitest reporter records the expected and observed reach on the failing test.
 
 A full campaign requires the 13 named tests in [settings](../packages/verification/oracles/settings.ts), including the 95px regression. The isolated [runner](../packages/verification/oracles/runner.ts) preserves rejected cleanup callbacks before Vitest can discard an empty aggregate error. When upgrading Vitest, run the [error cases](../packages/verification/oracles/errors.test.ts) to check hook registration, cleanup and reporting.
 
+The worker records fixture cleanup separately because it can finish after the test report. A missing or invalid cleanup record blocks verification. A rejected file or worker cleanup blocks mutation credit and leaves the reach measurements in the report.
+
 ```sh
 pnpm --silent verify:media oracles --profile quick
 pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge

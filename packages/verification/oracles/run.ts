@@ -65,9 +65,18 @@ export async function oracle(campaign: Campaign, mutation?: Mutation): Promise<[
 	return [{ ...result, mutation: mutation?.id }, ...issues];
 }
 
+function cleanupIssues(file: string) {
+	try {
+		return z.array(z.string()).parse(JSON.parse(readFileSync(file, "utf8")));
+	} catch {
+		return ["Vitest did not confirm worker cleanup"];
+	}
+}
+
 function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation): Result {
 	const { profile, seed, path } = campaign;
 	const output = join(cacheDir, "result.json");
+	const cleanupFile = join(cacheDir, "cleanup.json");
 	const replayFile = join(cacheDir, "replay.jsonl");
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([name]) => !name.startsWith("ORACLE_") && !name.startsWith("MEDIA_")),
@@ -89,6 +98,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 			FORCE_COLOR: "0",
 			MEDIA_CACHE: cacheDir,
 			MEDIA_REPORT: output,
+			MEDIA_CLEANUP: cleanupFile,
 			MEDIA_EDIT: JSON.stringify(mutation),
 			MEDIA_PROFILE: profile,
 			ORACLE_SEED: String(seed),
@@ -105,6 +115,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 	if (!existsSync(output)) return { ...base, status: "blocked", reason: run.error?.message ?? "Missing Vitest report" };
 	const report: OracleReport = JSON.parse(readFileSync(output, "utf8"));
 	const { assertions, issues } = report;
+	issues.push(...cleanupIssues(cleanupFile));
 	const failed = assertions.filter((test) => test.status === "failed");
 	const passed = assertions.filter((test) => test.status === "passed");
 	const failures = failed.flatMap((test) => test.failures);
