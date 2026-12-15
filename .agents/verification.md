@@ -71,6 +71,8 @@ and `cropCustomHandles` check both handle ranges after moving the rotated select
 one and two source pixels per keyboard step respectively. Neither an inward
 key on an upper handle nor a pointer drag on the top edge may move the selection. The same down arrow
 on the selection itself must still move it and enable export.
+The drag checks on both photos expand the top edge and exercise pointer cancellation, Escape, returning to
+the minimum, and releasing an actual resize. Only the last gesture should commit and enable export.
 `cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.

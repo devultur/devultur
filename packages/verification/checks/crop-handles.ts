@@ -140,3 +140,102 @@ export function cropRounded(fixture: keyof typeof roundedCases) {
 		verify("rounded export", { handedOver }, handedOver.join() === `${expected},${accepted},export`);
 	};
 }
+
+export function cropDrag(fixture: keyof typeof roundedCases) {
+	return async ({ page, open, verify }: Context) => {
+		const target = roundedCases[fixture];
+		await open(fixture, 1100);
+		await page.getByRole("button", { name: "Replace photo" }).click();
+		await page.waitForFunction(
+			(width) => document.querySelector("img")?.naturalWidth === width,
+			target.replacementWidth,
+		);
+		await settle(page);
+		const top = page.getByRole("slider", { name: "Top edge" });
+		const button = page.locator('[data-slot="image-cropper-confirm"]');
+		const snapshot = async () => ({
+			...(await page.evaluate(() => ({
+				crop: window.cropper.getCrop(),
+				commits: window.cropEvents.filter((event) => event.startsWith("commit:")),
+				files: window.cropFiles.length,
+			}))),
+			disabled: await button.isDisabled(),
+		});
+		const original = await snapshot();
+		verify(
+			"cancel before drag",
+			original,
+			original.disabled &&
+				original.crop?.width === target.width &&
+				original.crop.y === target.y &&
+				original.commits.join() === `commit:${target.width}`,
+		);
+		for (const finish of ["pointercancel", "Escape", "return", "release"]) {
+			const box = await top.boundingBox();
+			if (!box) throw Error("Missing drag handle");
+			const x = box.x + box.width / 2;
+			const y = box.y + box.height / 2;
+			await top.evaluate((node) =>
+				node.addEventListener(
+					"pointerdown",
+					(event) => {
+						node.setAttribute("data-test-pointer", String((event as PointerEvent).pointerId));
+					},
+					{ once: true },
+				),
+			);
+			await page.mouse.move(x, y);
+			await page.mouse.down();
+			await page.mouse.move(x, y - 18, { steps: 4 });
+			await settle(page);
+			const preview = await snapshot();
+			verify(
+				"pending drag",
+				{ finish, preview },
+				preview.disabled &&
+					preview.files === 0 &&
+					preview.commits.length === 1 &&
+					!!preview.crop &&
+					preview.crop.width > target.width &&
+					preview.crop.y < target.y,
+			);
+			if (finish === "pointercancel") {
+				const pointerId = Number(await top.getAttribute("data-test-pointer"));
+				await top.dispatchEvent("pointercancel", { pointerId, pointerType: "mouse", isPrimary: true });
+			}
+			if (finish === "Escape") await page.keyboard.press("Escape");
+			if (finish === "return") await page.mouse.move(x, y + 18, { steps: 4 });
+			await page.mouse.up();
+			await settle(page);
+			const result = await snapshot();
+			if (finish === "release") {
+				verify(
+					"committed drag",
+					result,
+					!result.disabled &&
+						result.crop?.width === preview.crop?.width &&
+						result.commits.join() === `commit:${target.width},commit:${preview.crop?.width}`,
+				);
+				break;
+			}
+			verify(
+				"restored drag",
+				{ finish, result },
+				result.disabled &&
+					result.commits.length === 1 &&
+					result.crop?.x === target.x &&
+					result.crop.y === target.y &&
+					result.crop.width === target.width &&
+					result.crop.height === target.height,
+			);
+			await button.evaluate((node) => (node as HTMLButtonElement).click());
+			await settle(page);
+			const files = await page.evaluate(() => window.cropFiles.length);
+			verify("no cancelled drag export", { finish, files }, files === 0);
+		}
+		await button.click();
+		await page.waitForFunction(() => window.cropFiles.length === 1);
+		const result = await snapshot();
+		verify("drag export", result, result.files === 1 && result.commits.length === 2);
+	};
+}

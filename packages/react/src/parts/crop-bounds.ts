@@ -1,4 +1,12 @@
-import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import {
+	type Context,
+	createContext,
+	useCallback,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import {
 	type ImageCrop,
 	type ImageCropperCropChangeDetails,
@@ -95,6 +103,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const { onCropChange } = options;
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean } | null>(null);
+	const dragStart = useRef<Crop | null>(null);
 	function recordLoad(image: Size | null, cancelled: boolean) {
 		load.current = { image, cancelled };
 		setCancelledSource(cancelled ? options.src : undefined);
@@ -114,6 +123,19 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const { natural, crop: previous, dragging } = handle.instance.get();
 			const resizing = isHandleResize(details, dragging);
 			if (natural) fitProposal(crop, natural, options);
+			// The SDK measures drag offsets from pointer-down. When an edge
+			// returns to its starting size, rounding must preserve that anchor.
+			const anchor = dragStart.current;
+			if (
+				resizing &&
+				details.reason === "drag" &&
+				anchor &&
+				sameDimensions(anchor, crop) &&
+				sameTransform(anchor, crop)
+			) {
+				crop.x = anchor.x;
+				crop.y = anchor.y;
+			}
 			// Moves and new photos can legitimately keep the same dimensions.
 			if (
 				previous &&
@@ -127,8 +149,6 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
-			else if (load.current?.cancelled && !details.canceled && details.reason !== "aspect-ratio-change")
-				recordLoad(natural, false);
 		},
 		onCropCommit(crop, details) {
 			const { natural } = handle.instance.get();
@@ -150,11 +170,25 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				);
 				if (!finishLoad(natural, crop, cancelled)) return;
 			}
+			// A preview may be rolled back by Escape, pointercancel or a return
+			// to the starting position. Only an effective edit commits.
+			if (load.current?.cancelled && details.reason !== "image-load" && details.reason !== "aspect-ratio-change")
+				recordLoad(natural, false);
 			if (load.current?.image === natural && load.current.cancelled) return;
 			options.onCropCommit?.(crop, details);
 		},
 	});
 	const { instance } = handle;
+	useLayoutEffect(() => {
+		const unsubscribe = instance.subscribe(() => {
+			const { dragging, crop } = instance.get();
+			dragStart.current = dragging ? (dragStart.current ?? crop) : null;
+		});
+		return () => {
+			unsubscribe();
+			dragStart.current = null;
+		};
+	}, [instance]);
 	const hasCrop = useSyncExternalStore(
 		instance.subscribe,
 		() => instance.get().crop !== null,
