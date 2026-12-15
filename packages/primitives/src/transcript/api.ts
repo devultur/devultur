@@ -11,7 +11,7 @@ import { formatTime } from "../time";
 import { captionIdentity } from "../video-player/captions";
 import type { VideoPlayerController, VideoPlayerState } from "../video-player/video-player";
 import type { VttCue } from "../vtt-parser";
-import { createScrollFollow } from "./scroll";
+import { createScrollFollow, reveal } from "./scroll";
 import { lineAt, plainLine, resolveTranscriptLabels, type TranscriptOptions, type TranscriptState } from "./state";
 
 export interface TranscriptApi {
@@ -57,7 +57,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		onItemsChange: restoreLineFocus,
 	});
 	function restoreLineFocus() {
-		if (pendingFocus === undefined || store.get().isLoading) return;
+		if (pendingFocus === undefined || !store.get().cues.length) return;
 		const lines = roving.items();
 		if (!lines.length) return;
 		const index = pendingFocus;
@@ -66,6 +66,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		const target = lines.filter((line) => line.props.value <= index).at(-1) ?? lines[0];
 		target?.el.focus({ preventScroll: true });
 		roving.check();
+		if (panel && target?.el.matches(":focus")) reveal(panel, "auto", target.el);
 	}
 
 	// Hold focus in the listbox while the old buttons are absent. If the viewer
@@ -96,9 +97,11 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		if (active !== store.get().active) store.set({ active });
 	};
 	const show = (cues: VttCue[], locale: string | null) => {
-		if (!cues.length) pendingFocus = undefined;
+		// A track switch can briefly publish no track between requests. The list
+		// keeps the viewer's position until a replacement binds or focus leaves.
+		if (!cues.length) holdLineFocus();
 		store.set({ cues, locale, isLoading: false, active: lineAt(cues, time) });
-		if (pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
+		if (cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);
 	};
 
 	const load = (player: VideoPlayerController, locale: string) => {

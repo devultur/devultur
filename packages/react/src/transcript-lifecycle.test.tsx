@@ -7,6 +7,11 @@ import { VideoPlayerVideo } from "./parts/video-player";
 
 const track = { src: "/es.vtt", locale: "es", label: "ES" };
 const vtt = (text: string) => `WEBVTT\n\n00:00:00.000 --> 00:00:05.000\n${text}\n`;
+const numberedLines = (count: number) =>
+	"WEBVTT\n\n" +
+	Array.from({ length: count }, (_, index) => `00:00:0${index}.000 --> 00:00:0${index + 1}.000\nLine ${index}`).join(
+		"\n\n",
+	);
 function lesson(player: VideoPlayerController, token: string, captions = [track]) {
 	return (
 		<VideoPlayer src="/lesson.mp4" controller={player} token={token} captions={captions}>
@@ -155,18 +160,15 @@ it.each([
 	leave,
 }) => {
 	const player = createVideoPlayerController();
-	const lines = (n: number) =>
-		"WEBVTT\n\n" +
-		Array.from({ length: n }, (_, i) => `00:00:0${i}.000 --> 00:00:0${i + 1}.000\nLine ${i}`).join("\n\n");
 	let answer = () => {};
 	const pending = new Promise<Response>((resolve) => {
-		answer = () => resolve(new Response(lines(count)));
+		answer = () => resolve(new Response(numberedLines(count)));
 	});
 	vi.stubGlobal(
 		"fetch",
 		vi
 			.fn()
-			.mockResolvedValueOnce(new Response(lines(2)))
+			.mockResolvedValueOnce(new Response(numberedLines(2)))
 			.mockReturnValueOnce(pending),
 	);
 	const page = (src: string) => (
@@ -190,4 +192,44 @@ it.each([
 	const options = screen.getAllByRole("option");
 	expect(document.activeElement).toBe(leave ? next : options[index]);
 	if (!leave) expect(options[index]?.tabIndex).toBe(0);
+});
+
+it.each([true, false])("keeps the focused index through a superseded request (controlled %s)", async (controlled) => {
+	const player = createVideoPlayerController();
+	let finishOld = () => {};
+	const pending = new Promise<Response>((resolve) => {
+		finishOld = () => resolve(new Response(vtt("Obsolete")));
+	});
+	vi.stubGlobal("fetch", async (url: string) => {
+		if (url === "/pending.vtt") return pending;
+		return new Response(numberedLines(url === "/en.vtt" ? 3 : 5));
+	});
+	const page = (src: string, locale = "es") => (
+		<>
+			<VideoPlayer
+				src="/lesson.mp4"
+				controller={player}
+				captions={[{ ...track, src, locale }]}
+				caption={controlled ? locale : undefined}
+				defaultCaption="es"
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={player} />
+		</>
+	);
+	const view = render(page("/first.vtt"));
+	await act(settle);
+	act(() => screen.getAllByRole("option")[4]!.focus());
+	view.rerender(page("/pending.vtt"));
+	await act(settle);
+	expect(screen.queryAllByRole("option")).toHaveLength(0);
+	view.rerender(page("/en.vtt", "en"));
+	await act(settle);
+	await act(finishOld);
+	await act(settle);
+	const options = screen.getAllByRole("option");
+	expect(options).toHaveLength(3);
+	expect(document.activeElement).toBe(options[2]);
+	expect(options.map((line) => line.tabIndex)).toEqual([-1, -1, 0]);
 });
