@@ -3,6 +3,7 @@ import type { Page } from "playwright";
 import type { Fixture } from "../fixtures";
 import { settle, slot } from "../server";
 import { box, type Check, type Context, near, showCaption } from "./context";
+import { seekAtThreeQuarters } from "./seek";
 
 async function wrappers({ page, open, verify }: Context) {
 	const cases: [Fixture, number][] = [
@@ -122,26 +123,10 @@ async function captionIdle({ page, open, verify }: Context) {
 		verify("paused", { paused, shown }, near(paused, shown, 0.5));
 	}
 }
-async function seekTap({ page, open, verify, engine }: Context) {
+async function seekTap(context: Context) {
 	for (const width of [312, 352]) {
-		await open("split", width);
-		const seek = await box(page, "seek");
-		const x = seek.x + 0.75 * seek.width,
-			y = seek.y + seek.height / 2;
-		if (engine === "chromium") await page.touchscreen.tap(x, y);
-		else await page.mouse.click(x, y);
-		await settle(page);
-		const times = await page.evaluate(() => {
-			const video = document.querySelector("video")!;
-			return { duration: video.duration, video: video.currentTime, controller: window.player.getState()!.currentTime };
-		});
-		const expected = times.duration * 0.75;
-		// The slider has a one-second step. Each signal must be within half a step.
-		verify(
-			"seek",
-			{ width, expected, ...times },
-			times.duration > 0 && near(times.video, expected, 0.5) && near(times.controller, expected, 0.5),
-		);
+		await context.open("split", width);
+		await seekAtThreeQuarters(context, "split", width);
 	}
 }
 // A 1x1 PNG has one scanline and no preceding pixel for the filter to subtract.

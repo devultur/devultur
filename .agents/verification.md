@@ -42,7 +42,7 @@ The default engine is Chromium and the default profile is standard. One engine r
 
 The Vite app resolves package imports to source. It binds only to loopback on port 5217. Set `MEDIA_PORT=5271` to change it. Leave other listeners alone. The [generator](../packages/verification/generate.ts) uses ffmpeg with libvpx. To regenerate the three 12-second WebM clips, captions, transcript, storyboard and orange sprite run `pnpm --filter @devultur/verification fixtures`.
 
-In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Its center must match the player center and its visible 64px circle must intercept part of the seek bar before playback. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. A 75% seek must put both the video and the controller within half a slider step of the target.
+In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Its center must match the player center and its visible 64px circle must intercept part of the seek bar before playback. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. It checks the opacity of the play button and its ancestors. Once metadata loads, a positive duration must enable the slider. A 75% seek in the default, nested and split layouts must put both the video and the controller within half a slider step of the target.
 
 ## Explore
 
@@ -93,6 +93,8 @@ pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge
 ```
 
 [fast-check and TanStack Oracles](../packages/verification/oracles/reach.test.ts) exercise seed 42 and a second seed, with 50, 400 or 2,500 layouts per seed. The suite also runs fixed histories, calibration and determinism checks. Use the failing example's replay command to repeat its seed and shrink path. A replay with `--mutation` should fail. Its report describes the direct replay. Only a challenge compares the original and mutant and counts detections. Preserve new reduced cases before fixing the implementation.
+
+For `--path` replays, the runner requires one native execution record matching the property, source file, seed, path and outcome. A stale path that executes zero cases is blocked. A valid replay checks exactly one history even when the path has several shrink steps. The profile budget applies to full campaigns.
 
 The generator uses 1/64px units. The model merges true intervals in the lowest bar's wrapper. Rails, parked drawers and separate siblings stay outside the stack. The driver shuffles registration order independently of geometry and rounds each DOM offset and height before calling the real reach observer. Root height, wrapper offset and local top each contribute at most 0.5px, giving a 1.5 CSS pixel tolerance. Border widths are integral. Generated rows touch, overlap or have a gap of at least 8px, avoiding ambiguous near-contact. A fixed regression registers the top row first and requires 95px of reach. The browser sweep separately checks rounding in real layouts.
 
