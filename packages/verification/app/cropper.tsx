@@ -80,6 +80,7 @@ export function CustomHandles() {
 }
 
 type ReplacementFixture =
+	| "cropRejectOrigin"
 	| "cropStepped"
 	| "cropSaved"
 	| "cropFrozen"
@@ -93,7 +94,8 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 	const pinned = fixture === "cropPinned";
 	const atLimit = fixture !== "cropMinimum";
 	const short = fixture === "cropShort";
-	const smaller = fixture === "cropSaved" || fixture === "cropFrozen";
+	const rejectOrigin = fixture === "cropRejectOrigin";
+	const smaller = fixture === "cropSaved" || fixture === "cropFrozen" || rejectOrigin;
 	const sizes: Partial<Record<ReplacementFixture, [number, number, number]>> = {
 		cropHalfPixel: [1200, 900, 1080],
 		cropRounded: [1000, 600, 856],
@@ -132,12 +134,17 @@ export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture })
 				outputFormat="png"
 				onCropChange={(crop, details) => {
 					if (atLimit && replaced && details.reason === "image-load") details.cancel();
+					if (rejectOrigin && replaced && crop.x + crop.width > 880) {
+						details.cancel();
+						events.push(`rejected-origin:${crop.x}`);
+					}
 					events.push(`${details.canceled ? "cancelled" : "proposal"}:${crop.width}`);
 				}}
 				onCropCommit={(crop) => {
 					if (!replaced && smaller && !window.savedCrop)
 						window.savedCrop = fixture === "cropFrozen" ? Object.freeze(crop) : crop;
 					events.push(`commit:${crop.width}`);
+					if (rejectOrigin && replaced) events.push(`accepted-x:${crop.x}`);
 				}}
 				onReject={(reason) => events.push(reason)}
 				onCrop={(file) => {

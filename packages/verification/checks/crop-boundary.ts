@@ -27,14 +27,15 @@ async function snapshot(page: Context["page"]) {
 	}));
 }
 
-export function boundaryRelease(fixture: Fixture) {
+export function boundaryRelease(fixture: Fixture | "cropRejectOrigin") {
 	return async ({ page, open, verify }: Context) => {
 		await open(fixture, 1100);
 		await replaceAtNativeScale(page);
 		const imageWidth = await page.locator("img").evaluate((node) => node.getBoundingClientRect().width);
 		verify("native scale", { imageWidth }, imageWidth === 880);
 		const selection = page.getByRole("slider", { name: "Crop" });
-		for (const finish of ["return", "edge"]) {
+		const rejectOrigin = fixture === "cropRejectOrigin";
+		for (const finish of rejectOrigin ? ["return"] : ["return", "edge"]) {
 			const box = await selection.boundingBox();
 			if (!box) throw Error("Missing selection");
 			const x = Math.round(box.x + box.width / 2);
@@ -55,6 +56,21 @@ export function boundaryRelease(fixture: Fixture) {
 			await page.mouse.up();
 			await settle(page);
 			const result = await snapshot(page);
+			if (rejectOrigin) {
+				const decisions = await page.evaluate(() =>
+					window.cropEvents.filter((event) => event.startsWith("rejected-origin:") || event.startsWith("accepted-x:")),
+				);
+				verify(
+					"rejected restoration",
+					{ result, decisions },
+					decisions.join() === "rejected-origin:100,accepted-x:80" &&
+						result.crop?.x === 80 &&
+						result.disabled === false &&
+						result.commits.length === 2 &&
+						result.files === 0,
+				);
+				continue;
+			}
 			if (finish === "return") {
 				verify(
 					"boundary return",

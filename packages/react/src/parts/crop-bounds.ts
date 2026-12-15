@@ -213,12 +213,16 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				atStart(pointer.current, last, state) &&
 				atMoveLimit(origin, crop, natural, options)
 			) {
-				if (!propose(origin, { ...details, event: last })) return;
-				// setCrop would clamp the original rectangle a second time. Only
-				// restore the same uncontrolled preview if the owner left it intact.
-				if (!options.crop && handle.instance.get().crop === crop && handle.instance.get().natural === natural)
-					handle.instance.part("root").store.set({ crop: origin });
-				return;
+				const restore = propose(origin, { ...details, event: last });
+				const current = handle.instance.get();
+				if (current.crop !== crop || current.natural !== natural) return;
+				// Rejecting the restoration keeps the last accepted preview as the
+				// commit. Only an accepted restoration ends the drag without one.
+				if (restore) {
+					// setCrop would clamp the original rectangle a second time.
+					if (!options.crop) handle.instance.part("root").store.set({ crop: origin });
+					return;
+				}
 			}
 			// The SDK skips change for equal rectangles across two photos, then
 			// commits the old rectangle. Offer this photo its own cancellation.

@@ -210,7 +210,14 @@ it.each([
 	{ path: "approach from inside", offsets: [-45, -20], accepted: true },
 	{ path: "return through boundary", offsets: [-45, -20, -8, 0], accepted: false },
 	{ path: "return after touching boundary", offsets: [-20, 0], accepted: false },
-])("distinguishes a boundary release from a return ($path)", async ({ offsets, accepted }) => {
+	{ path: "reject outside", offsets: [-45, -20, -8, 0], accepted: true, rejectOutside: true },
+	{ path: "reject and replace", offsets: [-45, -20, -8, 0], accepted: true, rejectOutside: true, alternative: 40 },
+])("distinguishes a boundary release from a return ($path)", async ({
+	offsets,
+	accepted,
+	rejectOutside,
+	alternative,
+}) => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(880);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 	const controller = createImageCropperController();
@@ -221,20 +228,29 @@ it.each([
 	await load(1000, 600);
 	const original = Object.freeze(controller.getCrop()!);
 	onCropCommit.mockClear();
+	const rejected: number[] = [];
 	view.rerender(
 		<ImageCropper
 			{...props}
 			src="/next.png"
-			onCropChange={(_, details) => {
+			onCropChange={(crop, details) => {
 				if (details.reason === "image-load") details.cancel();
+				if (rejectOutside && crop.x + crop.width > 880) {
+					rejected.push(crop.x);
+					details.cancel();
+					if (alternative !== undefined) controller.setCrop({ ...crop, x: alternative });
+				}
 			}}
 		/>,
 	);
 	await load(880, 600);
 	await drag("Crop", offsets, "mouse", true);
 	expect(original.x).toBe(100);
-	expect(controller.getCrop()).toEqual({ ...original, x: accepted ? 80 : 100 });
+	expect(rejected).toEqual(rejectOutside ? [100] : []);
+	const expected = { ...original, x: alternative ?? (accepted ? 80 : 100) };
+	expect(controller.getCrop()).toEqual(expected);
 	expect(onCropCommit).toHaveBeenCalledTimes(accepted ? 1 : 0);
+	if (accepted) expect(onCropCommit.mock.calls[0]?.[0]).toEqual(expected);
 	const button = screen.getByRole("button");
 	expect(button).toHaveProperty("disabled", !accepted);
 	fireEvent.click(button);
