@@ -105,7 +105,8 @@ with the exported region. `cropRejectOnce` counts restoration requests. `cropCan
 checks that Escape and pointer cancellation do not repeat the viewport's commit.
 `cropControlledRelease` releases before React renders the final proposal and compares the committed
 region with the exported PNG. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
-controller edit does not save that edit a second time.
+controller edit does not save that edit a second time. `cropReleaseSource` compares a synthetic release
+with browser mouse input after the same keyboard edit.
 The movement checks also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.

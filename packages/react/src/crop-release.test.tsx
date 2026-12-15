@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { sourceOf } from "@ui-sdk/core";
 import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, expect, it, vi } from "vitest";
@@ -25,14 +26,14 @@ const pointer = {
 	clientY: 100,
 };
 
-async function move(clientY: number) {
-	fireEvent.pointerMove(document, { ...pointer, clientY });
+async function move(clientY: number, pointerType = "mouse") {
+	fireEvent.pointerMove(document, { ...pointer, clientY, pointerType });
 	await act(async () => {
 		await new Promise(requestAnimationFrame);
 	});
 }
 
-async function start(controlled: boolean) {
+async function start(controlled: boolean, pointerType = "mouse") {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 	const controller = createImageCropperController();
@@ -56,8 +57,8 @@ async function start(controlled: boolean) {
 	fireEvent.load(image);
 	await act(settle);
 	const top = screen.getByRole("slider", { name: "Top edge" });
-	fireEvent.pointerDown(top, pointer);
-	await move(82);
+	fireEvent.pointerDown(top, { ...pointer, pointerType });
+	await move(82, pointerType);
 	fireEvent.keyDown(top, { key: "ArrowUp" });
 	await act(settle);
 	expect(controller.getCrop()).toMatchObject({ y: 41, height: 499 });
@@ -86,6 +87,18 @@ it.each(
 	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
 	await act(settle);
 	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(final), expect.anything());
+});
+
+it.each(["mouse", "touch", "pen"])("uses the SDK source for a synthetic %s release", async (pointerType) => {
+	const { commits } = await start(false, pointerType);
+	const last = { ...pointer, pointerType, clientY: 70 };
+	const up = createEvent.pointerUp(document, { ...last, buttons: 0 });
+	fireEvent.pointerMove(document, last);
+	fireEvent(document, up);
+	await act(settle);
+	expect(sourceOf(up)).toBe("programmatic");
+	expect(commits).toHaveBeenCalledOnce();
+	expect(commits.mock.calls[0]![1]).toMatchObject({ event: up, reason: "drag", source: sourceOf(up) });
 });
 
 it.each(["+", "r", "setCrop"])("does not commit %s again when the pointer is released", async (action) => {

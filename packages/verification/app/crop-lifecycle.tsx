@@ -105,6 +105,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					if (!window.savedCrop || (editOnPress && details.reason === "imperative"))
 						window.savedCrop = replacement ? crop : Object.freeze(crop);
 					events.push(release ? `${details.reason}:${crop.y}:${crop.height}` : `commit:${crop.x}`);
+					if (fixture === "cropRelease" && details.reason === "drag") events.push(`source:${details.source}`);
 				}}
 				onCrop={(file) => {
 					files.push(file);

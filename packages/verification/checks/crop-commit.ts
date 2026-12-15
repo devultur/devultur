@@ -180,7 +180,49 @@ async function latestEdit(context: Context) {
 	}
 }
 
+async function releaseSource(context: Context) {
+	const { page, open, verify } = context;
+	const top = await pressToResize(context, false);
+	await top.dispatchEvent("pointermove", { ...down, clientY: 70 });
+	await top.dispatchEvent("pointerup", { ...down, clientY: 70, buttons: 0 });
+	await settle(page);
+	const synthetic = await snapshot(page);
+	verify("synthetic release", synthetic, synthetic.events.slice(-2).join() === "drag:30:510,source:programmatic");
+
+	// The SDK can classify browser automation as virtual input. Compare
+	// against a drag committed by the SDK itself in the same engine.
+	async function drag(withKey: boolean) {
+		await open("cropRelease", 1100);
+		await nativeScale(page, 1000);
+		const box = await top.boundingBox();
+		if (!box) throw Error("Missing top handle");
+		const x = box.x + box.width / 2;
+		const y = box.y + box.height / 2;
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x, y - 18);
+		await settle(page);
+		if (withKey) await top.press("ArrowUp");
+		await settle(page);
+		await page.mouse.move(x, y - 30);
+		await page.mouse.up();
+		await settle(page);
+		return snapshot(page);
+	}
+	const original = await drag(false);
+	const interrupted = await drag(true);
+	const source = original.events.at(-1);
+	verify(
+		"mouse release",
+		{ original, interrupted },
+		(source === "source:mouse" || source === "source:virtual") &&
+			original.events.at(-2) === "drag:30:510" &&
+			interrupted.events.slice(-3).join() === `step-key:41:499,drag:30:510,${source}`,
+	);
+}
+
 export const commitChecks = {
+	cropReleaseSource: { run: releaseSource },
 	cropControlledRelease: { run: controlledRelease },
 	cropLatestEdit: { run: latestEdit },
 	cropInterleavedKey: { run: interleavedResize },

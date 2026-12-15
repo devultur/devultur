@@ -1,4 +1,5 @@
 import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { sourceOf } from "@ui-sdk/core";
 import {
 	type ImageCrop,
 	type ImageCropperCropCommitDetails,
@@ -232,7 +233,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 					const current = handle.instance.get();
 					const released = options.crop ? preview : current.crop;
 					if (current.natural !== natural || !released || sameCrop(crop, released)) return;
-					const source = event.pointerType === "touch" || event.pointerType === "pen" ? event.pointerType : "mouse";
+					const source = sourceOf(event);
 					commit(released, { reason: "drag", event, source });
 				},
 			};
