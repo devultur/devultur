@@ -2,13 +2,14 @@
 // (`<AttachmentCard labels={attachmentLabels} />`), previews (`<PdfPreviewProvider labels={previewLabels}>`), the
 // library's (`<MediaLibrary labels={mediaLibraryLabels} />`), the media picker's
 // (`<MediaPicker labels={mediaPickerLabels} />`), the video player's (`<VideoPlayer labels={videoPlayerLabels} />`),
-// the transcript's (`<Transcript labels={transcriptLabels} />`) and the upload zone's
-// (`<UploadZone labels={uploadZoneLabels} />`).
+// the transcript's (`<Transcript labels={transcriptLabels} />`), the upload zone's
+// (`<UploadZone labels={uploadZoneLabels} />`) and the crop controls' (imageCropperLabels and cropUploadLabels).
 // Informal «tú»; `@devultur/convex/locales/es-formal` has «usted».
-import type { VideoPlayerLabels } from "@devultur/react";
+import type { ImageCropperLabels, VideoPlayerLabels } from "@devultur/react";
 import type { TranscriptLabels } from "@devultur/react/transcript";
 import type { UploadZoneLabels } from "@devultur/react/upload-zone";
 import { type AttachmentKind, type AttachmentLabels, formatDuration, formatFileSize } from "../attachment-labels";
+import type { CropUploadLabels } from "../crop-upload";
 import type { DevulturErrorLabels } from "../error-labels";
 import { describeDevulturError, formatBytes, formatDate, labelText } from "../error-labels";
 import type { MediaLibraryLabels } from "../media-library-labels";
@@ -227,6 +228,41 @@ export const videoPlayerLabels: VideoPlayerLabels = {
 };
 
 export const transcriptLabels: TranscriptLabels = { transcript: "Transcripción" };
+
+export const imageCropperLabels: ImageCropperLabels = {
+	image: "Imagen para recortar",
+	selection: "Recorte",
+	selectionRole: "área de recorte",
+	handleRole: "control de tamaño",
+	handles: {
+		nw: "Esquina superior izquierda",
+		n: "Borde superior",
+		ne: "Esquina superior derecha",
+		e: "Borde derecho",
+		se: "Esquina inferior derecha",
+		s: "Borde inferior",
+		sw: "Esquina inferior izquierda",
+		w: "Borde izquierdo",
+	},
+	zoom: "Zoom",
+	confirm: "Recortar imagen",
+	processing: "Procesando…",
+	describeCrop: ({ width, height, x, y }, part) => {
+		const size = `${width} por ${height} píxeles`;
+		return part === "selection" ? `${size}, en ${x}, ${y}` : size;
+	},
+};
+
+export const cropUploadLabels: CropUploadLabels = {
+	image: imageCropperLabels.image,
+	selection: imageCropperLabels.selection,
+	selectionRole: imageCropperLabels.selectionRole,
+	describeCrop: imageCropperLabels.describeCrop,
+	zoom: imageCropperLabels.zoom,
+	processing: imageCropperLabels.processing,
+	confirm: "Recortar y subir",
+	cancel: "Cancelar",
+};
 
 export const uploadZoneLabels: UploadZoneLabels = {
 	zone: "Subida de archivos",

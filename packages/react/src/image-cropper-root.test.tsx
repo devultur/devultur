@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { StrictMode } from "react";
+import { renderToString } from "react-dom/server";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cropImage } from "@ui-sdk/core/image";
+import { settle } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ImageCropper, type ImageCropperProps } from "./index";
+import {
+	ImageCropperConfirm,
+	ImageCropperImage,
+	ImageCropperViewport,
+	ImageCropper as PartsRoot,
+} from "./parts/image-cropper";
+
+vi.mock("@ui-sdk/core/image", () => ({ cropImage: vi.fn() }));
+const src = "https://images.example/cover.png";
+const baked = new File(["crop"], "crop.png", { type: "image/png" });
+
+beforeEach(() => {
+	vi.mocked(cropImage).mockResolvedValue(baked);
+});
+afterEach(() => {
+	cleanup();
+	vi.mocked(cropImage).mockReset();
+});
+
+async function load() {
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+}
+async function confirm(name = "Crop image") {
+	fireEvent.click(screen.getByRole("button", { name }));
+	await act(settle);
+}
+
+it("exports one cropper and server-renders its childless box and frame layouts", () => {
+	expect(ImageCropper).toBe(PartsRoot);
+	const box = renderToString(<ImageCropper src={src} />);
+	expect(box.match(/data-slot="image-cropper-handle"/g)).toHaveLength(8);
+	expect(box).toContain('data-slot="image-cropper-grid"');
+	expect(box).toContain('data-slot="image-cropper-confirm"');
+	expect(box).not.toContain('data-slot="image-cropper-zoom"');
+	const frame = renderToString(<ImageCropper src={src} mode="frame" maxZoom={3} />);
+	expect(frame).toContain('data-slot="image-cropper-zoom"');
+	expect(frame).not.toContain('data-slot="image-cropper-handle"');
+});
+
+it("shows a CORS image and bakes the default box using the root settings", async () => {
+	const onCrop = vi.fn();
+	const props: ImageCropperProps = { src, aspectRatio: 1, outputFormat: "png", quality: 0.61, maxWidth: 144, onCrop };
+	render(
+		<StrictMode>
+			<ImageCropper {...props} />
+		</StrictMode>,
+	);
+	expect(screen.getByRole("img").getAttribute("crossorigin")).toBe("anonymous");
+	expect(screen.getByRole("button")).toHaveProperty("disabled", true);
+	await load();
+	expect(screen.getAllByRole("slider")).toHaveLength(9);
+	await confirm();
+	expect(cropImage).toHaveBeenCalledWith(
+		src,
+		expect.objectContaining({ width: 480, height: 480 }),
+		expect.objectContaining({ type: "image/png", width: 144, height: 144, quality: 0.61 }),
+	);
+	expect(onCrop).toHaveBeenCalledWith(baked);
+});
+
+it("uses a frame, localized labels and the busy state until onCrop settles", async () => {
+	let finish = () => {};
+	const onCrop = vi.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	render(
+		<ImageCropper
+			src={src}
+			aspectRatio={1}
+			mode="frame"
+			maxZoom={3}
+			onCrop={onCrop}
+			labels={{ image: "Foto", selection: "Recorte", zoom: "Acercar", confirm: "Guardar", processing: "Guardando…" }}
+		/>,
+	);
+	await load();
+	expect(screen.getByRole("img", { name: "Foto" })).toBeTruthy();
+	expect(screen.getByRole("slider", { name: "Acercar" })).toHaveProperty("max", "3");
+	expect(screen.getByRole("slider", { name: "Recorte" })).toBeTruthy();
+	await confirm("Guardar");
+	const busy = screen.getByRole("button", { name: "Guardando…" });
+	expect(busy.getAttribute("aria-busy")).toBe("true");
+	fireEvent.click(busy);
+	expect(onCrop).toHaveBeenCalledTimes(1);
+	await act(finish);
+	await act(settle);
+	expect(screen.getByRole("button", { name: "Guardar" }).hasAttribute("aria-busy")).toBe(false);
+});
+
+it("lets a custom confirm override only the options it supplies", async () => {
+	const rootCrop = vi.fn();
+	const ownCrop = vi.fn();
+	render(
+		<ImageCropper src={src} onCrop={rootCrop} outputFormat="jpeg" maxWidth={256} quality={0.9}>
+			<ImageCropperViewport>
+				<ImageCropperImage alt="Cover" />
+			</ImageCropperViewport>
+			<ImageCropperConfirm onCrop={ownCrop} quality={0} outputFormat="png">
+				Save
+			</ImageCropperConfirm>
+		</ImageCropper>,
+	);
+	await load();
+	expect(screen.getAllByRole("button")).toHaveLength(1);
+	await confirm("Save");
+	expect(cropImage).toHaveBeenCalledWith(
+		src,
+		expect.anything(),
+		expect.objectContaining({ type: "image/png", quality: 0, width: 256 }),
+	);
+	expect(ownCrop).toHaveBeenCalledWith(baked);
+	expect(rootCrop).not.toHaveBeenCalled();
+});
+
+it("routes rejections and failures to the root with no successful crop", async () => {
+	const onCrop = vi.fn(),
+		onReject = vi.fn(),
+		onError = vi.fn();
+	const props = { src, onCrop, onReject, onError };
+	const view = render(<ImageCropper {...props} minWidth={1000} />);
+	await load();
+	await confirm();
+	expect(onReject).toHaveBeenCalledWith("too_small");
+	expect(cropImage).not.toHaveBeenCalled();
+	view.rerender(<ImageCropper {...props} />);
+	const failure = Error("Could not encode");
+	vi.mocked(cropImage).mockRejectedValueOnce(failure);
+	await confirm();
+	expect(onError).toHaveBeenCalledWith(failure);
+	expect(onCrop).not.toHaveBeenCalled();
+});

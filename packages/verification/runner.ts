@@ -1,6 +1,7 @@
 import type { Browser } from "playwright";
 import { captionChecks } from "./checks/captions";
 import type { Check } from "./checks/context";
+import { cropperChecks } from "./checks/cropper";
 import { focusChecks } from "./checks/focus";
 import { frameFullscreen, frameKeys, frameMetrics, frameSession } from "./checks/frame";
 import { integrations } from "./checks/integration";
@@ -45,6 +46,7 @@ export const checks: Record<string, Check> = {
 	stepBox: { run: (context) => stepOrder(context, "stepBox") },
 	stepFrame: { run: (context) => stepOrder(context, "stepFrame") },
 	uploads: { run: uploads },
+	...cropperChecks,
 	...captionChecks,
 	...reachChecks,
 	...soundChecks,

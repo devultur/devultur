@@ -67,6 +67,8 @@ export const mediaPickerLabels: MediaPickerLabels = {
 export const videoPlayerLabels: VideoPlayerLabels = es.videoPlayerLabels;
 
 export const transcriptLabels: TranscriptLabels = es.transcriptLabels;
+export const imageCropperLabels = es.imageCropperLabels;
+export const cropUploadLabels = es.cropUploadLabels;
 
 export const uploadZoneLabels: UploadZoneLabels = {
 	...es.uploadZoneLabels,

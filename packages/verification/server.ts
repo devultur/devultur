@@ -79,6 +79,11 @@ export async function serve(mutation?: Mutation) {
 			plugin,
 			{
 				name: "synthetic-media",
+				enforce: "pre",
+				resolveId(id, importer) {
+					if (id === "./use-media-upload" && importer === source("convex/src/crop-upload.tsx"))
+						return source("verification/app/crop-upload-hook.ts");
+				},
 				configureServer(server) {
 					server.middlewares.use((request, response, next) => {
 						if (request.method === "PUT" && request.url?.startsWith("/test-upload/")) {
@@ -100,6 +105,7 @@ export async function serve(mutation?: Mutation) {
 				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
 				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react\/transcript$/, replacement: source("react/src/parts/transcript.tsx") },
+				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
 				{ find: /^@devultur\/react\/agent$/, replacement: source("react/src/agent.ts") },
 				{ find: /^@devultur\/primitives\/styles.css$/, replacement: source("primitives/src/styles.css") },
@@ -137,8 +143,13 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
-	if (fixture === "stepBox" || fixture === "stepFrame") {
-		await page.getByRole("button", { name: "Encode", disabled: false }).waitFor();
+	if (fixture === "cropUpload") {
+		await page.getByRole("button", { name: "Pick photo" }).waitFor();
+		return;
+	}
+	if (fixture.startsWith("crop")) {
+		await page.locator('[data-slot="image-cropper-confirm"]:enabled').waitFor();
+		await settle(page);
 		return;
 	}
 	if (fixture === "uploads") {

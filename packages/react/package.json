@@ -69,8 +69,7 @@
 		"@devultur/core": "workspace:*",
 		"@devultur/primitives": "workspace:*",
 		"@ui-sdk/core": "0.1.0-beta.25",
-		"@ui-sdk/react": "0.1.0-beta.25",
-		"react-easy-crop": "^5.0.0"
+		"@ui-sdk/react": "0.1.0-beta.25"
 	},
 	"peerDependencies": {
 		"react": ">=19.0.0",
