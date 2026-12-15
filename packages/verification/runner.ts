@@ -33,6 +33,9 @@ async function execute(browser: Browser, job: Job): Promise<Result> {
 		page.setDefaultTimeout(7000);
 
 		page.on("pageerror", (error) => errors.push(message(error)));
+		page.on("console", (entry) => {
+			if (entry.type() === "warning" && entry.text().includes("[ui-sdk]")) errors.push(entry.text());
+		});
 		const verify = (name: string, details: unknown, isValid: boolean) => {
 			values.push({ name, details });
 			if (!isValid) throw new Assertion(name);

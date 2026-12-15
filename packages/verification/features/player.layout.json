@@ -4,6 +4,7 @@
 		"packages/react/src/parts/video-player.tsx",
 		"packages/react/src/parts/video-player-icons.tsx",
 		"packages/react/src/index.ts",
+		"packages/react/src/parts/video-player-menus.tsx",
 		"packages/primitives/src/styles.css"
 	],
 	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic"],

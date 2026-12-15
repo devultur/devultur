@@ -5,6 +5,7 @@
 		"packages/primitives/src/video-player/caption*.ts",
 		"packages/primitives/src/video-player/storyboard*.ts",
 		"packages/primitives/src/vtt-parser.ts",
+		"packages/react/src/parts/video-player-menus.tsx",
 		"packages/primitives/src/styles.css"
 	],
 	"fixtures": [

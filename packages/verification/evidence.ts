@@ -46,11 +46,24 @@ export function markdown(report: Report) {
 		| { seeds: number[]; runsPerSeed: number }
 		| undefined;
 	if (oracle) lines.push(`- Reach oracle seeds ${oracle.seeds.join(", ")}, ${oracle.runsPerSeed} cases per seed.`);
-	const gaps = new Set(
-		results
-			.filter((result) => result.status !== "pass")
-			.map((result) => `${result.engine} ${result.mutation ?? result.check} (${result.status}) — ${result.reason}`),
-	);
+	const gaps = new Set<string>();
+	const grouped = new Map<string, string[]>();
+	for (const result of results) {
+		if (result.status === "pass") continue;
+		const reason = `${result.engine} ${result.status} — ${result.reason ?? "expectation not met"}`;
+		const names = grouped.get(reason) ?? [];
+		names.push(result.mutation ?? result.check);
+		grouped.set(reason, names);
+	}
+	for (const [reason, names] of grouped) gaps.add(`${reason} (${names.join(", ")}).`);
+	const sweeps = originals.filter((result) => result.check === "sweep" && result.status === "pass");
+	if (sweeps.length) {
+		const samples = sweeps.flatMap((result) => result.values as { details: { count: number } }[]);
+		const count = samples.reduce((total, sample) => total + sample.details.count, 0);
+		lines.push(
+			`- Fractional reach sweep passed at all ${count} measured combinations across ${sweeps.length} engines.`,
+		);
+	}
 	if (
 		report.profile &&
 		originals.some((result) => result.feature === "player.reach" && result.engine !== "vitest") &&

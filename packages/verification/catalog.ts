@@ -76,6 +76,8 @@ export function audit() {
 				}
 		}
 	}
+	for (const fixture of Object.keys(fixtures))
+		if (!features.some((feature) => feature.fixtures.includes(fixture))) errors.push(`Unmapped fixture ${fixture}`);
 	for (const check of available) if (!reachable.has(check)) errors.push(`Unreachable check ${check}`);
 	for (const file of [
 		"wide.webm",
@@ -93,6 +95,7 @@ export function audit() {
 	return {
 		status: errors.length ? "fail" : "pass",
 		features: features.length,
+		fixtures: Object.keys(fixtures).length,
 		checks: available.size,
 		mutations: mutations.size,
 		errors,
