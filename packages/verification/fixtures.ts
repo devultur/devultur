@@ -23,8 +23,10 @@ export const soundFixtures = {
 
 export const fixtures = {
 	seekPortal: "Only the seek control is in a separate document.",
-	stepBox: "Move and flip a controlled box.",
-	stepFrame: "Move and flip a controlled frame.",
+	cropBox: "Move a box by keyboard and encode a picked file while the app holds confirmation.",
+	cropFrame: "Zoom a fixed circle and inspect the pixels of the exported PNG.",
+	cropUpload: "Cancel a photo, pick it again and inspect the file passed to the simulated Convex upload hook.",
+	cropReject: "Reject a local URL narrower than the requested crop.",
 	linkedTracks: "Transcript linked to a player with replaceable tracks and synthetic credentials.",
 	keyedTracks: "Use each cue's start time as the React key when switching between five-line tracks.",
 	sharedTracks: "Two caption locales share the same WebVTT URL and rendered lines.",

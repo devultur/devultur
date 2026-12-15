@@ -30,6 +30,7 @@ pnpm --silent verify:media plan --file packages/primitives/src/video-player/cont
 pnpm --silent verify:media audit
 pnpm --silent verify:media run player.layout player.focus --engine chromium,firefox
 pnpm --silent verify:media challenge player.reach
+pnpm --silent verify:media challenge image.cropper --engine chromium,firefox,webkit
 pnpm --silent verify:media challenge transcript.panel upload.zone --engine chromium,firefox,webkit
 pnpm --silent verify:media run --profile deep --engine chromium,firefox,webkit --challenge
 pnpm --silent verify:media evidence --run "$run" --markdown
@@ -46,6 +47,11 @@ The Vite app resolves package imports to source. It binds only to loopback on po
 In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Both before and after metadata loads, its center must match the player center and its visible 64px circle must intercept part of the seek bar. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. It checks the opacity of the play button and its ancestors. Once metadata loads, a positive duration must enable the slider. A 75% seek in the default, nested and split layouts must put both the video and the controller within half a slider step of the target.
 
 ## Explore
+
+The `cropBox` and `cropFrame` fixtures move or zoom a two-color synthetic photo. The checks decode each output
+and compare its dimensions, colors and corner alpha. The box holds the callback open across a second press.
+`cropReject` checks an undersized local URL. `cropUpload` cancels and reselects the same file in Spanish,
+then checks what reaches the simulated Convex upload hook. The hook retains the file in memory.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
 

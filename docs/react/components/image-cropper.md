@@ -1,0 +1,89 @@
+# ImageCropper
+
+Give the cropper a picked file, a Blob or a URL. Confirming produces a new file and leaves the original alone.
+Import the styles once in your global stylesheet.
+
+```css
+@import "@devultur/react/styles.css";
+```
+
+```tsx
+import { ImageCropper } from "@devultur/react";
+
+export function Cover({ file, save }: { file: File; save: (cover: File) => Promise<void> }) {
+  return (
+    <ImageCropper
+      src={file}
+      aspectRatio={16 / 9}
+      minWidth={640}
+      maxWidth={1280}
+      onCrop={save}
+      onReject={() => window.alert("Choose a larger photo.")}
+      onError={(error) => window.alert(error.message)}
+    />
+  );
+}
+```
+
+The default box has a movable selection, grid, eight resize handles and a confirm button. In `mode="frame"`,
+pan the image under a fixed selection and adjust the zoom slider. For an avatar, set `aspectRatio={1}`,
+`shape="circle"` and `outputFormat="png"` to keep the corners transparent. A remote URL must allow anonymous
+CORS access. The default layout sets `crossOrigin="anonymous"` on the image.
+
+`minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
+`onReject("too_small")`. `maxWidth` caps the output width at 2048 by default. The default encoder requests WebP
+at quality 0.82. Check the returned file's type because a browser can fall back to PNG.
+
+The button stays busy until encoding and any promise returned by `onCrop` settle. `onError` handles encoding
+errors and a thrown or rejected callback. Replacing the image or removing the button before encoding finishes
+discards the pending result. Once your callback has the file, your app owns its upload.
+
+## CropUpload with Convex
+
+Inside your `DevulturProvider`, use `CropUpload` from `@devultur/convex/react` to pick, crop and upload.
+Import `@devultur/convex/styles.css` once, which includes the React styles. Supply a trigger through the
+children function. The built-in controls offer zoom up to 3×, confirmation and cancellation.
+
+```tsx
+import { CropUpload } from "@devultur/convex/react";
+import { cropUploadLabels } from "@devultur/convex/locales/es";
+
+export function Avatar() {
+  return (
+    <CropUpload
+      aspectRatio={1}
+      maxWidth={512}
+      quality={0.9}
+      labels={cropUploadLabels}
+      onError={(error) => window.alert(error.message)}
+      onComplete={(media) => console.log(media.id)}
+    >
+      {({ pickFile, pendingFile, state }) => (
+        <>
+          <button type="button" disabled={!!pendingFile || state.phase === "uploading"} onClick={pickFile}>
+            Elegir foto
+          </button>
+          {state.phase === "failed" && <p role="alert">{state.message}</p>}
+        </>
+      )}
+    </CropUpload>
+  );
+}
+```
+
+Use `onReject` for a small selection and `onError` for a crop failure. Upload errors appear in
+`state.phase === "failed"`. Both `@devultur/convex/locales/es` and `@devultur/convex/locales/es-formal`
+export `cropUploadLabels` and `imageCropperLabels`. Pass the latter to `ImageCropper` to localize its default
+controls and spoken crop dimensions.
+
+## Migration
+
+- Replace `file` with `src` on `ImageCropper`. To keep the previous fixed frame use `mode="frame" maxZoom={3}`.
+- Rename `minSourceWidth` to `minWidth` on both components. It constrains resizing and zoom as well as confirmation.
+- Rename `cropperClassName` to `className` on `CropUpload`. On both components this class covers the cropper
+  and its controls. Set `--dvltr-crop-max-height` to limit the viewport height.
+- Custom children replace the entire layout. Replace `ImageCropperRenderProps` with
+  [the parts](../../guides/image-cropper-parts.md). Use `ImageCropperZoom` or the cropper controller's
+  `setZoom`, and `ImageCropperConfirm` or its controller's `confirm`. The confirm's children function reads
+  `pending` in place of `isBaking`. The root's children function receives the cropper state.
+- Set encoding options and callbacks once on the root. Each confirm can override individual defaults.

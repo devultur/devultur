@@ -7,15 +7,23 @@
 
 import * as React from "react";
 import {
+	defaultImageCropperLabels,
 	type ImageCropperConfirmOptions,
 	type ImageCropperConfirmState,
+	type ImageCropperLabels,
 	imageCropperConfirm,
 } from "@devultur/primitives";
 import {
 	type ImageCropper as CropperRoot,
 	createImageCropperController,
 	type ImageCropperController,
+	ImageCropperGrid,
+	ImageCropperHandle,
+	ImageCropperImage,
+	ImageCropperSelection,
 	type ImageCropperState,
+	ImageCropperViewport,
+	ImageCropperZoom,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { sameCrop, useControlledCommits } from "./controlled-crop";
@@ -23,15 +31,23 @@ import { useCropPrimitive } from "./crop-steps";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
-type ImageCropperProps = Omit<CropperRootProps, "src"> & {
-	/**
-	 * The image to crop: the file someone picked, or a URL, like the photo someone has now. The root shows it, and the
-	 * confirm bakes what it shows. A URL is read as an `<img>`, so its server has to allow it (CORS); load the shown
-	 * one the same way, with `<ImageCropperImage crossOrigin="anonymous">`, or Chromium may bake from a copy it cached
-	 * without CORS.
-	 */
-	src?: string | Blob | null;
-};
+type ConfirmDefaults = Pick<
+	ImageCropperConfirmOptions,
+	"outputFormat" | "maxWidth" | "quality" | "onCrop" | "onReject" | "onError"
+>;
+
+type ImageCropperProps = Omit<CropperRootProps, "src" | keyof ConfirmDefaults> &
+	ConfirmDefaults & {
+		/**
+		 * The image to crop: the file someone picked, or a URL, like the photo someone has now. The root shows it, and the
+		 * confirm bakes what it shows. A URL is read as an `<img>`, so its server has to allow it (CORS); load the shown
+		 * one the same way, with `<ImageCropperImage crossOrigin="anonymous">`, or Chromium may bake from a copy it cached
+		 * without CORS.
+		 */
+		src?: string | Blob | null;
+		/** Text of the built-in layout. Custom children replace that layout. */
+		labels?: Partial<ImageCropperLabels>;
+	};
 
 type Cropping = {
 	source: Blob | string | null;
@@ -41,6 +57,7 @@ type Cropping = {
 	isDisabled: boolean;
 	minWidth: number | undefined;
 	shape: ImageCropperConfirmOptions["shape"];
+	defaults: ConfirmDefaults;
 };
 
 const CroppingContext = React.createContext<Cropping | null>(null);
@@ -59,17 +76,50 @@ function useShownImage(src: string | Blob | null | undefined): { source: Blob | 
 		return () => URL.revokeObjectURL(url);
 	}, [src]);
 	if (typeof src === "string") return { source: src, url: src };
-	return shownFile;
+	return shownFile?.source === src ? shownFile : null;
 }
 
 // Booleans, not the cropper's state: a part reading `crop` would render on every step of a drag.
 function CroppingScope({ children, ...cropping }: Cropping & { children: React.ReactNode }) {
-	const { source, getCrop, isReady, isDisabled, minWidth, shape } = cropping;
+	const { source, getCrop, isReady, isDisabled, minWidth, shape, defaults } = cropping;
 	const value = React.useMemo(
-		() => ({ source, getCrop, isReady, isDisabled, minWidth, shape }),
-		[source, getCrop, isReady, isDisabled, minWidth, shape],
+		() => ({ source, getCrop, isReady, isDisabled, minWidth, shape, defaults }),
+		[source, getCrop, isReady, isDisabled, minWidth, shape, defaults],
 	);
 	return <CroppingContext.Provider value={value}>{children}</CroppingContext.Provider>;
+}
+
+const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+
+function defaultLayout(state: ImageCropperState, labels: ImageCropperLabels) {
+	const crop = labels.describeCrop ? state.crop : null;
+	const size = crop ? labels.describeCrop?.(crop, "handle") : undefined;
+	return (
+		<>
+			<ImageCropperViewport>
+				<ImageCropperImage alt={labels.image} crossOrigin="anonymous" />
+				<ImageCropperSelection
+					aria-label={labels.selection}
+					aria-roledescription={labels.selectionRole}
+					aria-valuetext={crop ? labels.describeCrop?.(crop, "selection") : undefined}
+				>
+					<ImageCropperGrid />
+				</ImageCropperSelection>
+				{state.mode === "box" &&
+					handles.map((position) => (
+						<ImageCropperHandle
+							key={position}
+							position={position}
+							aria-label={labels.handles[position]}
+							aria-roledescription={labels.handleRole}
+							aria-valuetext={size}
+						/>
+					))}
+			</ImageCropperViewport>
+			{state.mode === "frame" && <ImageCropperZoom aria-label={labels.zoom} />}
+			<ImageCropperConfirm>{({ pending }) => (pending ? labels.processing : labels.confirm)}</ImageCropperConfirm>
+		</>
+	);
 }
 
 /**
@@ -83,28 +133,23 @@ function ImageCropper({
 	children,
 	minWidth,
 	shape,
-	crop,
-	defaultCrop,
-	onCropChange,
-	onCropCommit,
-	mode,
-	aspectRatio,
-	maxZoom,
-	minHeight,
-	disabled,
-	debug,
+	labels,
+	outputFormat,
+	maxWidth,
+	quality,
+	onCrop,
+	onReject,
+	onError,
 	...props
 }: ImageCropperProps) {
 	const shown = useShownImage(src);
 	const [ownController] = React.useState(createImageCropperController);
 	const cropper = controller ?? ownController;
-	const rejected = React.useRef<string | undefined>(undefined);
-	const [blocked, setBlocked] = React.useState<string>();
-	const requested = React.useRef<unknown>(null);
-	function recordLoad(declined: boolean) {
-		rejected.current = declined ? shown?.url : undefined;
-		setBlocked(rejected.current);
-	}
+	const text = { ...defaultImageCropperLabels, ...labels };
+	const defaults = React.useMemo(
+		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
+		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
+	);
 	const content = (state: ImageCropperState) => (
 		<CroppingScope
 			source={shown?.source ?? null}
@@ -113,86 +158,31 @@ function ImageCropper({
 			isDisabled={state.disabled}
 			minWidth={minWidth}
 			shape={shape}
+			defaults={defaults}
 		>
-			{typeof children === "function" ? children(state) : children}
+			{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
 		</CroppingScope>
 	);
-	const { handle, writing } = useCropPrimitive({
-		src: shown?.url,
-		controller: cropper,
-		minWidth,
-		shape,
-		crop,
-		defaultCrop: shown ? defaultCrop : undefined,
-		onCropChange(next, details) {
-			const before = handle.instance.get();
-			onCropChange?.(next, details);
-			if (details.reason !== "image-load" || crop) return;
-			const after = handle.instance.get();
-			if (before.natural !== after.natural) return details.cancel();
-			requested.current = before.natural;
-			recordLoad(details.canceled && after.crop === before.crop);
-		},
-		onCropCommit(next, details) {
-			const { natural, src } = handle.instance.get();
-			if (!natural || src !== shown?.url) return;
-			if (writing.current?.followups && writing.current.rendered) {
-				if (writing.current.matched) return;
-				if (!writing.current.confirmed && sameCrop(writing.current.rendered, writing.current.previous)) return;
-				return onCropCommit?.(writing.current.rendered, details);
-			}
-			if (crop && writing.current) return enqueue({ next, details, previous: writing.current.previous, source: src });
-			// Core skips the proposal when two different photos share a rectangle.
-			if (!crop && details.reason === "image-load" && requested.current !== natural) {
-				requested.current = natural;
-				let canceled = false;
-				onCropChange?.(
-					{ ...next },
-					{
-						...details,
-						cancel() {
-							canceled = true;
-						},
-						get canceled() {
-							return canceled;
-						},
-					},
-				);
-				const after = handle.instance.get();
-				if (after.natural !== natural || after.crop !== next) return;
-				recordLoad(canceled);
-			}
-			if (rejected.current === src) {
-				if (details.reason === "image-load" || details.reason === "aspect-ratio-change") return;
-				recordLoad(false);
-			}
-			onCropCommit?.(next, details);
-		},
-		mode,
-		aspectRatio,
-		maxZoom,
-		minHeight,
-		disabled,
-		debug,
-	});
-	const enqueue = useControlledCommits(handle.instance, writing, crop, onCropCommit);
-	React.useLayoutEffect(() => {
-		const { src, cropFor, natural } = handle.instance.get();
-		if (!natural && cropFor !== undefined && cropFor === rejected.current && src !== cropFor) {
-			handle.instance.part("root").store.set({ cropFor: undefined });
-		}
-	});
-	return usePart(handle, "root", {}, { ...props, children: content }, "div");
+	return (
+		<CropperRoot
+			aria-label={children == null ? text.image : undefined}
+			{...props}
+			src={shown?.url}
+			controller={cropper}
+			minWidth={minWidth}
+			shape={shape}
+		>
+			{content}
+		</CropperRoot>
+	);
 }
 
-type ConfirmNamed = Pick<
-	ImageCropperConfirmOptions,
-	"outputFormat" | "maxWidth" | "quality" | "onCrop" | "onReject" | "onError" | "controller"
-> & {
-	disabled?: boolean;
-	/** What the button says, like "Save photo": there's no default, as for ui-sdk's Rotate and Flip. */
-	children: PartProps<"button", ImageCropperConfirmState>["children"];
-};
+type ConfirmNamed = ConfirmDefaults &
+	Pick<ImageCropperConfirmOptions, "controller"> & {
+		disabled?: boolean;
+		/** What the button says, like "Save photo": there's no default, as for ui-sdk's Rotate and Flip. */
+		children: PartProps<"button", ImageCropperConfirmState>["children"];
+	};
 
 // No `type`: it's always a plain button, unlike ui-sdk's Button, which takes one.
 type ImageCropperConfirmProps = ConfirmNamed &
@@ -226,12 +216,12 @@ function ImageCropperConfirm({
 		disabled: !cropping.isReady || cropping.isDisabled || Boolean(disabled),
 		minWidth: cropping.minWidth,
 		shape: cropping.shape,
-		outputFormat,
-		maxWidth,
-		quality,
-		onCrop,
-		onReject,
-		onError,
+		outputFormat: outputFormat ?? cropping.defaults.outputFormat,
+		maxWidth: maxWidth ?? cropping.defaults.maxWidth,
+		quality: quality ?? cropping.defaults.quality,
+		onCrop: onCrop ?? cropping.defaults.onCrop,
+		onReject: onReject ?? cropping.defaults.onReject,
+		onError: onError ?? cropping.defaults.onError,
 		controller,
 	});
 	return usePart(handle, "root", {}, { ...props, children }, "button");
@@ -240,10 +230,12 @@ function ImageCropperConfirm({
 export {
 	type BakeOutputFormat,
 	createImageCropperConfirmController,
+	defaultImageCropperLabels,
 	type ImageCropperConfirmApi,
 	type ImageCropperConfirmController,
 	type ImageCropperConfirmOptions,
 	type ImageCropperConfirmState,
+	type ImageCropperLabels,
 	type ImageCropperRejectReason,
 } from "@devultur/primitives";
 export {

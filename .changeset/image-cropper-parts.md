@@ -15,4 +15,3 @@ an image narrower than `minWidth`; and `onError`. An agent can crop and confirm.
 `bakeCroppedImage` now cuts with ui-sdk's `cropImage`: it takes the crop's `rotation`, `flipX` and `flipY`, a
 `shape: "circle"` that keeps the corners clear, a URL as well as a file, and an SVG, and names the file for what the
 browser wrote, PNG where it can't write WebP. `CropRect` is ui-sdk's `ImageCrop`, so a crop from before still works.
-The all-in-one `ImageCropper` is unchanged.

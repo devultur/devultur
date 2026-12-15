@@ -15,6 +15,7 @@ import {
 } from "@devultur/react/video-player";
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
+import { CropPhoto, UploadPhoto } from "./cropper";
 import type Manifest from "./hls";
 import {
 	FocusTracks,
@@ -106,8 +107,9 @@ function App() {
 	window.replaceSource = () => setSource("/classic.webm");
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
 	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
-	if (fixture === "stepBox" || fixture === "stepFrame")
-		return <StepOrder mode={fixture === "stepBox" ? "box" : "frame"} />;
+	if (fixture === "cropBox" || fixture === "cropFrame" || fixture === "cropReject")
+		return <CropPhoto fixture={fixture} />;
+	if (fixture === "cropUpload") return <UploadPhoto />;
 	if (fixture === "uploads") return <Uploads />;
 	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;
 	if (fixture === "trackLifecycle") return <TrackLifecycle source={source} />;

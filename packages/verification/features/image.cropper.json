@@ -1,0 +1,112 @@
+{
+	"id": "image.cropper",
+	"sources": [
+		"packages/react/src/parts/image-cropper.tsx",
+		"packages/primitives/src/image-cropper/*.ts",
+		"packages/convex/src/crop-upload.tsx",
+		"packages/convex/src/locales/es.ts"
+	],
+	"fixtures": ["cropBox", "cropFrame", "cropReject", "cropUpload"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Move the default selection right with Shift+ArrowRight and hold confirmation while the app handles the file.",
+		"Zoom a circular frame to 3×, confirm it and decode both generated PNG files.",
+		"Try to confirm a local URL smaller than minWidth.",
+		"Cancel in CropUpload, pick the same file again and confirm in Spanish."
+	],
+	"observations": [
+		"Eight named handles in box mode and a live crop description matching the controller.",
+		"Exactly one callback while pending, followed by an enabled confirm button.",
+		"A 96px square with the expected name, center color and corner transparency for each selection.",
+		"Anonymous image access and one too_small rejection for an undersized source.",
+		"The zoom limit is 3×. Only the second pick delivers a single 36px PNG to the upload hook."
+	],
+	"checks": ["cropBox", "cropFrame", "cropReject", "cropUpload"],
+	"mutations": [
+		{
+			"id": "omit-box-handles",
+			"check": "cropBox",
+			"assertion": "box controls",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "state.mode === \"box\" &&",
+			"replace": "false &&"
+		},
+		{
+			"id": "ignore-crop-width",
+			"check": "cropBox",
+			"assertion": "baked file",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "maxWidth: maxWidth ?? cropping.defaults.maxWidth,",
+			"replace": "maxWidth,"
+		},
+		{
+			"id": "ignore-crop-format",
+			"check": "cropFrame",
+			"assertion": "baked file",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "outputFormat: outputFormat ?? cropping.defaults.outputFormat,",
+			"replace": "outputFormat: \"jpeg\","
+		},
+		{
+			"id": "square-frame-export",
+			"check": "cropFrame",
+			"assertion": "baked pixels",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "shape: cropping.shape,",
+			"replace": "shape: \"rectangle\","
+		},
+		{
+			"id": "skip-processing-label",
+			"check": "cropBox",
+			"assertion": "pending crop",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "pending ? labels.processing : labels.confirm",
+			"replace": "labels.confirm"
+		},
+		{
+			"id": "skip-crop-minimum",
+			"check": "cropReject",
+			"assertion": "undersized source",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "minWidth: cropping.minWidth,",
+			"replace": "minWidth: undefined,"
+		},
+		{
+			"id": "omit-crop-cors",
+			"check": "cropReject",
+			"assertion": "url access",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"find": "alt={labels.image} crossOrigin=\"anonymous\"",
+			"replace": "alt={labels.image}"
+		},
+		{
+			"id": "crop-upload-zoom",
+			"file": "packages/convex/src/crop-upload.tsx",
+			"assertion": "upload frame",
+			"check": "cropUpload",
+			"find": "maxZoom={3}",
+			"replace": "maxZoom={4}"
+		},
+		{
+			"id": "crop-upload-cancel",
+			"file": "packages/convex/src/crop-upload.tsx",
+			"assertion": "cancel crop",
+			"check": "cropUpload",
+			"find": "onClick={() => setPendingFile(null)}",
+			"replace": "onClick={() => {}}"
+		},
+		{
+			"id": "crop-upload-width",
+			"file": "packages/convex/src/crop-upload.tsx",
+			"assertion": "uploaded crop",
+			"check": "cropUpload",
+			"find": "maxWidth={maxWidth}",
+			"replace": "maxWidth={undefined}"
+		}
+	],
+	"limits": [
+		"Synthetic raster images and a loopback URL. No upload service or device photo library.",
+		"The Convex upload hook records the received File in memory."
+	],
+	"manual": ["Try touch gestures, EXIF-rotated photos and a cross-origin source in a staging app."]
+}
