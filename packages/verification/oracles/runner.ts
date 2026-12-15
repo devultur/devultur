@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import type { RunnerTestCase, RunnerTestSuite } from "vitest";
 import { VitestTestRunner } from "vitest/runners";
 import { diagnostic } from "./diagnostic";
@@ -40,23 +41,24 @@ function finalizers(name: string, hooks: object[] = []) {
 export default class OracleRunner extends VitestTestRunner {
 	private readonly cleanupIssues: string[] = [];
 
-	override async onAfterRunSuite(suite: RunnerTestSuite) {
-		await super.onAfterRunSuite(suite);
-		// A failed child leaves suite.errors absent. Vitest creates an empty array
-		// when the suite itself rejects with an empty AggregateError.
-		if (suite.result?.state === "fail" && suite.result.errors?.length === 0)
-			this.cleanupIssues.push(`Vitest file or suite cleanup failed without error details in ${suite.name}`);
-	}
-
 	// The isolated worker tears down its fixtures after the test report is emitted.
 	override onCleanupWorkerContext(cleanup: () => unknown) {
 		super.onCleanupWorkerContext(async () => {
+			const recordFailure = (error: unknown) => {
+				const index = this.cleanupIssues.push("Vitest worker cleanup failed") - 1;
+				this.cleanupIssues[index] += `. ${diagnostic(error)}`;
+			};
+			process.on("unhandledRejection", recordFailure);
 			try {
 				await cleanup();
 			} catch (error) {
-				this.cleanupIssues.push(`Vitest worker cleanup failed. ${diagnostic(error)}`);
+				recordFailure(error);
 				throw error;
 			} finally {
+				// Node emits unhandledRejection at the end of the turn, after the
+				// cleanup promise itself may already have settled.
+				await setImmediate();
+				process.off("unhandledRejection", recordFailure);
 				writeFileSync(process.env.MEDIA_CLEANUP!, JSON.stringify(this.cleanupIssues));
 			}
 		});
@@ -64,9 +66,17 @@ export default class OracleRunner extends VitestTestRunner {
 
 	override async onBeforeRunSuite(suite: RunnerTestSuite) {
 		await super.onBeforeRunSuite(suite);
-		for (const [name, hooks] of Object.entries(VitestTestRunner.getSuiteHooks(suite))) {
+		const registered = VitestTestRunner.getSuiteHooks(suite);
+		for (const [name, hooks] of Object.entries(registered)) {
 			guardHooks(hooks, name);
 		}
+		// File fixture teardown runs inside aroundAll. Read the suite's own
+		// verdict before Vitest folds child failures into it and loses the distinction.
+		registered.aroundAll.push(async (run) => {
+			await run();
+			if (suite.result?.state === "fail" && !suite.result.errors?.length)
+				this.cleanupIssues.push(`Vitest file or suite cleanup failed without error details in ${suite.name}`);
+		});
 	}
 
 	override onBeforeTryTask(test: RunnerTestCase) {

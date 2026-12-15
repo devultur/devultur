@@ -2,6 +2,14 @@ import { inspect } from "node:util";
 
 export function diagnostic(error: unknown, depth = 0): string {
 	if (depth >= 10) return "[cause depth exceeded]";
+	try {
+		return describeError(error, depth);
+	} catch {
+		return "[unreadable error]";
+	}
+}
+
+function describeError(error: unknown, depth: number): string {
 	if (error === null || typeof error !== "object") return String(error);
 	const { message, name, cause, errors, code } = error as {
 		message?: string;
