@@ -36,7 +36,9 @@ use the same coordinates as a URL. If you call `details.cancel()` in `onCropChan
 the cancelled selection does not trigger `onCropCommit` and confirmation stays disabled until a selection
 is accepted for that photo. Replacing an image offers a fresh initial selection even if its coordinates
 match the previous one. If you cancel a replacement's proposed selection and immediately supply a
-different one with `controller.setCrop`, the accepted alternative can be confirmed.
+different one with `controller.setCrop`, the accepted alternative can be confirmed. If the original selection no longer fits
+the new photo, returning a handle to its starting point or cancelling a drag restores the last accepted
+selection on the new photo.
 
 `minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
 `onReject("too_small")`. This also applies after a quarter turn or when a controlled crop extends past the

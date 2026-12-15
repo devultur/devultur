@@ -44,7 +44,8 @@
 		"cropSdkPress",
 		"cropSdkRenderPress",
 		"cropSdkAncestorPress",
-		"cropHandleAncestorParallel"
+		"cropHandleAncestorParallel",
+		"cropSmallerOrigin"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -77,7 +78,8 @@
 		"Set x=120 in the press handler on both selection imports in children and custom root render functions. Return to the origin, then repeat with a keyboard edit and Escape.",
 		"Set x=120 in the viewport after the direct SDK selection starts a drag at x=100. Return to the start and repeat with a keyboard edit and Escape.",
 		"Press the top handle, let the viewport move the crop to x=120, then slide horizontally and return. Repeat after pressing ArrowRight.",
-		"Press ArrowUp on the top handle while the viewport moves the crop. Drag 30px left then 45px left and 1px up, in separate frames and in one frame."
+		"Press ArrowUp on the top handle while the viewport moves the crop. Drag 30px left then 45px left and 1px up, in separate frames and in one frame.",
+		"Cancel the load of an 880px replacement and accept x=40 in the viewport. Slide along the top edge with and without a key, return from a resize or cancel with Escape."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -110,7 +112,8 @@
 		"The four compositions return to x=120 without an extra commit, even when the app stops propagation. Every PNG has the color boundary between pixels 89 and 90.",
 		"The original selection stays frozen at x=100, with no extra commit. The PNG color boundary remains between pixels 109 and 110.",
 		"The handle restores the original x=100 without an extra commit. The exported PNG changes color between pixels 109 and 110.",
-		"Both schedules commit one drag at x=100, y=59. The 800×481 PNG changes color between pixels 109 and 110."
+		"Both schedules commit one drag at x=100, y=59. The 800×481 PNG changes color between pixels 109 and 110.",
+		"The accepted 800px crop fits the new image. The previous object stays frozen at x=100, no duplicate commit fires, and the PNG starts at x=40 or x=41 after ArrowRight."
 	],
 	"checks": [
 		"cropBox",
@@ -160,7 +163,8 @@
 		"cropChildPress",
 		"cropSdkAncestorPress",
 		"cropHandleAncestorParallel",
-		"cropResizeAfterKey"
+		"cropResizeAfterKey",
+		"cropSmallerOrigin"
 	],
 	"mutations": [
 		{
@@ -662,8 +666,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSdkHandle",
 			"assertion": "pressed crop rollback",
-			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event);",
-			"replace": "if (handle === \"move\") capture(event);",
+			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event, handle);",
+			"replace": "if (handle === \"move\") capture(event, handle);",
 			"round": 11
 		},
 		{
@@ -698,8 +702,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSdkAncestorPress",
 			"assertion": "rendered rollback",
-			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event);",
-			"replace": "if (!fromHandle && instance.get().mode === \"box\") capture(event); instance.subscribe(() => { if (event.eventPhase) capture(event); });",
+			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event, handle);",
+			"replace": "if (!fromHandle && instance.get().mode === \"box\") capture(event, handle); instance.subscribe(() => { if (event.eventPhase) capture(event, handle); });",
 			"round": 13
 		},
 		{
@@ -718,6 +722,24 @@
 			"assertion": "coalesced resize",
 			"find": "const blockedKey = resizing && details.reason === \"step-key\";",
 			"replace": "const blockedKey = resizing && !restoresOrigin;",
+			"round": 15
+		},
+		{
+			"id": "restore-outside-photo",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSmallerOrigin",
+			"assertion": "smaller origin",
+			"find": "if (!fitsPhoto(origin, natural) && fitsPhoto(accepted, natural)) return accepted;",
+			"replace": "return undefined;",
+			"round": 15
+		},
+		{
+			"id": "miss-clamped-handle-return",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSmallerOrigin",
+			"assertion": "smaller origin",
+			"find": "if (dragging !== \"pan\") stop = trackMoves(instance, { pointer, lastMoves });",
+			"replace": "if (dragging === \"move\") stop = trackMoves(instance, { pointer, lastMoves });",
 			"round": 15
 		}
 	],

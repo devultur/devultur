@@ -85,7 +85,10 @@ commit at x=80 and a successful export of that selection.
 fixtures remove the cropper during an active drag and check that the SDK restores the original
 rectangle without changing a reference the application retained or froze.
 `cropSdkHandle` and `cropSdkSelection` mount parts imported directly from UI SDK under the Devultur root.
-They edit by keyboard between pointer-down and the first movement, then check the original crop on Escape.
+They edit by keyboard between pointer-down and the first movement. Escape preserves the published object.
+If that object is outside a smaller photo, the active crop rolls back to the accepted keyboard edit.
+`cropSmallerOrigin` checks both that fallback and an alternative accepted by the viewport. The resulting
+PNG must start at x=40, or x=41 after ArrowRight.
 `cropRootRender` puts the viewport in the root's render function. After Escape the decoded PNG must
 place the original red-to-blue boundary between pixels 109 and 110.
 The press checks combine both selection imports with children and custom root rendering. When the app
