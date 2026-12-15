@@ -67,7 +67,8 @@ a cancelled replacement must remain disabled until a real resize commits a new s
 right must still enable confirmation even though the dimensions stay the same.
 `cropShort` checks the bottom edge when the requested minimum height exceeds the photo. `cropTurnWide`
 and `cropCustomHandles` check both handle ranges after moving the rotated selection down and up.
-`cropRounded` checks the 481.5px minimum that rounds to 482px before a change callback. Neither an inward
+`cropRounded` and `cropHalfPixel` cover heights of 481.5 and 607.5 image pixels before rounding, at
+one and two source pixels per keyboard step respectively. Neither an inward
 key on an upper handle nor a pointer drag on the top edge may move the selection. The same down arrow
 on the selection itself must still move it and enable export.
 `cropAlternative` confirms the selection the app supplies while cancelling a replacement's initial crop.

@@ -27,7 +27,8 @@
 		"cropPinned",
 		"cropShort",
 		"cropCustomHandles",
-		"cropRounded"
+		"cropRounded",
+		"cropHalfPixel"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -63,7 +64,8 @@
 		"An inward key keeps x=73 and width=854 without a proposal or commit. The cancelled crop remains disabled until the first real change, which exports 855×481.",
 		"At y=0 the fixed-size selection stays at x=73 without committing or enabling export. Moving it to x=74 enables one 854×480 export.",
 		"After each move the right edge announces 900/900/900 and the top edge 506/506/1600. A blocked vertical resize keeps confirmation disabled and produces no commit or file.",
-		"The 856×482 rectangle stays at y=59 through the blocked resizes. Moving the whole box to y=60 commits once and enables export."
+		"The 856×482 rectangle stays at y=59 through the blocked resizes. Moving the whole box to y=60 commits once and enables export.",
+		"On the larger photo, the minimum and current height both read 608px. The same blocked keys leave y=146 unchanged. Moving the selection advances two source pixels."
 	],
 	"checks": [
 		"cropBox",
@@ -86,7 +88,8 @@
 		"cropPinnedRight",
 		"cropShort",
 		"cropCustomHandles",
-		"cropRounded"
+		"cropRounded",
+		"cropHalfPixel"
 	],
 	"mutations": [
 		{
@@ -428,6 +431,15 @@
 			"assertion": "rounded handle drag",
 			"find": "if (details.reason === \"drag\") return dragging !== null && dragging !== \"move\" && dragging !== \"pan\";",
 			"replace": "if (details.reason === \"drag\") return false;",
+			"round": 5
+		},
+		{
+			"id": "miss-half-pixel-resize",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropHalfPixel",
+			"assertion": "rounded handle key",
+			"find": "const resizing = isHandleResize(details, dragging);",
+			"replace": "const resizing = details.reason === \"drag\" ? isHandleResize(details,dragging) : previous && !sameDimensions(previous,crop) && details.reason === \"step-key\";",
 			"round": 5
 		}
 	],

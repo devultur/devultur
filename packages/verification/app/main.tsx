@@ -121,6 +121,7 @@ function App() {
 		fixture === "cropEdges" ||
 		fixture === "cropMinimum" ||
 		fixture === "cropShort" ||
+		fixture === "cropHalfPixel" ||
 		fixture === "cropRounded"
 	)
 		return <ReplacementMinimum fixture={fixture} />;
