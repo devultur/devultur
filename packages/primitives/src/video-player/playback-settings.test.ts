@@ -40,6 +40,29 @@ afterEach(() => {
 });
 
 describe("playback settings", () => {
+	it("lets the app reaffirm its current volume or mute during an agent request", async () => {
+		const agent = createAgent();
+		const { view, video } = mountPlayer({
+			defaultVolume: 0.2,
+			onVolumeChange: (level) => {
+				if (level > 0.2) view.api.setVolume(0.2);
+			},
+			onMutedChange: (muted) => {
+				if (!muted) view.api.setMuted(true);
+			},
+		});
+		try {
+			const result = await agent.act({ steps: [{ ref: "Video player", action: "setVolume", args: [1] }] });
+			expect(result.ok).toBe(false);
+			expect(video.volume).toBe(0.2);
+			view.api.setMuted(true);
+			view.api.setMuted(false);
+			expect(video.muted).toBe(true);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("keeps the player muted when the down arrow lowers the volume", async () => {
 		const { view, video, changes } = mountPlayer();
 		try {
@@ -53,6 +76,20 @@ describe("playback settings", () => {
 			]);
 			await view.keys("ArrowUp");
 			expect([video.muted, video.volume]).toEqual([false, 1]);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("does not unmute when a nested request reaffirms the existing level", () => {
+		const { view, video } = mountPlayer({
+			defaultMuted: true,
+			defaultVolume: 0.2,
+			onVolumeChange: () => view.api.setVolume(0.2),
+		});
+		try {
+			view.api.setVolume(1);
+			expect([video.muted, video.volume]).toEqual([true, 0.2]);
 		} finally {
 			view.unmount();
 		}

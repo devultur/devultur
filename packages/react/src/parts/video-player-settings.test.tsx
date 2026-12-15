@@ -6,6 +6,7 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "../agent";
 import {
 	createVideoPlayerController,
 	VideoPlayer,
@@ -57,6 +58,31 @@ async function choose(menu: string, item: string) {
 }
 
 describe("video player settings as options", () => {
+	it("keeps the agent as the source of a delayed unmute across an intermediate render", async () => {
+		const agent = createAgent();
+		const sources: string[] = [];
+		const player = (volume: number, isBusy: boolean) => (
+			<VideoPlayer
+				src={SRC}
+				volume={volume}
+				defaultMuted
+				aria-busy={isBusy}
+				onVolumeChange={(_, details) => sources.push(`volume:${details.source}`)}
+				onMutedChange={(_, details) => sources.push(`muted:${details.source}`)}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+		);
+		const view = render(player(1, false));
+		await act(settle);
+		const request = agent.act({ steps: [{ ref: "Video player", action: "setVolume", args: [0.4] }] });
+		await vi.waitFor(() => expect(sources).toEqual(["volume:agent"]));
+		view.rerender(player(1, true));
+		view.rerender(player(0.4, false));
+		expect(await request).toMatchObject({ ok: true });
+		expect(sources).toEqual(["volume:agent", "muted:agent"]);
+	});
+
 	it("only unmutes after the app accepts the latest requested volume", async () => {
 		const controller = createVideoPlayerController();
 		const onMutedChange = vi.fn();
