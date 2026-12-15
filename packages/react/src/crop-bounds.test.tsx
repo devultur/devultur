@@ -52,6 +52,7 @@ it.each([
 });
 
 it.each([
+	{ width: 800, height: 601, aspectRatio: 16 / 9, minWidth: 640, turnedWidth: 601, turnedHeight: 338 },
 	{ width: 1600, height: 900, aspectRatio: 16 / 9, minWidth: 1280, turnedWidth: 900, turnedHeight: 506 },
 	{ width: 800, height: 600, aspectRatio: undefined, minWidth: 550, turnedWidth: 550, turnedHeight: 640 },
 ])("keeps the rotated selection and handle ranges reachable at minWidth $minWidth", async ({
@@ -92,4 +93,52 @@ it.each([
 	}
 	expect(onReject).not.toHaveBeenCalled();
 	expect(cropImage).toHaveBeenCalledWith("/test.png", expect.objectContaining(region), expect.anything());
+});
+
+it("applies the original minimum in the orientation requested by setCrop", async () => {
+	const controller = createImageCropperController();
+	render(<ImageCropper src="/wide.png" controller={controller} aspectRatio={16 / 9} minWidth={640} />);
+	await load(800, 600);
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "r" });
+	await act(settle);
+	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: 600 });
+	await act(async () => {
+		controller.setCrop({ x: 100, y: 100, width: 320, height: 180, rotation: 0 });
+	});
+	const expected = { x: 100, y: 100, width: 640, height: 360, rotation: 0 };
+	expect(controller.getCrop()).toMatchObject(expected);
+	expect(screen.getByRole("slider", { name: "Left edge" }).getAttribute("aria-valuemin")).toBe("640");
+	fireEvent.click(screen.getByRole("button"));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/wide.png", expect.objectContaining(expected), expect.anything());
+});
+
+it.each([
+	[400, 300],
+	[800, 600],
+])("accepts a nested alternative during a cancelled %ix%i image load", async (width, height) => {
+	const controller = createImageCropperController();
+	const alternative = { x: 11, y: 22, width: 160, height: 160 };
+	const commits: string[] = [];
+	const view = render(<ImageCropper controller={controller} src="/a.png" />);
+	await load(800, 600);
+	view.rerender(
+		<ImageCropper
+			controller={controller}
+			src="/b.png"
+			onCropChange={(_, details) => {
+				if (details.reason !== "image-load") return;
+				details.cancel();
+				expect(controller.setCrop(alternative)).toBe(true);
+			}}
+			onCropCommit={(crop, details) => commits.push(`${details.reason}:${crop.width}`)}
+		/>,
+	);
+	await load(width, height);
+	expect(commits).toEqual(["imperative:160"]);
+	expect(controller.getCrop()).toMatchObject(alternative);
+	expect(screen.getByRole("button")).toHaveProperty("disabled", false);
+	fireEvent.click(screen.getByRole("button"));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/b.png", expect.objectContaining(alternative), expect.anything());
 });

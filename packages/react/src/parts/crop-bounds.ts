@@ -38,8 +38,12 @@ function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
 	}
 	newWidth = Math.max(1, Math.round(Math.min(maxWidth, newWidth)));
 	newHeight = Math.max(1, Math.round(Math.min(maxHeight, newHeight)));
-	crop.x += Math.round((crop.width - newWidth) / 2);
-	crop.y += Math.round((crop.height - newHeight) / 2);
+	// When restoring a fixed-ratio minimum after a turn, setCrop has already
+	// positioned the top-left corner. Preserve it wherever the new box fits.
+	if (!aspect || newWidth < crop.width || newHeight < crop.height) {
+		crop.x += Math.round((crop.width - newWidth) / 2);
+		crop.y += Math.round((crop.height - newHeight) / 2);
+	}
 	crop.width = newWidth;
 	crop.height = newHeight;
 	crop.x = Math.max(0, Math.min(crop.x, width - crop.width));
@@ -66,6 +70,15 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		load.current = { image, cancelled };
 		setCancelledSource(cancelled ? options.src : undefined);
 	}
+	// An owner can cancel the proposal and synchronously commit an alternative.
+	// That inner write takes precedence over the outer load in both SDK paths.
+	function finishLoad(image: Size | null, previous: Crop | null, cancelled: boolean): boolean {
+		const current = handle.instance.get();
+		if (current.natural !== image) return false;
+		const replaced = current.crop !== previous;
+		recordLoad(image, cancelled && !replaced);
+		return !replaced;
+	}
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		minWidth: reachableMinimum(Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity), aspectRatio),
@@ -74,12 +87,12 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			aspectRatio ? 1 / aspectRatio : undefined,
 		),
 		onCropChange(crop, details) {
-			const { natural } = handle.instance.get();
+			const { natural, crop: previous } = handle.instance.get();
 			if (natural) fitProposal(crop, natural, options);
 			onCropChange?.(crop, details);
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
-			if (details.reason === "image-load") recordLoad(natural, details.canceled);
+			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 			else if (load.current?.cancelled && !details.canceled && details.reason !== "aspect-ratio-change")
 				recordLoad(natural, false);
 		},
@@ -101,7 +114,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 						},
 					},
 				);
-				recordLoad(natural, cancelled);
+				if (!finishLoad(natural, crop, cancelled)) return;
 			}
 			if (load.current?.image === natural && load.current.cancelled) return;
 			options.onCropCommit?.(crop, details);

@@ -35,7 +35,8 @@ Pass `defaultCrop` for an initial selection in image pixels or `crop` to control
 use the same coordinates as a URL. If you call `details.cancel()` in `onCropChange` during `image-load`,
 the cancelled selection does not trigger `onCropCommit` and confirmation stays disabled until a selection
 is accepted for that photo. Replacing an image offers a fresh initial selection even if its coordinates
-match the previous one.
+match the previous one. If you cancel a replacement's proposed selection and immediately supply a
+different one with `controller.setCrop`, the accepted alternative can be confirmed.
 
 `minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
 `onReject("too_small")`. This also applies after a quarter turn or when a controlled crop extends past the
