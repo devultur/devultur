@@ -300,6 +300,9 @@ setting still decides. Its state is `getState()`, undefined until the player is 
 track's cues from the file its captions load (it rejects for a locale the player has no captions in, and is undefined
 with no player). The parts hand their state to a function as `children` or `className`.
 
+`setVolume` takes a number from 0 to 1 inclusive. For half volume, call `player.setVolume(0.5)`.
+An out-of-range value throws without changing the volume or mute state.
+
 ## Show a Transcript
 
 `@devultur/react/transcript` lists a video's captions as lines next to the player: the line playing is marked and
