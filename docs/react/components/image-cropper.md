@@ -31,7 +31,8 @@ pan the image under a fixed selection and adjust the zoom slider. For an avatar,
 CORS access. The default layout sets `crossOrigin="anonymous"` on the image.
 
 `minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
-`onReject("too_small")`. `maxWidth` caps the output width at 2048 by default. The default encoder requests WebP
+`onReject("too_small")`. This also applies after a quarter turn or when a controlled crop extends past the
+image. `maxWidth` caps the output width at 2048 by default. The default encoder requests WebP
 at quality 0.82. Check the returned file's type because a browser can fall back to PNG.
 
 The button stays busy until encoding and any promise returned by `onCrop` settle. `onError` handles encoding
@@ -71,7 +72,9 @@ export function Avatar() {
 }
 ```
 
-Use `onReject` for a small selection and `onError` for a crop failure. Upload errors appear in
+Use `onReject` for a small selection and `onError` for a crop failure or an exception or rejection from
+`onComplete`. The latter runs after the upload has succeeded, so the uploaded file stays available.
+Transfer errors appear in
 `state.phase === "failed"`. Both `@devultur/convex/locales/es` and `@devultur/convex/locales/es-formal`
 export `cropUploadLabels` and `imageCropperLabels`. Pass the latter to `ImageCropper` to localize its default
 controls and spoken crop dimensions.

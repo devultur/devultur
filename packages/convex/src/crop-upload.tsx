@@ -59,7 +59,7 @@ export interface CropUploadProps {
 	/** Fires with the uploaded `DevulturMedia` (persistence point). */
 	onComplete?: (media: DevulturMedia) => void;
 	onReject?: (reason: "too_small") => void;
-	/** A failed crop or rejected callback. Upload failures are also available in the upload state. */
+	/** A failed crop or a thrown or rejected onComplete. Transfer failures appear in the upload state. */
 	onError?: (error: Error) => void;
 	/** Accepted types in the file picker. Default `["image/*"]`. */
 	accept?: string[];
@@ -95,7 +95,22 @@ export function CropUpload({
 	const text = { ...defaultImageCropperLabels, ...DEFAULT_LABELS, ...labels };
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null);
 	const inputRef = React.useRef<HTMLInputElement>(null);
-	const { upload, state, cancel, reset } = useMediaUpload({ visibility, replaces, onComplete });
+	// The upload is already persisted when the hook notifies us, including on retry.
+	// A failed application callback must not turn it into a retryable transfer.
+	const handleComplete = React.useCallback(
+		async (media: DevulturMedia) => {
+			try {
+				await onComplete?.(media);
+			} catch (cause) {
+				const error = cause instanceof Error ? cause : new Error("CropUpload onComplete failed", { cause });
+				if (onError) return onError(error);
+				if (typeof reportError === "function") return reportError(error);
+				console.error(error);
+			}
+		},
+		[onComplete, onError],
+	);
+	const { upload, state, cancel, reset } = useMediaUpload({ visibility, replaces, onComplete: handleComplete });
 
 	const pickFile = React.useCallback(() => inputRef.current?.click(), []);
 	const handleCrop = React.useCallback(

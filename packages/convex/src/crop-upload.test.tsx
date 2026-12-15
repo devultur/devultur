@@ -6,7 +6,16 @@ import { cropUploadLabels } from "./locales/es";
 
 const { upload, bake, reset } = vi.hoisted(() => ({ upload: vi.fn(), bake: vi.fn(), reset: vi.fn() }));
 vi.mock("./use-media-upload", () => ({
-	useMediaUpload: () => ({ upload, reset, cancel: vi.fn(), state: { phase: "idle" } }),
+	useMediaUpload: ({ onComplete }: CropUploadProps) => ({
+		upload: async (file: File) => {
+			const media = await upload(file);
+			if (media) onComplete?.(media);
+			return media;
+		},
+		reset,
+		cancel: vi.fn(),
+		state: { phase: "idle" },
+	}),
 }));
 vi.mock("../../primitives/src/image-cropper/bake", async (original) => ({
 	...(await original<Record<string, unknown>>()),
@@ -99,6 +108,16 @@ it("drops an unfinished crop when the user cancels before upload", async () => {
 	expect(screen.queryByRole("img")).toBeNull();
 });
 
+it("never uploads a rotated crop wider than the available pixels", async () => {
+	const onReject = vi.fn();
+	await pick({ minWidth: 700, onReject });
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "r" });
+	fireEvent.click(screen.getByRole("button", { name: "Crop and upload" }));
+	await waitFor(() => expect(onReject).toHaveBeenCalledWith("too_small"));
+	expect(bake).not.toHaveBeenCalled();
+	expect(upload).not.toHaveBeenCalled();
+});
+
 it("rejects small sources before encoding", async () => {
 	const onReject = vi.fn();
 	await pick({ minWidth: 1000, onReject });
@@ -106,6 +125,23 @@ it("rejects small sources before encoding", async () => {
 	await waitFor(() => expect(onReject).toHaveBeenCalledWith("too_small"));
 	expect(bake).not.toHaveBeenCalled();
 	expect(upload).not.toHaveBeenCalled();
+});
+
+it.each(["throw", "reject"])("reports a completion failure once after a successful upload (%s)", async (kind) => {
+	const failure = Error("Could not save the media reference");
+	const onError = vi.fn();
+	const onComplete = vi.fn(() => {
+		if (kind === "throw") throw failure;
+		return Promise.reject(failure);
+	});
+	const media = { id: "uploaded" };
+	upload.mockResolvedValueOnce(media);
+	await pick({ onComplete, onError });
+	fireEvent.click(screen.getByRole("button", { name: "Crop and upload" }));
+	await waitFor(() => expect(onError).toHaveBeenCalledWith(failure));
+	expect(onComplete).toHaveBeenCalledWith(media);
+	expect(onError).toHaveBeenCalledTimes(1);
+	expect(upload).toHaveBeenCalledTimes(1);
 });
 
 it("keeps the crop available after a failed bake", async () => {

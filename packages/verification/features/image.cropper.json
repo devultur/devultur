@@ -4,24 +4,29 @@
 		"packages/react/src/parts/image-cropper.tsx",
 		"packages/primitives/src/image-cropper/*.ts",
 		"packages/convex/src/crop-upload.tsx",
-		"packages/convex/src/locales/es.ts"
+		"packages/convex/src/locales/es.ts",
+		"packages/react/src/parts/crop-bounds.ts"
 	],
-	"fixtures": ["cropBox", "cropFrame", "cropReject", "cropUpload"],
+	"fixtures": ["cropBox", "cropFrame", "cropReject", "cropUpload", "cropTurn", "cropControlled"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Move the default selection right with Shift+ArrowRight and hold confirmation while the app handles the file.",
 		"Zoom a circular frame to 3×, confirm it and decode both generated PNG files.",
 		"Try to confirm a local URL smaller than minWidth.",
-		"Cancel in CropUpload, pick the same file again and confirm in Spanish."
+		"Cancel in CropUpload, pick the same file again and confirm in Spanish.",
+		"Rotate a crop until the minimum width no longer fits, then submit a controlled out-of-bounds crop.",
+		"Reject the application callback after the simulated upload completes."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
 		"Exactly one callback while pending, followed by an enabled confirm button.",
 		"A 96px square with the expected name, center color and corner transparency for each selection.",
 		"Anonymous image access and one too_small rejection for an undersized source.",
-		"The zoom limit is 3×. Only the second pick delivers a single 36px PNG to the upload hook."
+		"The zoom limit is 3×. Only the second pick delivers a single 36px PNG to the upload hook.",
+		"The rotated box fits the photo with reachable ARIA ranges. Both invalid confirmations report too_small.",
+		"The completion error is delivered once."
 	],
-	"checks": ["cropBox", "cropFrame", "cropReject", "cropUpload"],
+	"checks": ["cropBox", "cropFrame", "cropReject", "cropUpload", "cropTurn", "cropControlled"],
 	"mutations": [
 		{
 			"id": "omit-box-handles",
@@ -102,6 +107,42 @@
 			"check": "cropUpload",
 			"find": "maxWidth={maxWidth}",
 			"replace": "maxWidth={undefined}"
+		},
+		{
+			"id": "unbounded-turn",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "rotated selection",
+			"check": "cropTurn",
+			"find": "if (natural) fitProposal(crop, natural, aspectRatio);",
+			"replace": "",
+			"round": 1
+		},
+		{
+			"id": "oversized-handle-minimum",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "reachable handles",
+			"check": "cropTurn",
+			"find": "Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity)",
+			"replace": "minWidth",
+			"round": 1
+		},
+		{
+			"id": "ignore-turned-bounds",
+			"file": "packages/primitives/src/image-cropper/confirm.ts",
+			"assertion": "outside image",
+			"check": "cropControlled",
+			"find": "if (isOutside || (minWidth !== undefined && crop.width < minWidth))",
+			"replace": "if (minWidth !== undefined && crop.width < minWidth)",
+			"round": 1
+		},
+		{
+			"id": "lose-completion-rejection",
+			"file": "packages/convex/src/crop-upload.tsx",
+			"assertion": "completion rejection",
+			"check": "cropUpload",
+			"find": "if (onError) return onError(error);",
+			"replace": "if (onError) return;",
+			"round": 1
 		}
 	],
 	"limits": [
