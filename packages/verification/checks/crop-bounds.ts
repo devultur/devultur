@@ -1,5 +1,6 @@
 import { settle } from "../server";
 import type { Context } from "./context";
+import { cropCustomHandles, cropShort, movedHandles } from "./crop-handles";
 
 const confirm = '[data-slot="image-cropper-confirm"]';
 const turns = {
@@ -40,6 +41,7 @@ function turn(fixture: keyof typeof turns) {
 			limits,
 			limits.length === 9 && limits.every(({ min, now, max }) => min <= now && now <= max),
 		);
+		if (fixture === "cropTurnWide") await movedHandles(context);
 		await page.locator(confirm).click();
 		await page.waitForFunction(() => window.cropEvents.length > 0);
 		const events = await page.evaluate(() => window.cropEvents);
@@ -254,6 +256,8 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 }
 
 export const cropBoundsChecks = {
+	cropCustomHandles: { run: cropCustomHandles },
+	cropShort: { run: cropShort },
 	cropPinnedLeft: { run: minimumEdge("Left", true) },
 	cropPinnedRight: { run: minimumEdge("Right", true) },
 	cropLeftEdge: { run: minimumEdge("Left") },
