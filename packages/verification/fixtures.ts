@@ -1,4 +1,5 @@
 export const fixtures = {
+	beside: "A note below controls in a fixed-height wrapper.",
 	nested: "A layout of the app's own, with the big play button wrapped in an element of its own.",
 	wrapped: "The caption grouped with the controls in a wrapper of the app's own.",
 	wrappedFull: "The caption grouped with every control in a wrapper of the app's own.",
@@ -40,6 +41,7 @@ export const fixtures = {
 	web: "UI stylesheet in its own layer.",
 	agent: "Synthetic adaptive source with two levels.",
 	transcript: "Active line in a scrolling 160px panel.",
+	frameMetrics: "Iframe with a synthetic local metrics target.",
 	frame: "Player mounted in a separate document.",
 } as const;
 export type Fixture = keyof typeof fixtures;

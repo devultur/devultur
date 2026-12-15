@@ -37,6 +37,11 @@ async function agent({ open, page, verify }: Context) {
 		["setCaption", "es"],
 		["setCaption", null],
 		["setQuality", "1"],
+		["setQuality", "1"],
+		["setQuality", "-1"],
+		["setQuality", "1.0"],
+		["setQuality", "1.0"],
+		["setQuality", "1"],
 		["setQuality", "-1"],
 		["setQuality", "auto"],
 	] as const) {
@@ -55,6 +60,15 @@ async function agent({ open, page, verify }: Context) {
 			[action, arg],
 		);
 		if (action === "setCaption") verify("caption bridge", { arg, result }, result.ok && result.caption === arg);
+		else if (arg === "1.0")
+			verify(
+				"noncanonical quality",
+				result,
+				!result.ok &&
+					result.quality === -1 &&
+					result.level === -1 &&
+					result.error.includes("-1 (automatic), 0 (360p), 1 (720p)"),
+			);
 		else if (arg === "auto")
 			verify("quality choices", result, !result.ok && result.error.includes("0 (360p), 1 (720p)"));
 		else

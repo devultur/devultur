@@ -35,7 +35,18 @@ export async function serve(mutation?: Mutation) {
 		root: join(directory, "app"),
 		cacheDir,
 		logLevel: "silent",
-		plugins: [plugin],
+		plugins: [
+			plugin,
+			{
+				name: "synthetic-media",
+				configureServer(server) {
+					server.middlewares.use((request, _response, next) => {
+						if (request.url === "/v1/media/wide.webm") request.url = "/wide.webm";
+						next();
+					});
+				},
+			},
+		],
 		server: { host: "127.0.0.1", port, strictPort: true, hmr: false, watch: null, fs: { allow: [root] } },
 		resolve: {
 			dedupe: ["react", "react-dom", "@ui-sdk/core"],
@@ -69,7 +80,7 @@ export const settle = (page: Page) =>
 		() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
 	);
 export function fixtureScope(page: Page, fixture: Fixture) {
-	return fixture === "frame" ? page.frameLocator("iframe") : page;
+	return fixture === "frame" || fixture === "frameMetrics" ? page.frameLocator("iframe") : page;
 }
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });

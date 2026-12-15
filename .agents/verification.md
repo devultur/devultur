@@ -58,6 +58,14 @@ Take a new snapshot before each action and after `staleScreen`. Choose by role a
 
 Observe `above-seek`, `reach`, `focus`, `idle`, `playing`, `paused`, `caption` or `panel-scroll`. A successful drive only proves the action was sent. Inspect the measured values independently.
 
+## Moving controls and framed players
+
+Run `pnpm --silent verify:media challenge player.reach` after changing how the player measures its controls. For event-driven checks the fixture suppresses 500ms intervals before the player mounts. This keeps polling from hiding a broken resize, mutation, hover, focus or transition listener. The fixed-height wrapper includes a neighboring note that grows, gains a margin, disappears mid-transition and is replaced.
+
+The scripted animation, delayed animation and late stylesheet checks use real timers. Each allows 600ms after the position settles. The four-second playback check allows the periodic reads and requires zero root style writes.
+
+Use `launch --fixture frame` to inspect the inner document. The browser suite checks fullscreen entry and exit, focus, and Space on the mute button. The `frameMetrics` fixture serves a local clip through a synthetic media path. Its check intercepts beacon calls while dispatching pagehide in each window. This verifies which window triggers the flush. It does not measure delivery.
+
 ## Reach oracle
 
 ```sh

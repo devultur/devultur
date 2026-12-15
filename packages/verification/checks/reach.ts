@@ -133,9 +133,13 @@ async function restyle(context: Context) {
 	await settle(page);
 	await compare(context, "default");
 }
-async function transition({ page, open, verify }: Context) {
+async function transition({ page, open, verify }: Context, isStopped = false) {
 	await open();
 	const before = await measure(page, "default");
+	if (isStopped)
+		await page
+			.locator(controls)
+			.evaluate((element) => element.addEventListener("transitionend", (event) => event.stopPropagation()));
 	await page.addStyleTag({
 		content: `${controls}{transition:margin-bottom 150ms} [data-started] ${controls}{margin-bottom:48px}`,
 	});
@@ -145,7 +149,11 @@ async function transition({ page, open, verify }: Context) {
 	await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 	await settle(page);
 	const after = await measure(page, "default");
-	verify("transitionend", { before, after }, before.written === 72 && after.written === 120);
+	verify(
+		isStopped ? "captured end" : "transitionend",
+		{ before, after },
+		before.written === 72 && after.written === 120,
+	);
 }
 async function resize({ open, page, verify }: Context) {
 	await open();
@@ -203,14 +211,15 @@ async function observers({ page, open, verify }: Context) {
 		Object.defineProperty(HTMLElement.prototype, "offsetTop", descriptor);
 		return { reads, writes, time: window.player.getState()!.currentTime };
 	});
-	verify("stable playback", values, values.writes === 0 && values.reads <= 8 && values.time > 2);
+	verify("stable playback", values, values.writes === 0 && values.reads >= 7 && values.reads <= 14 && values.time > 2);
 }
 export const reachChecks: Record<string, Check> = {
 	geometry: { run: geometry },
-	update: { run: update },
-	restyle: { run: restyle },
-	transition: { run: transition },
-	resize: { run: resize },
+	update: { run: update, withoutPolling: true },
+	restyle: { run: restyle, withoutPolling: true },
+	transition: { run: transition, withoutPolling: true },
+	capturedEnd: { run: (context) => transition(context, true), withoutPolling: true },
+	resize: { run: resize, withoutPolling: true },
 	sweep: { run: sweep, deep: true },
 	observers: { run: observers, media: true },
 };

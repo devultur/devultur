@@ -9,7 +9,13 @@ export interface Context {
 	open: (fixture?: Fixture, width?: number) => Promise<void>;
 	verify: (name: string, values: unknown, isValid: boolean) => void;
 }
-export type Check = { run: (context: Context) => Promise<void>; media?: boolean; touch?: boolean; deep?: boolean };
+export type Check = {
+	run: (context: Context) => Promise<void>;
+	media?: boolean;
+	touch?: boolean;
+	deep?: boolean;
+	withoutPolling?: boolean;
+};
 export const near = (actual: number, expected: number, tolerance = 1.5) => Math.abs(actual - expected) <= tolerance;
 export const box = async (page: Page | FrameLocator, name: string) =>
 	page
