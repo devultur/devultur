@@ -78,7 +78,11 @@ function trackMoves(
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
 	function handleRelease(event: PointerEvent) {
-		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;
+		if (pointer.current.get(event.pointerType)?.pointerId !== event.pointerId) return;
+		release = event;
+		// A controlled owner can replace an earlier preview. Only a proposal
+		// flushed by the SDK during this pointerup can precede its React render.
+		if (afterKey.current?.preview) afterKey.current.preview = instance.get().crop ?? undefined;
 	}
 	function track(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);

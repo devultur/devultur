@@ -214,7 +214,10 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const interrupted = gesture.afterKey.current;
 			onCropChange?.(crop, details);
 			// React may not have rendered the final controlled proposal by pointerup.
-			if (interrupted && event && dragging && !details.canceled) interrupted.preview = crop;
+			if (interrupted && event && dragging && !details.canceled) {
+				const rendered = handle.instance.get().crop;
+				interrupted.preview = rendered === previous ? crop : (rendered ?? undefined);
+			}
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);

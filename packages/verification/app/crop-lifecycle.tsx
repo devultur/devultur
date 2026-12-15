@@ -17,6 +17,7 @@ type GestureFixture =
 	| "cropHandleAncestorParallel"
 	| "cropSmallerOrigin"
 	| "cropRejectOnce"
+	| "cropControlledRestore"
 	| "cropReleaseControlled"
 	| "cropRelease"
 	| "cropRootRender"
@@ -27,7 +28,7 @@ type GestureFixture =
 	| "cropSdkSelection";
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
-	const controlled = fixture === "cropReleaseControlled";
+	const controlled = fixture === "cropReleaseControlled" || fixture === "cropControlledRestore";
 	const release = controlled || fixture === "cropRelease";
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	const [controller] = useState(createImageCropperController);
@@ -94,6 +95,12 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						: undefined
 				}
 				onCropChange={(crop, details) => {
+					if (fixture === "cropControlledRestore" && crop.y === 30) {
+						details.cancel();
+						setCrop({ ...crop, y: 41, height: 499 });
+						events.push("restored");
+						return;
+					}
 					if (controlled) setCrop(crop);
 					if (fixture === "cropRejectOnce" && details.reason === "drag" && crop.x === 40) {
 						if (!events.includes("reject")) details.cancel();
