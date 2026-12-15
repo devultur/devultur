@@ -1,0 +1,32 @@
+{
+	"id": "player.layout",
+	"sources": [
+		"packages/react/src/parts/video-player.tsx",
+		"packages/react/src/parts/video-player-icons.tsx",
+		"packages/react/src/index.ts",
+		"packages/primitives/src/styles.css"
+	],
+	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Inspect controls", "Open fullscreen", "Supply custom children"],
+	"observations": ["Icon and button sizes, order and hit targets", "Video and controls stay in bounds"],
+	"checks": ["layout", "sizing"],
+	"mutations": [
+		{
+			"id": "no-fullscreen-icon",
+			"check": "layout",
+			"file": "packages/react/src/parts/video-player.tsx",
+			"find": "<ExpandIcon />",
+			"replace": "null"
+		},
+		{
+			"id": "unbounded-grid",
+			"check": "sizing",
+			"file": "packages/primitives/src/styles.css",
+			"find": "grid-template: minmax(0, 1fr) / minmax(0, 1fr);",
+			"replace": "grid-template: auto / auto;"
+		}
+	],
+	"limits": ["Fullscreen needs a browser grant."],
+	"manual": ["Inspect native fullscreen and min-content parents."]
+}

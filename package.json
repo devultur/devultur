@@ -12,7 +12,8 @@
 		"leak-guard": "vitest run scripts/oss-leak-guard.test.ts",
 		"changeset": "changeset",
 		"version-packages": "changeset version",
-		"publish-packages": "changeset publish"
+		"publish-packages": "changeset publish",
+		"verify:media": "pnpm --silent --filter @devultur/verification exec tsx cli.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.0",

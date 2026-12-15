@@ -1,0 +1,25 @@
+import { expect, it } from "vitest";
+import { audit, features, plan } from "./catalog";
+import { apply } from "./mutation";
+import { overall } from "./workspace";
+
+it("maps every check and anchors every mutation exactly once", () => expect(audit().errors).toEqual([]));
+it("expands unknown and shared changes and preserves focused selections", () => {
+	for (const file of ["new.ts", "packages/primitives/src/styles.css", "packages/verification/runner.ts"]) {
+		expect(plan([], { file }).features).toHaveLength(features.length);
+	}
+	expect(plan([], { file: "packages/primitives/src/video-player/controls-reach.ts" }).features).toEqual([
+		"player.reach",
+	]);
+	expect(plan([], { file: "packages/react/src/transcript-panel.tsx" }).features).toEqual(["transcript.panel"]);
+});
+it("never promotes gaps or masks a failed assertion", () => {
+	expect(overall([])).toBe("blocked");
+	expect(overall(["blocked", "pass"])).toBe("partial");
+	expect(overall(["fail", "partial", "blocked"])).toBe("fail");
+});
+it("rejects stale and ambiguous mutations", () => {
+	const mutation = { id: "example", file: "example", check: "example", find: "text", replace: "replacement" };
+	expect(() => apply("", mutation)).toThrow();
+	expect(() => apply("text text", mutation)).toThrow();
+});

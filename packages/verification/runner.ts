@@ -1,0 +1,78 @@
+import type { Browser } from "playwright";
+import { captionChecks } from "./checks/captions";
+import type { Check } from "./checks/context";
+import { focusChecks } from "./checks/focus";
+import { integrations } from "./checks/integration";
+import { playerChecks } from "./checks/player";
+import { reachChecks } from "./checks/reach";
+import type { Mutation } from "./mutation";
+import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
+import { type Engine, message, type Profile, type Result } from "./workspace";
+export const checks: Record<string, Check> = {
+	...captionChecks,
+	...reachChecks,
+	...playerChecks,
+	...focusChecks,
+	...integrations,
+};
+class Assertion extends Error {}
+type Job = { feature: string; check: string; engine: Engine; profile: Profile };
+async function execute(browser: Browser, job: Job): Promise<Result> {
+	const { feature, check, engine, profile } = job;
+	const definition = checks[check]!;
+	const base = { feature, check, engine };
+	if (definition.media && isSourceFree(engine)) return { ...base, status: "blocked", reason: playbackGap };
+	const context = await browser.newContext({
+		hasTouch: definition.touch && engine === "chromium",
+		reducedMotion: "reduce",
+	});
+	const values: unknown[] = [];
+	const errors: string[] = [];
+	try {
+		const page = await context.newPage();
+		page.setDefaultTimeout(7000);
+
+		page.on("pageerror", (error) => errors.push(message(error)));
+		const verify = (name: string, details: unknown, isValid: boolean) => {
+			values.push({ name, details });
+			if (!isValid) throw new Assertion(name);
+		};
+		await definition.run({
+			page,
+			engine,
+			profile,
+			verify,
+			open: (fixture = "default", width = 640) => openFixture(page, fixture, width, !!definition.media),
+		});
+		if (errors.length) return { ...base, status: "fail", reason: errors.join(", "), values };
+		if (!values.length) throw Error("No observations");
+		return { ...base, status: "pass", values };
+	} catch (error) {
+		if (errors.length) return { ...base, status: "fail", reason: errors.join(", "), values };
+		if (error instanceof Assertion)
+			return { ...base, status: "fail", values, reason: error.message, assertion: error.message };
+		return { ...base, status: "blocked", values, reason: message(error) };
+	} finally {
+		await context.close().catch(() => {});
+	}
+}
+export async function runBrowser(jobs: Job[], mutation?: Mutation): Promise<Result[]> {
+	const results: Result[] = [];
+	if (!jobs.length) return results;
+	const server = await serve(mutation);
+	try {
+		const browser = await startBrowser(jobs[0]!.engine);
+		try {
+			for (const job of jobs) results.push(await execute(browser, job));
+		} finally {
+			await browser.close();
+		}
+		if (mutation && !server.isApplied()) throw Error(`${mutation.id} was not loaded`);
+	} catch (error) {
+		if (mutation) results.length = 0;
+		for (const job of jobs.slice(results.length)) results.push({ ...job, status: "blocked", reason: message(error) });
+	} finally {
+		await server.close();
+	}
+	return results;
+}

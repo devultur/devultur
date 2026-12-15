@@ -1,0 +1,152 @@
+import { settle, slot } from "../server";
+import { type Check, type Context, near } from "./context";
+
+async function panel({ page, open, verify }: Context) {
+	await open("transcript");
+	await page.waitForTimeout(800);
+	const values = await page.evaluate(() => {
+		const box = document.querySelector("[data-dvltr-transcript]")!;
+		const active = box.querySelector("[data-active]")!;
+		const cue = getComputedStyle(box.querySelector("[data-dvltr-transcript-cue]:not([data-active])")!);
+		return {
+			text: active.textContent,
+			overflow: getComputedStyle(box).overflowY,
+			page: scrollY,
+			scroll: box.scrollTop,
+			active: getComputedStyle(active).opacity,
+			inactive: cue.opacity,
+			display: cue.display,
+		};
+	});
+	verify(
+		"active line",
+		values,
+		values.overflow === "auto" &&
+			values.page === 0 &&
+			values.scroll > 0 &&
+			values.active === "1" &&
+			values.inactive === "0.6" &&
+			values.display === "flex" &&
+			!!values.text?.includes("Line 42"),
+	);
+}
+async function agent({ open, page, verify }: Context) {
+	await open("agent");
+	await page.waitForFunction(() => window.player.getState()?.qualities.length === 2);
+	for (const [action, arg] of [
+		["setCaption", "es"],
+		["setCaption", null],
+		["setQuality", "1"],
+		["setQuality", "-1"],
+		["setQuality", "auto"],
+	] as const) {
+		const result = await page.evaluate(
+			async ([action, value]) => {
+				const reply = await window.agent.act({ steps: [{ ref: "Video player", action: action!, args: [value] }] });
+				const state = window.player.getState()!;
+				return {
+					ok: reply.ok,
+					caption: state.caption,
+					quality: state.quality,
+					level: window.manifest.currentLevel,
+					error: reply.ok ? "" : JSON.stringify(reply),
+				};
+			},
+			[action, arg],
+		);
+		if (action === "setCaption") verify("caption bridge", { arg, result }, result.ok && result.caption === arg);
+		else if (arg === "auto")
+			verify("quality choices", result, !result.ok && result.error.includes("0 (360p), 1 (720p)"));
+		else
+			verify(
+				"quality bridge",
+				{ arg, result },
+				result.ok && result.level === Number(arg) && result.quality === Number(arg),
+			);
+	}
+}
+async function webCss({ page, open, verify }: Context) {
+	let width = 0;
+	for (const fixture of ["default", "web"] as const) {
+		await open(fixture, 352);
+		const look = await page.evaluate(() => {
+			const volume = document.querySelector("[data-slot=video-player-volume]")!;
+			const speed = document.querySelector("[data-slot=video-player-speed-menu] [data-slot=menu-trigger]")!;
+			const rect = speed.getBoundingClientRect();
+			const slider = volume.querySelector("[data-slot=slider]")!;
+			return {
+				volume: volume.getBoundingClientRect().width,
+				slider: slider.getBoundingClientRect().width,
+				gap: getComputedStyle(slider).gap,
+				height: rect.height,
+				hit: speed.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+				border: getComputedStyle(volume.querySelector("[data-slot=slider-thumb]")!).borderTopWidth,
+			};
+		});
+		verify(
+			"slider",
+			{ fixture, look },
+			near(look.volume, look.slider) &&
+				look.height === 36 &&
+				look.hit &&
+				look.border === "0px" &&
+				(fixture === "default" || look.gap !== "normal"),
+		);
+		await page.getByRole("button", { name: "Playback speed: 1x" }).click();
+		await page.locator("[data-slot=menu-item-indicator]").first().waitFor();
+		await page.keyboard.press("ArrowDown");
+		await settle(page);
+		const menu = await page.evaluate(() => {
+			const item = document.activeElement!;
+			const style = getComputedStyle(item);
+			const probe = document.createElement("span");
+			probe.style.color = getComputedStyle(document.querySelector("[data-slot=video-player]")!).getPropertyValue(
+				"--dvltr-focus-ring",
+			);
+			document.body.append(probe);
+			return {
+				width: document.querySelector("[data-name=video-player-menu]")!.getBoundingClientRect().width,
+				mark: getComputedStyle(document.querySelector("[data-slot=menu-item-indicator]")!, "::before").content,
+				item: item.getAttribute("data-slot"),
+				ring: style.outlineWidth,
+				color: style.outlineColor,
+				expected: getComputedStyle(probe).color,
+			};
+		});
+		if (!width) width = menu.width;
+		verify(
+			"menu",
+			{ fixture, menu },
+			menu.mark === "none" &&
+				near(width, menu.width, 0.5) &&
+				menu.item === "menu-radio-item" &&
+				menu.ring === "2px" &&
+				menu.color === menu.expected,
+		);
+	}
+}
+async function targets({ page, open, verify, engine }: Context) {
+	for (const fixture of ["default", "web"] as const) {
+		await open(fixture, 352);
+		await page.evaluate(() => window.player.setVolume(0));
+		await page.locator(`${slot("mute")}[data-muted]`).waitFor();
+		const result = await page.locator(slot("mute")).evaluate((element) => {
+			const rect = element.getBoundingClientRect();
+			const hits = [0.25, 0.5, 0.75, 0.95].map((fraction) =>
+				element.contains(document.elementFromPoint(rect.x + fraction * rect.width, rect.y + rect.height / 2)),
+			);
+			return { coarse: matchMedia("(pointer: coarse)").matches, hits };
+		});
+		verify(
+			"mute target",
+			{ fixture, ...result },
+			(engine !== "chromium" || result.coarse) && result.hits.every(Boolean),
+		);
+	}
+}
+export const integrations: Record<string, Check> = {
+	panel: { run: panel },
+	agent: { run: agent },
+	webCss: { run: webCss },
+	targets: { run: targets, touch: true },
+};
