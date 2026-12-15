@@ -78,7 +78,7 @@ async function sizing({ page, open, verify }: Context) {
 	const height = await page.evaluate(() => innerHeight);
 	verify("fullscreen", { controls, height }, controls.bottom <= height + 0.5);
 }
-export async function aboveSeek(page: Context["page"]) {
+export async function aboveSeek(page: Parameters<typeof box>[0]) {
 	const big = await box(page, "big-play"),
 		seek = await box(page, "seek");
 	const hit = await page

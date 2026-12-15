@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { FrameLocator, Page } from "playwright";
 import type { Fixture } from "../fixtures";
 import { slot } from "../server";
 import type { Engine, Profile } from "../workspace";
@@ -11,7 +11,7 @@ export interface Context {
 }
 export type Check = { run: (context: Context) => Promise<void>; media?: boolean; touch?: boolean; deep?: boolean };
 export const near = (actual: number, expected: number, tolerance = 1.5) => Math.abs(actual - expected) <= tolerance;
-export const box = async (page: Page, name: string) =>
+export const box = async (page: Page | FrameLocator, name: string) =>
 	page
 		.locator(slot(name))
 		.first()

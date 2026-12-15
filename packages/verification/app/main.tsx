@@ -35,10 +35,13 @@ if (fixture === "web") await import("@ui-sdk/core/web.css");
 if (fixture === "hidden") host.style.visibility = "hidden";
 if (fixture === "tab") host.style.display = "none";
 window.presses = window.videoFocus = 0;
-document.addEventListener("mousedown", () => window.presses++);
-document.addEventListener("focusin", (event) => {
-	if (event.target instanceof HTMLVideoElement) window.videoFocus++;
-});
+function trackFocus(target: Document) {
+	target.addEventListener("mousedown", () => window.presses++);
+	target.addEventListener("focusin", (event) => {
+		if (event.target === target.querySelector("video")) window.videoFocus++;
+	});
+}
+trackFocus(document);
 window.agent = createAgent();
 window.player = createVideoPlayerController();
 const cue = fixture === "long" ? "long" : fixture === "double" || fixture === "storyboard" ? "double" : "short";
@@ -101,10 +104,12 @@ function App() {
 function mount() {
 	if (fixture !== "frame") return createRoot(host).render(<App />);
 	const frame = document.createElement("iframe");
+	frame.allowFullscreen = true;
 	frame.width = "640";
 	frame.height = "420";
 	host.append(frame);
 	const target = frame.contentDocument!;
+	trackFocus(target);
 	for (const style of document.querySelectorAll("style")) target.head.append(style.cloneNode(true));
 	createRoot(target.body).render(<App />);
 }
