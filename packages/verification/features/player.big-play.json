@@ -20,7 +20,7 @@
 	"observations": [
 		"All sampled points on the default seek bar reach the slider control or one of its children.",
 		"Playback starts near zero, focus returns and source changes reset",
-		"The custom 64px circle is centered on the player and must intercept part of the bar. All remaining samples reach the slider control.",
+		"Before and after metadata loads, the custom 64px circle is centered on the player and must intercept part of the bar. All remaining samples reach the slider control.",
 		"An enabled slider receives hits with a positive duration. Both the video and the controller reach the requested time.",
 		"The play button and its ancestors preserve a visible circle."
 	],
@@ -90,6 +90,14 @@
 			"file": "packages/primitives/src/styles.css",
 			"find": "[data-slot=\"video-player-seek\"] {",
 			"replace": "[data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"]:not([data-disabled]), [data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"]:not([data-disabled]) * {pointer-events:none !important;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "hide-loaded-wrapper",
+			"assertion": "loaded wrapped circle",
+			"check": "loadedSeek",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-slot=\"video-player\"]:has([data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"]:not([data-disabled])) [data-name=\"app-wrapper\"] {display:none !important;} [data-slot=\"video-player-seek\"] {"
 		},
 		{
 			"id": "invisible-wrapped-button",
