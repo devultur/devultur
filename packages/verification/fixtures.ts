@@ -24,6 +24,7 @@ export const soundFixtures = {
 export const fixtures = {
 	seekPortal: "Only the seek control is in a separate document.",
 	linkedTracks: "Transcript linked to a player with replaceable tracks and synthetic credentials.",
+	focusTracks: "Reconnect the player while a track loads or select a cached track with taller lines.",
 	replacedPlayer: "Two players share a controller and controlled caption across a late HTTP 401.",
 	shorterTrack: "Replace focused lines with a delayed shorter file, with and without leaving the list.",
 	trackLifecycle: "Renew access while a requested track is absent, relabel its line and detach its player.",

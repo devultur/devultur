@@ -53,6 +53,8 @@ The `trackLifecycle` fixture holds an old response while the app removes a track
 
 The `shorterTrack` fixture replaces a focused line during a delayed download and checks both recovery and leaving the list. The standalone transcript records every seek callback. Tab and ArrowDown must produce none and Enter must produce exactly one.
 
+`focusTracks` checks reconnection during a pending download and selection of a preloaded track with taller lines. The focused line must fit inside the panel without moving the page.
+
 ```sh
 pnpm --silent verify:media doctor
 pnpm --silent verify:media launch --fixture default --engine chromium
