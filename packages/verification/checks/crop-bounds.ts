@@ -259,6 +259,7 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 }
 
 export const cropBoundsChecks = {
+	cropRejectOrigin: { run: boundaryRelease("cropRejectOrigin") },
 	cropDirectBoundary: { run: boundaryRelease("cropSaved") },
 	cropFrozenBoundary: { run: boundaryRelease("cropFrozen") },
 	cropPressed: { run: keyBeforeDrag("cropSaved") },

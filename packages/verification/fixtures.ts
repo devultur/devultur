@@ -28,6 +28,7 @@ export const fixtures = {
 	cropRestoreFree: "Restore the original orientation with a free selection, then decode the file and check its origin.",
 	cropHalfPixel: "Try the upper handles on a scaled photo when 607.5px rounds to 608px.",
 	cropStepped: "Return to the top edge of a magnified crop through a position one CSS pixel past the origin.",
+	cropRejectOrigin: "Reject restoring a crop that would cross the edge of a smaller photo.",
 	cropSaved: "Keep a reference to a committed crop while cancelling a drag on a smaller replacement.",
 	cropFrozen: "Freeze the published crop before replacing the photo and cancelling a drag.",
 	cropRounded: "Try the upper handles when the crop height rounds from 481.5 to 482px.",

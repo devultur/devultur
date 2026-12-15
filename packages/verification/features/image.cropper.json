@@ -32,7 +32,8 @@
 		"cropHalfPixel",
 		"cropSaved",
 		"cropFrozen",
-		"cropStepped"
+		"cropStepped",
+		"cropRejectOrigin"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -57,7 +58,8 @@
 		"Move the old selection left and return through a position that the smaller photo clamps to its right boundary.",
 		"Press a second touch before the primary finger crosses the drag threshold. Move parallel to the top edge, return to the origin and complete a valid drag.",
 		"Rotate a free selection through the controller with drag and pinch as the change reasons.",
-		"Drag directly to the right boundary or approach it from inside. Repeat the path but return to the origin. Press ArrowUp between pointer-down and the first drag movement, then cancel."
+		"Drag directly to the right boundary or approach it from inside. Repeat the path but return to the origin. Press ArrowUp between pointer-down and the first drag movement, then cancel.",
+		"Reject the proposed return to x=100 when the previous selection extends outside the smaller replacement."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -82,7 +84,8 @@
 		"A return within the original source pixel keeps the width at 168px. A whole-selection round trip restores the previously published x=100. Neither path commits or enables confirmation.",
 		"A horizontal return through the clamped region preserves the stored x=100 coordinate without exporting.",
 		"Only the primary finger controls the resize. Neither a parallel gesture nor a return to the starting point enables export. Both rotation reasons keep the 550px minimum and export a 96×112 image.",
-		"A release at x=80 commits once and exports 800×480. Returning to the start leaves x=100 uncommitted. Escape restores the rectangle from pointer-down including when frozen."
+		"A release at x=80 commits once and exports 800×480. Returning to the start leaves x=100 uncommitted. Escape restores the rectangle from pointer-down including when frozen.",
+		"The last accepted rectangle commits exactly once at x=80. Confirmation delivers an 800×480 file."
 	],
 	"checks": [
 		"cropBox",
@@ -118,7 +121,8 @@
 		"cropDirectBoundary",
 		"cropFrozenBoundary",
 		"cropPressed",
-		"cropFrozenPress"
+		"cropFrozenPress",
+		"cropRejectOrigin"
 	],
 	"mutations": [
 		{
@@ -587,6 +591,15 @@
 			"find": "atStart(pointer.current, last, state) &&",
 			"replace": "",
 			"round": 9
+		},
+		{
+			"id": "drop-rejected-restoration",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropRejectOrigin",
+			"assertion": "rejected restoration",
+			"find": "if (restore) {",
+			"replace": "if (!restore) return; if (restore) {",
+			"round": 10
 		}
 	],
 	"limits": [

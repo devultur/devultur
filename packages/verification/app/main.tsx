@@ -122,6 +122,7 @@ function App() {
 		fixture === "cropEdges" ||
 		fixture === "cropMinimum" ||
 		fixture === "cropShort" ||
+		fixture === "cropRejectOrigin" ||
 		fixture === "cropSaved" ||
 		fixture === "cropStepped" ||
 		fixture === "cropFrozen" ||
