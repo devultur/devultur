@@ -58,6 +58,30 @@ async function choose(menu: string, item: string) {
 }
 
 describe("video player settings as options", () => {
+	it("unmutes when the slider's requested level is already within the app's cap", async () => {
+		const controller = createVideoPlayerController();
+		const onMutedChange = vi.fn();
+		const { container } = render(
+			<VideoPlayer
+				src={SRC}
+				controller={controller}
+				defaultMuted
+				defaultVolume={0.2}
+				onVolumeChange={(value) => controller.setVolume(Math.min(value, 0.2))}
+				onMutedChange={onMutedChange}
+			>
+				<VideoPlayerVideo />
+				<VideoPlayerVolume />
+			</VideoPlayer>,
+		);
+		await act(settle);
+		const slider = screen.getByRole("slider", { name: "Volume" });
+		await act(async () => fireEvent.keyDown(slider, { key: "ArrowRight" }));
+		const video = videoIn(container);
+		expect([video.volume, video.muted]).toEqual([0.05, false]);
+		expect(onMutedChange).toHaveBeenCalledExactlyOnceWith(false, expect.objectContaining({ reason: "step-key" }));
+	});
+
 	it("keeps the agent as the source of a delayed unmute across an intermediate render", async () => {
 		const agent = createAgent();
 		const sources: string[] = [];
