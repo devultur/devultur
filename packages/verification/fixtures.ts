@@ -1,4 +1,6 @@
 export const soundFixtures = {
+	soundActivity: "A controlled volume change hides and restores a React Activity.",
+	soundActivityDefault: "An uncontrolled volume change hides and restores a React Activity.",
 	soundLimit: "An app caps level changes at 20% while muted.",
 	soundReaffirm: "The app reaffirms mute and its original volume.",
 	soundEcho: "The app echoes an unmute at zero.",
