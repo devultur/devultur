@@ -79,7 +79,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		// Undefined once the player has gone; it shows no lines until one comes.
 		const loading = player.cuesFor(locale);
 		if (!loading) return show([], locale);
-		store.set({ isLoading: true, locale });
+		store.set({ isLoading: true, locale, cues: [], active: -1 });
 		loading
 			.then((cues) => {
 				if (current === request) show(cues, locale);
@@ -102,8 +102,7 @@ export function createTranscriptApi(context: Context): TranscriptApi {
 		const key = track ? `${track.locale} ${track.src}` : null;
 		const isShowing = track !== undefined && state.caption === track.locale && state.cues.length > 0;
 		const { isLoading, cues } = store.get();
-		// The same track keeps its lines until the player shows other ones for it: while its file loads, after it
-		// failed, or once a new file for it arrives.
+		// Turning captions off keeps the same track. A different track clears the old lines while loading.
 		if (key === shownTrack && !isShowing) return;
 		if (key === shownTrack && !isLoading && state.cues === cues) return;
 		shownTrack = key;

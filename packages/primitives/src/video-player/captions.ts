@@ -8,11 +8,20 @@ export interface CaptionAccess {
 	sessionSecret?: string;
 }
 
-/** Loads a WebVTT track. Only supply credentials for a track URL you trust. */
+function captionUrl(source: string, token?: string) {
+	const [src] = source.split("#", 1);
+	if (!token) return src;
+	// Keep relative URLs and unrelated query bytes intact, including signed parameters.
+	const query = src.indexOf("?");
+	const path = query < 0 ? src : src.slice(0, query);
+	const fields = query < 0 ? [] : src.slice(query + 1).split("&");
+	const retained = fields.filter((field) => !new URLSearchParams(field).has("token"));
+	return `${path}?${[...retained, `token=${encodeURIComponent(token)}`].join("&")}`;
+}
+
+/** Loads WebVTT. An explicit token replaces URL tokens. Only supply credentials for a trusted track URL. */
 export async function fetchCaptionCues(track: CaptionTrack, access: CaptionAccess = {}): Promise<VttCue[]> {
-	const [src] = track.src.split("#", 1);
-	const separator = src.includes("?") ? "&" : "?";
-	const url = access.token ? `${src}${separator}token=${encodeURIComponent(access.token)}` : src;
+	const url = captionUrl(track.src, access.token);
 	const headers = access.sessionSecret ? { [SESSION_HEADER]: access.sessionSecret } : undefined;
 	const response = await fetch(url, { headers });
 	if (!response.ok) throw new Error(`Captions ${track.locale} failed to load: HTTP ${response.status}`);

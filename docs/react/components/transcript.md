@@ -45,4 +45,6 @@ export function Lines({ cues, time, seek }: { cues: VttCue[]; time: number; seek
 
 Replace `TranscriptPanel` with `Transcript`. Move `captions`, `token` and `sessionSecret` to the player and pass its controller as `player`. For custom rendering, replace `useTranscript` with a function as children. It receives `{ cues, active, locale, isLoading }`, where `active` is the former `activeCueIndex`.
 
+The old panel forwarded credentials to the selected track regardless of origin. The linked player adds its viewer token and `X-Devultur-Session` header only when the track shares the video's origin. For a trusted external track that needs separate credentials, load it with `fetchCaptionCues(track, { token, sessionSecret })` and pass the resulting `cues` to a standalone transcript. An explicit token replaces existing `token` parameters. Changing tracks clears the old lines while the new file loads.
+
 The root is a listbox. Style `[data-slot="transcript"]` and `[data-slot="transcript-cue"][data-active]`. See [Transcript parts](../../guides/video-player-parts.md#show-a-transcript) for custom lines and localized labels.
