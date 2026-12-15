@@ -1,4 +1,5 @@
 import { describe, type Feature } from "./catalog";
+import { verdict } from "./challenge";
 import type { Mutation } from "./mutation";
 import { type Campaign, oracle } from "./oracles/run";
 import { checks, runBrowser } from "./runner";
@@ -46,11 +47,7 @@ async function challenge(edit: Mutation, original: Result, options: Options): Pr
 			engine === "vitest"
 				? oracle({ ...options, seed: 42 }, edit)
 				: (await runBrowser([{ feature, check, engine, profile: options.profile }], edit))[0]!;
-		const { assertion, values } = mutant;
-		if (mutant.status === "fail" && assertion) return { ...base, status: "pass", assertion, values };
-		if (mutant.status === "pass")
-			return { ...base, status: "fail", reason: `Survived: ${feature} / ${edit.id}`, values };
-		return { ...base, status: "blocked", reason: mutant.reason ?? "No assertion failure", values };
+		return verdict(edit, original, mutant);
 	} catch (error) {
 		return { ...base, status: "blocked", reason: message(error) };
 	}

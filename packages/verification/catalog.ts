@@ -23,6 +23,7 @@ const schema = z.object({
 				id: z.string().min(1),
 				file: z.string(),
 				check: z.string(),
+				assertion: z.string().trim().min(1),
 				find: z.string().min(1),
 				replace: z.string(),
 				round: z.number().optional(),

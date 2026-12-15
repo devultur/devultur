@@ -19,6 +19,7 @@
 		{
 			"id": "center-over-controls",
 			"check": "placement",
+			"assertion": "center",
 			"file": "packages/primitives/src/styles.css",
 			"find": "bottom: var(--dvltr-controls-reach, 4.5rem);",
 			"replace": "bottom: 0;",
@@ -27,6 +28,7 @@
 		{
 			"id": "return-on-pause",
 			"check": "lifecycle",
+			"assertion": "pause",
 			"file": "packages/primitives/src/video-player/video-player.ts",
 			"find": "present: (state) => !state.started",
 			"replace": "present: (state) => !state.playing"
@@ -34,6 +36,7 @@
 		{
 			"id": "keep-started",
 			"check": "lifecycle",
+			"assertion": "new source",
 			"file": "packages/primitives/src/video-player/source-loading.ts",
 			"find": "...(resume ? {} : { started: false })",
 			"replace": "...{}"

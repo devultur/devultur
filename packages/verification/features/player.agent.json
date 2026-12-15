@@ -24,6 +24,7 @@
 		{
 			"id": "plural-action",
 			"check": "agent",
+			"assertion": "caption bridge",
 			"file": "packages/primitives/src/video-player/video-player.ts",
 			"find": "\"setCaption\",",
 			"replace": "\"setCaptions\",",
@@ -32,6 +33,7 @@
 		{
 			"id": "string-quality",
 			"check": "agent",
+			"assertion": "quality bridge",
 			"file": "packages/primitives/src/video-player/api.ts",
 			"find": "const level = toLevel(input);",
 			"replace": "const level = input;",
@@ -40,6 +42,7 @@
 		{
 			"id": "action-error",
 			"check": "refusedPlaylist",
+			"assertion": "agent steps after 401",
 			"file": "packages/primitives/src/video-player/source-loading.ts",
 			"find": "store.set({ playbackError: error });",
 			"replace": "store.set({ error });",

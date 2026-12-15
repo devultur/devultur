@@ -15,6 +15,7 @@
 		{
 			"id": "allow-video-focus",
 			"check": "focus",
+			"assertion": "press",
 			"file": "packages/primitives/src/video-player/video-player.ts",
 			"find": "mousedown: holdFocus,\n\t\t\t\tclick:",
 			"replace": "click:",
@@ -23,6 +24,7 @@
 		{
 			"id": "suppress-mouse",
 			"check": "focus",
+			"assertion": "press",
 			"file": "packages/primitives/src/video-player/video-player.ts",
 			"find": "mousedown: holdFocus,\n\t\t\t\tclick:",
 			"replace": "pointerdown: holdFocus,\n\t\t\t\tclick:",
@@ -31,6 +33,7 @@
 		{
 			"id": "force-ring",
 			"check": "focus",
+			"assertion": "press",
 			"file": "packages/primitives/src/video-player/api.ts",
 			"find": "focusVisible: false",
 			"replace": "focusVisible: true",
@@ -39,6 +42,7 @@
 		{
 			"id": "hold-big-play",
 			"check": "focus",
+			"assertion": "release off",
 			"file": "packages/primitives/src/video-player/video-player.ts",
 			"find": "on: { mousedown: holdFocus }",
 			"replace": "on: {}",

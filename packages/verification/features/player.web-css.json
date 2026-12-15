@@ -10,6 +10,7 @@
 		{
 			"id": "widen-thumb",
 			"check": "targets",
+			"assertion": "mute target",
 			"file": "packages/primitives/src/styles.css",
 			"find": "inset-inline: 0;\n\t\t\t}",
 			"replace": "inset-inline: -20px;\n\t\t\t}"
