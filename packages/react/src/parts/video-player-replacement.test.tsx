@@ -86,7 +86,50 @@ it.each([
 	expect({ volume, muted, playbackRate }).toEqual(expected);
 });
 
-it.each([true, false])("prevents an old root from unmuting its replacement (new source: %s)", async (hasNewSource) => {
+it("keeps an accepted unmute when the same player is temporarily detached", async () => {
+	const controller = createVideoPlayerController();
+	const onMutedChange = vi.fn();
+	const container = document.body.appendChild(document.createElement("div"));
+	function Page() {
+		const [volume, setVolume] = useState(1);
+		const handleVolumeChange = (level: number) => {
+			container.remove();
+			setVolume(level);
+		};
+		return (
+			<VideoPlayer
+				src={SRC}
+				controller={controller}
+				defaultMuted
+				volume={volume}
+				onVolumeChange={handleVolumeChange}
+				onMutedChange={onMutedChange}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+		);
+	}
+	render(<Page />, { container });
+	await act(settle);
+	const video = videoIn(container);
+	act(() => controller.setVolume(0.4));
+	expect(container.isConnected).toBe(false);
+	document.body.append(container);
+	await act(settle);
+	expect(videoIn(container)).toBe(video);
+	expect([video.volume, video.muted]).toEqual([0.4, false]);
+	expect(onMutedChange).toHaveBeenCalledExactlyOnceWith(false, expect.anything());
+});
+
+it.each([
+	{ hasNewSource: true, isDetached: true },
+	{ hasNewSource: false, isDetached: true },
+	{ hasNewSource: true, isDetached: false },
+	{ hasNewSource: false, isDetached: false },
+])("prevents an old root from unmuting its replacement (new source: $hasNewSource, detached: $isDetached)", async ({
+	hasNewSource,
+	isDetached,
+}) => {
 	const controller = createVideoPlayerController();
 	const onMutedChange = vi.fn();
 	function Page() {
@@ -112,7 +155,9 @@ it.each([true, false])("prevents an old root from unmuting its replacement (new 
 	const { container } = render(<Page />);
 	await act(settle);
 	const original = videoIn(container);
+	if (isDetached) container.remove();
 	act(() => controller.setVolume(0.4));
+	if (isDetached) document.body.append(container);
 	await act(settle);
 	const replacement = videoIn(container);
 	expect(replacement).not.toBe(original);
