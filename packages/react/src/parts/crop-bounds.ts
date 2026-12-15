@@ -76,8 +76,10 @@ type CropperState = ReturnType<CropperInstance["get"]>;
 type Dragging = CropperState["dragging"];
 type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY">;
 
-function atStart(start: PointerStart | null, event: PointerEvent | undefined, state: CropperState) {
-	if (!start || !event || start.pointerId !== event.pointerId) return false;
+function atStart(starts: ReadonlyMap<string, PointerStart>, event: PointerEvent | undefined, state: CropperState) {
+	if (!event) return false;
+	const start = starts.get(event.pointerType);
+	if (!start || start.pointerId !== event.pointerId) return false;
 	const { dragging: edge, natural, box, crop } = state;
 	if (!natural || !box || !crop) return false;
 	// The SDK can skip the final pointer move when two proposals round to
@@ -129,9 +131,14 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean } | null>(null);
 	const dragStart = useRef<Crop | null>(null);
-	const pointer = useRef<PointerStart | null>(null);
-	function captureStart({ pointerId, clientX, clientY }: PointerEvent) {
-		if (!handle.instance.get().dragging) pointer.current = { pointerId, clientX, clientY };
+	const pointer = useRef(new Map<string, PointerStart>());
+	function captureStart(event: PointerEvent) {
+		// Match the SDK's drag-session guards before the movement threshold.
+		// Mouse, touch and pen can each have a primary pointer at the same time.
+		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
+		if (event.button !== 0 || event.defaultPrevented) return;
+		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
+		pointer.current.set(pointerType, { pointerId, clientX, clientY });
 	}
 	function recordLoad(image: Size | null, cancelled: boolean) {
 		load.current = { image, cancelled };
@@ -154,7 +161,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const resizing = isHandleResize(details, dragging);
 			// On cancellation the SDK clears dragging before handing back the original
 			// object. It can already belong to the app and may even be frozen.
-			const restoring = dragging === null && (details.reason === "drag" || details.reason === "pinch");
+			const restoring = crop === dragStart.current;
 			if (natural && !restoring) fitProposal(crop, natural, options);
 			// The SDK measures drag offsets from pointer-down. When an edge
 			// returns to its starting size, rounding must preserve that anchor.
@@ -214,13 +221,18 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	});
 	const { instance } = handle;
 	useLayoutEffect(() => {
+		let active = false;
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
-			dragStart.current = dragging ? (dragStart.current ?? crop) : null;
+			// Retain the reference through the SDK's final rollback, which
+			// arrives after dragging becomes null. A reason alone is ambiguous.
+			if (dragging && !active) dragStart.current = crop;
+			active = dragging !== null;
 		});
 		return () => {
 			unsubscribe();
 			dragStart.current = null;
+			pointer.current.clear();
 		};
 	}, [instance]);
 	const hasCrop = useSyncExternalStore(
