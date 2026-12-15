@@ -35,6 +35,9 @@ Removed, and what replaces them (the parts come from `@devultur/react/video-play
 | `CaptionOverlay` | `VideoPlayerCaption` |
 | `VideoPlayerRenderProps`, `CaptionSelectorProps` | `VideoPlayerState` |
 
+`setVolume` now throws for values outside 0–1 and leaves both volume and mute unchanged.
+If your UI uses percentages, call `controller.setVolume(percent / 100)`.
+
 The render state's fields kept their meaning under the player's names: `isPlaying` is `playing`, `isMuted` `muted`,
 `isFullscreen` `fullscreen`, `activeCaption` `caption`, `qualityLevels` `qualities`, and `currentQuality` is
 `quality`, now the viewer's choice (`-1` for Auto) rather than the level streaming. `MediaUploadState`'s

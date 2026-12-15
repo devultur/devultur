@@ -260,7 +260,10 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 			if (pendingUnmute) queueMicrotask(resumeUnmute);
 		},
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
-			followSound(requestSound("volume", volume, detailsOf(options)));
+			const details = detailsOf(options);
+			change("volume", volume, details);
+			// Turning the volume up unmutes, as on a phone.
+			if (volume > 0 && store.get().muted) change("muted", false, details);
 		},
 		setMuted,
 		toggleMuted: (options?: VideoPlayerChangeOptions) => setMuted(!isSilent(store.get()), options),
