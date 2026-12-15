@@ -121,10 +121,13 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	const unsubscribe = store.subscribe((_liveOnly, _delivered, changed) => {
 		if (!changed.some(isSetting)) return;
 		apply();
-		if (!pendingUnmute || (!changed.includes("volume") && !changed.includes("muted"))) return;
-		const { volume, details } = pendingUnmute;
+		if (!pendingUnmute) return;
+		if (changed.includes("muted")) return cancelUnmute();
+		// A controlled slider may still be applying earlier requests from the same drag.
+		if (!changed.includes("volume") || store.get().volume !== pendingUnmute.volume) return;
+		const { details } = pendingUnmute;
 		cancelUnmute();
-		if (store.get().volume === volume && store.get().muted) change("muted", false, details);
+		if (store.get().muted) change("muted", false, details);
 	});
 
 	// The element changed on its own, like from the browser's controls or an extension. A change the state didn't take
