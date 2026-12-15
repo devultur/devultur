@@ -302,6 +302,8 @@ with no player). The parts hand their state to a function as `children` or `clas
 
 `setVolume` takes a number from 0 to 1 inclusive. For half volume, call `player.setVolume(0.5)`.
 An out-of-range value throws without changing the volume or mute state.
+Setting a positive volume requests an unmute once that volume takes effect. If you control `volume`, the player
+waits up to one second for that value. Canceling the change or keeping the old volume leaves the video muted.
 
 ## Show a Transcript
 
