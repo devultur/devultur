@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from "@ui-sdk/core/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CONTROLS_REACH, createControlsReach } from "./controls-reach";
 import { stubMediaPlayback } from "./jsdom-media";
 import { videoPlayer } from "./video-player";
@@ -76,7 +76,7 @@ describe("createControlsReach", () => {
 		const { observed, options, resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		// A bar floating 24px over the bottom edge: 104px tall, its top at 322.
 		const controls = controlsIn(root, { top: 322, height: 104 });
 		const detach = reach.attachControls(controls);
@@ -102,7 +102,7 @@ describe("createControlsReach", () => {
 		// The controls, with a 64px line of the app's own under them.
 		const controls = controlsIn(wrapper, { top: 32, height: 104 });
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controls);
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("136px");
@@ -112,7 +112,7 @@ describe("createControlsReach", () => {
 		const { observed, resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const wrapper = wrapperIn(root, { top: 302, height: 148 });
 		const bottom = controlsIn(wrapper, { top: 44, height: 104 });
 		const upper = controlsIn(wrapper, { top: 0, height: 44 });
@@ -145,7 +145,7 @@ describe("createControlsReach", () => {
 		const root = playerOf(360);
 		const wrapper = wrapperIn(root, { top: 264, height: 96 });
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		// The buttons' row, and the seek row right above it with its own top padding, in the app's wrapper. Their
 		// offsets round apart, so the seek row reads two pixels short of the buttons.
 		reach.attachControls(controlsIn(wrapper, { top: 54, height: 42 }));
@@ -164,7 +164,7 @@ describe("createControlsReach", () => {
 		layOut(bordered, { top: 0, height: 52, parent: wrapper });
 		Object.defineProperty(bordered, "clientTop", { configurable: true, value: 4 });
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controlsIn(wrapper, { top: 52, height: 44 }));
 		reach.attachControls(controlsIn(bordered, { top: 0, height: 48 }));
 		resize();
@@ -175,7 +175,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(361);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controlsIn(root, { top: 257, height: 104 }));
 		reach.attachControls(controlsIn(root, { top: 360, height: 104 }));
 		resize();
@@ -186,7 +186,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const controls = controlsIn(root, { top: 346, height: 104 });
 		const detach = reach.attachControls(controls);
 		resize();
@@ -268,7 +268,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const controls = controlsIn(root, { top: 346, height: 104 });
 		controls.addEventListener(type, (event) => event.stopPropagation());
 		reach.attachControls(controls);
@@ -317,7 +317,7 @@ describe("createControlsReach", () => {
 			document.body.append(frame);
 			const root = playerOf(450, (frame.contentDocument as Document).body);
 			const reach = createControlsReach();
-			reach.attachRoot(root);
+			onTestFinished(reach.attachRoot(root));
 			reach.attachControls(controlsIn(root, { top: 346, height: 104 }));
 			expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
 			expect(vi.getTimerCount()).toBe(1);
@@ -339,7 +339,7 @@ describe("createControlsReach", () => {
 		const note = document.createElement("p");
 		wrapper.append(note);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const controls = controlsIn(wrapper, { top: 48, height: 104 });
 		const detach = reach.attachControls(controls);
 		resize();
@@ -373,7 +373,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(360);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controlsIn(root, { top: 316, height: 44 }));
 		const seekRow = controlsIn(root, { top: 264, height: 52 });
 		seekRow.style.marginBottom = "44px";
@@ -386,7 +386,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(203);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		// A title bar alone, along the top: no stack.
 		reach.attachControls(controlsIn(root, { top: 0, height: 23 }));
 		resize();
@@ -406,7 +406,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(120);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controlsIn(root, { top: 0, height: 120 }));
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("88px");
@@ -416,7 +416,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(360);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		// Rounded apart, the rail reads a pixel lower than the bar.
 		reach.attachControls(controlsIn(root, { top: 0, height: 360 }));
 		const bar = controlsIn(root, { top: 255, height: 104 });
@@ -439,7 +439,7 @@ describe("createControlsReach", () => {
 		const controls = controlsIn(root, { top: 346, height: 104 });
 		expect(controls instanceof HTMLElement).toBe(false);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controls);
 		resize();
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
@@ -449,7 +449,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const controls = controlsIn(root, { top: 346, height: 104 });
 		controls.style.visibility = "hidden";
 		reach.attachControls(controls);
@@ -461,7 +461,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(0);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const controls = controlsIn(root, { top: 0, height: 0 });
 		layOut(controls, { parent: null });
 		reach.attachControls(controls);
@@ -489,7 +489,7 @@ describe("createControlsReach", () => {
 		layOut(wrapper, { top: 314, height: 136, parent: root });
 		const controls = controlsIn(wrapper, { top: 0, height: 104 });
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		reach.attachControls(controls);
 		expect(observed).toContain(wrapper);
 
@@ -503,7 +503,7 @@ describe("createControlsReach", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(450);
 		const reach = createControlsReach();
-		reach.attachRoot(root);
+		onTestFinished(reach.attachRoot(root));
 		const toolbar = controlsIn(root, { top: 346, height: 104 });
 		toolbar.dataset.slot = "toolbar";
 		reach.attachControls(toolbar);
