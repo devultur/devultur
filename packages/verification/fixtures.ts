@@ -1,4 +1,6 @@
 export const soundFixtures = {
+	soundActivityUnmuteZero: "A controlled mute callback hides the player while restoring volume from zero.",
+	soundActivityUnmuteDefault: "An uncontrolled mute callback hides the player at zero volume.",
 	soundActivity: "A controlled volume change hides and restores a React Activity.",
 	soundActivityDefault: "An uncontrolled volume change hides and restores a React Activity.",
 	soundLimit: "An app caps level changes at 20% while muted.",
@@ -14,6 +16,7 @@ export const soundFixtures = {
 	soundDetachedRoot: "A volume callback replaces the player while the container is off the page.",
 	soundDetachedContainer: "A volume callback detaches the container but keeps the player mounted.",
 	soundSource: "A volume callback switches to another source.",
+	soundSourceImmediate: "A volume callback accepts the level and replaces the source in one render.",
 };
 
 export const fixtures = {

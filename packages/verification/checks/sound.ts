@@ -120,7 +120,14 @@ async function independent(context: Context) {
 }
 async function replace(context: Context) {
 	const { page, verify, open } = context;
-	for (const fixture of ["soundReplacement", "soundRootTag", "soundRoot", "soundNative", "soundSource"] as const) {
+	for (const fixture of [
+		"soundReplacement",
+		"soundRootTag",
+		"soundRoot",
+		"soundNative",
+		"soundSourceImmediate",
+		"soundSource",
+	] as const) {
 		await open(fixture);
 		await page.evaluate((mode) => {
 			const original = document.querySelector("video")!;
@@ -133,9 +140,10 @@ async function replace(context: Context) {
 			if (mode === "soundReplacement") window.sound.replace();
 			if (mode === "soundReplacement" || mode === "soundSource") window.sound.accept(0.4);
 		}, fixture);
-		if (fixture !== "soundSource") await page.locator("video:not([data-original])").waitFor({ state: "attached" });
+		if (!fixture.startsWith("soundSource"))
+			await page.locator("video:not([data-original])").waitFor({ state: "attached" });
 		const state = await read(context);
-		const shouldMute = fixture === "soundNative" || fixture === "soundRoot" || fixture === "soundSource";
+		const shouldMute = fixture === "soundNative" || fixture === "soundRoot" || fixture.startsWith("soundSource");
 		const level = fixture === "soundRoot" ? 0.2 : 0.4;
 		verify(
 			fixture,
@@ -192,7 +200,79 @@ async function activityUnmute(context: Context) {
 		);
 	}
 }
+async function activityDeadline(context: Context) {
+	const { open, page, verify } = context;
+	for (const fixture of ["soundActivity", "soundActivityDefault"] as const) {
+		await open(fixture);
+		const elapsed = await page.evaluate(() => {
+			const start = Date.now();
+			Date.now = () => start;
+			window.sound.callbackMs = 350;
+			window.player.setVolume(0.4);
+			const after = Date.now();
+			Date.now = () => after + 750;
+			window.sound.reveal();
+			return Date.now() - start;
+		});
+		await page.locator(slot("")).waitFor({ state: "visible" });
+		const state = await read(context);
+		verify(
+			"activity deadline",
+			{ fixture, elapsed, state },
+			elapsed === 1100 && matches(state, 0.4, true) && !state.requests.length,
+		);
+	}
+}
+async function restoreVolume(context: Context) {
+	const { open, page, verify } = context;
+	for (const fixture of ["soundActivityUnmuteZero", "soundActivityUnmuteDefault"] as const) {
+		await open(fixture);
+		await page.evaluate(() => window.player.setVolume(0));
+		const button = page.getByRole("button", { name: "Unmute", exact: true });
+		await button.click();
+		await page.locator(slot("")).waitFor({ state: "hidden" });
+		const before = await page.evaluate(() => window.sound.volumeRequests.length);
+		await page.evaluate(() => window.sound.reveal());
+		await page.locator(slot("")).waitFor({ state: "visible" });
+		const state = await read(context);
+		const requests = await page.evaluate(() => window.sound.volumeRequests);
+		const label = await page.locator(slot("mute")).getAttribute("aria-label");
+		const restored = requests[1];
+		verify(
+			"restore audible level",
+			{ fixture, state, label, requests, before },
+			before === 1 &&
+				matches(state, 0.6, false) &&
+				label === "Mute" &&
+				requests.length === 2 &&
+				restored?.level === 0.6 &&
+				restored.reason === "press" &&
+				state.changes[1] === `muted:${restored.source}`,
+		);
+	}
+}
+async function restoreAgent(context: Context) {
+	const { open, page, verify } = context;
+	await open("soundActivityUnmuteDefault");
+	await page.evaluate(async () => {
+		window.player.setVolume(0);
+		const action = window.agent.act({ steps: [{ ref: "Video player", action: "setMuted", args: [false] }] });
+		for (let frame = 0; frame < 30 && !window.sound.muted.length; frame++) await new Promise(requestAnimationFrame);
+		window.sound.reveal();
+		await action;
+	});
+	await page.locator(slot("")).waitFor({ state: "visible" });
+	const state = await read(context);
+	verify(
+		"restore agent source",
+		state,
+		matches(state, 0.6, false) && state.changes[1] === "muted:agent" && state.changes[2] === "volume:agent",
+	);
+}
 export const soundChecks: Record<string, Check> = {
+	restoreAgent: { run: restoreAgent },
+	activityDeadline: { run: activityDeadline },
+	restoreVolume: { run: restoreVolume },
 	activityUnmute: { run: activityUnmute },
 	detachedRoot: { run: (context) => detached(context, true) },
 	detachedContainer: { run: (context) => detached(context, false) },
