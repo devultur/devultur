@@ -33,19 +33,31 @@ async function move(clientY: number, pointerType = "mouse") {
 	});
 }
 
-async function start(controlled: boolean, pointerType = "mouse") {
+async function start(
+	controlled: boolean,
+	options: { pointerType?: string; restoreY?: number; releaseWithKey?: boolean } = {},
+) {
+	const { pointerType = "mouse", restoreY, releaseWithKey } = options;
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 	const controller = createImageCropperController();
 	const commits = vi.fn();
 	function Editor() {
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		const handleChange: NonNullable<ImageCropperProps["onCropChange"]> = (next, details) => {
+			if (restoreY !== undefined && next.y === 30) {
+				details.cancel();
+				setCrop({ ...next, y: restoreY, height: 540 - restoreY });
+				return;
+			}
+			setCrop(next);
+		};
 		return (
 			<ImageCropper
 				src="/photo.png"
 				controller={controller}
 				crop={controlled ? crop : undefined}
-				onCropChange={controlled ? setCrop : undefined}
+				onCropChange={controlled ? handleChange : undefined}
 				onCropCommit={commits}
 				onCrop={vi.fn()}
 			/>
@@ -59,9 +71,13 @@ async function start(controlled: boolean, pointerType = "mouse") {
 	const top = screen.getByRole("slider", { name: "Top edge" });
 	fireEvent.pointerDown(top, { ...pointer, pointerType });
 	await move(82, pointerType);
-	fireEvent.keyDown(top, { key: "ArrowUp" });
+	act(() => {
+		fireEvent.keyDown(top, { key: "ArrowUp" });
+		if (releaseWithKey) fireEvent.pointerUp(document, { ...pointer, clientY: 82, buttons: 0 });
+	});
 	await act(settle);
 	expect(controller.getCrop()).toMatchObject({ y: 41, height: 499 });
+	if (releaseWithKey) expect(commits.mock.calls.at(-1)?.[1].reason).toBe("step-key");
 	commits.mockClear();
 	return { controller, commits, top };
 }
@@ -90,7 +106,7 @@ it.each(
 });
 
 it.each(["mouse", "touch", "pen"])("uses the SDK source for a synthetic %s release", async (pointerType) => {
-	const { commits } = await start(false, pointerType);
+	const { commits } = await start(false, { pointerType });
 	const last = { ...pointer, pointerType, clientY: 70 };
 	const up = createEvent.pointerUp(document, { ...last, buttons: 0 });
 	fireEvent.pointerMove(document, last);
@@ -116,4 +132,27 @@ it.each(["+", "r", "setCrop"])("does not commit %s again when the pointer is rel
 	expect(commits).toHaveBeenCalledOnce();
 	expect(commits.mock.calls[0]![0]).toEqual(last);
 	expect(controller.getCrop()).toEqual(last);
+});
+
+it.each([
+	41, 44,
+])("releases the owner's restored selection at y=%i instead of a discarded preview", async (restoreY) => {
+	const { controller, commits } = await start(true, { restoreY });
+	await move(95);
+	expect(controller.getCrop()).toMatchObject({ y: 55, height: 485 });
+	await move(70);
+	const restored = { y: restoreY, height: 540 - restoreY };
+	expect(controller.getCrop()).toMatchObject(restored);
+	fireEvent.pointerUp(document, { ...pointer, clientY: 70, buttons: 0 });
+	await act(settle);
+	expect(commits).toHaveBeenCalledTimes(restoreY === 41 ? 0 : 1);
+	if (restoreY !== 41)
+		expect(commits).toHaveBeenCalledWith(controller.getCrop(), expect.objectContaining({ reason: "drag" }));
+	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(restored), expect.anything());
+});
+
+it("does not resave the stale controlled crop when a key and release share a render", async () => {
+	await start(true, { releaseWithKey: true });
 });
