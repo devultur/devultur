@@ -3,6 +3,7 @@
 // `on<Key>Change` and why, and keeps what the app didn't take.
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,6 +59,33 @@ async function choose(menu: string, item: string) {
 }
 
 describe("video player settings as options", () => {
+	it.each(["immediate", "delayed"])("keeps a new source muted on %s volume acceptance", async (timing) => {
+		const controller = createVideoPlayerController();
+		const onMutedChange = vi.fn();
+		function Page({ volume }: { volume: number }) {
+			const [src, setSrc] = useState(SRC);
+			const handleVolumeChange = (level: number) => {
+				if (level === 0.4) flushSync(() => setSrc(`${SRC}?next`));
+			};
+			const level = timing === "immediate" && src !== SRC ? 0.4 : volume;
+			const options = { src, controller, volume: level, onVolumeChange: handleVolumeChange, onMutedChange };
+			return (
+				<VideoPlayer {...options} defaultMuted>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+			);
+		}
+		const view = render(<Page volume={1} />);
+		await act(settle);
+		act(() => controller.setVolume(0.2));
+		act(() => controller.setVolume(0.4));
+		view.rerender(<Page volume={0.2} />);
+		view.rerender(<Page volume={0.4} />);
+		const video = videoIn(view.container);
+		expect([video.src, video.volume, video.muted]).toEqual([`${SRC}?next`, 0.4, true]);
+		expect(onMutedChange).not.toHaveBeenCalled();
+	});
+
 	it("unmutes when the slider's requested level is already within the app's cap", async () => {
 		const controller = createVideoPlayerController();
 		const onMutedChange = vi.fn();
