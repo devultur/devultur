@@ -8,6 +8,19 @@ export interface CaptionAccess {
 	sessionSecret?: string;
 }
 
+// A relabelled track still represents the same file in this player. Keep that
+// association outside the public track data and out of serialized snapshots.
+const originalTracks = /* @__PURE__ */ new WeakMap<CaptionTrack, CaptionTrack>();
+
+export const captionIdentity = (track: CaptionTrack) => originalTracks.get(track) ?? track;
+
+export function relabelTrack(track: CaptionTrack, label: string): CaptionTrack {
+	if (label === track.label) return track;
+	const updated = { ...track, label };
+	originalTracks.set(updated, captionIdentity(track));
+	return updated;
+}
+
 function captionUrl(source: string, token?: string) {
 	const [src] = source.split("#", 1);
 	if (!token) return src;
@@ -42,12 +55,13 @@ export interface CueFile {
 export function createCueFiles(access: (track: CaptionTrack) => CaptionAccess) {
 	const files = new Map<string, CueFile>();
 	return {
-		// A new request can replace a pending one. Keep successfully loaded files, including empty VTTs.
-		renew(track: CaptionTrack) {
-			if (files.get(track.src)?.cues) return false;
-			files.delete(track.src);
-			return true;
+		// The cache can still contain a pending file for a track that left the menu.
+		invalidatePending(matches: (url: string) => boolean) {
+			for (const [url, file] of files) {
+				if (!file.cues && matches(url)) files.delete(url);
+			}
 		},
+		hasLoaded: (track: CaptionTrack) => !!files.get(track.src)?.cues,
 		fileFor(track: CaptionTrack): CueFile {
 			const known = files.get(track.src);
 			if (known) return known;
