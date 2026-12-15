@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-// Volume, mute and speed: the state holds them and the <video> follows, and every change goes through `on<Key>Change`
-// with why it happened. Controlled options are in the React parts' tests, which render again with new ones.
+// The React parts tests cover controlled updates across renders.
 import { createAgent } from "@ui-sdk/core/agent";
 import { mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,14 +80,20 @@ describe("playback settings", () => {
 		}
 	});
 
-	it("does not unmute when a nested request reaffirms the existing level", () => {
+	it.each(["api", "mute then volume", "media"])("keeps a reaffirmed limit silent (%s)", (input) => {
 		const { view, video } = mountPlayer({
 			defaultMuted: true,
 			defaultVolume: 0.2,
-			onVolumeChange: () => view.api.setVolume(0.2),
+			onVolumeChange: () => {
+				if (input === "mute then volume") view.api.setMuted(true);
+				view.api.setVolume(0.2);
+			},
 		});
 		try {
-			view.api.setVolume(1);
+			if (input === "media") {
+				video.volume = 1;
+				video.dispatchEvent(new Event("volumechange"));
+			} else view.api.setVolume(1);
 			expect([video.muted, video.volume]).toEqual([true, 0.2]);
 		} finally {
 			view.unmount();
