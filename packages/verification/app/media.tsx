@@ -3,6 +3,39 @@ import { flushSync } from "react-dom";
 import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } from "@devultur/react";
 import { VideoPlayerVideo } from "@devultur/react/video-player";
 
+export function ReplacedPlayer({ source }: { source?: string }) {
+	const [phase, setPhase] = useState<"initial" | "retry" | "replacement">("initial");
+	const [caption, setCaption] = useState<string | null>("es");
+	const [changes, setChanges] = useState(0);
+	return (
+		<>
+			<VideoPlayer
+				key={phase === "replacement" ? "new" : "old"}
+				controller={window.player}
+				src={source}
+				metrics={false}
+				token={phase}
+				captions={[{ locale: "es", label: "ES", src: "/short.vtt" }]}
+				caption={caption}
+				onCaptionChange={(locale) => {
+					setChanges((count) => count + 1);
+					setCaption(locale);
+				}}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={window.player} />
+			<output>{changes}</output>
+			<button type="button" onClick={() => setPhase("retry")}>
+				Retry track
+			</button>
+			<button type="button" onClick={() => setPhase("replacement")}>
+				Replace player
+			</button>
+		</>
+	);
+}
+
 export function ShorterTrack({ source }: { source?: string }) {
 	const [shortened, setShortened] = useState(false);
 	const [english, setEnglish] = useState(false);

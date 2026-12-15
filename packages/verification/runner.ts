@@ -12,7 +12,7 @@ import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekLifecycle, seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
 import { trackReplacement } from "./checks/track-replacement";
-import { linkedTracks, shorterTrack, trackLifecycle } from "./checks/tracks";
+import { linkedTracks, replacedPlayer, shorterTrack, trackLifecycle } from "./checks/tracks";
 import { uploads } from "./checks/uploads";
 import { cleanup } from "./cleanup";
 import type { Mutation } from "./mutation";
@@ -24,6 +24,7 @@ export const checks: Record<string, Check> = {
 	immediateSeek: { run: immediateSeek, media: true, touch: true },
 	stoppedSeek: { run: stoppedSeek, media: true },
 	linkedTracks: { run: linkedTracks, media: true },
+	replacedPlayer: { run: replacedPlayer, media: true },
 	trackLifecycle: { run: trackLifecycle, media: true },
 	shorterTrack: { run: shorterTrack, media: true },
 	trackReplacement: { run: trackReplacement, media: true },

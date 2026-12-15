@@ -53,9 +53,10 @@ export function createCaptionControl(context: Context) {
 				if (requestId === request) store.set({ cues });
 			})
 			.catch((error: unknown) => {
+				if (requestId !== request) return;
 				console.warn("[devultur] captions:", error);
 				// Nothing to show: the menu says so instead of a track that shows nothing.
-				if (requestId === request) change("caption", null, { reason: "media" });
+				change("caption", null, { reason: "media" });
 			});
 	};
 	// Subscribed before the parts and any transcript: they never see a caption with the last one's cues.
@@ -63,7 +64,11 @@ export function createCaptionControl(context: Context) {
 		const { caption } = store.get();
 		if (isAttached && caption !== shown) showCues(caption);
 	});
-	context.onDestroy(unsubscribe);
+	context.onDestroy(() => {
+		// A late failure must not clear the controlled caption of a replacement player.
+		request++;
+		unsubscribe();
+	});
 
 	const set = (locale: string | null, options?: VideoPlayerChangeOptions) => {
 		if (locale !== null && !store.get().captions.some((track) => track.locale === locale)) throw noTrack(locale);

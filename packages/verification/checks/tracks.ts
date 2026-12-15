@@ -15,6 +15,58 @@ function deferredResponse() {
 	return { gate, release };
 }
 
+export async function replacedPlayer({ page, open, verify }: Context) {
+	const { gate, release } = deferredResponse();
+	const requests: string[] = [];
+	await page.route("**/short.vtt*", async (route) => {
+		const token = new URL(route.request().url()).searchParams.get("token") ?? "";
+		requests.push(token);
+		if (token === "replacement") return route.continue();
+		await gate;
+		await route.fulfill({ status: 401, body: "" });
+	});
+	const state = () =>
+		page.evaluate(() => {
+			const player = window.player.getState();
+			return {
+				caption: player?.caption,
+				cues: player?.cues.map((cue) => cue.text),
+				changes: document.querySelector("output")?.textContent,
+				lines: [...document.querySelectorAll('[role="option"]')].map((line) => line.textContent),
+			};
+		});
+	const expected = (result: Awaited<ReturnType<typeof state>>) =>
+		result.caption === "es" &&
+		result.cues?.join() === "Hola <b>mundo</b>" &&
+		result.changes === "0" &&
+		result.lines.join() === "0:00 Hola mundo";
+	try {
+		await Promise.all([page.waitForRequest("**/short.vtt?token=initial"), open("replacedPlayer")]);
+		await Promise.all([
+			page.waitForRequest("**/short.vtt?token=retry"),
+			page.getByRole("button", { name: "Retry track" }).click(),
+		]);
+		await page.getByRole("button", { name: "Replace player" }).click();
+		await page.getByRole("option").waitFor();
+		const current = await state();
+		verify(
+			"replacement ready",
+			{ requests: [...requests], current },
+			requests.join() === "initial,retry,replacement" && expected(current),
+		);
+		const oldResponses = ["initial", "retry"].map((token) => page.waitForResponse(`**/short.vtt?token=${token}`));
+		release();
+		const responses = await Promise.all(oldResponses);
+		await Promise.all(responses.map((response) => response.finished()));
+		await settle(page);
+		const after = await state();
+		const statuses = responses.map((response) => response.status());
+		verify("late caption refusal", { statuses, after }, statuses.join() === "401,401" && expected(after));
+	} finally {
+		release();
+	}
+}
+
 export async function shorterTrack({ page, open, verify }: Context) {
 	for (const leave of [false, true]) {
 		const { gate, release } = deferredResponse();

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import { useState } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -38,6 +40,57 @@ afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
+});
+
+it("ignores a retired player's late 401 after retrying a controlled track on a new origin", async () => {
+	const player = createVideoPlayerController();
+	const changes = vi.fn();
+	let refuse = () => {};
+	const pending = new Promise<Response>((resolve) => {
+		refuse = () => resolve(new Response("", { status: 401 }));
+	});
+	const fetch = vi
+		.fn()
+		.mockReturnValueOnce(pending)
+		.mockReturnValueOnce(pending)
+		.mockResolvedValueOnce(new Response(vtt("Current")));
+	vi.stubGlobal("fetch", fetch);
+	function Page({ src, replaced = false }: { src: string; replaced?: boolean }) {
+		const [caption, setCaption] = useState<string | null>("es");
+		return (
+			<>
+				<VideoPlayer
+					key={replaced ? "new" : "old"}
+					src={src}
+					token="viewer"
+					captions={[track]}
+					controller={player}
+					caption={caption}
+					onCaptionChange={(locale) => {
+						changes(locale);
+						setCaption(locale);
+					}}
+				>
+					<VideoPlayerVideo />
+				</VideoPlayer>
+				<Transcript player={player} />
+			</>
+		);
+	}
+	const view = render(<Page src="/first.mp4" />);
+	await act(settle);
+	view.rerender(<Page src="https://external.example/other.mp4" />);
+	await act(settle);
+	view.rerender(<Page src="/next.mp4" replaced />);
+	await act(settle);
+	expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/es.vtt?token=viewer", "/es.vtt", "/es.vtt?token=viewer"]);
+	expect(player.getState()?.cues[0]?.text).toBe("Current");
+	await act(refuse);
+	await act(settle);
+	expect(changes).not.toHaveBeenCalled();
+	expect(player.getState()?.caption).toBe("es");
+	expect(player.getState()?.cues[0]?.text).toBe("Current");
+	expect(screen.getByRole("option").textContent).toBe("0:00 Current");
 });
 
 it.each([200, 401])("forgets an absent track's old pending request on renewal (late %i)", async (status) => {
