@@ -5,7 +5,8 @@
 		"packages/primitives/src/image-cropper/*.ts",
 		"packages/convex/src/crop-upload.tsx",
 		"packages/convex/src/locales/es.ts",
-		"packages/react/src/parts/crop-bounds.ts"
+		"packages/react/src/parts/crop-bounds.ts",
+		"packages/react/src/parts/crop-handle.tsx"
 	],
 	"fixtures": [
 		"cropBox",
@@ -19,7 +20,9 @@
 		"cropTurnWide",
 		"cropTurnFree",
 		"cropTurnOdd",
-		"cropAlternative"
+		"cropAlternative",
+		"cropRestoreFree",
+		"cropMinimum"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -32,7 +35,8 @@
 		"Supply defaultCrop before the file URL exists. Switch both croppers from Spanish to English without moving the selection.",
 		"Cancel the first and third image-load proposals and accept the second.",
 		"Replace a photo with an equal-sized and a larger one. Rotate both a wide fixed selection and a free selection.",
-		"Restore the original orientation with setCrop after a turn, then confirm. Supply an alternative crop synchronously during a cancelled replacement."
+		"Restore the original orientation with setCrop after a turn, then confirm. Supply an alternative crop synchronously during a cancelled replacement.",
+		"Reset a free selection to the original orientation. Replace a photo with one of the same size while increasing the minimum width."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -45,7 +49,8 @@
 		"The controller and encoded photo preserve the initial region. The selection and all eight handles regain English descriptions immediately.",
 		"Only a current, accepted selection can be confirmed. The frame pixel at (54, 48) distinguishes 3× zoom from the full image.",
 		"A cancelled replacement offers a new selection without committing or exporting the old one. Rounded heights stay within ARIA bounds and the free crop exports a 96×112 image.",
-		"A restored 640×360 selection keeps its requested origin. A nested 160×160 selection commits once and exports at the same size."
+		"A restored 640×360 selection keeps its requested origin. A nested 160×160 selection commits once and exports at the same size.",
+		"The encoded color boundary retains the requested origin. The replacement proposes, commits and exports a 655px width."
 	],
 	"checks": [
 		"cropBox",
@@ -59,7 +64,9 @@
 		"cropTurnWide",
 		"cropTurnFree",
 		"cropTurnOdd",
-		"cropAlternative"
+		"cropAlternative",
+		"cropRestoreFree",
+		"cropMinimum"
 	],
 	"mutations": [
 		{
@@ -156,8 +163,8 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "reachable handles",
 			"check": "cropTurn",
-			"find": "Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity)",
-			"replace": "minWidth",
+			"find": "Math.min(width, maxWidth)",
+			"replace": "width",
 			"round": 1
 		},
 		{
@@ -255,8 +262,8 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "reachable handles",
 			"check": "cropTurnWide",
-			"find": "Math.round(value / ratio)",
-			"replace": "Math.ceil(value / ratio)",
+			"find": "Math.round(minimum)",
+			"replace": "Math.ceil(minimum)",
 			"round": 2
 		},
 		{
@@ -273,8 +280,8 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "restored orientation",
 			"check": "cropTurnOdd",
-			"find": "fitProposal(crop, natural, options);",
-			"replace": "fitProposal(crop, natural, {...options, minWidth:handle.instance.get().minWidth});",
+			"find": "if (natural) fitProposal(crop, natural, options);",
+			"replace": "if (natural) {fitProposal(crop, natural, options); if(previous?.rotation===90 && crop.rotation===0) crop.width=Math.min(crop.width,natural.height);}",
 			"round": 2
 		},
 		{
@@ -282,8 +289,8 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "restored position",
 			"check": "cropTurnOdd",
-			"find": "if (!aspect || newWidth < crop.width || newHeight < crop.height)",
-			"replace": "if (true)",
+			"find": "crop.x = Math.max(0, Math.min(crop.x, width - crop.width));",
+			"replace": "crop.x = Math.round((width-crop.width)/2);",
 			"round": 2
 		},
 		{
@@ -294,6 +301,24 @@
 			"find": "recordLoad(image, cancelled && !replaced);",
 			"replace": "recordLoad(image, cancelled);",
 			"round": 2
+		},
+		{
+			"id": "recenter-free-export",
+			"file": "packages/primitives/src/image-cropper/bake.ts",
+			"assertion": "exported origin",
+			"check": "cropRestoreFree",
+			"find": "return cropImage(source, crop, settings);",
+			"replace": "return cropImage(source, {...crop, x:Math.round((800-crop.width)/2)}, settings);",
+			"round": 3
+		},
+		{
+			"id": "round-replacement-minimum",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "replacement minimum",
+			"check": "cropMinimum",
+			"find": "...options,",
+			"replace": "...options, minWidth:options.aspectRatio && options.minWidth ? Math.round(options.minWidth/options.aspectRatio)*options.aspectRatio : options.minWidth,",
+			"round": 3
 		}
 	],
 	"limits": [

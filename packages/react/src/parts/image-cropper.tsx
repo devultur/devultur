@@ -1,9 +1,6 @@
 "use client";
 
-// The image cropper as parts: ui-sdk's image cropper (moving and resizing the selection, or panning and zooming the
-// image under it, with the keyboard, a pinch or the wheel, turning and flipping) holds the crop, and
-// `@devultur/primitives`' confirm bakes it into a file to upload. The root takes the picked file as its `src`. Style
-// the parts by `data-slot`, or with `className` and `render`.
+// UI SDK holds the selection. The confirm part bakes it into the file handed to the app.
 
 import * as React from "react";
 import {
@@ -18,7 +15,6 @@ import {
 	createImageCropperController,
 	type ImageCropperController,
 	ImageCropperGrid,
-	ImageCropperHandle,
 	ImageCropperImage,
 	ImageCropperSelection,
 	type ImageCropperState,
@@ -26,7 +22,8 @@ import {
 	ImageCropperZoom,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
-import { useBoundedCropper } from "./crop-bounds";
+import { CropperContext, useBoundedCropper } from "./crop-bounds";
+import { ImageCropperHandle } from "./crop-handle";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -188,7 +185,9 @@ function ImageCropper({
 			shape={shape}
 			defaults={defaults}
 		>
-			{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
+			<CropperContext.Provider value={handle.instance}>
+				{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
+			</CropperContext.Provider>
 		</CroppingScope>
 	);
 	return usePart(
@@ -279,7 +278,6 @@ export {
 	type ImageCropperFlipDirection,
 	type ImageCropperFlipProps,
 	ImageCropperGrid,
-	ImageCropperHandle,
 	type ImageCropperHandlePosition,
 	type ImageCropperHandleProps,
 	type ImageCropperHandleState,
@@ -295,4 +293,4 @@ export {
 	ImageCropperZoom,
 	type ImageRotation,
 } from "@ui-sdk/react/image-cropper";
-export { ImageCropper, ImageCropperConfirm, type ImageCropperConfirmProps, type ImageCropperProps };
+export { ImageCropper, ImageCropperConfirm, type ImageCropperConfirmProps, ImageCropperHandle, type ImageCropperProps };

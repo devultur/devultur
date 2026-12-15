@@ -25,6 +25,8 @@ export const fixtures = {
 	cropInitial: "Load a picked file with a custom initial selection and switch its labels to English.",
 	cropCancelled: "Cancel initial, equal-sized and larger photos, accepting only the second selection.",
 	cropAlternative: "Replace a photo and apply a custom region during a cancelled load.",
+	cropRestoreFree: "Restore the original orientation with a free selection, then decode the file and check its origin.",
+	cropMinimum: "Raise the minimum as a replacement of the same dimensions loads.",
 	cropTurnOdd: "Turn an 800×601 photo and set a crop in its original orientation.",
 	cropTurnWide: "Turn a 1600×900 photo with a fractional minimum height.",
 	cropTurnFree: "Turn a free selection with an attainable width of 550px.",

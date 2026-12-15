@@ -95,22 +95,60 @@ it.each([
 	expect(cropImage).toHaveBeenCalledWith("/test.png", expect.objectContaining(region), expect.anything());
 });
 
-it("applies the original minimum in the orientation requested by setCrop", async () => {
+it.each([
+	16 / 9,
+	undefined,
+])("applies the original minimum in the orientation requested by setCrop (ratio %s)", async (aspectRatio) => {
 	const controller = createImageCropperController();
-	render(<ImageCropper src="/wide.png" controller={controller} aspectRatio={16 / 9} minWidth={640} />);
-	await load(800, 600);
+	render(<ImageCropper src="/wide.png" controller={controller} aspectRatio={aspectRatio} minWidth={640} />);
+	await load(800, 601);
 	fireEvent.keyDown(screen.getByRole("slider", { name: "Crop" }), { key: "r" });
 	await act(settle);
-	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: 600 });
+	expect(controller.getCrop()).toMatchObject({ rotation: 90, width: 601 });
 	await act(async () => {
 		controller.setCrop({ x: 100, y: 100, width: 320, height: 180, rotation: 0 });
 	});
-	const expected = { x: 100, y: 100, width: 640, height: 360, rotation: 0 };
+	const expected = { x: 100, y: 100, width: 640, height: aspectRatio ? 360 : 180, rotation: 0 };
 	expect(controller.getCrop()).toMatchObject(expected);
 	expect(screen.getByRole("slider", { name: "Left edge" }).getAttribute("aria-valuemin")).toBe("640");
 	fireEvent.click(screen.getByRole("button"));
 	await act(settle);
 	expect(cropImage).toHaveBeenCalledWith("/wide.png", expect.objectContaining(expected), expect.anything());
+});
+
+it.each([
+	{ width: 818, ratio: 16 / 9, minimum: 655 },
+	{ width: 799, ratio: 3, minimum: 640 },
+])("respects a replacement's new minimum of $minimum even if its pixels match the previous photo", async ({
+	width,
+	ratio,
+	minimum,
+}) => {
+	const controller = createImageCropperController();
+	const proposals: number[] = [];
+	const commits: number[] = [];
+	const props: ImageCropperProps = {
+		controller,
+		aspectRatio: ratio,
+		onCropChange: (crop) => proposals.push(crop.width),
+		onCropCommit: (crop) => commits.push(crop.width),
+	};
+	const view = render(<ImageCropper src="/first.png" minWidth={320} {...props} />);
+	await load(width, 600);
+	const previous = controller.getCrop();
+	view.rerender(<ImageCropper src="/next.png" minWidth={minimum} {...props} />);
+	await load(width, 600);
+	expect(proposals).toEqual([Math.round(width * 0.8), minimum]);
+	expect(commits).toEqual(proposals);
+	expect(previous?.width).toBe(Math.round(width * 0.8));
+	expect(controller.getCrop()?.width).toBe(minimum);
+	fireEvent.click(screen.getByRole("button"));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith(
+		"/next.png",
+		expect.objectContaining({ width: minimum }),
+		expect.objectContaining({ width: minimum }),
+	);
 });
 
 it.each([
