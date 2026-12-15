@@ -10,6 +10,8 @@ const REACH = "--dvltr-controls-reach";
 
 beforeEach(() => {
 	HTMLMediaElement.prototype.load = () => {};
+	// A player laid out: one measuring 0 is hidden, and gets nothing written.
+	vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(450);
 	// jsdom has none: one that calls back as a browser does once an observed element lays out.
 	vi.stubGlobal(
 		"ResizeObserver",
@@ -27,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 function Player({ isLive }: { isLive: boolean }) {
@@ -45,7 +48,7 @@ it("keeps the reach of the controls left when one of two groups goes, each its o
 	const view = render(<Player isLive />);
 	await act(settle);
 	const root = view.container.querySelector<HTMLElement>('[data-slot="video-player"]') as HTMLElement;
-	// jsdom lays nothing out, so a group measures 0: written, not left to the stylesheet's fallbacks.
+	// jsdom lays the groups out nowhere, so they reach 0: written, not left to the stylesheet's fallbacks.
 	expect(root.style.getPropertyValue(REACH)).toBe("0px");
 	// Keyed by its `id`, which still reaches the element; none is added where there's none.
 	const ids = Array.from(root.querySelectorAll('[data-slot="video-player-controls"]'), (group) => group.id);

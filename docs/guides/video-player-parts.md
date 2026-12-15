@@ -234,7 +234,8 @@ From the lightest touch to the most control:
    controls reach up from its bottom edge, without their top padding, as `--dvltr-controls-reach` on the root: the big
    play button and the caption keep above it, however many rows the controls wrap to. With more than one
    `VideoPlayerControls`, those stacked along the bottom edge count, like a seek row over a row of buttons, but not
-   one apart from them, like a cluster over the middle or a title bar.
+   one apart from them, like a cluster over the middle or a title bar. They're measured from the layout, without
+   their own transforms, so centre a cluster with alignment (`place-self: center`) rather than `translate`.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 

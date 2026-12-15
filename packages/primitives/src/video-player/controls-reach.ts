@@ -41,26 +41,25 @@ interface Placed {
 }
 
 // Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a
-// portal), parked below the bottom edge (a drawer), or along the top half, like a title bar.
+// portal), or parked below the bottom edge (a drawer).
 function placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {
 	if (!group.offsetParent || !root.contains(group)) return undefined;
 	const top = topWithin(group, root);
-	if (top === undefined) return undefined;
-	const height = root.clientHeight;
+	if (top === undefined || top >= root.clientHeight) return undefined;
 	const bottom = top + group.offsetHeight;
-	if (top >= height || bottom <= height / 2) return undefined;
 	return { top, bottom, edge: top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0) };
 }
 
-// The stack along the bottom edge: the lowest group, and every group touching or overlapping it, one row of seek bar
-// above a row of buttons, say. Not a cluster over the middle with a gap below it.
+// The stack along the bottom edge: the lowest group, if it ends in the bottom half, and every group touching or
+// overlapping it, one row of seek bar above a row of buttons, say, however high a short player puts it. Not a cluster
+// over the middle with a gap below it, nor a title bar, even one a short player brings down to the stack.
 function reachOf(groups: HTMLElement[], root: HTMLElement): number {
 	const placed = groups.flatMap((group) => placeOf(group, root) ?? []).sort((a, b) => b.bottom - a.bottom);
 	const [lowest, ...rest] = placed;
-	if (!lowest) return 0;
+	if (!lowest || lowest.bottom <= root.clientHeight / 2) return 0;
 	let stackTop = lowest.top;
 	let edge = lowest.edge;
-	let pending = rest;
+	let pending = rest.filter((group) => group.top > 0.5);
 	// Each group joining raises the stack, which another may now touch.
 	for (let isGrowing = true; isGrowing; ) {
 		isGrowing = false;
@@ -79,8 +78,8 @@ function reachOf(groups: HTMLElement[], root: HTMLElement): number {
 	return Math.max(0, root.clientHeight - edge);
 }
 
-// The elements between a group and the player: one growing (a line of the app's own under the controls) moves the
-// group without resizing it.
+// The elements between a group and the player: one sized to its content growing (a line of the app's own under the
+// controls) moves the group without resizing it.
 function boxesOf(group: HTMLElement, root: HTMLElement): HTMLElement[] {
 	// Rendered elsewhere (a portal): not counted, so nothing above it to watch.
 	if (!root.contains(group)) return [group];
@@ -120,6 +119,9 @@ export function createControlsReach(): ControlsReach {
 		watch(new Set(player ? [...groups].flatMap((group) => boxesOf(group, player)) : []));
 		// No controls: the stylesheet's fallbacks.
 		if (!player || groups.size === 0) return clear();
+		// Not laid out (hidden in a tab): nothing to measure, so what's there stays until it shows and resizes, as
+		// ui-sdk's carousel skips a height of 0.
+		if (player.clientHeight === 0) return;
 		if (written !== player) clear();
 		written = player;
 		player.style.setProperty(CONTROLS_REACH, `${reachOf([...groups], player)}px`);
