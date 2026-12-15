@@ -98,12 +98,18 @@ The parts of a layout of your own take the root's `labels`.
 ## Drive it from outside
 
 ```tsx
+import { useState } from "react";
 import { createVideoPlayerController, VideoPlayer } from "@devultur/react";
 
-const [player] = useState(() => createVideoPlayerController());
-
-<button type="button" onClick={() => player.seek(30)}>Jump to 0:30</button>
-<VideoPlayer src={video.playlistUrl} controller={player} />
+export function VideoWithChapter({ playlist }: { playlist: string }) {
+  const [player] = useState(() => createVideoPlayerController());
+  return (
+    <>
+      <button type="button" onClick={() => player.seek(30)}>Jump to 0:30</button>
+      <VideoPlayer src={playlist} controller={player} />
+    </>
+  );
+}
 ```
 
 The controller has `play`, `pause`, `togglePlay`, `seek`, `setVolume`, `setMuted`, `toggleMuted`, `setPlaybackRate`,

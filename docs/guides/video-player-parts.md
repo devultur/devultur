@@ -282,12 +282,18 @@ Or leave the stylesheet out and style every part from scratch.
 A controller plays, pauses or seeks the player from anywhere, like a chapter list next to it:
 
 ```tsx
+import { useState } from "react";
 import { createVideoPlayerController, VideoPlayer } from "@devultur/react/video-player";
 
-const [player] = useState(() => createVideoPlayerController());
-
-<button type="button" onClick={() => player.seek(95)}>Jump to the demo</button>
-<VideoPlayer src={playlist} controller={player}>…</VideoPlayer>
+export function Demo({ playlist }: { playlist: string }) {
+  const [player] = useState(() => createVideoPlayerController());
+  return (
+    <>
+      <button type="button" onClick={() => player.seek(95)}>Jump to the demo</button>
+      <VideoPlayer src={playlist} controller={player} />
+    </>
+  );
+}
 ```
 
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
@@ -312,17 +318,18 @@ kept in view, and choosing one seeks the video to it. Give it the player's contr
 wherever each sits on the page:
 
 ```tsx
+import { useState } from "react";
+import type { CaptionTrack } from "@devultur/react";
 import { Transcript } from "@devultur/react/transcript";
-import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo } from "@devultur/react/video-player";
+import { createVideoPlayerController, VideoPlayer } from "@devultur/react/video-player";
 
-function Lesson({ playlist }: { playlist: string }) {
+type LessonProps = { playlist: string; captions: CaptionTrack[] };
+
+export function Lesson({ playlist, captions }: LessonProps) {
   const [player] = useState(() => createVideoPlayerController());
   return (
     <div className="lesson">
-      <VideoPlayer src={playlist} captions={captions} defaultCaption="es" controller={player}>
-        <VideoPlayerVideo />
-        …
-      </VideoPlayer>
+      <VideoPlayer src={playlist} captions={captions} defaultCaption="es" controller={player} />
       <Transcript player={player} className="h-96" />
     </div>
   );
