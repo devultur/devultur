@@ -94,6 +94,8 @@ const widths = [320, 343, 358, 360, 375, 390, 412, 430, 480, 560, 800];
 async function seekTargets(page: Context["page"], allowOverlap: boolean) {
 	return page.locator(slot("seek")).evaluate((seek, allowCircle) => {
 		const big = document.querySelector('[data-slot="video-player-big-play"]')!;
+		const control = seek.querySelector('[data-slot="slider-control"]');
+		const player = seek.closest('[data-slot="video-player"]')!.getBoundingClientRect();
 		const circle = big.getBoundingClientRect();
 		const rect = seek.getBoundingClientRect();
 		const radius = circle.width / 2;
@@ -108,7 +110,7 @@ async function seekTargets(page: Context["page"], allowOverlap: boolean) {
 				const target = document.elementFromPoint(x, y);
 				const distance = Math.hypot(x - circle.x - radius, y - circle.y - radius);
 				const isCircle = big.contains(target);
-				const isSeek = seek.contains(target);
+				const isSeek = control?.contains(target) ?? false;
 				samples++;
 				if (isCircle) intercepted++;
 				// Hit testing can round a boundary by one CSS pixel. A third element never owns the point.
@@ -121,6 +123,8 @@ async function seekTargets(page: Context["page"], allowOverlap: boolean) {
 		return {
 			samples,
 			intercepted,
+			centerOffsetX: circle.x + circle.width / 2 - (player.x + player.width / 2),
+			centerOffsetY: circle.y + circle.height / 2 - (player.y + player.height / 2),
 			misses: misses.slice(0, 5),
 			width: circle.width,
 			height: circle.height,
@@ -165,7 +169,11 @@ async function placement({ page, open, verify, profile }: Context) {
 		"wrapped circle",
 		{ hit, targets },
 		hit.hit &&
-			targets.samples > 0 &&
+			!hit.clear &&
+			targets.intercepted > 0 &&
+			targets.intercepted < targets.samples &&
+			near(targets.centerOffsetX, 0, 0.5) &&
+			near(targets.centerOffsetY, 0, 0.5) &&
 			targets.radius === "50%" &&
 			near(targets.width, 64, 0.5) &&
 			near(targets.height, 64, 0.5) &&
