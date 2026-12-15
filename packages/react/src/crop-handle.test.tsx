@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { createRef, StrictMode } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { settle } from "@ui-sdk/core/testing";
+import { afterEach, expect, it, vi } from "vitest";
+import { ImageCropper, type ImageCropperProps } from "./index";
+import {
+	ImageCropperHandle,
+	ImageCropperImage,
+	ImageCropperSelection,
+	ImageCropperViewport,
+} from "./parts/image-cropper";
+
+afterEach(cleanup);
+
+async function load(width: number, height: number) {
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, {
+		naturalWidth: { value: width, configurable: true },
+		naturalHeight: { value: height, configurable: true },
+	});
+	fireEvent.load(image);
+	await act(settle);
+}
+
+function range(handle: Element) {
+	return ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => handle.getAttribute(name));
+}
+
+it.each(["default", "custom"])("keeps the %s handle range valid across moves after a turn", async (layout) => {
+	const ref = createRef<HTMLDivElement>();
+	const view = render(
+		<StrictMode>
+			<ImageCropper src="/wide.png" aspectRatio={16 / 9} minWidth={1280}>
+				{layout === "custom" ? (
+					<ImageCropperViewport>
+						<ImageCropperImage alt="Cover" />
+						<ImageCropperSelection aria-label="Crop" />
+						<ImageCropperHandle ref={ref} position="e" aria-label="Right edge" render={<span />} />
+						<ImageCropperHandle position="n" aria-label="Top edge" />
+					</ImageCropperViewport>
+				) : undefined}
+			</ImageCropper>
+		</StrictMode>,
+	);
+	await load(1600, 900);
+	const selection = screen.getByRole("slider", { name: "Crop" });
+	const right = screen.getByRole("slider", { name: "Right edge" });
+	const top = screen.getByRole("slider", { name: "Top edge" });
+	if (layout === "custom") expect(ref.current).toBe(right);
+	for (const key of ["r", "ArrowDown", "ArrowUp", "ArrowDown"]) {
+		fireEvent.keyDown(selection, { key });
+		await act(settle);
+		expect(range(right)).toEqual(["900", "900", "900"]);
+		expect(range(top)).toEqual(["506", "506", "1600"]);
+	}
+	fireEvent.keyDown(selection, { key: "r" });
+	await act(settle);
+	expect(range(right)[0]).toBe("1280");
+	view.unmount();
+	expect(ref.current).toBeNull();
+});
+
+it("keeps a cancelled free selection disabled when the image is shorter than minHeight", async () => {
+	const onCrop = vi.fn();
+	const onCropCommit = vi.fn();
+	const props: ImageCropperProps = { minHeight: 640, onCrop, onCropCommit };
+	const view = render(<ImageCropper src="/first.png" {...props} />);
+	await load(800, 600);
+	onCropCommit.mockClear();
+	view.rerender(
+		<ImageCropper
+			src="/next.png"
+			{...props}
+			onCropChange={(_, details) => {
+				if (details.reason === "image-load") details.cancel();
+			}}
+		/>,
+	);
+	await load(810, 600);
+	const button = screen.getByRole("button");
+	expect(button).toHaveProperty("disabled", true);
+	fireEvent.keyDown(screen.getByRole("slider", { name: "Bottom edge" }), { key: "ArrowUp" });
+	await act(settle);
+	expect(button).toHaveProperty("disabled", true);
+	fireEvent.click(button);
+	await act(settle);
+	expect(onCropCommit).not.toHaveBeenCalled();
+	expect(onCrop).not.toHaveBeenCalled();
+});

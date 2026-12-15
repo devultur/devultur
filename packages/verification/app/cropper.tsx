@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
+import {
+	ImageCropperHandle,
+	ImageCropperImage,
+	ImageCropperSelection,
+	ImageCropperViewport,
+} from "@devultur/react/image-cropper";
 import { CropUpload } from "../../convex/src/crop-upload";
 import { cropUploadLabels, imageCropperLabels } from "../../convex/src/locales/es";
 
@@ -57,13 +63,34 @@ export function AlternativeSelection() {
 	);
 }
 
-export function ReplacementMinimum({ atLimit = false, pinned = false }: { atLimit?: boolean; pinned?: boolean }) {
+export function CustomHandles() {
+	const [controller] = useState(createImageCropperController);
+	const [source] = useState(() => photo(1600, 900).toDataURL());
+	window.cropper = controller;
+	return (
+		<ImageCropper src={source} controller={controller} aspectRatio={16 / 9} minWidth={1280} aria-label="Cover">
+			<ImageCropperViewport>
+				<ImageCropperImage alt="Cover" crossOrigin="anonymous" />
+				<ImageCropperSelection aria-label="Crop" />
+				<ImageCropperHandle position="e" aria-label="Right edge" render={<span />} />
+				<ImageCropperHandle position="n" aria-label="Top edge" />
+			</ImageCropperViewport>
+		</ImageCropper>
+	);
+}
+
+type ReplacementFixture = "cropMinimum" | "cropEdges" | "cropPinned" | "cropShort";
+export function ReplacementMinimum({ fixture }: { fixture: ReplacementFixture }) {
+	const pinned = fixture === "cropPinned";
+	const atLimit = fixture !== "cropMinimum";
+	const short = fixture === "cropShort";
+	const initialWidth = short ? 800 : atLimit ? 1000 : 818;
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
-	const [first] = useState(() => photo(atLimit ? 1000 : 818, 600).toDataURL());
+	const [first] = useState(() => photo(initialWidth, 600).toDataURL());
 	const [second] = useState(() => {
-		const canvas = photo(atLimit ? 1010 : 818, 600);
+		const canvas = photo(atLimit ? initialWidth + 10 : initialWidth, 600);
 		canvas.getContext("2d")!.clearRect(0, 0, 1, 1);
 		return canvas.toDataURL();
 	});
@@ -83,9 +110,10 @@ export function ReplacementMinimum({ atLimit = false, pinned = false }: { atLimi
 			</button>
 			<ImageCropper
 				src={replaced ? second : first}
-				minWidth={atLimit ? 854 : replaced ? 655 : 320}
+				minWidth={short ? undefined : atLimit ? 854 : replaced ? 655 : 320}
+				minHeight={short ? 640 : undefined}
 				controller={controller}
-				aspectRatio={16 / 9}
+				aspectRatio={short ? undefined : 16 / 9}
 				outputFormat="png"
 				onCropChange={(crop, details) => {
 					if (atLimit && replaced && details.reason === "image-load") details.cancel();
