@@ -1,0 +1,155 @@
+import { settle, slot } from "../server";
+import type { Check, Context } from "./context";
+
+async function read({ page }: Context) {
+	await settle(page);
+	return page.evaluate(() => {
+		const video = document.querySelector("video")!;
+		const { volume, muted, playbackRate } = window.player.getState()!;
+		return {
+			volume,
+			muted,
+			playbackRate,
+			level: video.volume,
+			silent: video.muted,
+			speed: video.playbackRate,
+			tag: video.closest("[data-slot=video-player]")?.tagName,
+			changes: window.sound?.changes,
+			requests: window.sound?.muted,
+		};
+	});
+}
+function matches(state: Awaited<ReturnType<typeof read>>, level: number, muted: boolean) {
+	return (
+		state.volume === level && Math.abs(state.level - level) < 0.00001 && state.silent === muted && state.muted === muted
+	);
+}
+async function volume(context: Context) {
+	const { open, page, verify } = context;
+	await open();
+	const refused = await page.evaluate(() => {
+		window.player.setVolume(0.3);
+		window.player.setMuted(true);
+		try {
+			window.player.setVolume(50);
+		} catch {
+			return true;
+		}
+		return false;
+	});
+	const initial = await read(context);
+	verify("invalid volume", initial, refused && matches(initial, 0.3, true));
+	await page.evaluate(() => {
+		window.player.setVolume(0.0005);
+		window.player.setVolume(0);
+	});
+	const zero = await read(context);
+	verify("exact zero", zero, zero.level === 0 && zero.volume === 0);
+	await open("soundCancel");
+	await page.evaluate(() => window.player.setVolume(0.5));
+	const canceled = await read(context);
+	verify("canceled volume", canceled, matches(canceled, 0.2, true) && !canceled.requests.length);
+}
+async function nested(context: Context) {
+	const { open, page, verify } = context;
+	await open("soundLimit");
+	await page.locator(slot("")).press("ArrowDown");
+	const cap = await read(context);
+	verify("muted cap", cap, matches(cap, 0.2, true));
+	await page.getByRole("slider", { name: "Volume", exact: true }).press("ArrowRight");
+	const slider = await read(context);
+	verify("echoed slider", slider, matches(slider, 0.05, false));
+	await open("soundEcho");
+	await page.evaluate(() => {
+		window.player.setVolume(0);
+		window.player.setMuted(false);
+	});
+	const echo = await read(context);
+	verify("echoed unmute", echo, matches(echo, 0.2, false));
+	await open("soundReaffirm");
+	await page.evaluate(() => window.player.setVolume(1));
+	const limit = await read(context);
+	verify("app limit", limit, limit.volume === 0.2 && limit.level < 0.201);
+	verify("app mute", limit, limit.muted && limit.silent);
+}
+async function delayed(context: Context) {
+	const { open, page, verify } = context;
+	await open("soundControlled");
+	await page.evaluate(() => window.player.setVolume(0.2));
+	await page.evaluate(() => {
+		window.player.setVolume(0.4);
+		window.sound.accept(0.2);
+	});
+	const first = await read(context);
+	await page.evaluate(() => window.sound.accept(0.4));
+	const state = await read(context);
+	verify("latest accepted level", { first, state }, matches(first, 0.2, true) && matches(state, 0.4, false));
+	await open("soundControlled");
+	const response = await page.evaluate(() =>
+		window.agent.act({ steps: [{ ref: "Video player", action: "setVolume", args: [0.4] }] }),
+	);
+	const deferred = await read(context);
+	verify(
+		"deferred agent",
+		{ deferred, response },
+		response.ok && matches(deferred, 0.4, false) && deferred.changes.at(-1) === "muted:agent",
+	);
+}
+async function independent(context: Context) {
+	const { open, page, verify } = context;
+	await open("soundRate");
+	await page.evaluate(async () => {
+		const video = document.querySelector("video")!;
+		const volume = new Promise((resolve) => video.addEventListener("volumechange", resolve, { once: true }));
+		video.volume = 0.3;
+		await volume;
+		window.player.setVolume(0.4);
+		const speed = new Promise((resolve) => video.addEventListener("ratechange", resolve, { once: true }));
+		video.playbackRate = 1.5;
+		await speed;
+		window.sound.accept(0.4);
+	});
+	const state = await read(context);
+	verify(
+		"independent speed",
+		state,
+		matches(state, 0.4, false) &&
+			state.speed === 1.5 &&
+			state.changes.filter((entry) => entry.startsWith("volume:")).length === 2,
+	);
+}
+async function replace(context: Context) {
+	const { page, verify, open } = context;
+	for (const fixture of ["soundReplacement", "soundRootTag", "soundRoot", "soundNative", "soundSource"] as const) {
+		await open(fixture);
+		await page.evaluate((mode) => {
+			const original = document.querySelector("video")!;
+			original.dataset.original = "yes";
+			if (mode === "soundNative") {
+				original.volume = 0.4;
+				return;
+			}
+			window.player.setVolume(0.4);
+			if (mode === "soundReplacement") window.sound.replace();
+			if (mode === "soundReplacement" || mode === "soundSource") window.sound.accept(0.4);
+		}, fixture);
+		if (fixture !== "soundSource") await page.locator("video:not([data-original])").waitFor({ state: "attached" });
+		const state = await read(context);
+		const shouldMute = fixture === "soundNative" || fixture === "soundRoot" || fixture === "soundSource";
+		const level = fixture === "soundRoot" ? 0.2 : 0.4;
+		verify(
+			fixture,
+			state,
+			matches(state, level, shouldMute) &&
+				state.requests.length === (shouldMute ? 0 : 1) &&
+				(fixture !== "soundRootTag" || state.tag === "SECTION"),
+		);
+	}
+}
+export const soundChecks: Record<string, Check> = {
+	volume: { run: volume },
+	nestedVolume: { run: nested },
+	delayedVolume: { run: delayed },
+	independentRate: { run: independent },
+	replaceVideo: { run: replace },
+};

@@ -4,15 +4,19 @@ import type { Check } from "./checks/context";
 import { focusChecks } from "./checks/focus";
 import { frameFullscreen, frameKeys, frameMetrics, frameSession } from "./checks/frame";
 import { integrations } from "./checks/integration";
+import { lifecycleChecks } from "./checks/lifecycle";
 import { movementChecks } from "./checks/movement";
 import { playerChecks } from "./checks/player";
 import { reachChecks } from "./checks/reach";
+import { soundChecks } from "./checks/sound";
 import type { Mutation } from "./mutation";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
 import { type Engine, message, type Profile, type Result } from "./workspace";
 export const checks: Record<string, Check> = {
 	...captionChecks,
 	...reachChecks,
+	...soundChecks,
+	...lifecycleChecks,
 	...movementChecks,
 	...playerChecks,
 	...focusChecks,

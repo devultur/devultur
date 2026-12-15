@@ -6,7 +6,15 @@ export default class Manifest {
 		{ height: 360, width: 640, bitrate: 400000 },
 		{ height: 720, width: 1280, bitrate: 800000 },
 	];
-	currentLevel = -1;
+	manualLevel = -1;
+	switches = 0;
+	get currentLevel() {
+		return this.manualLevel;
+	}
+	set currentLevel(level: number) {
+		this.manualLevel = level;
+		this.switches++;
+	}
 	autoLevelEnabled = true;
 	ready?: () => void;
 	error?: (event: string, data: unknown) => void;
@@ -22,5 +30,6 @@ export default class Manifest {
 		this.ready?.();
 	}
 	attachMedia() {}
+	off() {}
 	destroy() {}
 }

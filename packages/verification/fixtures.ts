@@ -1,4 +1,22 @@
+export const soundFixtures = {
+	soundLimit: "An app caps level changes at 20% while muted.",
+	soundReaffirm: "The app reaffirms mute and its original volume.",
+	soundEcho: "The app echoes an unmute at zero.",
+	soundCancel: "The app cancels the volume request.",
+	soundControlled: "The owner applies successive requests across renders.",
+	soundReplacement: "The owner accepts a volume while replacing only the video.",
+	soundRootTag: "The same player changes the root tag while accepting a volume.",
+	soundRate: "A native speed change during a controlled volume request.",
+	soundNative: "A native change replaces the video synchronously.",
+	soundRoot: "A volume callback replaces the player synchronously.",
+	soundSource: "A volume callback switches to another source.",
+};
+
 export const fixtures = {
+	shadow: "Player mounted inside a shadow root.",
+	frameTranscript: "Transcript panel in a separate document.",
+	frameClock: "A framed playback session with a local manifest and a simulated clock.",
+	...soundFixtures,
 	beside: "A note below controls in a fixed-height wrapper.",
 	nested: "A layout of the app's own, with the big play button wrapped in an element of its own.",
 	wrapped: "The caption grouped with the controls in a wrapper of the app's own.",

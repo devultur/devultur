@@ -33,6 +33,8 @@ async function panel({ page, open, verify }: Context) {
 async function agent({ open, page, verify }: Context) {
 	await open("agent");
 	await page.waitForFunction(() => window.player.getState()?.qualities.length === 2);
+	let switches = 0;
+	let selectedLevel = -1;
 	for (const [action, arg] of [
 		["setCaption", "es"],
 		["setCaption", null],
@@ -54,6 +56,7 @@ async function agent({ open, page, verify }: Context) {
 					caption: state.caption,
 					quality: state.quality,
 					level: window.manifest.currentLevel,
+					switches: window.manifest.switches,
 					error: reply.ok ? "" : JSON.stringify(reply),
 				};
 			},
@@ -71,12 +74,16 @@ async function agent({ open, page, verify }: Context) {
 			);
 		else if (arg === "auto")
 			verify("quality choices", result, !result.ok && result.error.includes("0 (360p), 1 (720p)"));
-		else
+		else {
 			verify(
 				"quality bridge",
 				{ arg, result },
 				result.ok && result.level === Number(arg) && result.quality === Number(arg),
 			);
+			if (Number(arg) !== selectedLevel) switches++;
+			selectedLevel = Number(arg);
+			verify("no redundant quality switch", result, result.switches === switches);
+		}
 	}
 }
 async function refusedPlaylist({ page, open, verify }: Context) {

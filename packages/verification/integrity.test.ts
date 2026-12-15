@@ -9,6 +9,7 @@ it("expands unknown and shared changes and preserves focused selections", () => 
 		expect(plan([], { file }).features).toHaveLength(features.length);
 	}
 	expect(plan([], { file: "packages/primitives/src/video-player/controls-reach.ts" }).features).toEqual([
+		"player.lifecycle",
 		"player.reach",
 	]);
 	expect(plan([], { file: "packages/react/src/transcript-panel.tsx" }).features).toEqual(["transcript.panel"]);
@@ -33,6 +34,6 @@ it("rejects stale and ambiguous mutations", () => {
 it("retains all file selectors, including shared paths before focused ones", () => {
 	const panel = "packages/react/src/transcript-panel.tsx";
 	const reach = "packages/primitives/src/video-player/controls-reach.ts";
-	expect(plan([], { file: [reach, panel] }).features).toEqual(["player.reach", "transcript.panel"]);
+	expect(plan([], { file: [reach, panel] }).features).toEqual(["player.lifecycle", "player.reach", "transcript.panel"]);
 	expect(plan([], { file: ["packages/primitives/src/styles.css", panel] }).features).toHaveLength(features.length);
 });

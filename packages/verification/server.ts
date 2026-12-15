@@ -59,7 +59,7 @@ export async function serve(mutation?: Mutation) {
 				{ find: /^hls\.js$/, replacement: join(directory, "app/hls.ts") },
 			],
 		},
-		optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"] },
+		optimizeDeps: { include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"] },
 		oxc: { jsx: { runtime: "automatic" } },
 	});
 	async function close() {
@@ -80,17 +80,18 @@ export const settle = (page: Page) =>
 		() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
 	);
 export function fixtureScope(page: Page, fixture: Fixture) {
-	return fixture === "frame" || fixture === "frameMetrics" ? page.frameLocator("iframe") : page;
+	return fixture.startsWith("frame") ? page.frameLocator("iframe") : page;
 }
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
-	if (fixture === "transcript") {
-		await page.locator("[data-dvltr-transcript-cue][data-active]").waitFor();
+	if (fixture === "transcript" || fixture === "frameTranscript") {
+		await fixtureScope(page, fixture).locator("[data-dvltr-transcript-cue][data-active]").waitFor();
 		return;
 	}
 	const target = fixtureScope(page, fixture);
 	await target.locator(slot("")).first().waitFor({ state: "attached" });
-	if (hasMedia && fixture !== "agent") await page.waitForFunction(() => (window.player.getState()?.duration ?? 0) > 0);
+	if (hasMedia && fixture !== "agent" && fixture !== "frameClock" && !fixture.startsWith("sound"))
+		await page.waitForFunction(() => (window.player.getState()?.duration ?? 0) > 0);
 	await settle(page);
 }
