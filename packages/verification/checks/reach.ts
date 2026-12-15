@@ -145,10 +145,24 @@ async function transition({ page, open, verify }: Context) {
 	await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 	await settle(page);
 	const after = await measure(page, "default");
+	verify("transitionend", { before, after }, before.written === 72 && after.written === 120);
+}
+async function resize({ open, page, verify }: Context) {
+	await open();
+	await page.setViewportSize({ width: 688, height: 650 });
+	await page.addStyleTag({
+		content:
+			"@media (min-height: 700px) { [data-slot=video-player] [data-slot=video-player-controls] { margin-bottom:48px } }",
+	});
+	await settle(page);
+	const before = await measure(page, "default");
+	await page.setViewportSize({ width: 688, height: 900 });
+	await settle(page);
+	const after = await measure(page, "default");
 	verify(
-		"round 20 transitionend requires the base listener fix (72px to 120px)",
+		"height media query",
 		{ before, after },
-		before.written === 72 && after.written === 120,
+		before.written === 72 && after.written === 120 && after.height === before.height,
 	);
 }
 async function sweep({ open, page, verify }: Context) {
@@ -196,6 +210,7 @@ export const reachChecks: Record<string, Check> = {
 	update: { run: update },
 	restyle: { run: restyle },
 	transition: { run: transition },
+	resize: { run: resize },
 	sweep: { run: sweep, deep: true },
 	observers: { run: observers, media: true },
 };

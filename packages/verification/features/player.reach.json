@@ -30,13 +30,19 @@
 		"frame"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
-	"actions": ["Resize and restyle groups", "Hide, reveal and remove controls", "Seek at 75%", "Ease controls up 48px"],
+	"actions": [
+		"Resize and restyle groups",
+		"Hide, reveal and remove controls",
+		"Seek at 75%",
+		"Ease controls up 48px",
+		"Cross a height media query with the player size unchanged"
+	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
 		"No hidden write or observer feedback",
-		"Round 20 requires the transition listeners on the PR base"
+		"Both transitions and window resizes update reach from 72px to 120px"
 	],
-	"checks": ["geometry", "update", "restyle", "transition", "seekTap", "observers", "sweep", "oracle"],
+	"checks": ["geometry", "update", "restyle", "transition", "seekTap", "observers", "sweep", "oracle", "resize"],
 	"mutations": [
 		{
 			"id": "ignore-floating-gap",
@@ -146,8 +152,8 @@
 			"id": "no-transition-listeners",
 			"check": "transition",
 			"file": "packages/primitives/src/video-player/controls-reach.ts",
-			"find": "root = element;",
-			"replace": "root = element; for (const type of [\"transitionend\",\"transitioncancel\",\"animationend\",\"animationcancel\"]) element.addEventListener(type, event => event.stopImmediatePropagation(), true);",
+			"find": "for (const type of EASINGS) element.addEventListener(type, write);",
+			"replace": "",
 			"round": 20
 		},
 		{
@@ -173,8 +179,16 @@
 			"find": "group.container === lowest.container",
 			"replace": "true",
 			"round": 15
+		},
+		{
+			"id": "no-window-resize",
+			"check": "resize",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "view?.addEventListener(\"resize\", write);",
+			"replace": "",
+			"round": 20
 		}
 	],
-	"limits": ["Round 20 fails until the base includes transition listeners. The sweep needs deep."],
+	"limits": ["The complete width sweep runs in deep and during challenges."],
 	"manual": ["Inspect transforms, zoom and moving the player between windows."]
 }

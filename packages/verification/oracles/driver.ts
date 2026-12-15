@@ -7,7 +7,9 @@ class Observer {
 	disconnect() {}
 }
 class Box extends EventTarget {
-	ownerDocument = { defaultView: { ResizeObserver: Observer, MutationObserver: Observer } };
+	ownerDocument = {
+		defaultView: Object.assign(new EventTarget(), { ResizeObserver: Observer, MutationObserver: Observer }),
+	};
 	clientHeight = 0;
 	properties = new Map<string, string>();
 	style = {

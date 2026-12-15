@@ -4,13 +4,22 @@
 		"packages/primitives/src/video-player/video-player.ts",
 		"packages/primitives/src/video-player/api.ts",
 		"packages/primitives/src/video-player/media-source.ts",
-		"packages/react/src/agent.ts"
+		"packages/react/src/agent.ts",
+		"packages/primitives/src/video-player/source-loading.ts",
+		"packages/primitives/src/hls-error.ts"
 	],
 	"fixtures": ["agent"],
 	"engines": ["chromium", "firefox", "webkit"],
-	"actions": ["Send setCaption and setQuality through the bridge"],
-	"observations": ["Controller locale and manifest level", "Invalid quality reports choices"],
-	"checks": ["agent"],
+	"actions": [
+		"Send setCaption and setQuality through the bridge",
+		"Choose Spanish and mute while a mocked playlist 401 persists"
+	],
+	"observations": [
+		"Controller locale and manifest level",
+		"Invalid quality reports choices",
+		"Both steps succeed, the 401 stays visible"
+	],
+	"checks": ["agent", "refusedPlaylist"],
 	"mutations": [
 		{
 			"id": "plural-action",
@@ -27,6 +36,14 @@
 			"find": "const level = toLevel(input);",
 			"replace": "const level = input;",
 			"round": 9
+		},
+		{
+			"id": "action-error",
+			"check": "refusedPlaylist",
+			"file": "packages/primitives/src/video-player/source-loading.ts",
+			"find": "store.set({ playbackError: error });",
+			"replace": "store.set({ error });",
+			"round": 20
 		}
 	],
 	"limits": ["Synthetic HLS manifest and level sink."],
