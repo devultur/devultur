@@ -220,6 +220,38 @@ describe("createControlsReach", () => {
 		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("");
 	});
 
+	it("measures again where a transition of the controls ends and as the window resizes, until the player lets go", () => {
+		const { resize } = stubResizeObserver();
+		const root = playerOf(450);
+		const added = vi.spyOn(root, "addEventListener");
+		const removed = vi.spyOn(root, "removeEventListener");
+		const windowRemoved = vi.spyOn(window, "removeEventListener");
+		const reach = createControlsReach();
+		const detachRoot = reach.attachRoot(root);
+		const controls = controlsIn(root, { top: 346, height: 104 });
+		reach.attachControls(controls);
+		resize();
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+
+		// Eased 48px up: nothing resizes, and no attribute changes while it runs.
+		layOut(controls, { top: 298, height: 104, parent: root });
+		controls.dispatchEvent(new Event("transitionend", { bubbles: true }));
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("120px");
+
+		// A media query of the app's own sets them back down as the window resizes, the player keeping its size.
+		layOut(controls, { top: 346, height: 104, parent: root });
+		window.dispatchEvent(new Event("resize"));
+		expect(root.style.getPropertyValue(CONTROLS_REACH)).toBe("72px");
+
+		detachRoot();
+		const listeners = (spy: { mock: { calls: unknown[][] } }) =>
+			spy.mock.calls.map(([type, listener]) => [type, listener]);
+		expect(listeners(added)).toHaveLength(4);
+		expect(listeners(removed)).toEqual(listeners(added));
+		expect(windowRemoved).toHaveBeenCalledWith("resize", expect.any(Function));
+		windowRemoved.mockRestore();
+	});
+
 	it("leaves a row stacked by a margin as the player's own child, laid out on its own", () => {
 		const { resize } = stubResizeObserver();
 		const root = playerOf(360);
