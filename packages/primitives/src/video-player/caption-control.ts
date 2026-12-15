@@ -105,7 +105,8 @@ export function createCaptionControl(context: Context) {
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
 			const isNewTracks = !isSameTracks(options.captions, previous.captions);
 			if (isNewTracks) {
-				store.set({ captions: options.captions ?? [] });
+				// Subscribers must never see a replacement URL paired with the previous file's lines.
+				store.set({ captions: options.captions ?? [], cues: [] });
 				// The track showing stays if it's still offered, from its file as it is now; one that isn't stops showing.
 				// A controlled one comes with these options, before `sync` writes it.
 				const caption = options.caption !== undefined ? options.caption : store.get().caption;

@@ -16,7 +16,7 @@ import {
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";
-import { Panel, Uploads } from "./media";
+import { LinkedTracks, Panel, Uploads } from "./media";
 import * as positioning from "./positioning";
 import * as rows from "./rows";
 import { Sound } from "./sound";
@@ -95,6 +95,7 @@ function App() {
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
 	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
 	if (fixture === "uploads") return <Uploads />;
+	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;
 	return (
 		<VideoPlayer
 			src={src}

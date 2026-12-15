@@ -1,5 +1,41 @@
 import { useEffect, useState } from "react";
-import { fetchCaptionCues, Transcript, UploadZone, type VttCue } from "@devultur/react";
+import { fetchCaptionCues, Transcript, UploadZone, VideoPlayer, type VttCue } from "@devultur/react";
+import { VideoPlayerVideo } from "@devultur/react/video-player";
+
+export function LinkedTracks({ source }: { source?: string }) {
+	const [locale, setLocale] = useState("es");
+	const [replaced, setReplaced] = useState(false);
+	const spanish = replaced ? "/refused.vtt" : "/short.vtt?v=1&token=old#cue";
+	return (
+		<>
+			<VideoPlayer
+				controller={window.player}
+				src={source && replaced ? "/classic.webm" : source}
+				metrics={false}
+				token="fresh"
+				sessionSecret="session"
+				defaultCaption="es"
+				captions={[
+					{ locale: "es", label: "Español", src: spanish },
+					{ locale: "en", label: "English", src: "/long.vtt" },
+					{ locale: "it", label: "Italiano", src: "https://captions.example.invalid/external.vtt" },
+				]}
+			>
+				<VideoPlayerVideo />
+			</VideoPlayer>
+			<Transcript player={window.player} locale={locale} />
+			<button type="button" onClick={() => setLocale("en")}>
+				English lines
+			</button>
+			<button type="button" onClick={() => setLocale("es")}>
+				Spanish lines
+			</button>
+			<button type="button" onClick={() => setReplaced(true)}>
+				Replace lesson
+			</button>
+		</>
+	);
+}
 
 export function Panel() {
 	const [cues, setCues] = useState<VttCue[]>([]);

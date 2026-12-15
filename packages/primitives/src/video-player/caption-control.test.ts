@@ -109,23 +109,24 @@ describe("a track's cues for others, like a transcript", () => {
 		}
 	});
 
-	it("sends the token only for a track on the video's origin", async () => {
-		const { requested } = stubSlowFetch();
+	it("sends the token and session header only for a track on the video's origin", async () => {
+		const fetch = vi.fn(async () => new Response(vttSaying("Hi")));
+		vi.stubGlobal("fetch", fetch);
 		const tracks = [
 			{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
 			{ locale: "en", label: "English", src: "https://captions.elsewhere.example/en.vtt" },
 		];
 		const view = mount(
 			videoPlayer,
-			{ src: "https://cdn.example.com/clip.mp4", token: "secret", captions: tracks },
+			{ src: "https://cdn.example.com/clip.mp4", token: "secret", sessionSecret: "session", captions: tracks },
 			'<root><video as="video"></video></root>',
 		);
 		try {
-			void view.api.cuesFor("es");
-			void view.api.cuesFor("en");
-			expect(requested).toEqual([
-				"https://cdn.example.com/es.vtt?token=secret",
-				"https://captions.elsewhere.example/en.vtt",
+			await view.api.cuesFor("es");
+			await view.api.cuesFor("en");
+			expect(fetch.mock.calls).toEqual([
+				["https://cdn.example.com/es.vtt?token=secret", { headers: { "X-Devultur-Session": "session" } }],
+				["https://captions.elsewhere.example/en.vtt", { headers: undefined }],
 			]);
 		} finally {
 			view.unmount();
