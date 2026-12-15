@@ -148,7 +148,7 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 		return;
 	}
 	if (fixture === "cropCancelled") {
-		await page.waitForFunction(() => window.cropEvents?.length === 1);
+		await page.waitForFunction(() => window.cropEvents?.length >= 1);
 		await settle(page);
 		return;
 	}

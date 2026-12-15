@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type ImageCrop, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
 
@@ -21,18 +21,36 @@ function bounds(natural: Size, rotation: number, aspect?: number) {
 // UI SDK beta.25 can expand a turn or aspect change past the new image bounds when
 // a minimum is impossible. Fit the freshly proposed rectangle before the SDK passes
 // that same object to the change handler, store and commit. Leave owner props alone.
-function fitProposal(crop: Crop, natural: Size, aspect?: number) {
+function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
+	const { aspectRatio: aspect, minWidth = 1, minHeight = 1 } = options;
 	const { width, height, maxWidth, maxHeight } = bounds(natural, crop.rotation, aspect);
-	if (crop.width > width || crop.height > height) {
-		const newWidth = Math.max(1, Math.round(maxWidth));
-		const newHeight = Math.max(1, Math.round(maxHeight));
-		crop.x += Math.round((crop.width - newWidth) / 2);
-		crop.y += Math.round((crop.height - newHeight) / 2);
-		crop.width = newWidth;
-		crop.height = newHeight;
+	// A free turn swaps the dimensions, but the requested minima still apply to
+	// their original axes. With a fixed ratio, grow both axes together.
+	let newWidth = Math.max(minWidth, crop.width);
+	let newHeight = Math.max(minHeight, crop.height);
+	if (
+		aspect &&
+		aspect > 0 &&
+		(newWidth !== crop.width || newHeight !== crop.height || crop.width > width || crop.height > height)
+	) {
+		newWidth = Math.max(newWidth, newHeight * aspect);
+		newHeight = newWidth / aspect;
 	}
+	newWidth = Math.max(1, Math.round(Math.min(maxWidth, newWidth)));
+	newHeight = Math.max(1, Math.round(Math.min(maxHeight, newHeight)));
+	crop.x += Math.round((crop.width - newWidth) / 2);
+	crop.y += Math.round((crop.height - newHeight) / 2);
+	crop.width = newWidth;
+	crop.height = newHeight;
 	crop.x = Math.max(0, Math.min(crop.x, width - crop.width));
 	crop.y = Math.max(0, Math.min(crop.y, height - crop.height));
+}
+
+// The SDK rounds the actual crop to whole pixels but rounds each ARIA minimum
+// up. Bound the latter to the nearest reachable pixel on the opposite axis.
+function reachableMinimum(value: number, ratio?: number) {
+	if (!ratio || ratio <= 0) return value;
+	return Math.min(value, Math.round(value / ratio) * ratio);
 }
 
 type Limits = Pick<ImageCropperOptions, "minWidth" | "minHeight">;
@@ -43,19 +61,50 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const { minWidth, minHeight, aspectRatio, onCropChange } = options;
 	const [limits, setLimits] = useState<Limits>();
 	const [cancelledSource, setCancelledSource] = useState<string>();
+	const load = useRef<{ image: Size | null; cancelled: boolean } | null>(null);
+	function recordLoad(image: Size | null, cancelled: boolean) {
+		load.current = { image, cancelled };
+		setCancelledSource(cancelled ? options.src : undefined);
+	}
 	const handle = usePrimitive(imageCropper, {
 		...options,
-		minWidth: Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity),
-		minHeight: Math.min(minHeight ?? 1, limits?.minHeight ?? Infinity),
+		minWidth: reachableMinimum(Math.min(minWidth ?? 1, limits?.minWidth ?? Infinity), aspectRatio),
+		minHeight: reachableMinimum(
+			Math.min(minHeight ?? 1, limits?.minHeight ?? Infinity),
+			aspectRatio ? 1 / aspectRatio : undefined,
+		),
 		onCropChange(crop, details) {
 			const { natural } = handle.instance.get();
-			if (natural) fitProposal(crop, natural, aspectRatio);
+			if (natural) fitProposal(crop, natural, options);
 			onCropChange?.(crop, details);
 			// On a cancelled load the SDK can retain the previous photo's rectangle.
 			// A queued aspect change can subsequently resize that stale crop.
-			if (details.reason === "image-load") setCancelledSource(details.canceled ? options.src : undefined);
-			else if (cancelledSource && !details.canceled && details.reason !== "aspect-ratio-change")
-				setCancelledSource(undefined);
+			if (details.reason === "image-load") recordLoad(natural, details.canceled);
+			else if (load.current?.cancelled && !details.canceled && details.reason !== "aspect-ratio-change")
+				recordLoad(natural, false);
+		},
+		onCropCommit(crop, details) {
+			const { natural } = handle.instance.get();
+			// The SDK skips change for equal rectangles across two photos, then
+			// commits the old rectangle. Offer this photo its own cancellation.
+			if (details.reason === "image-load" && load.current?.image !== natural) {
+				let cancelled = false;
+				onCropChange?.(
+					{ ...crop },
+					{
+						...details,
+						cancel: () => {
+							cancelled = true;
+						},
+						get canceled() {
+							return cancelled;
+						},
+					},
+				);
+				recordLoad(natural, cancelled);
+			}
+			if (load.current?.image === natural && load.current.cancelled) return;
+			options.onCropCommit?.(crop, details);
 		},
 	});
 	const { instance } = handle;

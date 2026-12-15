@@ -23,7 +23,9 @@ export const soundFixtures = {
 
 export const fixtures = {
 	cropInitial: "Load a picked file with a custom initial selection and switch its labels to English.",
-	cropCancelled: "Cancel the selection on the first and third photo and accept the second.",
+	cropCancelled: "Cancel initial, equal-sized and larger photos, accepting only the second selection.",
+	cropTurnWide: "Turn a 1600×900 photo with a fractional minimum height.",
+	cropTurnFree: "Turn a free selection with an attainable width of 550px.",
 	cropTurn: "Turn a landscape image narrower than the requested minimum after rotation.",
 	cropControlled: "A controlled selection extends beyond the rotated photo.",
 	cropBox: "Move a box by keyboard and encode a picked file while the app holds confirmation.",

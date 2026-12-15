@@ -100,6 +100,8 @@ function App() {
 		fixture === "cropFrame" ||
 		fixture === "cropReject" ||
 		fixture === "cropTurn" ||
+		fixture === "cropTurnWide" ||
+		fixture === "cropTurnFree" ||
 		fixture === "cropControlled" ||
 		fixture === "cropInitial"
 	)
