@@ -57,13 +57,13 @@ export function AlternativeSelection() {
 	);
 }
 
-export function ReplacementMinimum() {
+export function ReplacementMinimum({ atLimit = false }: { atLimit?: boolean }) {
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
-	const [first] = useState(() => photo(818, 600).toDataURL());
+	const [first] = useState(() => photo(atLimit ? 1000 : 818, 600).toDataURL());
 	const [second] = useState(() => {
-		const canvas = photo(818, 600);
+		const canvas = photo(atLimit ? 1010 : 818, 600);
 		canvas.getContext("2d")!.clearRect(0, 0, 1, 1);
 		return canvas.toDataURL();
 	});
@@ -78,11 +78,14 @@ export function ReplacementMinimum() {
 			</button>
 			<ImageCropper
 				src={replaced ? second : first}
-				minWidth={replaced ? 655 : 320}
+				minWidth={atLimit ? 854 : replaced ? 655 : 320}
 				controller={controller}
 				aspectRatio={16 / 9}
 				outputFormat="png"
-				onCropChange={(crop) => events.push(`proposal:${crop.width}`)}
+				onCropChange={(crop, details) => {
+					if (atLimit && replaced && details.reason === "image-load") details.cancel();
+					events.push(`${details.canceled ? "cancelled" : "proposal"}:${crop.width}`);
+				}}
 				onCropCommit={(crop) => events.push(`commit:${crop.width}`)}
 				onReject={(reason) => events.push(reason)}
 				onCrop={(file) => {
@@ -161,7 +164,7 @@ function preparePhoto(show: (file: File) => void, fixture: CropFixture) {
 	const sizes: Partial<Record<CropFixture, [number, number]>> = {
 		cropTurnWide: [1600, 900],
 		cropTurnOdd: [800, 601],
-		cropRestoreFree: [800, 601],
+		cropRestoreFree: [800, 600],
 		cropTurnFree: [800, 600],
 	};
 	const [width, height] = sizes[fixture] ?? [400, 300];
