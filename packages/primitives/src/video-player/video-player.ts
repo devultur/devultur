@@ -65,12 +65,15 @@ export type VideoPlayerSeekPreviewState = {
 	fraction: number;
 	/** Its frame in the storyboard's sprite sheet. */
 	frame: StoryboardCue | null;
+	/** Whether its own player has started, as `data-started` on it: one nested in a player yet to start may have. */
+	started: boolean;
 };
 
 const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => {
 	const time = state.preview ?? 0;
 	const fraction = Number.isFinite(state.duration) && state.duration > 0 ? time / state.duration : 0;
-	return { time, fraction, frame: state.preview === null ? null : storyboardCueAt(state.storyboard, time) };
+	const frame = state.preview === null ? null : storyboardCueAt(state.storyboard, time);
+	return { time, fraction, frame, started: state.started };
 };
 
 // The preview's frame and place, as CSS variables: every adapter's markup gets them, and styles.css draws the frame.
@@ -293,7 +296,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			props: { text: "boolean" },
 			present: (state) => seekPreviewOf(state).frame !== null,
 			state: seekPreviewOf,
-			attrs: () => ({ "aria-hidden": "true" }),
+			attrs: (preview) => ({ "aria-hidden": "true", "data-started": flag(preview.started) }),
 			bind: (el, { props, store }) => {
 				const write = () => {
 					const state = store.get();

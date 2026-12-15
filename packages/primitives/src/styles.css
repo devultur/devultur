@@ -469,11 +469,12 @@
 		}
 	}
 
-	/* The storyboard preview above the big play button it can rise to: only while the button is there, before the video
-	   starts, so a layout's own overlay after the controls covers it once it plays, even one holding a player of its
-	   own. The seek bar itself stays under the button, which keeps above it, except in a player too small for both. */
-	[data-slot="video-player"]:not([data-started]):has([data-slot="video-player-big-play"])
-		[data-slot="video-player-seek-preview"] {
+	/* The storyboard preview above the big play button it can rise to: only while the button is there, before its own
+	   player starts (its `data-started`, which a player nested in one yet to start doesn't take from it), so a layout's
+	   own overlay after the controls covers it once it plays. The seek bar itself stays under the button, which keeps
+	   above it, except in a player too small for both. */
+	[data-slot="video-player"]:has([data-slot="video-player-big-play"])
+		[data-slot="video-player-seek-preview"]:not([data-started]) {
 		z-index: 2;
 	}
 
