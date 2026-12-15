@@ -167,8 +167,9 @@ export function createControlsReach(): ControlsReach {
 	const write = () => {
 		const player = root;
 		watch(new Set(player ? [...groups].flatMap((group) => boxesOf(group, player)) : []), player);
-		// No controls: the stylesheet's fallbacks.
-		if (!player || groups.size === 0) {
+		// No controls: the stylesheet's fallbacks. Nor anything to look for in a frame the app took out of the page without
+		// unmounting the player.
+		if (!player?.ownerDocument.defaultView || groups.size === 0) {
 			clearInterval(slowCheck);
 			slowCheck = undefined;
 			return clear();

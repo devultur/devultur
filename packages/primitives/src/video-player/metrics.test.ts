@@ -160,6 +160,27 @@ describe("attachPlaybackMetrics", () => {
 		frame.remove();
 	});
 
+	it("stops its timer once the video's frame leaves the page, the player still attached", () => {
+		vi.useFakeTimers();
+		try {
+			stubBeacons();
+			const frame = document.createElement("iframe");
+			document.body.append(frame);
+			const video = (frame.contentDocument as Document).createElement("video");
+			attachPlaybackMetrics(video, { src: SRC, token: () => undefined });
+			vi.advanceTimersByTime(60_000);
+			expect(vi.getTimerCount()).toBe(1);
+
+			// Browsers take the window from a removed frame's document; jsdom leaves it.
+			Object.defineProperty(frame.contentDocument as Document, "defaultView", { value: null });
+			frame.remove();
+			vi.advanceTimersByTime(30_000);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("carries a viewer token (a JWT) in the beacon, read when it leaves, and no other kind of token", () => {
 		const beacons = stubBeacons();
 		const sendView = (tokens: { atStart: string; atEnd: string }) => {
