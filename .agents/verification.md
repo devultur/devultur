@@ -76,6 +76,9 @@ the minimum, and releasing an actual resize. Only the last gesture should commit
 They also exercise returning exactly to the pointer origin and moving parallel to the edge.
 `cropSaved` and `cropFrozen` keep the first committed rectangle while a smaller replacement is visible.
 Cancelling the drag must preserve that rectangle even if the app froze it.
+The boundary checks use a 1:1 scale. A release directly at the image boundary or after crossing it must
+export the crop at x=80. Returning through that boundary to the starting point restores x=100 without
+committing. A keyboard edit before the drag threshold must preserve the original object on Escape.
 They also move the entire selection away and back on each axis. The return through the smaller image's
 right boundary must restore x=100. In `cropStepped`, moving one CSS pixel past the origin of an enlarged
 photo must leave the crop at 168 source pixels wide, even if the SDK skips the final pointer callback.
