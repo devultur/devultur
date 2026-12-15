@@ -228,8 +228,11 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
 			cancelUnmute();
 			const details = detailsOf(options);
-			if (store.get().volume !== volume && !change("volume", volume, details)) return;
+			const previousVolume = store.get().volume;
+			if (previousVolume !== volume && !change("volume", volume, details)) return;
 			if (volume === 0 || !store.get().muted) return;
+			// The down arrow adjusts the stored level even while muted.
+			if (details.reason === "shortcut" && volume < previousVolume) return;
 			// Never expose the old volume while the app decides whether to accept a controlled change.
 			if (store.get().volume === volume) return void change("muted", false, details);
 			if (context.options().volume === undefined) return;

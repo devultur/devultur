@@ -40,6 +40,24 @@ afterEach(() => {
 });
 
 describe("playback settings", () => {
+	it("keeps the player muted when the down arrow lowers the volume", async () => {
+		const { view, video, changes } = mountPlayer();
+		try {
+			view.root.focus();
+			await view.keys("m");
+			await view.keys("ArrowDown");
+			expect([video.muted, video.volume]).toEqual([true, 0.9]);
+			expect(changes).toEqual([
+				["muted", true, "shortcut"],
+				["volume", 0.9, "shortcut"],
+			]);
+			await view.keys("ArrowUp");
+			expect([video.muted, video.volume]).toEqual([false, 1]);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it.each([
 		["canceled", { onVolumeChange: (_level: number, details: VideoPlayerChangeDetails) => details.cancel() }],
 		["controlled", { volume: 1 }],
