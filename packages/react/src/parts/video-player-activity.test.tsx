@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { Activity, useState } from "react";
 import { flushSync } from "react-dom";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo } from "./video-player";
+import { createVideoPlayerController, VideoPlayer, VideoPlayerMute, VideoPlayerVideo } from "./video-player";
 
 beforeEach(() => {
 	HTMLMediaElement.prototype.load = () => {};
@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function mountActivity(isControlled: boolean, shouldCancel = false) {
+function mountActivity(isControlled: boolean, shouldCancel = false, callbackMs = 0) {
 	const controller = createVideoPlayerController();
 	const onMutedChange = vi.fn();
 	let show: () => void;
@@ -36,6 +36,7 @@ function mountActivity(isControlled: boolean, shouldCancel = false) {
 							if (isControlled && !shouldCancel) setVolume(level);
 							setVisible(false);
 						});
+						if (callbackMs) vi.advanceTimersByTime(callbackMs);
 					}}
 					onMutedChange={onMutedChange}
 				>
@@ -54,6 +55,100 @@ function mountActivity(isControlled: boolean, shouldCancel = false) {
 		replaceSource: () => view.rerender(<Page source="/next.mp4" />),
 	};
 }
+
+it.each([true, false])("counts the volume callback against the deadline (controlled: %s)", async (isControlled) => {
+	const player = mountActivity(isControlled, false, 350);
+	await act(settle);
+	vi.useFakeTimers();
+	act(() => player.controller.setVolume(0.4));
+	act(() => vi.advanceTimersByTime(750));
+	player.reveal();
+	await act(async () => {
+		await Promise.resolve();
+	});
+	expect(player.video().volume).toBe(0.4);
+	expect(player.video().muted).toBe(true);
+	expect(player.onMutedChange).not.toHaveBeenCalled();
+});
+
+function mountZeroVolume(isControlled: boolean, shouldCancel = false) {
+	const controller = createVideoPlayerController();
+	const onVolumeChange = vi.fn();
+	let reveal: () => void;
+	function Page({ source }: { source: string }) {
+		const [isVisible, setVisible] = useState(true);
+		const [muted, setMuted] = useState(true);
+		reveal = () => setVisible(true);
+		return (
+			<Activity mode={isVisible ? "visible" : "hidden"}>
+				<VideoPlayer
+					src={source}
+					controller={controller}
+					defaultMuted={isControlled ? undefined : true}
+					muted={isControlled ? muted : undefined}
+					defaultVolume={0.6}
+					onVolumeChange={onVolumeChange}
+					onMutedChange={(next, details) => {
+						if (shouldCancel) details.cancel();
+						flushSync(() => {
+							if (isControlled && !shouldCancel) setMuted(next);
+							setVisible(false);
+						});
+					}}
+				>
+					<VideoPlayerVideo />
+					<VideoPlayerMute />
+				</VideoPlayer>
+			</Activity>
+		);
+	}
+	const view = render(<Page source="/first.mp4" />);
+	act(() => controller.setVolume(0));
+	onVolumeChange.mockClear();
+	return {
+		controller,
+		onVolumeChange,
+		button: view.container.querySelector("button")!,
+		video: view.container.querySelector("video")!,
+		show: () => act(() => reveal()),
+		replace: () => view.rerender(<Page key="other" source="/first.mp4" />),
+		changeSource: () => view.rerender(<Page source="/other.mp4" />),
+	};
+}
+
+it.each([
+	true,
+	false,
+])("restores the last audible level exactly once after unmute (controlled: %s)", async (isControlled) => {
+	const player = mountZeroVolume(isControlled);
+	await act(settle);
+	fireEvent.click(player.button);
+	expect(player.onVolumeChange).not.toHaveBeenCalled();
+	player.show();
+	await act(settle);
+	expect([player.video.volume, player.video.muted, player.button.getAttribute("aria-label")]).toEqual([
+		0.6,
+		false,
+		"Mute",
+	]);
+	expect(player.onVolumeChange).toHaveBeenCalledExactlyOnceWith(0.6, expect.objectContaining({ reason: "press" }));
+});
+
+it.each(["cancel", "source", "replace", "timeout", "supersede"])("does not restore volume after %s", async (reason) => {
+	const player = mountZeroVolume(true, reason === "cancel");
+	await act(settle);
+	vi.useFakeTimers();
+	fireEvent.click(player.button);
+	if (reason === "source") player.changeSource();
+	if (reason === "replace") player.replace();
+	if (reason === "timeout") act(() => vi.advanceTimersByTime(1100));
+	if (reason === "supersede") act(() => player.controller.setVolume(0));
+	player.show();
+	await act(async () => {
+		await Promise.resolve();
+	});
+	expect(player.onVolumeChange).not.toHaveBeenCalled();
+});
 
 it.each([true, false])("resumes a pending unmute on the same Activity (controlled: %s)", async (isControlled) => {
 	const player = mountActivity(isControlled);

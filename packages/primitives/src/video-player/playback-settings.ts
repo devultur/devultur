@@ -19,6 +19,9 @@ type SoundRequest = {
 	src: string | undefined;
 	isSuperseded: boolean;
 	shouldKeepMuted: boolean;
+	expires: number;
+	hadRoot: boolean;
+	isControlled: boolean;
 };
 
 /** How long the element keeps a change of its own that a controlled option didn't take, before it goes back. */
@@ -42,19 +45,22 @@ function differences(element: HTMLVideoElement, state: VideoPlayerState, setting
 export function createPlaybackSettings(context: Context, hasBoundRoot: () => boolean) {
 	const { store } = context;
 	let activeRequest: SoundRequest | undefined;
-	// The SDK resolves the input source during the change. Keep it for a later controlled unmute,
-	// even if the app renders other options before it accepts the volume.
+	// Keep the SDK's source for the second change even if the player is hidden between callbacks.
 	const change = createChange({
 		...context,
 		options: (): VideoPlayerOptions => {
 			const options = context.options();
 			const request = activeRequest;
-			if (request?.key !== "volume") return options;
+			if (!request) return options;
 			return {
 				...options,
 				onVolumeChange: (volume, details) => {
 					request.details.source = details.source;
 					options.onVolumeChange?.(volume, details);
+				},
+				onMutedChange: (muted, details) => {
+					request.details.source = details.source;
+					options.onMutedChange?.(muted, details);
 				},
 			};
 		},
@@ -70,9 +76,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 	};
 	// The volume unmuting goes back to when the viewer had dragged it to 0.
 	let audibleVolume = store.get().volume > 0 ? store.get().volume : 1;
-	let pendingUnmute:
-		| { volume: number; details: SoundDetails; src?: string; isControlled: boolean; expires: number }
-		| undefined;
+	let pendingUnmute: SoundRequest | undefined;
 	let unmuteTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const cancelUnmute = () => {
@@ -80,21 +84,45 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		pendingUnmute = undefined;
 		clearTimeout(unmuteTimer);
 	};
-	context.onOptions(({ src, volume }) => {
+	context.onOptions((options) => {
+		const { src } = options;
 		// The app can replace the source synchronously inside a change callback, before an unmute is pending.
 		if (activeRequest && src !== activeRequest.src) activeRequest.isSuperseded = true;
-		if (pendingUnmute && (src !== pendingUnmute.src || pendingUnmute.isControlled !== (volume !== undefined)))
+		if (
+			pendingUnmute &&
+			(src !== pendingUnmute.src || pendingUnmute.isControlled !== (options[pendingUnmute.key] !== undefined))
+		)
 			cancelUnmute();
 	});
 
 	const resumeUnmute = () => {
-		if (!pendingUnmute || !hasBoundRoot()) return;
-		if (Date.now() >= pendingUnmute.expires || context.options().src !== pendingUnmute.src) return cancelUnmute();
-		// Earlier responses to a controlled slider can still arrive during a drag.
-		if (store.get().volume !== pendingUnmute.volume) return;
-		const { details } = pendingUnmute;
+		if (!pendingUnmute) return;
+		const { key, value, details, hadRoot, expires } = pendingUnmute;
+		if (hadRoot && !hasBoundRoot()) return;
+		if (Date.now() >= expires) return cancelUnmute();
+		// Earlier controlled responses may still arrive before the requested value.
+		const state = store.get();
+		if (state[key] !== value) return;
 		cancelUnmute();
-		if (store.get().muted) requestSound("muted", false, details);
+		if (key === "muted") {
+			if (state.volume === 0) requestSound("volume", audibleVolume, details);
+			return;
+		}
+		if (state.muted) requestSound("muted", false, details);
+	};
+
+	const followSound = (request: SoundRequest | undefined) => {
+		if (!request) return;
+		const { key, value, expires } = request;
+		const state = store.get();
+		if (key === "volume" && (value === 0 || !state.muted)) return;
+		if (key === "muted" && (value || state.volume !== 0)) return;
+		if (!request.isControlled && state[key] !== value) return;
+		const remaining = expires - Date.now();
+		if (remaining <= 0) return;
+		pendingUnmute = request;
+		resumeUnmute();
+		if (pendingUnmute === request) unmuteTimer = setTimeout(cancelUnmute, remaining);
 	};
 
 	const write: Record<Setting, (element: HTMLVideoElement, state: VideoPlayerState) => void> = {
@@ -130,7 +158,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		if (!changed.includes("volume") && !changed.includes("muted")) return;
 		apply(SOUND_SETTINGS);
 		if (!pendingUnmute) return;
-		if (changed.includes("muted")) return cancelUnmute();
+		if (changed.includes(pendingUnmute.key === "volume" ? "muted" : "volume")) return cancelUnmute();
 		resumeUnmute();
 	});
 
@@ -175,35 +203,42 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		key: Key,
 		value: VideoPlayerState[Key],
 		details: SoundDetails,
-	) {
+	): SoundRequest | undefined {
 		const parent = activeRequest;
-		if (parent?.key === key && Object.is(parent.value, value)) return false;
+		if (parent?.key === key && Object.is(parent.value, value)) return;
 		if (parent) parent.isSuperseded = true;
 		cancelUnmute();
 		const isSame = store.get()[key] === value;
 		const hadRoot = hasBoundRoot();
+		const expires = parent?.expires ?? Date.now() + SETTLE_MS;
+		const isControlled = context.options()[key] !== undefined;
 		// A callback can cap a keyboard request by calling setVolume again without the original event.
 		const shouldKeepMuted =
 			parent?.shouldKeepMuted ||
 			(typeof value === "number" && details.reason === "shortcut" && value < store.get().volume);
-		const request = { key, value, details, src: context.options().src, isSuperseded: false, shouldKeepMuted };
+		const request = {
+			key,
+			value,
+			details,
+			src: context.options().src,
+			isSuperseded: false,
+			shouldKeepMuted,
+			hadRoot,
+			expires,
+			isControlled,
+		};
 		activeRequest = request;
 		try {
 			const isAccepted = change<"volume" | "muted">(key, value, details);
-			if (request.isSuperseded || shouldKeepMuted || (!isAccepted && (!isSame || parent))) return false;
-			// React Activity can temporarily unbind a live player. Only that same instance can resume.
-			if (hadRoot && !hasBoundRoot()) return "unbound";
-			return true;
+			if (request.isSuperseded || shouldKeepMuted || (!isAccepted && (!isSame || parent))) return;
+			return request;
 		} finally {
 			activeRequest = parent;
 		}
 	}
 
 	const setMuted = (muted: boolean, options?: VideoPlayerChangeOptions) => {
-		const details = detailsOf(options);
-		if (requestSound("muted", muted, details) !== true) return;
-		// Unmuting at volume 0 would stay silent: the last audible volume comes back.
-		if (!muted && store.get().volume === 0) requestSound("volume", audibleVolume, details);
+		followSound(requestSound("muted", muted, detailsOf(options)));
 	};
 
 	context.onDestroy(() => {
@@ -219,17 +254,7 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 			if (pendingUnmute) queueMicrotask(resumeUnmute);
 		},
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
-			const details = detailsOf(options);
-			const accepted = requestSound("volume", volume, details);
-			if (!accepted) return;
-			if (volume === 0 || !store.get().muted) return;
-			// Never expose the old volume while the app decides whether to accept a controlled change.
-			const isApplied = store.get().volume === volume;
-			if (isApplied && accepted !== "unbound") return void requestSound("muted", false, details);
-			const isControlled = context.options().volume !== undefined;
-			if (!isControlled && !isApplied) return;
-			pendingUnmute = { volume, details, src: context.options().src, isControlled, expires: Date.now() + SETTLE_MS };
-			unmuteTimer = setTimeout(cancelUnmute, SETTLE_MS);
+			followSound(requestSound("volume", volume, detailsOf(options)));
 		},
 		setMuted,
 		toggleMuted: (options?: VideoPlayerChangeOptions) => setMuted(!isSilent(store.get()), options),
