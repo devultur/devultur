@@ -7,8 +7,23 @@
  */
 export const CONTROLS_REACH = "--dvltr-controls-reach";
 
-// Bubbling from the controls and the boxes around them, whose position an ending transition or animation settles.
-const EASINGS = ["transitionend", "transitioncancel", "animationend", "animationcancel"] as const;
+// What may move the controls without resizing anything or changing an attribute: a transition or an animation that
+// ends, and a `:hover` or `:focus` rule. Captured in the player, as ui-sdk listens for them: a control may stop them on
+// the way up.
+const MOVING_EVENTS = [
+	"transitionend",
+	"transitioncancel",
+	"animationend",
+	"animationcancel",
+	"pointerover",
+	"pointerout",
+	"focusin",
+	"focusout",
+] as const;
+
+// And what nothing tells of (an endless animation, one of `element.animate`, a stylesheet that changed) is looked for
+// this often, in milliseconds, as ui-sdk's popups look while open.
+const SLOW_CHECK_MS = 500;
 
 export interface ControlsReach {
 	/** The player's root: measured against, and written on. */
@@ -97,14 +112,14 @@ function reachOf(groups: HTMLElement[], root: HTMLElement): number {
 	return Math.max(0, root.clientHeight - Math.min(...stack.map((group) => group.edge)));
 }
 
-// The elements between a group and the player: one sized to its content growing (a line of the app's own under the
-// controls) moves the group without resizing it.
-function boxesOf(group: HTMLElement, root: HTMLElement): HTMLElement[] {
+// The group, and the app's own elements around it up to the player with what's in them: a line under the controls
+// growing moves the group without resizing it, nor its wrapper when that has a height of its own.
+function boxesOf(group: HTMLElement, root: HTMLElement): Element[] {
+	const boxes: Element[] = [group];
 	// Rendered elsewhere (a portal): not counted, so nothing above it to watch.
-	if (!root.contains(group)) return [group];
-	const boxes: HTMLElement[] = [];
-	for (let element: HTMLElement | null = group; element && element !== root; element = element.parentElement) {
-		boxes.push(element);
+	if (!root.contains(group)) return boxes;
+	for (let wrapper = group.parentElement; wrapper && wrapper !== root; wrapper = wrapper.parentElement) {
+		boxes.push(wrapper, ...wrapper.children);
 	}
 	return boxes;
 }
@@ -117,7 +132,8 @@ export function createControlsReach(): ControlsReach {
 	// attributes and the player's are watched too, as ui-sdk's popups watch attributes for layout that moves.
 	let restyles: MutationObserver | undefined;
 	let restyled: HTMLElement | null = null;
-	const watched = new Set<HTMLElement>();
+	const watched = new Set<Element>();
+	let slowCheck: ReturnType<typeof setInterval> | undefined;
 	// The root written to, which the player may let go of before its controls do.
 	let written: HTMLElement | null = null;
 
@@ -125,7 +141,7 @@ export function createControlsReach(): ControlsReach {
 		written?.style.removeProperty(CONTROLS_REACH);
 		written = null;
 	};
-	const watch = (boxes: Set<HTMLElement>, player: HTMLElement | null) => {
+	const watch = (boxes: Set<Element>, player: HTMLElement | null) => {
 		const count = watched.size;
 		let isChanged = restyled !== player;
 		for (const box of watched) {
@@ -144,13 +160,20 @@ export function createControlsReach(): ControlsReach {
 		restyles?.disconnect();
 		restyled = player;
 		if (watched.size === 0) return;
-		for (const box of [...watched, ...(player ? [player] : [])]) restyles?.observe(box, { attributes: true });
+		// With their children: one coming or going moves the others in a box that keeps its size.
+		for (const box of [...watched, ...(player ? [player] : [])])
+			restyles?.observe(box, { attributes: true, childList: true });
 	};
 	const write = () => {
 		const player = root;
 		watch(new Set(player ? [...groups].flatMap((group) => boxesOf(group, player)) : []), player);
 		// No controls: the stylesheet's fallbacks.
-		if (!player || groups.size === 0) return clear();
+		if (!player || groups.size === 0) {
+			clearInterval(slowCheck);
+			slowCheck = undefined;
+			return clear();
+		}
+		slowCheck ??= setInterval(write, SLOW_CHECK_MS);
 		// Not laid out (hidden in a tab): nothing to measure, so what's there stays until it shows and resizes, as
 		// ui-sdk's carousel skips a height of 0.
 		if (player.clientHeight === 0) return;
@@ -177,15 +200,14 @@ export function createControlsReach(): ControlsReach {
 			root = element;
 			if (!canObserve(element)) return () => {};
 			observer?.observe(element, { box: "border-box" });
-			// A margin of the app's own easing in moves the controls after the change is seen, and a media query without one
-			// the player sees: measured where it ends and as the window resizes, as ui-sdk's popups follow both.
+			// A media query moves the controls without a change the player sees: measured as the window resizes too.
 			const view = element.ownerDocument.defaultView;
-			for (const type of EASINGS) element.addEventListener(type, write);
+			for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);
 			view?.addEventListener("resize", write);
 			write();
 			return () => {
 				observer?.unobserve(element);
-				for (const type of EASINGS) element.removeEventListener(type, write);
+				for (const type of MOVING_EVENTS) element.removeEventListener(type, write, true);
 				view?.removeEventListener("resize", write);
 				if (root === element) root = null;
 				write();
