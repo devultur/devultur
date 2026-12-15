@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { sourceOf } from "@ui-sdk/core";
 import { cropImage } from "@ui-sdk/core/image";
@@ -35,19 +36,25 @@ async function move(clientY: number, pointerType = "mouse") {
 
 async function start(
 	controlled: boolean,
-	options: { pointerType?: string; restoreY?: number; releaseWithKey?: boolean } = {},
+	options: { pointerType?: string; restoreY?: number; releaseWithKey?: boolean; restoreDuring?: "change" | "up" } = {},
 ) {
-	const { pointerType = "mouse", restoreY, releaseWithKey } = options;
+	const { pointerType = "mouse", restoreY, releaseWithKey, restoreDuring } = options;
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 	const controller = createImageCropperController();
 	const commits = vi.fn();
 	function Editor() {
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		function restore() {
+			if (restoreY === undefined) return;
+			const next = { x: 100, y: restoreY, width: 800, height: 540 - restoreY };
+			if (restoreDuring) flushSync(() => setCrop(next));
+			else setCrop(next);
+		}
 		const handleChange: NonNullable<ImageCropperProps["onCropChange"]> = (next, details) => {
-			if (restoreY !== undefined && next.y === 30) {
+			if (restoreY !== undefined && restoreDuring !== "up" && next.y === 30) {
 				details.cancel();
-				setCrop({ ...next, y: restoreY, height: 540 - restoreY });
+				restore();
 				return;
 			}
 			setCrop(next);
@@ -58,6 +65,7 @@ async function start(
 				controller={controller}
 				crop={controlled ? crop : undefined}
 				onCropChange={controlled ? handleChange : undefined}
+				onPointerUp={restoreDuring === "up" ? restore : undefined}
 				onCropCommit={commits}
 				onCrop={vi.fn()}
 			/>
@@ -155,4 +163,31 @@ it.each([
 
 it("does not resave the stale controlled crop when a key and release share a render", async () => {
 	await start(true, { releaseWithKey: true });
+});
+
+it.each(
+	(["change", "up"] as const).flatMap((restoreDuring) =>
+		[41, 44].flatMap((restoreY) => [true, false].map((withPreview) => ({ restoreDuring, restoreY, withPreview }))),
+	),
+)("honors a synchronous $restoreDuring replacement at $restoreY (preview=$withPreview)", async ({
+	restoreDuring,
+	restoreY,
+	withPreview,
+}) => {
+	const { controller, commits, top } = await start(true, { restoreDuring, restoreY });
+	if (withPreview) await move(95);
+	const last = { ...pointer, clientY: 70 };
+	act(() => {
+		if (restoreDuring === "change") fireEvent.pointerMove(top, last);
+		fireEvent.pointerUp(top, { ...last, buttons: 0 });
+	});
+	await act(settle);
+	const restored = { y: restoreY, height: 540 - restoreY };
+	expect(controller.getCrop()).toMatchObject(restored);
+	expect(commits).toHaveBeenCalledTimes(restoreY === 41 ? 0 : 1);
+	if (restoreY !== 41)
+		expect(commits).toHaveBeenCalledWith(controller.getCrop(), expect.objectContaining({ reason: "drag" }));
+	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith("/photo.png", expect.objectContaining(restored), expect.anything());
 });

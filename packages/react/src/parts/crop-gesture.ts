@@ -77,12 +77,13 @@ function trackMoves(
 	const moves = new Map<string, PointerEvent>();
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
+	let previewAtRelease: InterruptedDrag["preview"];
+	let renderedAtRelease: Required<ImageCrop> | null = null;
 	function handleRelease(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId !== event.pointerId) return;
 		release = event;
-		// A controlled owner can replace an earlier preview. Only a proposal
-		// flushed by the SDK during this pointerup can precede its React render.
-		if (afterKey.current?.preview) afterKey.current.preview = instance.get().crop ?? undefined;
+		previewAtRelease = afterKey.current?.preview;
+		renderedAtRelease = instance.get().crop;
 	}
 	function track(event: PointerEvent) {
 		if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) moves.set(event.pointerType, event);
@@ -94,7 +95,15 @@ function trackMoves(
 		doc?.removeEventListener("pointerup", handleRelease, true);
 		const interrupted = afterKey.current;
 		afterKey.current = null;
-		if (release && !instance.get().dragging) interrupted?.finish(release, commit, interrupted.preview);
+		if (release && interrupted && !instance.get().dragging) {
+			// React may render a replacement during pointerup. Prefer the live crop
+			// unless the SDK flushed a new proposal that still awaits its render.
+			const rendered = instance.get().crop;
+			const flushed = interrupted.preview !== previewAtRelease;
+			const updated = previewAtRelease || rendered !== renderedAtRelease;
+			const finalCrop = !flushed && updated ? rendered : interrupted.preview;
+			interrupted.finish(release, commit, finalCrop ?? undefined);
+		}
 		queueMicrotask(() => moves.clear());
 	};
 }
