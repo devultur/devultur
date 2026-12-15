@@ -85,7 +85,8 @@
 		"Cancel the load of an 880px replacement and accept x=40 in the viewport. Slide along the top edge with and without a key, return from a resize or cancel with Escape.",
 		"Insert a key between pointer moves before the first animation frame. Repeat on a smaller replacement, pressing a key after a resize and returning through a clamped position.",
 		"Reject the first restoration and release the handle. Cancel a drag that lands on the accepted position with Escape and pointercancel.",
-		"Resize the controlled crop, press ArrowUp and flush the final move on release. Repeat with a zoom, rotation or controller edit after the key."
+		"Resize the controlled crop, press ArrowUp and flush the final move on release. Repeat with a zoom, rotation or controller edit after the key.",
+		"After ArrowUp, finish the resize with synthetic events and then with the browser mouse."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -122,7 +123,8 @@
 		"The accepted 800px crop fits the new image. The previous object stays frozen at x=100, no duplicate commit fires, and the PNG starts at x=40 or x=41 after ArrowRight.",
 		"The final commit and decoded PNG agree at x=100 for the interleaved resize and x=121 for the clamped return.",
 		"One rejected request keeps the preview at x=133. Cancelling at x=40 leaves exactly one commit for that selection.",
-		"A return to the keyboard selection exports 800×499 without a duplicate save. A further resize commits and exports 800×501. A later edit is saved only once."
+		"A return to the keyboard selection exports 800×499 without a duplicate save. A further resize commits and exports 800×501. A later edit is saved only once.",
+		"Both paths commit y=30 and height=510. Synthetic input reports programmatic. Browser input matches the SDK's uninterrupted drag in the same engine."
 	],
 	"checks": [
 		"cropBox",
@@ -179,7 +181,8 @@
 		"cropCancelAtAccepted",
 		"cropKeyedReturn",
 		"cropControlledRelease",
-		"cropLatestEdit"
+		"cropLatestEdit",
+		"cropReleaseSource"
 	],
 	"mutations": [
 		{
@@ -809,6 +812,15 @@
 			"assertion": "one save per edit",
 			"find": "(details.reason === \"step-key\" || gesture.afterKey.current)",
 			"replace": "details.reason === \"step-key\"",
+			"round": 17
+		},
+		{
+			"id": "guess-release-source",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropReleaseSource",
+			"assertion": "synthetic release",
+			"find": "const source = sourceOf(event);",
+			"replace": "const source = event.pointerType === \"touch\" || event.pointerType === \"pen\" ? event.pointerType : \"mouse\";",
 			"round": 17
 		}
 	],
