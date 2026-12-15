@@ -160,11 +160,12 @@ function ImageCropper({
 		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
 		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
 	);
-	const { handle, getImageSize } = useBoundedCropper({
+	const { handle, getImageSize, hasSelection } = useBoundedCropper({
 		src: shown?.url,
 		controller: cropper,
 		crop,
-		defaultCrop,
+		// A File's URL arrives after mount. Associate its initial selection with that URL.
+		defaultCrop: shown ? defaultCrop : undefined,
 		onCropChange,
 		onCropCommit,
 		mode,
@@ -181,7 +182,7 @@ function ImageCropper({
 			source={shown?.source ?? null}
 			getCrop={cropper.getCrop}
 			getImageSize={getImageSize}
-			isReady={!state.loading && !state.error}
+			isReady={hasSelection && !state.loading && !state.error}
 			isDisabled={state.disabled}
 			minWidth={minWidth}
 			shape={shape}

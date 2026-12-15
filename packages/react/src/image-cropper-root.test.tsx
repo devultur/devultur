@@ -22,12 +22,16 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	vi.unstubAllGlobals();
 	vi.mocked(cropImage).mockReset();
 });
 
 async function load() {
 	const image = screen.getByRole("img");
-	Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+	Object.defineProperties(image, {
+		naturalWidth: { value: 800, configurable: true },
+		naturalHeight: { value: 600, configurable: true },
+	});
 	fireEvent.load(image);
 	await act(settle);
 }
@@ -35,6 +39,75 @@ async function confirm(name = "Crop image") {
 	fireEvent.click(screen.getByRole("button", { name }));
 	await act(settle);
 }
+
+it.each(["File", "Blob", "URL"])("preserves defaultCrop through the first %s load", async (kind) => {
+	class LocalURL extends URL {
+		static createObjectURL = vi.fn(() => "blob:photo");
+		static revokeObjectURL = vi.fn();
+	}
+	vi.stubGlobal("URL", LocalURL);
+	const source = kind === "URL" ? src : kind === "File" ? baked : new Blob(["photo"], { type: "image/png" });
+	const controller = createImageCropperController();
+	const initial = { x: 11, y: 22, width: 200, height: 200 };
+	render(
+		<StrictMode>
+			<ImageCropper src={source} defaultCrop={initial} controller={controller} aspectRatio={1} />
+		</StrictMode>,
+	);
+	await load();
+	expect(controller.getCrop()).toMatchObject(initial);
+	await confirm();
+	expect(cropImage).toHaveBeenCalledWith(
+		source,
+		expect.objectContaining(initial),
+		expect.objectContaining({ width: 200, height: 200 }),
+	);
+});
+
+it("restores English descriptions immediately when localized labels are removed", async () => {
+	const view = render(<ImageCropper src={src} labels={{ describeCrop: () => "Recorte" }} />);
+	await load();
+	expect(screen.getAllByRole("slider").map((part) => part.getAttribute("aria-valuetext"))).toEqual(
+		Array(9).fill("Recorte"),
+	);
+	view.rerender(<ImageCropper src={src} />);
+	expect(screen.getAllByRole("slider").map((part) => part.getAttribute("aria-valuetext"))).toEqual([
+		"640 by 480 pixels, at 80, 60",
+		...Array(8).fill("640 by 480 pixels"),
+	]);
+});
+
+it.each(["initial", "replacement"])("disables confirmation after cancelling the %s selection", async (phase) => {
+	const onCrop = vi.fn();
+	const controller = createImageCropperController();
+	const cancel: ImageCropperProps["onCropChange"] = (_, details) => {
+		if (details.reason === "image-load") details.cancel();
+	};
+	const view = render(
+		<ImageCropper
+			src={src}
+			controller={controller}
+			onCrop={onCrop}
+			onCropChange={phase === "initial" ? cancel : undefined}
+		/>,
+	);
+	await load();
+	if (phase === "replacement") {
+		expect(screen.getByRole("button")).toHaveProperty("disabled", false);
+		view.rerender(
+			<ImageCropper controller={controller} src="/another.png" onCrop={onCrop} onCropChange={cancel} aspectRatio={1} />,
+		);
+		await load();
+	}
+	expect(screen.getByRole("button")).toHaveProperty("disabled", true);
+	await confirm();
+	expect(cropImage).not.toHaveBeenCalled();
+	expect(onCrop).not.toHaveBeenCalled();
+	view.rerender(<ImageCropper controller={controller} src="/third.png" onCrop={onCrop} aspectRatio={2} />);
+	await load();
+	await confirm();
+	expect(onCrop).toHaveBeenCalledWith(baked);
+});
 
 it("exports one cropper and server-renders its childless box and frame layouts", () => {
 	expect(ImageCropper).toBe(PartsRoot);

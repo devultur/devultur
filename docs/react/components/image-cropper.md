@@ -28,7 +28,12 @@ export function Cover({ file, save }: { file: File; save: (cover: File) => Promi
 The default box has a movable selection, grid, eight resize handles and a confirm button. In `mode="frame"`,
 pan the image under a fixed selection and adjust the zoom slider. For an avatar, set `aspectRatio={1}`,
 `shape="circle"` and `outputFormat="png"` to keep the corners transparent. A remote URL must allow anonymous
-CORS access. The default layout sets `crossOrigin="anonymous"` on the image.
+CORS access. The default layout sets `crossOrigin="anonymous"` on the image. The frame's default zoom
+limit is 10×. Set `maxZoom` to choose a different limit.
+
+Pass `defaultCrop` for an initial selection in image pixels or `crop` to control it. A file and a Blob
+use the same coordinates as a URL. If you call `details.cancel()` in `onCropChange` during `image-load`,
+confirmation stays disabled until a selection is accepted for that photo.
 
 `minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
 `onReject("too_small")`. This also applies after a quarter turn or when a controlled crop extends past the

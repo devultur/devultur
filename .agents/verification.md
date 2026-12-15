@@ -52,6 +52,10 @@ The `cropBox` and `cropFrame` fixtures move or zoom a two-color synthetic photo.
 and compare its dimensions, colors and corner alpha. The box holds the callback open across a second press.
 `cropReject` checks an undersized local URL. `cropUpload` cancels and reselects the same file in Spanish,
 then checks what reaches the simulated Convex upload hook. The hook retains the file in memory.
+The frame check samples the color at (54, 48) to distinguish the encoded 3× zoom from the full frame.
+`cropInitial` checks the picked file's initial selection and the return to English descriptions.
+`cropCancelled` cancels initial and replacement selections. `cropTurn` and `cropControlled` exercise
+the image bounds after rotation and with an externally supplied rectangle.
 
 The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
 

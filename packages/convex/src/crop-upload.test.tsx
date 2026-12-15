@@ -65,7 +65,28 @@ async function pick(props: Partial<CropUploadProps> = {}) {
 	await waitFor(() =>
 		expect(view.container.querySelector("[data-slot=image-cropper-confirm]")).toHaveProperty("disabled", false),
 	);
+	return view;
 }
+
+it("restores the English crop description without moving the selection", async () => {
+	const view = await pick({ labels: cropUploadLabels });
+	expect(screen.getByRole("slider", { name: "Recorte" }).getAttribute("aria-valuetext")).toContain("600 por 600");
+	view.rerender(<CropUpload aspectRatio={1} />);
+	expect(screen.getByRole("slider", { name: "Crop" }).getAttribute("aria-valuetext")).toBe(
+		"600 by 600 pixels, at 100, 0",
+	);
+});
+
+it("keeps an impossible minimum after a change of aspect ratio", async () => {
+	const onReject = vi.fn();
+	const view = await pick({ minWidth: 1000, onReject });
+	view.rerender(<CropUpload aspectRatio={16 / 9} minWidth={1000} onReject={onReject} />);
+	await act(async () => {});
+	fireEvent.click(screen.getByRole("button", { name: "Crop and upload" }));
+	expect(onReject).toHaveBeenCalledWith("too_small");
+	expect(bake).not.toHaveBeenCalled();
+	expect(upload).not.toHaveBeenCalled();
+});
 
 it("keeps frame zoom and passes the baked file to the upload lifecycle", async () => {
 	await pick({ labels: cropUploadLabels, maxWidth: 320, quality: 0.6, outputFormat: "webp", className: "editor" });

@@ -7,7 +7,16 @@
 		"packages/convex/src/locales/es.ts",
 		"packages/react/src/parts/crop-bounds.ts"
 	],
-	"fixtures": ["cropBox", "cropFrame", "cropReject", "cropUpload", "cropTurn", "cropControlled"],
+	"fixtures": [
+		"cropBox",
+		"cropFrame",
+		"cropReject",
+		"cropUpload",
+		"cropTurn",
+		"cropControlled",
+		"cropInitial",
+		"cropCancelled"
+	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Move the default selection right with Shift+ArrowRight and hold confirmation while the app handles the file.",
@@ -15,7 +24,9 @@
 		"Try to confirm a local URL smaller than minWidth.",
 		"Cancel in CropUpload, pick the same file again and confirm in Spanish.",
 		"Rotate a crop until the minimum width no longer fits, then submit a controlled out-of-bounds crop.",
-		"Reject the application callback after the simulated upload completes."
+		"Reject the application callback after the simulated upload completes.",
+		"Supply defaultCrop before the file URL exists. Switch both croppers from Spanish to English without moving the selection.",
+		"Cancel the first and third image-load proposals and accept the second."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -24,9 +35,20 @@
 		"Anonymous image access and one too_small rejection for an undersized source.",
 		"The zoom limit is 3×. Only the second pick delivers a single 36px PNG to the upload hook.",
 		"The rotated box fits the photo with reachable ARIA ranges. Both invalid confirmations report too_small.",
-		"The completion error is delivered once."
+		"The completion error is delivered once.",
+		"The controller and encoded photo preserve the initial region. The selection and all eight handles regain English descriptions immediately.",
+		"Only a current, accepted selection can be confirmed. The frame pixel at (54, 48) distinguishes 3× zoom from the full image."
 	],
-	"checks": ["cropBox", "cropFrame", "cropReject", "cropUpload", "cropTurn", "cropControlled"],
+	"checks": [
+		"cropBox",
+		"cropFrame",
+		"cropReject",
+		"cropUpload",
+		"cropTurn",
+		"cropControlled",
+		"cropInitial",
+		"cropCancelled"
+	],
 	"mutations": [
 		{
 			"id": "omit-box-handles",
@@ -142,6 +164,60 @@
 			"check": "cropUpload",
 			"find": "if (onError) return onError(error);",
 			"replace": "if (onError) return;",
+			"round": 1
+		},
+		{
+			"id": "discard-file-default",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"assertion": "initial file crop",
+			"check": "cropInitial",
+			"find": "defaultCrop: shown ? defaultCrop : undefined,",
+			"replace": "defaultCrop,",
+			"round": 1
+		},
+		{
+			"id": "omit-crop-description",
+			"file": "packages/primitives/src/image-cropper/labels.ts",
+			"assertion": "crop descriptions",
+			"check": "cropInitial",
+			"find": "describeCrop: ({ width, height, x, y }, part) => {",
+			"replace": "unused: ({ width, height, x, y }, part) => {",
+			"round": 1
+		},
+		{
+			"id": "omit-upload-description",
+			"file": "packages/primitives/src/image-cropper/labels.ts",
+			"assertion": "upload description",
+			"check": "cropUpload",
+			"find": "describeCrop: ({ width, height, x, y }, part) => {",
+			"replace": "unused: ({ width, height, x, y }, part) => {",
+			"round": 1
+		},
+		{
+			"id": "confirm-empty-selection",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"assertion": "cancel initial",
+			"check": "cropCancelled",
+			"find": "isReady={hasSelection && !state.loading && !state.error}",
+			"replace": "isReady={!state.loading && !state.error}",
+			"round": 1
+		},
+		{
+			"id": "confirm-stale-selection",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"assertion": "cancel replacement",
+			"check": "cropCancelled",
+			"find": "options.src !== cancelledSource",
+			"replace": "true",
+			"round": 1
+		},
+		{
+			"id": "ignore-export-zoom",
+			"file": "packages/primitives/src/image-cropper/bake.ts",
+			"assertion": "exported zoom",
+			"check": "cropFrame",
+			"find": "return cropImage(source, crop, settings);",
+			"replace": "return cropImage(source, {...crop, x:50, y:0, width:300, height:300}, settings);",
 			"round": 1
 		}
 	],
