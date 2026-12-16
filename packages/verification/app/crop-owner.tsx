@@ -97,6 +97,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const keyed = fixture === "cropKeyedHandler";
 	const capture =
 		fixture.startsWith("cropSlot") ||
+		fixture.startsWith("cropShared") ||
 		fixture === "cropDropRender" ||
 		fixture === "cropChangeRender" ||
 		fixture === "cropLayoutBubble" ||

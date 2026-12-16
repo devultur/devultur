@@ -142,7 +142,70 @@ function changedHandle(fixture: "cropInsideLocalComponent" | "cropInsideLocal" |
 		}
 	};
 }
+function sharedControls(fixture: "cropSharedHandles" | "cropSharedTags" | "cropInsideOwnTheme") {
+	return async (context: Context) => {
+		const { page, verify } = context;
+		for (const preview of [false, true]) {
+			const top = await pressToResize(context, fixture);
+			const themed = fixture === "cropInsideOwnTheme";
+			if (preview) {
+				await top.dispatchEvent("pointermove", { ...down, clientY: 79 });
+				await settle(page);
+			}
+			const before = await snapshot(page);
+			verify(
+				"before shared release",
+				before,
+				before.crop?.y === (preview ? 39 : 41) && before.events.join() === "step-key:41:499",
+			);
+			const during = await top.evaluate(
+				(node, { input, preview }) => {
+					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
+					const bottom = document.querySelector('[aria-label="Bottom edge"]');
+					const names: string[] = [];
+					const release = new AbortController();
+					document.addEventListener(
+						"pointerup",
+						() => {
+							names.push(node.getAttribute("aria-label") ?? "", bottom?.getAttribute("aria-label") ?? "");
+						},
+						{ once: true, signal: release.signal },
+					);
+					try {
+						node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+					} finally {
+						release.abort();
+					}
+					return { names, top: node.isConnected, bottom: bottom?.isConnected, theme: node.getAttribute("data-theme") };
+				},
+				{ preview, input: { ...down, clientY: 79, bubbles: true } },
+			);
+			await settle(page);
+			const after = await snapshot(page);
+			const expected = [
+				"step-key:41:499",
+				"capture",
+				...(themed ? [] : ["Top edge/Bottom edge"]),
+				"bubble",
+				"drag:45:495",
+			];
+			const identity = themed
+				? during.theme === "handle" && during.names[0] === "Top edge"
+				: during.names.join() === "Top edge,Bottom edge" && during.bottom;
+			verify(
+				"shared release identity",
+				{ preview, during, after },
+				!!identity && during.top && after.events.join() === expected.join() && after.crop?.y === 45,
+			);
+			const result = await checkExport(context, 100, 495);
+			verify("shared first pixel", result, result.topLeft.join() === "255,255,0,255");
+		}
+	};
+}
 export const renderChecks = {
+	cropSharedHandles: { run: sharedControls("cropSharedHandles") },
+	cropSharedTags: { run: sharedControls("cropSharedTags") },
+	cropInsideOwnTheme: { run: sharedControls("cropInsideOwnTheme") },
 	cropInsideLocalComponent: { run: changedHandle("cropInsideLocalComponent") },
 	cropInsideLocal: { run: changedHandle("cropInsideLocal") },
 	cropInsideClonedLabel: { run: changedHandle("cropInsideClonedLabel") },

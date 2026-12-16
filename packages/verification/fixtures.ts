@@ -22,6 +22,9 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropSharedHandles: "Use one renderer for the top and bottom handles. Keep their names and refs distinct.",
+	cropSharedTags: "Use one renderer with different host tags for the top and bottom handles.",
+	cropInsideOwnTheme: "Drop a section override under a theme inside a forwarded handle.",
 	cropInsideThemedSwap: "Change the host of a handle inside a nested SDK theme in capture.",
 	cropInsideAddSection: "Switch a handle from its default section to an explicit section at release.",
 	cropInsideAddViewport: "Switch a viewport from its default section to an explicit section at release.",

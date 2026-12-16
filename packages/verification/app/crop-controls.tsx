@@ -1,4 +1,4 @@
-import { cloneElement, type PointerEventHandler, type ReactElement, useState } from "react";
+import { cloneElement, type PointerEventHandler, type ReactElement, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ImageCropperConfirm } from "@devultur/react/image-cropper";
 import { imageCropper } from "@ui-sdk/core/image-cropper";
@@ -71,6 +71,29 @@ function HoverHandle({ render }: Pick<React.ComponentProps<typeof ImageCropperHa
 function CloneLayout({ render }: { render: () => ReactElement<{ className?: string }> }) {
 	return cloneElement(render(), { className: "cloned-panel" });
 }
+function ThemedHandle(props: React.ComponentProps<typeof ImageCropperHandle>) {
+	return (
+		<PartAttributesProvider primitive={imageCropper} attributes={(name, props) => ({ ...props, "data-theme": name })}>
+			<ImageCropperHandle {...props} />
+		</PartAttributesProvider>
+	);
+}
+type RenderHandle = React.ComponentProps<typeof ImageCropperHandle>["render"];
+function SharedHandles({ render }: { render: RenderHandle }) {
+	const top = useRef<HTMLDivElement>(null);
+	const bottom = useRef<HTMLDivElement>(null);
+	function inspect() {
+		window.cropEvents.push(
+			[top.current?.getAttribute("aria-label"), bottom.current?.getAttribute("aria-label")].join("/"),
+		);
+	}
+	return (
+		<>
+			<ImageCropperHandle ref={top} position="n" render={render} onPointerUp={inspect} />
+			<ImageCropperHandle ref={bottom} position="s" render={render} />
+		</>
+	);
+}
 type Action = PointerEventHandler<HTMLElement>;
 export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Action, bubble: Action) {
 	const handler = changed ? (fixture.startsWith("cropSlot") ? undefined : bubble) : stale;
@@ -105,6 +128,26 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 							<TopHandle />
 						</Slot>
 					</>
+				);
+			case "cropInsideOwnTheme":
+				return <ThemedHandle position="n" render={changed ? undefined : <section />} onPointerUp={bubble} />;
+			case "cropSharedHandles":
+			case "cropSharedTags":
+				return (
+					<SharedHandles
+						render={(props) => {
+							const Tag = fixture === "cropSharedTags" && props["aria-label"] === "Bottom edge" ? "section" : "div";
+							return (
+								<Tag
+									{...props}
+									onPointerUp={(event) => {
+										props.onPointerUp?.(event);
+										bubble(event);
+									}}
+								/>
+							);
+						}}
+					/>
 				);
 			case "cropInsideClonedHandle":
 				return (
