@@ -1,4 +1,12 @@
-import { type ReactElement, useLayoutEffect, useState } from "react";
+import {
+	cloneElement,
+	isValidElement,
+	type PointerEventHandler,
+	type ReactElement,
+	type ReactNode,
+	useLayoutEffect,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 
 // UI SDK beta.25 schedules its box preview on the element's window and flushes
@@ -75,6 +83,46 @@ export function releaseFrame(instance: object, root: Element | null | undefined,
 	return resume;
 }
 
+type ReleaseProps = {
+	children?: ReactNode;
+	render?: ReactNode;
+	onPointerUp?: PointerEventHandler;
+	onPointerUpCapture?: PointerEventHandler;
+};
+
+// Match keyed siblings by identity even if a parent moves them during capture.
+// The actual order stays fixed until the release has finished propagating.
+function releaseChildren(held: ReactNode[], current: ReactNode[]) {
+	const keyed = new Map<string, ReactElement>();
+	for (const child of current) if (isValidElement(child) && child.key !== null) keyed.set(child.key, child);
+	const next = held.map((child, index) => {
+		const match = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
+		return releaseTree(child, match ?? current[index]);
+	});
+	return next.every((child, index) => child === held[index]) ? held : next;
+}
+
+// Keep the target and its ancestors mounted, but let React dispatch to the
+// current handlers on matching parts, including a part's custom render element.
+function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
+	if (held === current) return held;
+	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
+	if (Array.isArray(current)) return releaseChildren([held], current)[0];
+	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
+	if (held.type !== current.type || held.key !== current.key) return held;
+	const previous = held.props;
+	const updated = current.props;
+	const changes: ReleaseProps = {};
+	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
+		if (previous[key] !== updated[key]) changes[key] = updated[key];
+	}
+	for (const key of ["children", "render"] as const) {
+		const child = releaseTree(previous[key], updated[key]);
+		if (child !== previous[key]) changes[key] = child;
+	}
+	return Object.keys(changes).length ? cloneElement(held, changes) : held;
+}
+
 export function useReleaseTarget(instance: object, root: ReactElement | null) {
 	const [held, setHeld] = useState<ReactElement>();
 	useLayoutEffect(() => {
@@ -87,7 +135,7 @@ export function useReleaseTarget(instance: object, root: ReactElement | null) {
 			targets.delete(instance);
 		};
 	}, [instance, root]);
-	return held ?? root;
+	return held ? releaseTree(held, root) : root;
 }
 
 // React delegates events to its container. A consumer can stop propagation

@@ -5,7 +5,14 @@ import { ImageCropperConfirm, ImageCropperImage, ImageCropperViewport } from "@d
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import { photo } from "./cropper";
 
-type Owner = "cropAncestorEdit" | "cropViewportEdit" | "cropHandleEdit" | "cropCaptureSwap" | "cropCaptureRemove";
+type Owner =
+	| "cropRetiredHandler"
+	| "cropKeyedHandler"
+	| "cropAncestorEdit"
+	| "cropViewportEdit"
+	| "cropHandleEdit"
+	| "cropCaptureSwap"
+	| "cropCaptureRemove";
 
 export function CropOwner({ fixture }: { fixture: Owner }) {
 	const [source] = useState(() => {
@@ -23,7 +30,9 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 	window.cropper = controller;
 	window.cropEvents = events;
 	window.cropFiles = files;
-	const capture = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
+	const retired = fixture === "cropRetiredHandler";
+	const keyed = fixture === "cropKeyedHandler";
+	const capture = keyed || retired || fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
 	const swapped = crop.y === 44;
 	const handleRelease: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
@@ -34,6 +43,27 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 		if (capture) flushSync(update);
 		else update();
 	};
+	const stale: PointerEventHandler<HTMLElement> = (event) => {
+		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
+		events.push("stale");
+		setCrop({ ...crop, y: crop.y - 1, height: crop.height + 1 });
+	};
+	const bubble = () => events.push("bubble");
+	const edge = (
+		<ImageCropperHandle
+			key="edge"
+			position="n"
+			render={keyed ? <div onPointerUp={swapped ? bubble : stale} /> : undefined}
+			onPointerUp={fixture === "cropHandleEdit" ? handleRelease : undefined}
+		/>
+	);
+	const decoration = <span key="decoration" />;
+	function handleLayout() {
+		if (!keyed) return (fixture !== "cropCaptureRemove" || !swapped) && edge;
+		if (swapped) return [decoration, edge];
+		return crop.y === 39 ? edge : [edge, decoration];
+	}
+	const rootRelease = retired ? (swapped ? undefined : stale) : capture && !keyed ? bubble : undefined;
 	return (
 		<div onPointerUp={fixture === "cropAncestorEdit" ? handleRelease : undefined}>
 			<ImageCropper
@@ -45,16 +75,14 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
 				render={fixture === "cropCaptureSwap" && swapped ? <section /> : <div />}
 				onPointerUpCapture={capture ? handleRelease : undefined}
-				onPointerUp={capture ? () => events.push("bubble") : undefined}
+				onPointerUp={rootRelease}
 				onCrop={(file) => {
 					files.push(file);
 				}}
 			>
 				<ImageCropperViewport onPointerUp={fixture === "cropViewportEdit" ? handleRelease : undefined}>
 					<ImageCropperImage alt="Test photo" />
-					{(fixture !== "cropCaptureRemove" || !swapped) && (
-						<ImageCropperHandle position="n" onPointerUp={fixture === "cropHandleEdit" ? handleRelease : undefined} />
-					)}
+					{handleLayout()}
 				</ImageCropperViewport>
 				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
 			</ImageCropper>
