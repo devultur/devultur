@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ImageCropper, type ImageCropperProps } from "./index";
+import { createImageCropperController, ImageCropper, type ImageCropperProps } from "./index";
 import { ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
@@ -27,15 +27,15 @@ const pointer = {
 	clientY: 100,
 };
 
-async function startResize(commits: string[]) {
+async function startResize(commits: string[], contact = pointer) {
 	const image = screen.getByRole("img");
 	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
 	fireEvent.load(image);
 	await act(settle);
 	commits.length = 0;
 	const edge = screen.getByRole("slider", { name: "Top edge" });
-	fireEvent.pointerDown(edge, pointer);
-	fireEvent.pointerMove(document, { ...pointer, clientY: 82 });
+	fireEvent.pointerDown(edge, contact);
+	fireEvent.pointerMove(document, { ...contact, clientY: 82 });
 	await act(async () => {
 		await new Promise(requestAnimationFrame);
 	});
@@ -186,9 +186,21 @@ it.each(
 	expect(screen.getByTestId("parent").textContent).toBe(String(decision === "edit parent on close" ? 44 : expected));
 });
 
-it.each(["press", "blur", "Escape", "none"])("finishes a stopped release before the next event (%s)", async (mode) => {
+it.each([
+	"press",
+	"blur",
+	"Escape",
+	"none",
+	"controller",
+	"hover",
+	"key",
+	"click",
+])("finishes a stopped release before the next event (%s)", async (mode) => {
 	const commits: string[] = [];
 	const released = vi.fn();
+	const clicked = vi.fn();
+	const controller = createImageCropperController();
+	const contact = mode === "hover" ? { ...pointer, pointerType: "pen" } : pointer;
 	function Editor() {
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
 		return (
@@ -198,6 +210,7 @@ it.each(["press", "blur", "Escape", "none"])("finishes a stopped release before 
 					src="/photo.png"
 					crop={crop}
 					onCropChange={setCrop}
+					controller={controller}
 					onPointerUp={(event) => {
 						released();
 						event.stopPropagation();
@@ -208,11 +221,16 @@ it.each(["press", "blur", "Escape", "none"])("finishes a stopped release before 
 		);
 	}
 	render(<Editor />);
-	const edge = await startResize(commits);
+	const edge = await startResize(commits, contact);
+	edge.parentElement!.addEventListener("click", clicked);
 	expect(screen.getByTestId("parent").textContent).toBe("41");
 	act(() => {
-		fireEvent.pointerMove(edge, { ...pointer, clientY: 79 });
-		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
+		fireEvent.pointerMove(edge, { ...contact, clientY: 79 });
+		fireEvent.pointerUp(edge, { ...contact, clientY: 79, buttons: 0 });
+		if (mode === "controller") controller.setCrop({ x: 100, y: 20, width: 800, height: 480, rotation: 0 });
+		if (mode === "hover") fireEvent.pointerMove(edge, { ...contact, clientY: 93, buttons: 0 });
+		if (mode === "key") fireEvent.keyDown(edge, { key: "ArrowUp" });
+		if (mode === "click") fireEvent.click(edge, { detail: 1 });
 		if (mode === "press") {
 			fireEvent.pointerDown(edge, pointer);
 			fireEvent.pointerCancel(document, pointer);
@@ -225,6 +243,48 @@ it.each(["press", "blur", "Escape", "none"])("finishes a stopped release before 
 	await act(async () => {
 		await new Promise(requestAnimationFrame);
 	});
-	expect(commits).toEqual(["step-key:41", "drag:39"]);
-	expect(screen.getByTestId("parent").textContent).toBe("39");
+	expect(clicked).not.toHaveBeenCalled();
+	if (mode === "click") {
+		fireEvent.click(edge, { detail: 1 });
+		expect(clicked).toHaveBeenCalledOnce();
+	}
+	const expected = ["step-key:41", "drag:39"];
+	if (mode === "key") expected.push("step-key:38");
+	if (mode === "controller") expected.push("imperative:20");
+	expect(commits).toEqual(expected);
+	expect(screen.getByTestId("parent").textContent).toBe(mode === "key" ? "38" : mode === "controller" ? "20" : "39");
+});
+
+it.each(["same", "source", "dimensions"])("checks photo identity after a root remount (%s)", async (change) => {
+	const commits: string[] = [];
+	function Editor() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const swapped = crop.y < 40;
+		return (
+			<ImageCropper
+				src={swapped && change === "source" ? "/second.png" : "/photo.png"}
+				render={swapped ? <section /> : <div />}
+				crop={crop}
+				onCropChange={setCrop}
+				onCropCommit={(value, details) => commits.push(`${details.reason}:${value.y}`)}
+			/>
+		);
+	}
+	render(<Editor />);
+	const first = await startResize(commits);
+	fireEvent.pointerMove(first, { ...pointer, clientY: 79 });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+	const image = screen.getByRole("img");
+	expect(first.isConnected).toBe(false);
+	Object.defineProperties(image, {
+		naturalWidth: { value: change === "dimensions" ? 1100 : 1000 },
+		naturalHeight: { value: 600 },
+	});
+	fireEvent.load(image);
+	await act(settle);
+	fireEvent.pointerUp(screen.getByRole("slider", { name: "Top edge" }), { ...pointer, clientY: 79, buttons: 0 });
+	await act(settle);
+	expect(commits).toEqual(change === "same" ? ["step-key:41", "drag:39"] : ["step-key:41"]);
 });

@@ -17,9 +17,14 @@ export function CropPropagation({
 		| "cropStoppedOpen"
 		| "cropCaptureRelease"
 		| "cropUnmountedHandle"
+		| "cropPhotoOnRelease"
+		| "cropReplacedPhoto"
 		| "cropReplacedRoot";
 }) {
-	const [source] = useState(() => photo(1000, 600).toDataURL());
+	const [source, setSource] = useState(() => photo(1000, 600).toDataURL());
+	const [other] = useState(() =>
+		fixture === "cropReplacedPhoto" ? photo(1000, 600).toDataURL("image/jpeg") : undefined,
+	);
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [visible, setVisible] = useState(true);
@@ -31,10 +36,14 @@ export function CropPropagation({
 	const rendered = fixture === "cropRenderUnmountedHandle";
 	const viewport = fixture === "cropViewportUnmountedHandle";
 	const hideHandle = outer || viewport || fixture === "cropUnmountedHandle";
-	const Root = (rendered || fixture === "cropReplacedRoot") && crop.y < 40 ? "section" : "div";
+	const Root = (rendered || other || fixture === "cropReplacedRoot") && crop.y < 40 ? "section" : "div";
 	const capture = fixture === "cropCaptureRelease";
 	const close: PointerEventHandler<HTMLElement> = (event) => {
 		events.push("up");
+		if (fixture === "cropPhotoOnRelease") {
+			setSource(photo(1000, 600).toDataURL("image/jpeg"));
+			return;
+		}
 		if (fixture === "cropStoppedOpen") return event.stopPropagation();
 		if (capture || fixture === "cropStoppedRelease") event.stopPropagation();
 		if (event.clientX === 501) flushSync(() => setVisible(false));
@@ -44,7 +53,7 @@ export function CropPropagation({
 	return (
 		<div onPointerUp={outer ? close : undefined}>
 			<ImageCropper
-				src={source}
+				src={other && crop.y < 40 ? other : source}
 				controller={controller}
 				crop={crop}
 				onCropChange={(next) => setCrop(both && next.y === 39 ? { ...next, y: 44, height: 496 } : next)}

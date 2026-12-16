@@ -40,6 +40,8 @@ export const fixtures = {
 	cropStoppedOpen: "Stop propagation in the editor release handler while keeping the editor open.",
 	cropCaptureRelease: "Stop propagation and close the editor during release capture.",
 	cropUnmountedHandle: "The final controlled crop removes the pressed handle.",
+	cropPhotoOnRelease: "Load a different photo when the drag ends, before the controlled release commits.",
+	cropReplacedPhoto: "Replace the root and load another image of the same size before release.",
 	cropReplacedRoot: "The final controlled crop replaces the root tag.",
 	cropPressHandler: "Change the controlled crop in the second press's handle handler.",
 	cropAncestorOwner: "Replace the proposed crop and close the editor from an ancestor.",

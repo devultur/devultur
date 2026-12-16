@@ -139,6 +139,8 @@ function App() {
 		fixture === "cropStoppedOpen" ||
 		fixture === "cropCaptureRelease" ||
 		fixture === "cropUnmountedHandle" ||
+		fixture === "cropPhotoOnRelease" ||
+		fixture === "cropReplacedPhoto" ||
 		fixture === "cropReplacedRoot"
 	)
 		return <CropPropagation fixture={fixture} />;
