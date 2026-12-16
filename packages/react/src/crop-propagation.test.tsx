@@ -104,20 +104,39 @@ it.each([
 	expect(screen.getByTestId("parent").textContent).toBe("39");
 });
 
-it.each(
-	["ancestor", "render", "viewport", "capture", "sync capture"].flatMap((owner) =>
-		["handle", "root"].map((change) => ({ owner, change })),
+const closingHandlers = [
+	{ owner: "ancestor" },
+	{ owner: "render" },
+	{ owner: "viewport" },
+	{ owner: "ancestor", stop: true },
+	{ owner: "render", stop: true },
+	...["accept", "accept without preview", "replace in change", "replace in capture", "edit parent on close"].flatMap(
+		(decision) => [false, true].map((sync) => ({ owner: "capture", decision, sync })),
 	),
-)("delivers $owner closure when the final crop changes the $change", async ({ owner, change }) => {
+];
+it.each(
+	closingHandlers.flatMap(({ owner, ...settings }) =>
+		["handle", "root"].map((change) => ({ owner, change, stop: false, sync: false, decision: "accept", ...settings })),
+	),
+)("delivers $owner closure on $change ($decision, sync=$sync, stop=$stop)", async ({
+	owner,
+	change,
+	decision,
+	sync,
+	stop,
+}) => {
 	const commits: string[] = [];
 	const close = vi.fn();
 	function Editor() {
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
 		const [visible, setVisible] = useState(true);
-		const capture = owner.includes("capture");
-		function handleClose() {
+		const capture = owner === "capture";
+		function handleClose(event: React.PointerEvent) {
 			close();
-			if (owner === "sync capture") flushSync(() => setVisible(false));
+			if (stop) event.stopPropagation();
+			if (decision === "edit parent on close") setCrop({ x: 100, y: 44, width: 800, height: 496 });
+			if (decision === "replace in capture") flushSync(() => setCrop({ x: 100, y: 44, width: 800, height: 496 }));
+			if (sync) flushSync(() => setVisible(false));
 			else setVisible(false);
 		}
 		const Root = change === "root" && crop!.y < 40 ? "section" : "div";
@@ -128,7 +147,9 @@ it.each(
 					<ImageCropper
 						src="/photo.png"
 						crop={crop}
-						onCropChange={(next) => setCrop(capture && next.y === 39 ? { ...next, y: 44, height: 496 } : next)}
+						onCropChange={(next) =>
+							setCrop(decision === "replace in change" && next.y === 39 ? { ...next, y: 44, height: 496 } : next)
+						}
 						onPointerUp={capture ? () => {} : undefined}
 						onPointerUpCapture={capture ? handleClose : undefined}
 						onCropCommit={(value, details) => commits.push(`${details.reason}:${value.y}`)}
@@ -145,11 +166,13 @@ it.each(
 	}
 	render(<Editor />);
 	const edge = await startResize(commits);
-	fireEvent.pointerMove(document, { ...pointer, clientY: 95 });
-	await act(async () => {
-		await new Promise(requestAnimationFrame);
-	});
-	expect(screen.getByTestId("parent").textContent).toBe("55");
+	if (decision !== "accept without preview") {
+		fireEvent.pointerMove(document, { ...pointer, clientY: 95 });
+		await act(async () => {
+			await new Promise(requestAnimationFrame);
+		});
+		expect(screen.getByTestId("parent").textContent).toBe("55");
+	}
 	act(() => {
 		fireEvent.pointerMove(edge, { ...pointer, clientY: 79 });
 		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
@@ -157,9 +180,10 @@ it.each(
 	await act(settle);
 	expect(close).toHaveBeenCalledOnce();
 	expect(screen.queryByRole("img")).toBeNull();
-	const expected = owner.includes("capture") ? 44 : 39;
+	// A parent-only edit batched with unmount never becomes a crop prop.
+	const expected = decision === "replace in capture" || decision === "replace in change" ? 44 : 39;
 	expect(commits).toEqual(["step-key:41", `drag:${expected}`]);
-	expect(screen.getByTestId("parent").textContent).toBe(String(expected));
+	expect(screen.getByTestId("parent").textContent).toBe(String(decision === "edit parent on close" ? 44 : expected));
 });
 
 it.each(["press", "blur", "Escape", "none"])("finishes a stopped release before the next event (%s)", async (mode) => {

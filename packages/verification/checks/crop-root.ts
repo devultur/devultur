@@ -119,13 +119,9 @@ function releaseTarget(
 				events: window.cropEvents,
 				y: document.querySelector("[data-crop-y]")?.getAttribute("data-crop-y"),
 			}));
-			verify(
-				"root release",
-				after,
-				after.events.filter((event) => event === "up").length === 1 &&
-					!!after.y &&
-					(fixture !== "cropReplacedRoot" || after.events.includes("capture")),
-			);
+			const callbacks = after.events.filter((event) => event === "capture" || event === "up");
+			const expectedCallbacks = fixture === "cropReplacedRoot" ? "capture,up" : "up";
+			verify("root release", after, !!after.y && callbacks.join() === expectedCallbacks);
 			const expected = fixture === "cropCaptureCloseWithBubble" ? "44" : "39";
 			verify(
 				"no rollback after release",

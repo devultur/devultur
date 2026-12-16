@@ -173,7 +173,7 @@
 		"The closing editor saves only the parent's selection. The delayed root commits y=55 once and exports 800×485.",
 		"Both the root and the container preserve the final accepted movement when closing.",
 		"The first commit excludes the second press's edit. The closed editor publishes only the coordinates accepted by the owner.",
-		"The root sees the release once. The committed selection and parent both stay at y=39 after teardown.",
+		"The replaced root receives exactly one capture callback before the single bubbling release. The committed selection and parent both stay at y=39 after teardown.",
 		"Each handler receives the release exactly once. The parent and commit both keep y=44 after a capture close, or y=39 after the target changes.",
 		"The open editor and its single drag commit keep y=39 after each stopped release."
 	],
@@ -1185,6 +1185,15 @@
 			"assertion": "stopped before idle",
 			"find": "if (owner.frame === frame) fallback = doc?.defaultView?.setTimeout(finishReleased, 0);",
 			"replace": "",
+			"round": 24
+		},
+		{
+			"id": "repeat-release-capture",
+			"file": "packages/react/src/parts/image-cropper.tsx",
+			"check": "cropReplacedRoot",
+			"assertion": "root release",
+			"find": "...props,\n\t\t\tchildren: content,",
+			"replace": "...props,\n\t\t\tonPointerUpCapture: (event) => { props.onPointerUpCapture?.(event); props.onPointerUpCapture?.(event); },\n\t\t\tchildren: content,",
 			"round": 24
 		}
 	],

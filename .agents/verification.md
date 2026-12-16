@@ -125,7 +125,8 @@ never enters the first commit. `cropStoppedRelease` and `cropCaptureRelease` clo
 propagation. `cropStoppedOpen` stops the event while the editor stays mounted. The first release must
 finish before another press, Escape or window blur, and also when the user waits.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
-Each checks the callback count, the saved selection and the parent after teardown. Repeat with the
+Require exactly one capture before the bubbling release on the replaced root. Check the saved selection
+and the parent after teardown. Repeat with the
 listener on an ancestor, rendered root and viewport. `cropCaptureCloseWithBubble` also closes during
 capture while a second listener is present. The parent's replacement at y=44 must be the only drag commit.
 `cropDelayedRoot` attaches the viewport after mount and compares its first released crop with the PNG. Completing the save must never commit a later controlled selection. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
