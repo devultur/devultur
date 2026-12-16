@@ -22,6 +22,15 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropProviderOmit: "Keep the caller's renderer when an external theme omits render.",
+	cropProviderClear: "Clear the supplied renderer by explicitly returning undefined.",
+	cropProviderReplace: "Apply the renderer from the external provider.",
+	cropProviderInherited: "Ignore a render property on the prototype of a theme result.",
+	cropThemeCallback: "Restore the default section callback supplied through the wrapper.",
+	cropThemeBareCallback: "Retire a bare section and let the wrapper wire its own callback.",
+	cropThemeFiltered: "Allow a layout to select the SDK handle by its original type.",
+	cropThemeCaptureProps: "Keep the ancestor release when keyboard and pointer capture props are present.",
+	cropThemeDoubleClick: "Keep the ancestor release when onDoubleClick is present.",
 	cropThemeParentAdd: "Let the root adjust the crop after adding a section inside an SDK theme.",
 	cropThemeParentDrop: "Let the root adjust the crop after removing a section inside an SDK theme.",
 	cropThemeDefault: "Retire the JSX callback and restore a themed section's default handler.",

@@ -40,6 +40,17 @@ function LocalDefault({ render, onPointerUp, ...props }: HandleProps) {
 		</Theme>
 	);
 }
+function DefaultSection({
+	onBubble,
+	render = <section onPointerUp={onBubble} />,
+	...props
+}: HandleProps & { onBubble: () => void }) {
+	return (
+		<Theme>
+			<SdkHandle {...props} render={render} />
+		</Theme>
+	);
+}
 function Controls({ children, onRelease }: { children: ReactNode; onRelease: () => void }) {
 	return Children.map(children, (child) =>
 		isValidElement<HandleProps>(child) && child.type === ImageCropperHandle
@@ -84,13 +95,32 @@ for (const owner of ["handle", "parent"] as const) {
 		);
 	});
 }
+it.each([
+	"onKeyDown",
+	"onKeyDownCapture",
+	"onPointerDown",
+	"onPointerDownCapture",
+	"onClick",
+	"onDoubleClick",
+	"onFocus",
+	"onMouseEnter",
+	"onChange",
+])("does not treat %s as the release callback", async (name) => {
+	await checkRelease(
+		"capture",
+		(changed) => <Themed position="n" {...{ [name]: () => {} }} render={changed ? undefined : <section />} />,
+		"parent",
+	);
+});
 it.each(phases)("retains the previous key during $phase", async (phase) => {
 	await checkRelease(phase, (changed, bubble) => (
 		<Themed position="n" onPointerUp={bubble} render={<section key={changed ? "second" : "first"} />} />
 	));
 });
 it.each(
-	["default", "empty", "typed"].flatMap((mode) => (["capture", "preview"] as const).map((phase) => ({ mode, phase }))),
+	["default", "empty", "typed", "wrapper", "bareWrapper"].flatMap((mode) =>
+		(["capture", "preview"] as const).map((phase) => ({ mode, phase })),
+	),
 )("uses $mode under a local theme during $phase", async ({ mode, phase }) => {
 	await checkRelease(
 		phase,
@@ -101,7 +131,9 @@ it.each(
 						<ImageCropperHandle position="n" />
 					</Controls>
 				);
-			const explicit = mode === "default" ? <section onPointerUp={stale} /> : <section />;
+			const explicit = mode === "default" || mode === "wrapper" ? <section onPointerUp={stale} /> : <section />;
+			if (mode === "wrapper" || mode === "bareWrapper")
+				return <DefaultSection position="n" onBubble={bubble} render={changed ? undefined : explicit} />;
 			return <LocalDefault position="n" onPointerUp={bubble} render={changed ? undefined : explicit} />;
 		},
 		mode === "typed" ? "typed" : "handle",

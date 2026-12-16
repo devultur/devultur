@@ -68,7 +68,33 @@ function themedRelease(fixture: OwnerFixture) {
 		}
 	};
 }
+function providerHosts(fixture: OwnerFixture, expected: string) {
+	return async ({ page, verify, open }: Context) => {
+		await open(fixture, 1100);
+		const hosts = await page.evaluate(() =>
+			["viewport", "selection", "handle"].map(
+				(slot) => document.querySelector(`[data-slot="image-cropper-${slot}"]`)?.tagName,
+			),
+		);
+		verify("theme hosts", { fixture, hosts }, hosts.length === 3 && hosts.every((host) => host === expected));
+	};
+}
+async function filteredHandle({ open, page, verify }: Context) {
+	await open("cropThemeFiltered", 1100);
+	const count = await page.getByRole("slider", { name: "Top edge" }).count();
+	verify("filtered handle", { count }, count === 1);
+}
+
 export const themeChecks = {
+	cropThemeFiltered: { run: filteredHandle },
+	cropProviderOmit: { run: providerHosts("cropProviderOmit", "SECTION") },
+	cropProviderInherited: { run: providerHosts("cropProviderInherited", "SECTION") },
+	cropProviderClear: { run: providerHosts("cropProviderClear", "DIV") },
+	cropProviderReplace: { run: providerHosts("cropProviderReplace", "ARTICLE") },
+	cropThemeCallback: { run: themedRelease("cropThemeCallback") },
+	cropThemeBareCallback: { run: themedRelease("cropThemeBareCallback") },
+	cropThemeCaptureProps: { run: themedRelease("cropThemeCaptureProps") },
+	cropThemeDoubleClick: { run: themedRelease("cropThemeDoubleClick") },
 	cropThemeParentAdd: { run: themedRelease("cropThemeParentAdd") },
 	cropThemeParentDrop: { run: themedRelease("cropThemeParentDrop") },
 	cropThemeDefault: { run: themedRelease("cropThemeDefault") },

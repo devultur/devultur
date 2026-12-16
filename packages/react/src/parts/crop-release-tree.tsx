@@ -160,7 +160,9 @@ function ReleaseScope({ retained, children }: { retained: boolean; children: Rea
 		const resolve: CropAttributes = (slot, props) => {
 			const given = inherited?.(slot, props) ?? props;
 			if (slot !== "handle" && slot !== "viewport" && slot !== "selection") return given;
-			const render = (given.render ?? props.render) as RenderProp<ImageCropperState> | undefined;
+			// Match the SDK's own-property merge. An omitted renderer inherits the
+			// caller's, while an explicit undefined restores the standard element.
+			const render = { render: props.render, ...given }.render as RenderProp<ImageCropperState> | undefined;
 			return { ...given, render: partRenderer(render, retained) };
 		};
 		return Object.assign(resolve, { [guarded]: true });
@@ -182,6 +184,16 @@ function observeRender(render: ReleaseProps["render"]) {
 }
 type SavedPart = { part: Part; output?: ReactElement<Record<string, unknown>> };
 
+function hasWrapperCallback(props: ReleaseProps) {
+	if (props.onPointerUp) return false;
+	return Object.entries(props).some(([name, value]) => {
+		if (!/^on[A-Z]/.test(name) || typeof value !== "function" || name.endsWith("Capture")) return false;
+		// React spells dblclick as onDoubleClick and appends Capture to event props.
+		const native = name === "onDoubleClick" ? "ondblclick" : name.toLowerCase();
+		return !(native in document);
+	});
+}
+
 // A theme inside an application component may bypass the SDK render boundary.
 // Keep JSX identity through the last preview while taking the current handlers.
 function unscopedRender(held: SavedPart, part: Part) {
@@ -196,8 +208,14 @@ function unscopedRender(held: SavedPart, part: Part) {
 
 	const template = held.output ?? before;
 	if (!isValidElement<ReleaseProps>(template)) return;
-	// Retiring a JSX listener must let the wrapper install its own default.
-	if (next == null && isValidElement<ReleaseProps>(before) && before.props.onPointerUp) return part;
+	// Give the wrapper its default back when it owns the release handler.
+	// A wrapper may expose its own callback prop instead of onPointerUp.
+	if (
+		next == null &&
+		isValidElement<ReleaseProps>(before) &&
+		(before.props.onPointerUp || hasWrapperCallback(part.props))
+	)
+		return part;
 	const apply: PartRender = (props, state) => {
 		const original = held.output ?? renderElement("div", props, template, state);
 		const updated = renderElement(

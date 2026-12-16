@@ -196,6 +196,11 @@ the accessible name and the single adjustment to row 45 against the decoded PNG.
 handle. The table in `crop-inner-theme.test.tsx` crosses both listener locations with every directed
 transition between the default, JSX div, JSX section, keyed section, function div and function section.
 Test the pending move, capture before the preview, and capture after the preview.
+`cropThemeCallback` and `cropThemeBareCallback` let a themed wrapper reinstate its own default
+callback. The parent must still receive the release with capture props or onDoubleClick. Check
+SDK handle filtering by child type. The `cropProvider` cases compare the actual viewport, selection
+and handle tags. Omission and inherited properties preserve the caller's section. An explicit
+undefined restores the standard div, while an explicit replacement produces an article.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

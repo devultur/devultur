@@ -18,6 +18,7 @@ import { GestureLifecycle } from "./crop-lifecycle";
 import { CropOwner } from "./crop-owner";
 import { CropPropagation } from "./crop-propagation";
 import { RenderInputs } from "./crop-render";
+import { ownerTheme } from "./crop-theme";
 import {
 	AlternativeSelection,
 	CancelSelection,
@@ -122,7 +123,7 @@ function App() {
 		return <CropPhoto fixture={fixture} />;
 	if (fixture === "cropRenderRow" || fixture === "cropRenderChild" || fixture === "cropReadThenEdit")
 		return <RenderInputs fixture={fixture} />;
-	if (isOwnerFixture(fixture)) return <CropOwner fixture={fixture} />;
+	if (isOwnerFixture(fixture)) return ownerTheme(fixture, <CropOwner fixture={fixture} />);
 	if (
 		fixture === "cropAncestorUnmountedHandle" ||
 		fixture === "cropRenderUnmountedHandle" ||

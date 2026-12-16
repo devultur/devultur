@@ -157,7 +157,16 @@
 		"cropThemeDrop",
 		"cropThemeTyped",
 		"cropThemeParentAdd",
-		"cropThemeParentDrop"
+		"cropThemeParentDrop",
+		"cropProviderOmit",
+		"cropProviderClear",
+		"cropProviderReplace",
+		"cropProviderInherited",
+		"cropThemeCallback",
+		"cropThemeBareCallback",
+		"cropThemeFiltered",
+		"cropThemeCaptureProps",
+		"cropThemeDoubleClick"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -230,7 +239,8 @@
 		"Enter a handle after the final move so only the wrapper changes its host. Clone a fixed top edge with an accessible label and callback. Repeat with and without a pending frame.",
 		"Add and remove explicit section renderers on a viewport and handle with section defaults. Repeat the local host replacement with components forwarding refs and with a nested SDK theme.",
 		"Share one renderer between top and bottom handles with identical or different tags. Remove an override on a handle that installs its own theme.",
-		"Switch the inner theme's JSX, key and render function while flushing the last move. Restore a default section and customize a handle chosen by its component type."
+		"Switch the inner theme's JSX, key and render function while flushing the last move. Restore a default section and customize a handle chosen by its component type.",
+		"Compare omission, removal, replacement and inherited render values on three themed parts. Restore a wrapper callback with and without a previous JSX handler, filter a direct SDK child by type and repeat a root release with unrelated capture and double click listeners."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -303,7 +313,8 @@
 		"The new section stays connected during release. The clone keeps its label and the panel keeps its class. Both cases run capture and bubble once, commit row 45 and export the yellow first pixel.",
 		"A viewport keeps its own committed host without replacing the handle. The current control receives capture and bubble while connected. Only an unstopped release advances to the yellow pixel at row 45.",
 		"The refs report Top edge and Bottom edge during the same callback. Both original nodes remain connected. The themed handle keeps its attribute. The commit and PNG begin on row 45.",
-		"The handle stays connected in both pointerup phases. The type-selected handle retains its custom label. The active handler runs once and the controller, commit and first PNG pixel identify row 45."
+		"The handle stays connected in both pointerup phases. The type-selected handle retains its custom label. The active handler runs once and the controller, commit and first PNG pixel identify row 45.",
+		"An omitted or inherited renderer keeps the section. An explicit undefined resets to div and a replacement selects article. The filtered SDK control remains accessible and the active handler advances the PNG origin to the yellow row at 45."
 	],
 	"checks": [
 		"cropBox",
@@ -487,7 +498,16 @@
 		"cropThemeDrop",
 		"cropThemeTyped",
 		"cropThemeParentAdd",
-		"cropThemeParentDrop"
+		"cropThemeParentDrop",
+		"cropProviderOmit",
+		"cropProviderClear",
+		"cropProviderReplace",
+		"cropProviderInherited",
+		"cropThemeCallback",
+		"cropThemeBareCallback",
+		"cropThemeFiltered",
+		"cropThemeCaptureProps",
+		"cropThemeDoubleClick"
 	],
 	"mutations": [
 		{
@@ -2377,6 +2397,87 @@
 			"assertion": "themed release",
 			"find": "const template = held.output ?? before;",
 			"replace": "if(next==null&&!part.props.onPointerUp)return part;const template=held.output??before;",
+			"round": 35
+		},
+		{
+			"id": "provider-omit",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropProviderOmit",
+			"assertion": "theme hosts",
+			"find": "{ render: props.render, ...given }.render",
+			"replace": "(given.render)",
+			"round": 35
+		},
+		{
+			"id": "provider-clear",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropProviderClear",
+			"assertion": "theme hosts",
+			"find": "{ render: props.render, ...given }.render",
+			"replace": "(given.render ?? props.render)",
+			"round": 35
+		},
+		{
+			"id": "provider-inherited",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropProviderInherited",
+			"assertion": "theme hosts",
+			"find": "{ render: props.render, ...given }.render",
+			"replace": "(\"render\" in given ? given.render : props.render)",
+			"round": 35
+		},
+		{
+			"id": "provider-replace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropProviderReplace",
+			"assertion": "theme hosts",
+			"find": "{ render: props.render, ...given }.render",
+			"replace": "(props.render)",
+			"round": 35
+		},
+		{
+			"id": "hide-sdk-child",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeFiltered",
+			"assertion": "filtered handle",
+			"find": "if (exposed && isCustom(node)) return node;",
+			"replace": "",
+			"round": 35
+		},
+		{
+			"id": "omit-inner-default",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeCallback",
+			"assertion": "themed release",
+			"find": "const next = part.props.render;",
+			"replace": "const next = part.props.render; if(next==null && isValidElement(before))return cloneElement(part,{render:<section/>});",
+			"round": 35
+		},
+		{
+			"id": "omit-bare-callback",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeBareCallback",
+			"assertion": "themed release",
+			"find": "before.props.onPointerUp || hasWrapperCallback(part.props)",
+			"replace": "before.props.onPointerUp",
+			"round": 35
+		},
+		{
+			"id": "treat-capture-as-wrapper",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeCaptureProps",
+			"assertion": "themed release",
+			"find": " || name.endsWith(\"Capture\")",
+			"replace": "",
+			"round": 35
+		},
+		{
+			"id": "treat-dblclick-as-wrapper",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeDoubleClick",
+			"assertion": "themed release",
+			"find": "name === \"onDoubleClick\" ? \"ondblclick\" : name.toLowerCase()",
+			"replace": "name.toLowerCase()",
 			"round": 35
 		}
 	],
