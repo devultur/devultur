@@ -17,8 +17,8 @@ import {
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
+import { markedPhoto, parentAdjusts } from "./crop-resolved";
 import { themePanel } from "./crop-theme";
-import { photo } from "./cropper";
 
 const MemoHandle = memo(DevulturHandle);
 const MemoSdk = memo(ImageCropperHandle);
@@ -32,21 +32,7 @@ const customHandles: Partial<
 };
 
 export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
-	const [source] = useState(() => {
-		const canvas = photo(1000, 600);
-		const context = canvas.getContext("2d")!;
-		// The first pixel at x=100 distinguishes capture, bubble and keyboard
-		// selections without changing the red/blue boundary used to check x.
-		for (const [row, color] of [
-			[44, "#0f0"],
-			[45, "#ff0"],
-			[58, "#0ff"],
-		] as const) {
-			context.fillStyle = color;
-			context.fillRect(100, row, 1, 1);
-		}
-		return canvas.toDataURL();
-	});
+	const [source] = useState(markedPhoto);
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
@@ -115,6 +101,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
 		events.push(capture ? "capture" : "up");
 		if (event.clientX === 501) event.stopPropagation();
+		if (event.clientX === 502 && fixture.startsWith("cropThemeResolved")) return;
 		const update = () => setCrop({ x: 100, y: 44, width: 800, height: 496 });
 		// A capture handler can render immediately, before the bubble listeners run.
 		if (capture) flushSync(update);
@@ -277,7 +264,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				{...nextHandlers}
 				onDoubleClick={subsequent ? handleEdit : undefined}
 				onPointerUpCapture={capture ? handleRelease : captureHandler}
-				onPointerUp={rootHandlers[fixture]}
+				onPointerUp={parentAdjusts(fixture) ? handleBubble : rootHandlers[fixture]}
 				onCrop={(file) => {
 					files.push(file);
 				}}

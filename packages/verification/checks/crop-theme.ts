@@ -7,8 +7,11 @@ import { checkExport, snapshot } from "./crop-lifecycle";
 function themedRelease(fixture: OwnerFixture) {
 	return async (context: Context) => {
 		const { page, verify } = context;
-		for (const preview of [false, true]) {
-			const edge = await pressToResize(context, fixture);
+		const phases = fixture.startsWith("cropThemeResolved") ? ["pending", "capture", "preview"] : ["capture", "preview"];
+		for (const phase of phases) {
+			const preview = phase === "preview";
+			const pointer = phase === "pending" ? { ...down, clientX: 502 } : down;
+			const edge = await pressToResize(context, fixture, pointer);
 			if (fixture === "cropThemeTyped") {
 				const label = await edge.getAttribute("aria-label");
 				verify("public handle identity", { label }, label === "Custom top edge");
@@ -52,13 +55,13 @@ function themedRelease(fixture: OwnerFixture) {
 					}
 					return phases;
 				},
-				{ input: { ...down, clientY: 79, bubbles: true }, preview },
+				{ input: { ...pointer, clientY: 79, bubbles: true }, preview },
 			);
 			await settle(page);
 			const after = await snapshot(page);
 			verify(
 				"themed release",
-				{ preview, path, after },
+				{ phase, path, after },
 				path.join() === "true,true" &&
 					after.events.join() === "step-key:41:499,capture,bubble,drag:45:495" &&
 					after.crop?.y === 45,
@@ -86,6 +89,21 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedToComponent: { run: themedRelease("cropThemeResolvedToComponent") },
+	cropThemeResolvedToNative: { run: themedRelease("cropThemeResolvedToNative") },
+	cropThemeResolvedRemoved: { run: themedRelease("cropThemeResolvedRemoved") },
+	cropThemeResolvedJsx: { run: themedRelease("cropThemeResolvedJsx") },
+	cropThemeResolvedFunction: { run: themedRelease("cropThemeResolvedFunction") },
+	cropThemeResolvedDefault: { run: themedRelease("cropThemeResolvedDefault") },
+	cropThemeResolvedAdjust: { run: themedRelease("cropThemeResolvedAdjust") },
+	cropThemeResolvedTrack: { run: themedRelease("cropThemeResolvedTrack") },
+	cropThemeResolvedRetire: { run: themedRelease("cropThemeResolvedRetire") },
+	cropThemeResolvedNested: { run: themedRelease("cropThemeResolvedNested") },
+	cropThemeResolvedViewport: { run: themedRelease("cropThemeResolvedViewport") },
+	cropThemeResolvedSelection: { run: themedRelease("cropThemeResolvedSelection") },
+	cropThemeResolvedMemo: { run: themedRelease("cropThemeResolvedMemo") },
+	cropThemeResolvedRef: { run: themedRelease("cropThemeResolvedRef") },
+	cropThemeResolvedLive: { run: themedRelease("cropThemeResolvedLive") },
 	cropThemeFiltered: { run: filteredHandle },
 	cropProviderOmit: { run: providerHosts("cropProviderOmit", "SECTION") },
 	cropProviderInherited: { run: providerHosts("cropProviderInherited", "SECTION") },

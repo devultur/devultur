@@ -16,6 +16,7 @@ import { imageCropper } from "@ui-sdk/core/image-cropper";
 import { ImageCropperHandle as Handle } from "@ui-sdk/react/image-cropper";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import type { OwnerFixture } from "../fixtures";
+import { ResolvedControls } from "./crop-resolved";
 
 type HandleProps = ComponentProps<typeof Handle>;
 type Action = PointerEventHandler<HTMLElement>;
@@ -103,6 +104,8 @@ function localRender(fixture: OwnerFixture, changed: boolean): HandleProps["rend
 	}
 }
 export function themePanel(fixture: OwnerFixture, row: number, stale: Action, bubble: Action) {
+	if (fixture.startsWith("cropThemeResolved"))
+		return <ResolvedControls fixture={fixture} row={row} stale={stale} bubble={bubble} />;
 	if (fixture.startsWith("cropProvider"))
 		return (
 			<ImageCropperViewport render={<section />}>
