@@ -9,12 +9,14 @@ import {
 } from "react";
 import {
 	ImageCropperSelection,
+	type ImageCropperState,
 	ImageCropperViewport,
 	ImageCropperHandle as SdkHandle,
 } from "@ui-sdk/react/image-cropper";
+import { type RenderProp, renderElement } from "@ui-sdk/react/primitive";
 import { ImageCropperHandle } from "./crop-handle";
 
-type PartRender = (...args: unknown[]) => ReactNode;
+type PartRender = Exclude<RenderProp<ImageCropperState>, ReactElement>;
 type ReleaseProps = {
 	children?: ReactNode;
 	render?: ReactNode | PartRender;
@@ -46,8 +48,7 @@ function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
 	const updated = current.props;
 	// Keep the SDK in charge of merging attributes, events and children.
 	// The render boundary protects the result, so the part itself can update.
-	if (isGesturePart(current) && typeof previous.render === "function" && typeof updated.render === "function")
-		return current;
+	if (isGesturePart(current)) return current;
 	const changes: ReleaseProps = {};
 	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
 		if (previous[key] !== updated[key]) changes[key] = updated[key];
@@ -70,11 +71,19 @@ function clonePart(part: ReactElement<ReleaseProps>, changes: ReleaseProps) {
 }
 
 function isGesturePart(node: ReactElement) {
+	let type: unknown = node.type;
+	// React.memo keeps the wrapped component on its type field.
+	while (
+		type &&
+		typeof type === "object" &&
+		"$$typeof" in type &&
+		type.$$typeof === Symbol.for("react.memo") &&
+		"type" in type
+	) {
+		type = type.type;
+	}
 	return (
-		node.type === SdkHandle ||
-		node.type === ImageCropperHandle ||
-		node.type === ImageCropperViewport ||
-		node.type === ImageCropperSelection
+		type === SdkHandle || type === ImageCropperHandle || type === ImageCropperViewport || type === ImageCropperSelection
 	);
 }
 
@@ -88,6 +97,21 @@ function RenderedPart({ retained, output }: { retained: boolean; output: ReactNo
 	return retained ? releaseTree(committed.current, output) : output;
 }
 
+// Always use the same React boundary. Switching to a render function that
+// returns the same div must leave focus, pointer capture and refs intact.
+function partRenderer(render: ReleaseProps["render"], retained: boolean): PartRender {
+	return (props, state) => {
+		const output =
+			typeof render === "function"
+				? render(props, state)
+				: renderElement("div", props, isValidElement(render) ? render : undefined, state);
+		return <RenderedPart retained={retained} output={output} />;
+	};
+}
+
+const defaultPart = partRenderer(undefined, false);
+const heldPart = partRenderer(undefined, true);
+
 function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	if (Array.isArray(node)) {
 		const children = node.map((child) => guardRender(child, retained));
@@ -98,8 +122,8 @@ function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	const guarded = guardRender(children, retained);
 	const changes: ReleaseProps = {};
 	if (guarded !== children) changes.children = guarded;
-	if (typeof render === "function" && isGesturePart(node)) {
-		changes.render = (...args) => <RenderedPart retained={retained} output={render(...args)} />;
+	if (isGesturePart(node)) {
+		changes.render = render == null ? (retained ? heldPart : defaultPart) : partRenderer(render, retained);
 	}
 	return Object.keys(changes).length ? clonePart(node, changes) : node;
 }

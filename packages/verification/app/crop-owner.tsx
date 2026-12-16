@@ -1,29 +1,28 @@
-import { type MouseEventHandler, type PointerEventHandler, useCallback, useEffect, useRef, useState } from "react";
+import {
+	type MouseEventHandler,
+	memo,
+	type PointerEventHandler,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
-import { ImageCropperConfirm, ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-cropper";
+import {
+	ImageCropperHandle as DevulturHandle,
+	ImageCropperConfirm,
+	ImageCropperImage,
+	ImageCropperViewport,
+} from "@devultur/react/image-cropper";
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
+import type { OwnerFixture } from "../fixtures";
 import { photo } from "./cropper";
 
-type Owner =
-	| "cropNextInput"
-	| "cropNativeCapture"
-	| "cropNativeBubble"
-	| "cropDocumentNext"
-	| "cropAncestorNext"
-	| "cropFunctionHandler"
-	| "cropImmediateCapture"
-	| "cropImmediateBubble"
-	| "cropImmediateDocument"
-	| "cropRetiredHandler"
-	| "cropKeyedHandler"
-	| "cropAncestorEdit"
-	| "cropViewportEdit"
-	| "cropHandleEdit"
-	| "cropCaptureSwap"
-	| "cropCaptureRemove";
+const MemoHandle = memo(DevulturHandle);
+const MemoSdk = memo(ImageCropperHandle);
 
-export function CropOwner({ fixture }: { fixture: Owner }) {
+export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const [source] = useState(() => {
 		const canvas = photo(1000, 600);
 		const context = canvas.getContext("2d")!;
@@ -59,7 +58,9 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 		return () => document.removeEventListener("pointerup", stopImmediately);
 	}, [fixture, stopImmediately]);
 	const interrupt: PointerEventHandler<HTMLElement> = (event) => stopImmediately(event.nativeEvent);
-	const functional = fixture === "cropFunctionHandler";
+	const Handle = fixture === "cropMemoHandle" ? MemoHandle : fixture === "cropMemoSdk" ? MemoSdk : ImageCropperHandle;
+	const functional = fixture === "cropFunctionHandler" || fixture === "cropMemoHandle" || fixture === "cropMemoSdk";
+	const custom = crop.y === 59 ? (props: React.ComponentProps<"div">) => <div {...props} /> : undefined;
 	const nativeCapture = fixture === "cropNativeCapture";
 	const subsequent = fixture === "cropDocumentNext" || fixture === "cropAncestorNext";
 	const handleStop: PointerEventHandler<HTMLElement> = (event) => {
@@ -94,7 +95,7 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 	};
 	const bubble = () => events.push("bubble");
 	const edge = (
-		<ImageCropperHandle
+		<Handle
 			key="edge"
 			position="n"
 			render={
@@ -102,6 +103,8 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 					(props) => <div {...props} onPointerUp={swapped ? undefined : stale} />
 				) : keyed ? (
 					<div onPointerUp={swapped ? bubble : stale} />
+				) : fixture === "cropFocusHandle" ? (
+					custom
 				) : undefined
 			}
 			onPointerUp={fixture === "cropHandleEdit" ? handleRelease : undefined}
@@ -137,7 +140,7 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 					onContextMenu: handleNext,
 				}
 			: undefined;
-	const rootHandlers: Partial<Record<Owner, PointerEventHandler<HTMLElement>>> = {
+	const rootHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: stopAtRoot,
 		cropNativeBubble: handleStop,
 		cropImmediateBubble: interrupt,
@@ -145,7 +148,7 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 		cropCaptureSwap: bubble,
 		cropCaptureRemove: bubble,
 	};
-	const ancestorHandlers: Partial<Record<Owner, PointerEventHandler<HTMLElement>>> = {
+	const ancestorHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: () => events.push("ancestor"),
 		cropAncestorNext: interrupt,
 		cropNativeBubble: handleEdit,
@@ -171,6 +174,7 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 				}}
 			>
 				<ImageCropperViewport
+					render={fixture === "cropFocusViewport" ? custom : undefined}
 					onPointerUpCapture={nativeCapture ? handleEdit : undefined}
 					onPointerUp={fixture === "cropViewportEdit" ? handleRelease : undefined}
 				>

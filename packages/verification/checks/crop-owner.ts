@@ -10,6 +10,8 @@ type NextInput = "mouseup" | "keyup" | "focusin" | "focusout" | "pointercancel" 
 type Interrupt = "cropImmediateCapture" | "cropImmediateBubble" | "cropImmediateDocument";
 type Boundary = "cropNativeCapture" | "cropNativeBubble" | "cropDocumentNext" | "cropAncestorNext";
 type Owner =
+	| "cropMemoHandle"
+	| "cropMemoSdk"
 	| "cropFunctionHandler"
 	| "cropRetiredHandler"
 	| "cropKeyedHandler"
@@ -106,7 +108,11 @@ function eventBoundary(fixture: Boundary) {
 
 function ownerEdit(fixture: Owner) {
 	const replacesTarget = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
-	const retired = fixture === "cropRetiredHandler" || fixture === "cropFunctionHandler";
+	const retired =
+		fixture === "cropMemoHandle" ||
+		fixture === "cropMemoSdk" ||
+		fixture === "cropRetiredHandler" ||
+		fixture === "cropFunctionHandler";
 	const capture = replacesTarget || retired || fixture === "cropKeyedHandler";
 	return async (context: Context) => {
 		const { page, verify } = context;
@@ -207,7 +213,40 @@ function nextInput(input: NextInput) {
 	};
 }
 
+function stableFocus(fixture: "cropFocusHandle" | "cropFocusViewport") {
+	return async (context: Context) => {
+		const { page, open, verify } = context;
+		await open(fixture, 1100);
+		const handle = page.getByRole("slider", { name: "Top edge" });
+		await handle.focus();
+		const original = await handle.elementHandle();
+		if (!original) throw Error("Missing top edge");
+		for (const y of [59, 58]) {
+			await page.keyboard.press("ArrowUp");
+			await settle(page);
+			const measurement = await original.evaluate((node) => ({
+				connected: node.isConnected,
+				focused: document.activeElement === node,
+				row: window.cropper.getCrop()?.y,
+				events: window.cropEvents,
+			}));
+			verify(
+				"same focused control",
+				{ y, measurement },
+				measurement.connected && measurement.focused && measurement.row === y,
+			);
+		}
+		const result = await snapshot(page);
+		verify("two keyboard steps", result, result.events.join() === "step-key:59:481,step-key:58:482");
+		await checkExport(context, 100, 482);
+	};
+}
+
 export const ownerChecks = {
+	cropMemoHandle: { run: ownerEdit("cropMemoHandle") },
+	cropMemoSdk: { run: ownerEdit("cropMemoSdk") },
+	cropFocusHandle: { run: stableFocus("cropFocusHandle") },
+	cropFocusViewport: { run: stableFocus("cropFocusViewport") },
 	...renderChecks,
 	cropNextMouse: { run: nextInput("mouseup") },
 	cropNextKey: { run: nextInput("keyup") },

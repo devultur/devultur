@@ -1,4 +1,4 @@
-import type { RenderFixture } from "../fixtures";
+import type { OwnerFixture, RenderFixture } from "../fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
@@ -129,23 +129,8 @@ type ResizeFixture =
 	| "cropCaptureCloseWithBubble"
 	| "cropStoppedRelease"
 	| "cropPhotoOnRelease"
-	| "cropImmediateCapture"
-	| "cropImmediateBubble"
-	| "cropImmediateDocument"
 	| RenderFixture
-	| "cropNextInput"
-	| "cropNativeCapture"
-	| "cropNativeBubble"
-	| "cropDocumentNext"
-	| "cropAncestorNext"
-	| "cropFunctionHandler"
-	| "cropRetiredHandler"
-	| "cropKeyedHandler"
-	| "cropAncestorEdit"
-	| "cropViewportEdit"
-	| "cropHandleEdit"
-	| "cropCaptureSwap"
-	| "cropCaptureRemove"
+	| OwnerFixture
 	| "cropOpenRelease"
 	| "cropStoppedOpen"
 	| "cropCaptureRelease"

@@ -6,7 +6,7 @@ import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
-import { ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
+import { ImageCropperImage, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -196,4 +196,45 @@ it.each(
 	await nextFrame();
 	expect(controller.getCrop()?.y).toBe(44);
 	expect(events).toEqual(["step-key:41", "row:44", "drag:44"]);
+});
+
+it.each(
+	["handle", "viewport", "selection"].flatMap((part) =>
+		["default", "element", "function"].map((start) => ({ part, start })),
+	),
+)("keeps focus on the $part when switching away from $start", async ({ part, start }) => {
+	const controller = createImageCropperController();
+	function Editor() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const custom = (props: React.ComponentProps<"div">) => <div {...props} />;
+		const alternate = start === "element" ? <div /> : undefined;
+		const render = (crop.y === 59) !== (start === "function") ? custom : alternate;
+		return (
+			<ImageCropper src="/photo.png" crop={crop} onCropChange={setCrop} controller={controller}>
+				<ImageCropperViewport render={part === "viewport" ? render : undefined}>
+					<ImageCropperImage alt="Photo" />
+					{part === "selection" ? (
+						<ImageCropperSelection aria-label="Crop" render={render} />
+					) : (
+						<SdkHandle position="n" render={part === "handle" ? render : undefined} />
+					)}
+				</ImageCropperViewport>
+			</ImageCropper>
+		);
+	}
+	render(<Editor />);
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	const name = part === "selection" ? "Crop" : "Top edge";
+	const control = screen.getByRole("slider", { name });
+	control.focus();
+	for (const y of [59, 58]) {
+		fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+		await act(settle);
+		expect(controller.getCrop()?.y).toBe(y);
+		expect(screen.getByRole("slider", { name })).toBe(control);
+		expect(document.activeElement).toBe(control);
+	}
 });

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { type PointerEventHandler, useCallback, useEffect, useState } from "react";
+import { memo, type PointerEventHandler, useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
-import { ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
+import { ImageCropperHandle, ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -101,17 +101,10 @@ it.each(
 	expect(events).toEqual(["step-key:41", ...expected, "drag:44"]);
 });
 
-const bubbleTargets = [
-	"root",
-	"render",
-	"viewport",
-	"handle",
-	"custom handle",
-	"function handle",
-	"keyed",
-	"singleton",
-	"expanded",
-];
+const MemoHandle = memo(ImageCropperHandle);
+const MemoSdkHandle = memo(SdkHandle);
+const handleTargets = ["handle", "custom handle", "function handle", "memo handle", "memo sdk"];
+const bubbleTargets = ["root", "render", "viewport", ...handleTargets, "keyed", "singleton", "expanded"];
 it.each(
 	bubbleTargets.flatMap((target) =>
 		["remove", "replace", "add"].flatMap((edit) => [true, false].map((preview) => ({ target, edit, preview }))),
@@ -129,13 +122,14 @@ it.each(
 				if (!changed) setCrop({ ...crop, y: crop.y - 1, height: crop.height + 1 });
 			};
 		}
+		const Handle = target === "memo handle" ? MemoHandle : target === "memo sdk" ? MemoSdkHandle : SdkHandle;
 		const edge = (
-			<SdkHandle
+			<Handle
 				key="edge"
 				position="n"
 				render={
-					target === "function handle" ? (
-						(props) => <div {...props} onPointerUp={handler("function handle")} />
+					target === "function handle" || target.startsWith("memo") ? (
+						(props) => <div {...props} onPointerUp={handler(target)} />
 					) : target === "custom handle" ? (
 						<div onPointerUp={handler("custom handle")} />
 					) : undefined
