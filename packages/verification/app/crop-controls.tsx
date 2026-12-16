@@ -1,4 +1,5 @@
-import { cloneElement, type PointerEventHandler, type ReactElement } from "react";
+import { cloneElement, type PointerEventHandler, type ReactElement, useState } from "react";
+import { flushSync } from "react-dom";
 import { ImageCropperConfirm } from "@devultur/react/image-cropper";
 import { imageCropper } from "@ui-sdk/core/image-cropper";
 import { ImageCropperHandle, ImageCropperImage, ImageCropperViewport } from "@ui-sdk/react/image-cropper";
@@ -47,6 +48,20 @@ function SectionHandle({
 }: React.ComponentProps<typeof ImageCropperHandle> & { onBubble: Action }) {
 	return <ImageCropperHandle {...props} render={render} />;
 }
+function HoverHandle({ render }: Pick<React.ComponentProps<typeof ImageCropperHandle>, "render">) {
+	const [entered, setEntered] = useState(false);
+	return (
+		<ImageCropperHandle
+			position="n"
+			data-entered={entered ? "yes" : "no"}
+			onPointerEnter={() => flushSync(() => setEntered(true))}
+			render={render}
+		/>
+	);
+}
+function CloneLayout({ render }: { render: () => ReactElement<{ className?: string }> }) {
+	return cloneElement(render(), { className: "cloned-panel" });
+}
 type Action = PointerEventHandler<HTMLElement>;
 export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Action, bubble: Action) {
 	const handler = changed ? (fixture.startsWith("cropSlot") ? undefined : bubble) : stale;
@@ -54,6 +69,24 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 	const photo = <ImageCropperImage alt="Test photo" />;
 	function example() {
 		switch (fixture) {
+			case "cropInsideLocal":
+				return (
+					<HoverHandle
+						render={(props) => {
+							const Tag = props["data-entered"] === "yes" ? "section" : "div";
+							return <Tag {...props} onPointerUp={bubble} />;
+						}}
+					/>
+				);
+			case "cropInsideClonedLabel":
+				return (
+					<>
+						<CloneLayout render={() => <div data-panel="clone" />} />
+						<Slot aria-label="Custom top edge" onPointerUp={bubble}>
+							<TopHandle />
+						</Slot>
+					</>
+				);
 			case "cropInsideClonedHandle":
 				return (
 					<Slot className="slot-handle" onPointerUp={bubble}>

@@ -135,7 +135,9 @@
 		"cropInsideClonedHandle",
 		"cropInsideDefaultSection",
 		"cropInsideDefaultFunction",
-		"cropInsideThemedHandle"
+		"cropInsideThemedHandle",
+		"cropInsideLocal",
+		"cropInsideClonedLabel"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -204,7 +206,8 @@
 		"Change the callback in a layout or forwarded viewport during release. Remove a section or keyed handle render and let the root apply an edit. Press ArrowUp twice on a control inside a stable frame component.",
 		"Remove a top edge inside a plain wrapper or a frame component in capture.",
 		"Replace or retire a callback on both kinds of handle inside a forwarded viewport. Read the first PNG pixel after capture, bubble and two keyboard steps.",
-		"Clone the confirm and handle controls with extra props. Remove a renderer and allow the wrapper to supply its own section and callback. Apply a nested SDK theme."
+		"Clone the confirm and handle controls with extra props. Remove a renderer and allow the wrapper to supply its own section and callback. Apply a nested SDK theme.",
+		"Enter a handle after the final move so only the wrapper changes its host. Clone a fixed top edge with an accessible label and callback. Repeat with and without a pending frame."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -273,7 +276,8 @@
 		"The active callback receives pointerup once. The exported PNG starts at row 44 after retirement or a stopped release and row 45 after a bubble edit. Keyboard focus stays on the same element through row 58.",
 		"The root receives one release unless stopped. The removed edge is gone afterwards and the PNG begins at row 44.",
 		"At x=100 the source has a green pixel on row 44, yellow on 45 and cyan on 58. The first exported pixel must match the selected row even when the encoded size is unchanged.",
-		"The disabled button exports zero files. The enabled button exports once. The handle keeps the supplied class and receives the cloned callback. A restored section handler advances the selection to the yellow pixel at row 45 unless stopped."
+		"The disabled button exports zero files. The enabled button exports once. The handle keeps the supplied class and receives the cloned callback. A restored section handler advances the selection to the yellow pixel at row 45 unless stopped.",
+		"The new section stays connected during release. The clone keeps its label and the panel keeps its class. Both cases run capture and bubble once, commit row 45 and export the yellow first pixel."
 	],
 	"checks": [
 		"cropBox",
@@ -435,7 +439,9 @@
 		"cropInsideClonedHandle",
 		"cropInsideDefaultSection",
 		"cropInsideDefaultFunction",
-		"cropInsideThemedHandle"
+		"cropInsideThemedHandle",
+		"cropInsideLocal",
+		"cropInsideClonedLabel"
 	],
 	"mutations": [
 		{
@@ -1972,8 +1978,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropLayoutFocus",
 			"assertion": "same focused control",
-			"find": "const observed = useMemo(() => observeRender(render), [render]);",
-			"replace": "const observed = observeRender(render);",
+			"find": "const observed = useMemo(() => observeRender(render, host), [render, host]);",
+			"replace": "const observed = observeRender(render,host);",
 			"round": 32
 		},
 		{
@@ -2109,6 +2115,33 @@
 			"assertion": "release phases",
 			"find": "const original = held.output ?? renderElement(\"div\", merged, host, state);",
 			"replace": "const original=host;",
+			"round": 33
+		},
+		{
+			"id": "freeze-parent-render",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideLocal",
+			"assertion": "mounted release",
+			"find": "host.committed.output = host.pending.output;",
+			"replace": "",
+			"round": 33
+		},
+		{
+			"id": "skip-cloned-label",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideClonedLabel",
+			"assertion": "cloned label",
+			"find": "const incoming = cloneElement(cropPart, props);",
+			"replace": "const incoming = cloneElement(cropPart, {...props, 'aria-label': undefined});",
+			"round": 33
+		},
+		{
+			"id": "hide-layout-result",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideClonedLabel",
+			"assertion": "cloned panel",
+			"find": "record.output = output;",
+			"replace": "record.output=output;return <>{output}</>;",
 			"round": 33
 		}
 	],

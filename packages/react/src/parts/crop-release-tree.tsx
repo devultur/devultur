@@ -17,7 +17,13 @@ import {
 	ImageCropperViewport,
 	ImageCropperHandle as SdkHandle,
 } from "@ui-sdk/react/image-cropper";
-import { type PartAttributes, PartAttributesProvider, type RenderProp, renderElement } from "@ui-sdk/react/primitive";
+import {
+	mergeProps,
+	type PartAttributes,
+	PartAttributesProvider,
+	type RenderProp,
+	renderElement,
+} from "@ui-sdk/react/primitive";
 import { ImageCropperHandle } from "./crop-handle";
 
 type PartRender = Exclude<RenderProp<ImageCropperState>, ReactElement>;
@@ -132,15 +138,20 @@ function isCustom(node: Part) {
 // A layout can call render(children), forward render to an SDK part, or mount
 // it as a React component. Keep the callable stable for that component instance.
 // Only a render that actually ran can supply the previous host.
-function observeRender(render: ReleaseProps["render"]) {
+function observeRender(render: ReleaseProps["render"], host: ReturnType<typeof trackHost>) {
 	if (typeof render !== "function" || render.prototype?.isReactComponent) return;
 	const record: RenderedHost = {};
 	const apply: PartRender = (...args) => {
 		const output = render(...args);
-		if (isValidElement(output)) {
-			record.output = output;
-			record.slot = args[0]?.["data-slot"];
+		if (!isValidElement<{ ref?: React.Ref<Element> }>(output)) return output;
+		record.slot = args[0]?.["data-slot"];
+		if (typeof output.type === "string" && record.slot?.startsWith("image-cropper-")) {
+			const ref = mergeProps({ ref: output.props.ref }, { ref: host.attach }).ref;
+			record.output = cloneElement(output, { ref });
+			host.pending = record;
+			return record.output;
 		}
+		record.output = output;
 		return output;
 	};
 	return { apply, record };
@@ -148,6 +159,21 @@ function observeRender(render: ReleaseProps["render"]) {
 
 type RenderedHost = { output?: ReactElement; slot?: string };
 type SavedPart = RenderedHost & { part: Part };
+// A local state update can replace a control without rendering its parent.
+// Update the saved host when React attaches the replacement. A render that
+// never mounts must not displace the active release target.
+function trackHost() {
+	const host = {
+		pending: undefined as RenderedHost | undefined,
+		committed: undefined as SavedPart | undefined,
+		attach(element: Element | null) {
+			if (!element || !host.committed || !host.pending) return;
+			host.committed.output = host.pending.output;
+			host.committed.slot = host.pending.slot;
+		},
+	};
+	return host;
+}
 
 type ForwardProps = ReleaseProps & { cropPart: Part; retainCropHost: boolean };
 
@@ -156,11 +182,14 @@ function ForwardedPart({ cropPart, retainCropHost, ...props }: ForwardProps) {
 	const incoming = cloneElement(cropPart, props);
 	const retained = retainCropHost;
 	const render = incoming.props.render;
-	const observed = useMemo(() => observeRender(render), [render]);
+	const host = useMemo(trackHost, []);
+	const observed = useMemo(() => observeRender(render, host), [render, host]);
 	const committed = useRef<SavedPart>({ part: incoming });
 	useLayoutEffect(() => {
-		if (!retained) committed.current = { part: incoming, ...observed?.record };
-	}, [incoming, observed, retained]);
+		if (retained) return;
+		committed.current = { part: incoming, ...observed?.record };
+		host.committed = committed.current;
+	}, [incoming, observed, retained, host]);
 	const held = committed.current;
 	const children = retained ? releaseTree(held.part.props.children, incoming.props.children) : incoming.props.children;
 	const part = children === incoming.props.children ? incoming : clonePart(incoming, { children });
