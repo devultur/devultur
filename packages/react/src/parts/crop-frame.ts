@@ -1,9 +1,6 @@
 import {
-	cloneElement,
-	isValidElement,
 	type PointerEventHandler,
 	type ReactElement,
-	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
 	useLayoutEffect,
 	useState,
@@ -84,58 +81,7 @@ export function releaseFrame(instance: object, root: Element | null | undefined,
 	return resume;
 }
 
-type PartRender = (...args: unknown[]) => ReactNode;
-type ReleaseProps = {
-	children?: ReactNode;
-	render?: ReactNode | PartRender;
-	onPointerUp?: PointerEventHandler;
-	onPointerUpCapture?: PointerEventHandler;
-};
-
-// Match keyed siblings by identity even if a parent moves them during capture.
-// The actual order stays fixed until the release has finished propagating.
-function releaseChildren(held: ReactNode[], current: ReactNode[]) {
-	const keyed = new Map<string, ReactElement>();
-	for (const child of current) if (isValidElement(child) && child.key !== null) keyed.set(child.key, child);
-	const next = held.map((child, index) => {
-		const match = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
-		return releaseTree(child, match ?? current[index]);
-	});
-	return next.every((child, index) => child === held[index]) ? held : next;
-}
-
-// Keep the target and its ancestors mounted, but let React dispatch to the
-// current handlers on matching parts, including a part's custom render element.
-function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
-	if (held === current) return held;
-	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
-	if (Array.isArray(current)) return releaseChildren([held], current)[0];
-	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
-	if (held.type !== current.type || held.key !== current.key) return held;
-	const previous = held.props;
-	const updated = current.props;
-	const changes: ReleaseProps = {};
-	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
-		if (previous[key] !== updated[key]) changes[key] = updated[key];
-	}
-	for (const key of ["children", "render"] as const) {
-		const before = previous[key];
-		const after = updated[key];
-		if (before === after) continue;
-		if (key === "render" && typeof before === "function" && typeof after === "function") {
-			// SDK render props receive the same part props and state. Preserve
-			// the pressed element even when the new render changes its tag.
-			changes.render = (...args) => releaseTree(before(...args), after(...args));
-			continue;
-		}
-		if (typeof before === "function" || typeof after === "function") continue;
-		const child = releaseTree(before, after);
-		if (child !== before) changes[key] = child;
-	}
-	return Object.keys(changes).length ? cloneElement(held, changes) : held;
-}
-
-export function useReleaseTarget(instance: object, root: ReactElement | null) {
+export function useHeldTarget(instance: object, root: ReactElement | null) {
 	const [held, setHeld] = useState<ReactElement>();
 	useLayoutEffect(() => {
 		if (!root) return;
@@ -147,26 +93,32 @@ export function useReleaseTarget(instance: object, root: ReactElement | null) {
 			targets.delete(instance);
 		};
 	}, [instance, root]);
-	return held ? releaseTree(held, root) : root;
+	return held;
 }
 
-// React 19 checks the synthetic propagation flag before moving to the
-// next component. An immediate native stop hides that handoff from DOM
-// listeners. Observe only the next check on this event, keep its result,
-// and restore the original method before the next user callback.
-function onContinuation(event: ReactPointerEvent, continued: () => void) {
-	const original = event.isPropagationStopped;
-	if (original.call(event) || !Object.getOwnPropertyDescriptor(event, "isPropagationStopped")?.writable) return;
+// React 19 clears currentTarget when a synthetic handler returns. After
+// an immediate native stop this is the last place to flush that handler's
+// actual changes. An observer that only reads the crop changes nothing.
+function observeContinuation(event: ReactPointerEvent) {
+	const field = Object.getOwnPropertyDescriptor(event, "currentTarget");
+	if (!field?.configurable || !field.writable || event.isPropagationStopped()) return;
+	let target = event.currentTarget;
+	let following = false;
+	function setTarget(next: typeof target) {
+		target = next;
+		if (next) following = true;
+		else if (following && event.nativeEvent.eventPhase) flushSync(() => {});
+	}
 	function restore() {
-		if (event.isPropagationStopped === check) event.isPropagationStopped = original;
+		if (Object.getOwnPropertyDescriptor(event, "currentTarget")?.set === setTarget)
+			Object.defineProperty(event, "currentTarget", { ...field, value: target });
 	}
-	function check() {
-		restore();
-		const stopped = original.call(event);
-		if (!stopped && event.nativeEvent.eventPhase) continued();
-		return stopped;
-	}
-	event.isPropagationStopped = check;
+	Object.defineProperty(event, "currentTarget", {
+		get: () => target,
+		set: setTarget,
+		configurable: true,
+		enumerable: field.enumerable,
+	});
 	queueMicrotask(restore);
 	return restore;
 }
@@ -186,7 +138,10 @@ function withRelease(handler?: PointerEventHandler<HTMLElement>): PointerEventHa
 	};
 }
 
-export function releaseHandlers(props: Pick<ReleaseProps, "onPointerUp" | "onPointerUpCapture">) {
+export function releaseHandlers(props: {
+	onPointerUp?: PointerEventHandler<HTMLElement>;
+	onPointerUpCapture?: PointerEventHandler<HTMLElement>;
+}) {
 	return { onPointerUp: withRelease(props.onPointerUp), onPointerUpCapture: withRelease(props.onPointerUpCapture) };
 }
 
@@ -220,9 +175,7 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 	const snapshot = (synthetic: ReactPointerEvent) => {
 		flushSync(() => {});
 		hasSnapshot = true;
-		restore = onContinuation(synthetic, () => {
-			hasSnapshot = false;
-		});
+		restore = observeContinuation(synthetic);
 	};
 	observers.set(event, snapshot);
 	// An immediate stop can skip the trailing listener. Don't let a second

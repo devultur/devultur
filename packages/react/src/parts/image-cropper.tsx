@@ -21,8 +21,9 @@ import {
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { CropperContext, useBoundedCropper } from "./crop-bounds";
-import { releaseHandlers, useReleaseTarget } from "./crop-frame";
+import { releaseHandlers, useHeldTarget } from "./crop-frame";
 import { ImageCropperHandle } from "./crop-handle";
+import { releaseView } from "./crop-release-tree";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -195,9 +196,8 @@ function ImageCropper({
 		},
 		"div",
 	);
-	return (
-		<CropperContext.Provider value={handle.instance}>{useReleaseTarget(handle.instance, root)}</CropperContext.Provider>
-	);
+	const held = useHeldTarget(handle.instance, root);
+	return <CropperContext.Provider value={handle.instance}>{releaseView(held, root)}</CropperContext.Provider>;
 }
 
 type ConfirmNamed = ConfirmDefaults &

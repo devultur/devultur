@@ -39,6 +39,9 @@ export const fixtures = {
 	cropImmediateCapture: "Change the selection and stop all following pointerup listeners in capture.",
 	cropImmediateBubble: "Change the selection and stop all following pointerup listeners in bubble.",
 	cropImmediateDocument: "Change the selection and stop all following pointerup listeners in document.",
+	cropRenderRow: "Read updated handle attributes inside a function render.",
+	cropRenderChild: "Read the single child added to a handle in capture.",
+	cropReadThenEdit: "Read a stopped release in an ancestor before an independent parent edit.",
 	cropNextInput: "Edit the controlled crop from a second input after an immediate native stop.",
 	cropNativeCapture: "Stop the native event in capture and edit in the viewport.",
 	cropNativeBubble: "Stop the native event in the root and edit in its React ancestor.",
@@ -162,3 +165,4 @@ export const fixtures = {
 	frame: "Player mounted in a separate document.",
 } as const;
 export type Fixture = keyof typeof fixtures;
+export type RenderFixture = "cropRenderRow" | "cropRenderChild" | "cropReadThenEdit";

@@ -2,6 +2,7 @@ import { settle } from "../server";
 import type { Context } from "./context";
 import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
+import { renderChecks } from "./crop-render";
 
 const variants = [true, false].flatMap((preview) => [false, true].map((stop) => ({ preview, stop })));
 
@@ -207,6 +208,7 @@ function nextInput(input: NextInput) {
 }
 
 export const ownerChecks = {
+	...renderChecks,
 	cropNextMouse: { run: nextInput("mouseup") },
 	cropNextKey: { run: nextInput("keyup") },
 	cropNextFocus: { run: nextInput("focusin") },

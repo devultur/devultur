@@ -1,3 +1,4 @@
+import type { RenderFixture } from "../fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
@@ -118,53 +119,52 @@ async function keyedReturn(context: Context) {
 	await checkExport(context, 121, 455, 758);
 }
 
-export const pressToResize = async (
-	{ page, open }: Context,
-	fixture:
-		| "cropCloseOnRelease"
-		| "cropOuterClose"
-		| "cropPendingSave"
-		| "cropAncestorUnmountedHandle"
-		| "cropRenderUnmountedHandle"
-		| "cropViewportUnmountedHandle"
-		| "cropCaptureCloseWithBubble"
-		| "cropStoppedRelease"
-		| "cropPhotoOnRelease"
-		| "cropImmediateCapture"
-		| "cropImmediateBubble"
-		| "cropImmediateDocument"
-		| "cropNextInput"
-		| "cropNativeCapture"
-		| "cropNativeBubble"
-		| "cropDocumentNext"
-		| "cropAncestorNext"
-		| "cropFunctionHandler"
-		| "cropRetiredHandler"
-		| "cropKeyedHandler"
-		| "cropAncestorEdit"
-		| "cropViewportEdit"
-		| "cropHandleEdit"
-		| "cropCaptureSwap"
-		| "cropCaptureRemove"
-		| "cropOpenRelease"
-		| "cropStoppedOpen"
-		| "cropCaptureRelease"
-		| "cropUnmountedHandle"
-		| "cropReplacedRoot"
-		| "cropPressCapture"
-		| "cropPressHandler"
-		| "cropAncestorOwner"
-		| "cropRenderOwner"
-		| "cropLateOwner"
-		| "cropHandoffOwner"
-		| "cropDelayedRoot"
-		| "cropBatchedOwner"
-		| "cropDuringRelease"
-		| "cropReleaseControlled"
-		| "cropControlledRestore"
-		| "cropRelease",
-	pointer = down,
-) => {
+type ResizeFixture =
+	| "cropCloseOnRelease"
+	| "cropOuterClose"
+	| "cropPendingSave"
+	| "cropAncestorUnmountedHandle"
+	| "cropRenderUnmountedHandle"
+	| "cropViewportUnmountedHandle"
+	| "cropCaptureCloseWithBubble"
+	| "cropStoppedRelease"
+	| "cropPhotoOnRelease"
+	| "cropImmediateCapture"
+	| "cropImmediateBubble"
+	| "cropImmediateDocument"
+	| RenderFixture
+	| "cropNextInput"
+	| "cropNativeCapture"
+	| "cropNativeBubble"
+	| "cropDocumentNext"
+	| "cropAncestorNext"
+	| "cropFunctionHandler"
+	| "cropRetiredHandler"
+	| "cropKeyedHandler"
+	| "cropAncestorEdit"
+	| "cropViewportEdit"
+	| "cropHandleEdit"
+	| "cropCaptureSwap"
+	| "cropCaptureRemove"
+	| "cropOpenRelease"
+	| "cropStoppedOpen"
+	| "cropCaptureRelease"
+	| "cropUnmountedHandle"
+	| "cropReplacedRoot"
+	| "cropPressCapture"
+	| "cropPressHandler"
+	| "cropAncestorOwner"
+	| "cropRenderOwner"
+	| "cropLateOwner"
+	| "cropHandoffOwner"
+	| "cropDelayedRoot"
+	| "cropBatchedOwner"
+	| "cropDuringRelease"
+	| "cropReleaseControlled"
+	| "cropControlledRestore"
+	| "cropRelease";
+
+export const pressToResize = async ({ page, open }: Context, fixture: ResizeFixture, pointer = down) => {
 	await open(fixture, 1100);
 	if (fixture === "cropDelayedRoot") {
 		await page.getByRole("button", { name: "Mount editor" }).click();
