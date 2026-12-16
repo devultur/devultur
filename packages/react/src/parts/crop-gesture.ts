@@ -6,7 +6,7 @@ import type {
 	ImageCropperOptions,
 	imageCropper,
 } from "@ui-sdk/core/image-cropper";
-import { cropFrame, releaseFrame } from "./crop-frame";
+import { cropFrame, observeRelease, releaseFrame } from "./crop-frame";
 
 type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
@@ -19,6 +19,7 @@ type Release = {
 	gesture: InterruptedDrag;
 	selection?: Required<ImageCrop> | null;
 	resume?: () => void;
+	detach?: () => void;
 	moves: Map<string, PointerEvent>;
 };
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
@@ -163,6 +164,7 @@ export function useDragTracking(
 		if (!release) return;
 		waiting.current = null;
 		setPending(undefined);
+		release.detach?.();
 		release.resume?.();
 		release.gesture.finish(release.event, latest.current, release.selection);
 		release.moves.clear();
@@ -195,7 +197,16 @@ export function useDragTracking(
 				// parent edit can render in the same batch as the pending notification.
 				release.selection = instance.get().crop;
 				waiting.current = release;
-				if (mounted) setPending(release.event);
+				if (!mounted) return;
+				setPending(release.event);
+				release.detach = observeRelease(release.event, () => {
+					if (waiting.current !== release) return;
+					release.detach = undefined;
+					// Drain the handlers' controlled edits before a later action can join
+					// their batch. The layout effect records the crop during dispatch.
+					flushSync(() => {});
+					if (release.event.cancelBubble) flush();
+				});
 				return;
 			}
 			release.gesture.finish(release.event, latest.current, release.selection);
@@ -269,18 +280,8 @@ export function useDragTracking(
 			// Keep the plain crop snapshots alive for that final callback.
 		};
 	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, flush]);
-	return {
-		finishPreviousRelease() {
-			const release = waiting.current;
-			if (release && !release.event.eventPhase) flush();
-		},
-		finishOwnerRelease(event: PointerEvent) {
-			const release = waiting.current;
-			if (!release || release.event !== event) return;
-			// Apply the release handler's own changes before an unrelated edit
-			// can join the same batch and replace the crop that should be saved.
-			flushSync(() => setPending(release.event));
-			if (event.cancelBubble) flush();
-		},
+	return () => {
+		const release = waiting.current;
+		if (release && !release.event.eventPhase) flush();
 	};
 }

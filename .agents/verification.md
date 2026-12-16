@@ -130,6 +130,11 @@ controller edit saves y=20 after the drag. Repeat both edits with propagation en
 For `cropStoppedOwner`, the parent changes the selection to y=44 on a separate double-click in the
 same task. The release must save y=39 first, with or without a rendered preview. `cropOpenOwner`
 checks that the bubbling release also saves the original y=39 when the two updates share a batch.
+For `cropHandleEdit`, `cropViewportEdit` and `cropAncestorEdit`, change the selection during release.
+Compare the controller and drag commit with the decoded 800×496 PNG. Its first pixel must be green,
+matching row 44 of the source image. `cropCaptureSwap` and
+`cropCaptureRemove` replace the root or remove the handle in capture. The bubbling callback must
+still run once unless the handler stops propagation. Repeat with and without an outstanding frame.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
 With the browser mouse, wait for the new root to decode the photo before releasing. `cropRemountedPhoto`
 saves the final selection once. `cropReplacedPhoto` loads a different photo with the same dimensions

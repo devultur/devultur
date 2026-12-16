@@ -1,4 +1,4 @@
-import { type PointerEventHandler, type ReactElement, useLayoutEffect, useState } from "react";
+import { type ReactElement, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
 // UI SDK beta.25 schedules its box preview on the element's window and flushes
@@ -54,10 +54,8 @@ export function cropFrame(element: HTMLElement, interrupted: () => boolean) {
 			if (callback) view.cancelAnimationFrame(id);
 			// A key may share this batch with pointerup even without another move.
 			flushSync(() => {
-				if (callback) {
-					retain();
-					callback(view.performance.now());
-				}
+				retain();
+				callback?.(view.performance.now());
 			});
 		},
 	};
@@ -92,19 +90,27 @@ export function useReleaseTarget(instance: object, root: ReactElement | null) {
 	return held ?? root;
 }
 
-type ReleaseProps = {
-	onPointerUp?: PointerEventHandler<HTMLElement>;
-	onPointerUpCapture?: PointerEventHandler<HTMLElement>;
-};
-export function releaseHandlers(props: ReleaseProps, finish: (event: PointerEvent) => void): ReleaseProps {
-	const wrap =
-		(handler?: PointerEventHandler<HTMLElement>): PointerEventHandler<HTMLElement> =>
-		(event) => {
-			try {
-				handler?.(event);
-			} finally {
-				if (handler || event.nativeEvent.cancelBubble) finish(event.nativeEvent);
-			}
-		};
-	return { onPointerUp: wrap(props.onPointerUp), onPointerUpCapture: wrap(props.onPointerUpCapture) };
+// React delegates events to its container. A consumer can stop propagation
+// there from any part or ancestor. Observe the end of this release after the
+// already registered handlers, including capture stops, without altering them.
+export function observeRelease(event: PointerEvent, finish: () => void) {
+	const path = event.composedPath();
+	const doc = event.currentTarget;
+	if (!doc || path[0] === doc) return;
+	const detach = () => {
+		for (const node of path) {
+			node.removeEventListener("pointerup", afterHandlers, true);
+			node.removeEventListener("pointerup", afterHandlers);
+		}
+	};
+	function afterHandlers(next: Event) {
+		if (next !== event || (!event.cancelBubble && event.currentTarget !== doc)) return;
+		detach();
+		finish();
+	}
+	for (const node of path) {
+		if (node !== doc) node.addEventListener("pointerup", afterHandlers, true);
+		node.addEventListener("pointerup", afterHandlers);
+	}
+	return detach;
 }

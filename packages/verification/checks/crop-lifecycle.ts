@@ -240,6 +240,7 @@ export async function checkExport(
 				height: image.height,
 				files: window.cropFiles.length,
 				edge: [...context.getImageData(edge, 12, 2, 1).data],
+				topLeft: [...context.getImageData(0, 0, 1, 1).data],
 			};
 		} finally {
 			image.close();
@@ -253,6 +254,7 @@ export async function checkExport(
 			result.height === height &&
 			result.edge.join() === "255,0,0,255,0,0,255,255",
 	);
+	return result;
 }
 
 export const gestureChecks = {

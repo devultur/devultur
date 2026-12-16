@@ -21,7 +21,7 @@ import {
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { CropperContext, useBoundedCropper } from "./crop-bounds";
-import { releaseHandlers, useReleaseTarget } from "./crop-frame";
+import { useReleaseTarget } from "./crop-frame";
 import { ImageCropperHandle } from "./crop-handle";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
@@ -152,7 +152,7 @@ function ImageCropper({
 		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
 		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
 	);
-	const { handle, getImageSize, hasSelection, finishOwnerRelease } = useBoundedCropper({
+	const { handle, getImageSize, hasSelection } = useBoundedCropper({
 		src: shown?.url,
 		controller: cropper,
 		crop,
@@ -190,7 +190,6 @@ function ImageCropper({
 		{
 			"aria-label": children == null ? text.image : undefined,
 			...props,
-			...releaseHandlers(props, finishOwnerRelease),
 			children: content,
 		},
 		"div",

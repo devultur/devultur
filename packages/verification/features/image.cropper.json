@@ -74,7 +74,12 @@
 		"cropStoppedOpen",
 		"cropReplacedPhoto",
 		"cropPhotoOnRelease",
-		"cropOpenRelease"
+		"cropOpenRelease",
+		"cropAncestorEdit",
+		"cropViewportEdit",
+		"cropHandleEdit",
+		"cropCaptureSwap",
+		"cropCaptureRemove"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -129,7 +134,8 @@
 		"Stop the release without closing. Immediately press again, blur the window, press Escape or wait.",
 		"After stopping pointerup, hover a pen, press ArrowUp, set a crop through the controller, or click the released handle twice without waiting for a timer.",
 		"Use the mouse to move the handle after a key. Wait for the new root to decode the photo before releasing. Repeat with a different image of the same size. Also change photos from the release handler.",
-		"After a stopped release, change the controlled selection from a double-click in the same task. Repeat with the previous frame already rendered. Repeat the parent, key and controller edits after a bubbling release."
+		"After a stopped release, change the controlled selection from a double-click in the same task. Repeat with the previous frame already rendered. Repeat the parent, key and controller edits after a bubbling release.",
+		"Adjust y=39 to y=44 from a handle, viewport or ancestor on release. Replace the root or remove the handle in capture. Repeat with a rendered or pending movement and with propagation enabled or stopped."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -184,7 +190,8 @@
 		"The open editor and its single drag commit keep y=39 after each stopped release.",
 		"Hover leaves the drag at y=39. ArrowUp saves y=38 after drag:39. Only the second click reaches the parent. The controller saves y=20 after drag:39.",
 		"The remounted photo commits y=39 once. A new photo receives no commit from the previous drag.",
-		"The stopped drag saves y=39 before the parent changes the selection to y=44. A bubbling release also saves y=39. Immediate key and controller edits preserve commit order with and without propagation."
+		"The stopped drag saves y=39 before the parent changes the selection to y=44. A bubbling release also saves y=39. Immediate key and controller edits preserve commit order with and without propagation.",
+		"Capture precedes one bubbling callback unless stopped. The controller, single drag commit and decoded 800×496 PNG all reflect the owner's selection. The first output row carries the marker from source row 44."
 	],
 	"checks": [
 		"cropBox",
@@ -281,7 +288,12 @@
 		"cropStoppedOwner",
 		"cropOpenKey",
 		"cropOpenController",
-		"cropOpenOwner"
+		"cropOpenOwner",
+		"cropAncestorEdit",
+		"cropViewportEdit",
+		"cropHandleEdit",
+		"cropCaptureSwap",
+		"cropCaptureRemove"
 	],
 	"mutations": [
 		{
@@ -1215,8 +1227,8 @@
 			"file": "packages/react/src/parts/image-cropper.tsx",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "...releaseHandlers(props, finishOwnerRelease),",
-			"replace": "...releaseHandlers(props, finishOwnerRelease), onPointerUpCapture: (event) => { props.onPointerUpCapture?.(event); props.onPointerUpCapture?.(event); },",
+			"find": "...props,\n\t\t\tchildren: content,",
+			"replace": "...props,\n\t\t\tonPointerUpCapture: (event) => { props.onPointerUpCapture?.(event); props.onPointerUpCapture?.(event); },\n\t\t\tchildren: content,",
 			"round": 24
 		},
 		{
@@ -1251,7 +1263,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropOpenKey",
 			"assertion": "released before key",
-			"find": "releases.finishPreviousRelease();",
+			"find": "finishPreviousRelease();",
 			"replace": "",
 			"round": 25
 		},
@@ -1260,7 +1272,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropOpenController",
 			"assertion": "released before controller",
-			"find": "releases.finishPreviousRelease();",
+			"find": "finishPreviousRelease();",
 			"replace": "",
 			"round": 25
 		},
@@ -1287,8 +1299,8 @@
 			"file": "packages/react/src/parts/crop-frame.ts",
 			"check": "cropStoppedOwner",
 			"assertion": "drag before parent edit",
-			"find": "finish(event.nativeEvent);",
-			"replace": "setTimeout(() => finish(event.nativeEvent), 0);",
+			"find": "detach();\n\t\tfinish();",
+			"replace": "detach();\n\t\tsetTimeout(finish, 0);",
 			"round": 25
 		},
 		{
@@ -1299,6 +1311,60 @@
 			"find": "const released = selection === undefined ? current.crop : selection;",
 			"replace": "const released = current.crop;",
 			"round": 25
+		},
+		{
+			"id": "skip-ancestor-edit",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropAncestorEdit",
+			"assertion": "owner selection",
+			"find": "detach();\n\t\tfinish();",
+			"replace": "detach();",
+			"round": 26
+		},
+		{
+			"id": "skip-viewport-edit",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropViewportEdit",
+			"assertion": "owner selection",
+			"find": "detach();\n\t\tfinish();",
+			"replace": "detach();",
+			"round": 26
+		},
+		{
+			"id": "skip-handle-edit",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropHandleEdit",
+			"assertion": "owner selection",
+			"find": "detach();\n\t\tfinish();",
+			"replace": "detach();",
+			"round": 26
+		},
+		{
+			"id": "swap-root-in-capture",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropCaptureSwap",
+			"assertion": "release phases",
+			"find": "retain();",
+			"replace": "if (callback) retain();",
+			"round": 26
+		},
+		{
+			"id": "remove-handle-in-capture",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropCaptureRemove",
+			"assertion": "release phases",
+			"find": "retain();",
+			"replace": "if (callback) retain();",
+			"round": 26
+		},
+		{
+			"id": "export-previous-top",
+			"file": "packages/primitives/src/image-cropper/confirm.ts",
+			"check": "cropViewportEdit",
+			"assertion": "owner first row",
+			"find": "return bakeAndHandOver(source, crop);",
+			"replace": "return bakeAndHandOver(source, { ...crop, y: 39 });",
+			"round": 26
 		}
 	],
 	"limits": [
