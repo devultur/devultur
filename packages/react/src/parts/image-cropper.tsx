@@ -23,7 +23,7 @@ import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { CropperContext, useBoundedCropper } from "./crop-bounds";
 import { releaseHandlers, useHeldTarget } from "./crop-frame";
 import { ImageCropperHandle } from "./crop-handle";
-import { releaseView } from "./crop-release-tree";
+import { handlePositions, releaseView } from "./crop-release-tree";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -83,8 +83,6 @@ function CroppingScope({ children, ...cropping }: Cropping & { children: React.R
 	return <CroppingContext.Provider value={value}>{children}</CroppingContext.Provider>;
 }
 
-const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
-
 function defaultLayout(state: ImageCropperState, labels: ImageCropperLabels) {
 	const crop = labels.describeCrop ? state.crop : null;
 	const size = crop ? labels.describeCrop?.(crop, "handle") : undefined;
@@ -100,7 +98,7 @@ function defaultLayout(state: ImageCropperState, labels: ImageCropperLabels) {
 					<ImageCropperGrid />
 				</ImageCropperSelection>
 				{state.mode === "box" &&
-					handles.map((position) => (
+					handlePositions.map((position) => (
 						<ImageCropperHandle
 							key={position}
 							position={position}

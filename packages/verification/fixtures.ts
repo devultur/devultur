@@ -22,6 +22,12 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropInsideForward: "Change the tag of a forwarded handle inside a viewport render function.",
+	cropForwardFocus: "Switch a forwarded handle from the default div to a render function and back.",
+	cropForwardedHandler: "Retire the callback on a handle forwarded through an app component.",
+	cropInsideFunction: "Switch a handle tag inside the viewport render function before bubbling.",
+	cropInsideElement: "Switch a handle tag inside the viewport render element before bubbling.",
+
 	cropImmediateCapture: "Change the selection and stop all following pointerup listeners in capture.",
 	cropImmediateBubble: "Change the selection and stop all following pointerup listeners in bubble.",
 	cropImmediateDocument: "Change the selection and stop all following pointerup listeners in document.",

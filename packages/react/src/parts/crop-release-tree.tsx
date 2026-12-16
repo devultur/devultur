@@ -17,7 +17,9 @@ import { type RenderProp, renderElement } from "@ui-sdk/react/primitive";
 import { ImageCropperHandle } from "./crop-handle";
 
 type PartRender = Exclude<RenderProp<ImageCropperState>, ReactElement>;
+export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 type ReleaseProps = {
+	position?: string;
 	children?: ReactNode;
 	render?: ReactNode | PartRender;
 	onPointerUp?: PointerEventHandler;
@@ -49,6 +51,8 @@ function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
 	// Keep the SDK in charge of merging attributes, events and children.
 	// The render boundary protects the result, so the part itself can update.
 	if (isGesturePart(current)) return current;
+	// A wrapper can forward a render function with its own props and children.
+	if (typeof previous.render === "function" && typeof updated.render === "function") return current;
 	const changes: ReleaseProps = {};
 	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
 		if (previous[key] !== updated[key]) changes[key] = updated[key];
@@ -105,12 +109,23 @@ function partRenderer(render: ReleaseProps["render"], retained: boolean): PartRe
 			typeof render === "function"
 				? render(props, state)
 				: renderElement("div", props, isValidElement(render) ? render : undefined, state);
-		return <RenderedPart retained={retained} output={output} />;
+		// The renderer can create gesture parts that were never in props.children.
+		return <RenderedPart retained={retained} output={guardRender(output, retained)} />;
 	};
 }
 
 const defaultPart = /* @__PURE__ */ partRenderer(undefined, false);
 const heldPart = /* @__PURE__ */ partRenderer(undefined, true);
+
+// A consumer may forward the handle's position and render props to either
+// package. Keep the boundary mounted if its renderer changes to or from undefined.
+function forwardsHandle(node: ReactElement<ReleaseProps>) {
+	return (
+		typeof node.type !== "string" &&
+		"render" in node.props &&
+		handlePositions.some((position) => position === node.props.position)
+	);
+}
 
 function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	if (Array.isArray(node)) {
@@ -119,13 +134,12 @@ function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	}
 	if (!isValidElement<ReleaseProps>(node)) return node;
 	const { children, render } = node.props;
-	const guarded = guardRender(children, retained);
-	const changes: ReleaseProps = {};
-	if (guarded !== children) changes.children = guarded;
-	if (isGesturePart(node)) {
-		changes.render = render == null ? (retained ? heldPart : defaultPart) : partRenderer(render, retained);
+	if (isGesturePart(node) || forwardsHandle(node)) {
+		const guardedRender = render == null ? (retained ? heldPart : defaultPart) : partRenderer(render, retained);
+		return cloneElement(node, { render: guardedRender });
 	}
-	return Object.keys(changes).length ? clonePart(node, changes) : node;
+	const guarded = guardRender(children, retained);
+	return guarded === children ? node : clonePart(node, { children: guarded });
 }
 
 export function releaseView(held: ReactElement | undefined, root: ReactElement | null) {
