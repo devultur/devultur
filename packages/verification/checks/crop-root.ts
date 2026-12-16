@@ -85,7 +85,15 @@ async function closeFromOwner(context: Context) {
 }
 
 function releaseTarget(
-	fixture: "cropStoppedRelease" | "cropCaptureRelease" | "cropUnmountedHandle" | "cropReplacedRoot",
+	fixture:
+		| "cropAncestorUnmountedHandle"
+		| "cropRenderUnmountedHandle"
+		| "cropViewportUnmountedHandle"
+		| "cropCaptureCloseWithBubble"
+		| "cropStoppedRelease"
+		| "cropCaptureRelease"
+		| "cropUnmountedHandle"
+		| "cropReplacedRoot",
 ) {
 	return async (context: Context) => {
 		const { page, verify } = context;
@@ -93,6 +101,12 @@ function releaseTarget(
 			const top = await pressToResize(context, fixture);
 			const before = await snapshot(page);
 			verify("key before close", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41");
+			if (fixture === "cropCaptureCloseWithBubble") {
+				await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+				await settle(page);
+				const preview = await snapshot(page);
+				verify("before capture close", preview, preview.crop?.y === 55);
+			}
 			await top.evaluate(
 				(node, input) => {
 					node.dispatchEvent(new PointerEvent("pointermove", input));
@@ -112,16 +126,51 @@ function releaseTarget(
 					!!after.y &&
 					(fixture !== "cropReplacedRoot" || after.events.includes("capture")),
 			);
+			const expected = fixture === "cropCaptureCloseWithBubble" ? "44" : "39";
 			verify(
 				"no rollback after release",
 				after,
-				after.y === "39" && after.events.filter((event) => event.startsWith("drag:")).join() === "drag:39",
+				after.y === expected && after.events.filter((event) => event.startsWith("drag:")).join() === `drag:${expected}`,
 			);
 		}
 	};
 }
 
+async function stoppedOpen(context: Context) {
+	const { page, verify } = context;
+	for (const action of ["press", "blur", "Escape", "idle"]) {
+		const top = await pressToResize(context, "cropStoppedOpen");
+		const before = await snapshot(page);
+		verify("keyboard before stop", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41");
+		await top.evaluate(
+			(node, { action, input }) => {
+				node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY: 79 }));
+				node.dispatchEvent(new PointerEvent("pointerup", { ...input, clientY: 79, buttons: 0 }));
+				if (action === "press") {
+					node.dispatchEvent(new PointerEvent("pointerdown", input));
+					document.dispatchEvent(new PointerEvent("pointercancel", input));
+				}
+				if (action === "blur") window.dispatchEvent(new FocusEvent("blur"));
+				if (action === "Escape") document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			},
+			{ action, input: { ...down, bubbles: true } },
+		);
+		await settle(page);
+		const after = await snapshot(page);
+		verify(
+			`stopped before ${action}`,
+			after,
+			after.crop?.y === 39 && after.events.join() === [...before.events, "up", "drag:39"].join(),
+		);
+	}
+}
+
 export const rootChecks = {
+	cropStoppedOpen: { run: stoppedOpen },
+	cropAncestorUnmountedHandle: { run: releaseTarget("cropAncestorUnmountedHandle") },
+	cropRenderUnmountedHandle: { run: releaseTarget("cropRenderUnmountedHandle") },
+	cropViewportUnmountedHandle: { run: releaseTarget("cropViewportUnmountedHandle") },
+	cropCaptureCloseWithBubble: { run: releaseTarget("cropCaptureCloseWithBubble") },
 	cropStoppedRelease: { run: releaseTarget("cropStoppedRelease") },
 	cropCaptureRelease: { run: releaseTarget("cropCaptureRelease") },
 	cropUnmountedHandle: { run: releaseTarget("cropUnmountedHandle") },

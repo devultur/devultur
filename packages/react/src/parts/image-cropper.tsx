@@ -21,7 +21,7 @@ import {
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { CropperContext, useBoundedCropper } from "./crop-bounds";
-import { useReleaseProps } from "./crop-frame";
+import { useReleaseTarget } from "./crop-frame";
 import { ImageCropperHandle } from "./crop-handle";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
@@ -183,7 +183,6 @@ function ImageCropper({
 			{typeof children === "function" ? children(state) : (children ?? defaultLayout(state, text))}
 		</CroppingScope>
 	);
-	const releaseProps = useReleaseProps(handle.instance, props);
 	const root = usePart(
 		handle,
 		"root",
@@ -191,12 +190,13 @@ function ImageCropper({
 		{
 			"aria-label": children == null ? text.image : undefined,
 			...props,
-			...releaseProps,
 			children: content,
 		},
 		"div",
 	);
-	return <CropperContext.Provider value={handle.instance}>{root}</CropperContext.Provider>;
+	return (
+		<CropperContext.Provider value={handle.instance}>{useReleaseTarget(handle.instance, root)}</CropperContext.Provider>
+	);
 }
 
 type ConfirmNamed = ConfirmDefaults &

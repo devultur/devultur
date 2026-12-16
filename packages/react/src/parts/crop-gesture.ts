@@ -100,19 +100,28 @@ function trackMoves(
 	const moves = new Map<string, PointerEvent>();
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
+	let resume: (() => void) | undefined;
+	let fallback: number | undefined;
 	function owns(event: PointerEvent) {
 		return owner?.pointerId === event.pointerId && owner === pointer.current.get(event.pointerType);
 	}
 	function handleRelease(event: PointerEvent) {
 		if (!owns(event)) return;
 		release = event;
-		if (afterKey.current?.controlled && owner?.frame)
-			releaseFrame(instance, instance.part("root").el, event, owner.frame);
+		if (!afterKey.current?.controlled || !owner?.frame) return;
+		const frame = owner.frame;
+		resume = releaseFrame(instance, instance.part("root").el, event, frame);
+		// A listener can stop propagation without closing the editor.
+		if (owner.frame === frame) fallback = doc?.defaultView?.setTimeout(finishReleased, 0);
+	}
+	function finishReleased() {
+		if (release && instance.get().dragging && afterKey.current?.controlled) owner?.frame?.finish(release);
 	}
 	function handleCancel(event: PointerEvent) {
 		if (owner && owns(event)) owner.cancelled = true;
 	}
 	function handleEscape(event: KeyboardEvent) {
+		if (event.key === "Escape" && release) return finishReleased();
 		if (event.key === "Escape") cancelDrag(pointer.current);
 	}
 	function track(event: PointerEvent) {
@@ -122,12 +131,17 @@ function trackMoves(
 	doc?.addEventListener("pointerup", handleRelease, true);
 	doc?.addEventListener("pointercancel", handleCancel, true);
 	doc?.addEventListener("keydown", handleEscape, true);
-	return () => {
+	function stop() {
+		if (fallback !== undefined) doc?.defaultView?.clearTimeout(fallback);
 		doc?.removeEventListener("pointermove", track, true);
 		doc?.removeEventListener("pointerup", handleRelease, true);
 		doc?.removeEventListener("pointercancel", handleCancel, true);
 		doc?.removeEventListener("keydown", handleEscape, true);
+		// When a handler closes the editor before the document listener runs,
+		// finish the SDK session before its destroy callback can roll it back.
+		finishReleased();
 		if (owner) owner.frame = undefined;
+		resume?.();
 		const interrupted = afterKey.current;
 		afterKey.current = null;
 		if (release && interrupted) {
@@ -135,7 +149,8 @@ function trackMoves(
 			return;
 		}
 		queueMicrotask(() => moves.clear());
-	};
+	}
+	return { stop, finishReleased };
 }
 
 export function useDragTracking(
@@ -185,6 +200,7 @@ export function useDragTracking(
 			release.moves.clear();
 		}
 		let active = false;
+		let tracking: ReturnType<typeof trackMoves> | undefined;
 		// Window listeners can fire in registration order even at the target.
 		// Register before the SDK starts listening on pointer-down.
 		let doc: Document | undefined;
@@ -194,6 +210,7 @@ export function useDragTracking(
 		// React capture handlers for the next press can already edit the crop.
 		// Settle the previous release before any of those handlers run.
 		function finishBeforePress() {
+			tracking?.finishReleased();
 			const release = waiting.current;
 			if (!release) return;
 			flushSync(() => setPending(release));
@@ -205,6 +222,7 @@ export function useDragTracking(
 			moving = start?.pointerId === event.pointerId ? start : undefined;
 		}
 		function handleBlur(event: FocusEvent) {
+			if (event.eventPhase === event.AT_TARGET) tracking?.finishReleased();
 			if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);
 		}
 		function detach() {
@@ -223,27 +241,28 @@ export function useDragTracking(
 		};
 		const initial = instance.part("root").el?.ownerDocument;
 		if (initial) watch.current(initial);
-		let stop: (() => void) | undefined;
+
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
 			if (dragging && !active) {
 				dragStart.current = crop;
-				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves, afterKey }, moving, finishRelease);
+				if (dragging !== "pan")
+					tracking = trackMoves(instance, { pointer, lastMoves, afterKey }, moving, finishRelease);
 			}
 			const ended = !dragging && active;
 			active = dragging !== null;
 			if (ended) {
-				const finish = stop;
-				stop = undefined;
-				finish?.();
+				const endedGesture = tracking;
+				tracking = undefined;
+				endedGesture?.stop();
 			}
 		});
 		return () => {
 			mounted = false;
 			watch.current = null;
 			detach();
-			stop?.();
 			unsubscribe();
+			tracking?.stop();
 			flush();
 			lastMoves.current.clear();
 			// React detaches before the SDK rolls back an unfinished drag.

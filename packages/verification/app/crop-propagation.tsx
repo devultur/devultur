@@ -8,7 +8,16 @@ import { photo } from "./cropper";
 export function CropPropagation({
 	fixture,
 }: {
-	fixture: "cropStoppedRelease" | "cropCaptureRelease" | "cropUnmountedHandle" | "cropReplacedRoot";
+	fixture:
+		| "cropAncestorUnmountedHandle"
+		| "cropRenderUnmountedHandle"
+		| "cropViewportUnmountedHandle"
+		| "cropCaptureCloseWithBubble"
+		| "cropStoppedRelease"
+		| "cropStoppedOpen"
+		| "cropCaptureRelease"
+		| "cropUnmountedHandle"
+		| "cropReplacedRoot";
 }) {
 	const [source] = useState(() => photo(1000, 600).toDataURL());
 	const [controller] = useState(createImageCropperController);
@@ -17,29 +26,40 @@ export function CropPropagation({
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	window.cropper = controller;
 	window.cropEvents = events;
+	const both = fixture === "cropCaptureCloseWithBubble";
+	const outer = fixture === "cropAncestorUnmountedHandle";
+	const rendered = fixture === "cropRenderUnmountedHandle";
+	const viewport = fixture === "cropViewportUnmountedHandle";
+	const hideHandle = outer || viewport || fixture === "cropUnmountedHandle";
+	const Root = (rendered || fixture === "cropReplacedRoot") && crop.y < 40 ? "section" : "div";
 	const capture = fixture === "cropCaptureRelease";
 	const close: PointerEventHandler<HTMLElement> = (event) => {
 		events.push("up");
+		if (fixture === "cropStoppedOpen") return event.stopPropagation();
 		if (capture || fixture === "cropStoppedRelease") event.stopPropagation();
 		if (event.clientX === 501) flushSync(() => setVisible(false));
 		else setVisible(false);
 	};
 	if (!visible) return <p data-crop-y={crop.y}>Closed</p>;
 	return (
-		<ImageCropper
-			src={source}
-			controller={controller}
-			crop={crop}
-			onCropChange={setCrop}
-			render={fixture === "cropReplacedRoot" && crop.y < 40 ? <section /> : <div />}
-			onCropCommit={(value, details) => events.push(`${details.reason}:${value.y}`)}
-			onPointerUpCapture={capture ? close : fixture === "cropReplacedRoot" ? () => events.push("capture") : undefined}
-			onPointerUp={capture ? undefined : close}
-		>
-			<ImageCropperViewport>
-				<ImageCropperImage alt="Test photo" />
-				{(fixture !== "cropUnmountedHandle" || crop.y >= 40) && <ImageCropperHandle position="n" />}
-			</ImageCropperViewport>
-		</ImageCropper>
+		<div onPointerUp={outer ? close : undefined}>
+			<ImageCropper
+				src={source}
+				controller={controller}
+				crop={crop}
+				onCropChange={(next) => setCrop(both && next.y === 39 ? { ...next, y: 44, height: 496 } : next)}
+				render={<Root onPointerUp={rendered ? close : undefined} />}
+				onCropCommit={(value, details) => events.push(`${details.reason}:${value.y}`)}
+				onPointerUpCapture={
+					capture || both ? close : fixture === "cropReplacedRoot" ? () => events.push("capture") : undefined
+				}
+				onPointerUp={both ? () => events.push("bubble") : capture || outer || rendered || viewport ? undefined : close}
+			>
+				<ImageCropperViewport onPointerUp={viewport ? close : undefined}>
+					<ImageCropperImage alt="Test photo" />
+					{(!hideHandle || crop.y >= 40) && <ImageCropperHandle position="n" />}
+				</ImageCropperViewport>
+			</ImageCropper>
+		</div>
 	);
 }
