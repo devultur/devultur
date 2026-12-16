@@ -152,6 +152,8 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 		fixture === "cropStoppedOpen" ||
 		fixture === "cropCaptureRelease" ||
 		fixture === "cropUnmountedHandle" ||
+		fixture === "cropPhotoOnRelease" ||
+		fixture === "cropReplacedPhoto" ||
 		fixture === "cropReplacedRoot"
 	) {
 		await page.getByRole("slider", { name: "Top edge" }).waitFor();

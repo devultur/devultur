@@ -129,6 +129,7 @@ export const pressToResize = async (
 		| "cropViewportUnmountedHandle"
 		| "cropCaptureCloseWithBubble"
 		| "cropStoppedRelease"
+		| "cropPhotoOnRelease"
 		| "cropStoppedOpen"
 		| "cropCaptureRelease"
 		| "cropUnmountedHandle"
@@ -145,6 +146,7 @@ export const pressToResize = async (
 		| "cropReleaseControlled"
 		| "cropControlledRestore"
 		| "cropRelease",
+	pointer = down,
 ) => {
 	await open(fixture, 1100);
 	if (fixture === "cropDelayedRoot") {
@@ -153,8 +155,8 @@ export const pressToResize = async (
 	}
 	await nativeScale(page, 1000);
 	const top = page.getByRole("slider", { name: "Top edge" });
-	await top.dispatchEvent("pointerdown", down);
-	await top.dispatchEvent("pointermove", { ...down, clientY: 82 });
+	await top.dispatchEvent("pointerdown", pointer);
+	await top.dispatchEvent("pointermove", { ...pointer, clientY: 82 });
 	await settle(page);
 	await top.press("ArrowUp");
 	await settle(page);

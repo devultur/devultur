@@ -17,6 +17,7 @@ type InterruptedDrag = {
 type Release = {
 	event: PointerEvent;
 	gesture: InterruptedDrag;
+	resume?: () => void;
 	moves: Map<string, PointerEvent>;
 };
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
@@ -101,7 +102,6 @@ function trackMoves(
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
 	let resume: (() => void) | undefined;
-	let fallback: number | undefined;
 	function owns(event: PointerEvent) {
 		return owner?.pointerId === event.pointerId && owner === pointer.current.get(event.pointerType);
 	}
@@ -111,17 +111,14 @@ function trackMoves(
 		if (!afterKey.current?.controlled || !owner?.frame) return;
 		const frame = owner.frame;
 		resume = releaseFrame(instance, instance.part("root").el, event, frame);
-		// A listener can stop propagation without closing the editor.
-		if (owner.frame === frame) fallback = doc?.defaultView?.setTimeout(finishReleased, 0);
-	}
-	function finishReleased() {
-		if (release && instance.get().dragging && afterKey.current?.controlled) owner?.frame?.finish(release);
+		// Finish before the next input even when a React handler stops bubbling.
+		// The owner can still replace the controlled selection during dispatch.
+		if (owner.frame === frame) frame.finish(event);
 	}
 	function handleCancel(event: PointerEvent) {
 		if (owner && owns(event)) owner.cancelled = true;
 	}
 	function handleEscape(event: KeyboardEvent) {
-		if (event.key === "Escape" && release) return finishReleased();
 		if (event.key === "Escape") cancelDrag(pointer.current);
 	}
 	function track(event: PointerEvent) {
@@ -132,25 +129,20 @@ function trackMoves(
 	doc?.addEventListener("pointercancel", handleCancel, true);
 	doc?.addEventListener("keydown", handleEscape, true);
 	function stop() {
-		if (fallback !== undefined) doc?.defaultView?.clearTimeout(fallback);
 		doc?.removeEventListener("pointermove", track, true);
 		doc?.removeEventListener("pointerup", handleRelease, true);
 		doc?.removeEventListener("pointercancel", handleCancel, true);
 		doc?.removeEventListener("keydown", handleEscape, true);
-		// When a handler closes the editor before the document listener runs,
-		// finish the SDK session before its destroy callback can roll it back.
-		finishReleased();
 		if (owner) owner.frame = undefined;
-		resume?.();
 		const interrupted = afterKey.current;
 		afterKey.current = null;
 		if (release && interrupted) {
-			finish({ event: release, gesture: interrupted, moves });
+			finish({ event: release, gesture: interrupted, moves, resume });
 			return;
 		}
 		queueMicrotask(() => moves.clear());
 	}
-	return { stop, finishReleased };
+	return { stop };
 }
 
 export function useDragTracking(
@@ -169,15 +161,22 @@ export function useDragTracking(
 		const release = waiting.current;
 		if (!release) return;
 		waiting.current = null;
+		setPending(undefined);
+		release.resume?.();
 		release.gesture.finish(release.event, latest.current);
 		release.moves.clear();
 	}, []);
 	useLayoutEffect(() => {
 		latest.current = onCommit;
 		isControlled.current = controlled;
-		if (!pending) return;
-		setPending(undefined);
-		if (waiting.current === pending) flush();
+		if (!pending || waiting.current !== pending) return;
+		// A native release can flush React between listeners. Keep the target
+		// mounted until the owner has had its chance to handle that event.
+		if (pending.event.eventPhase) {
+			const deferred = setTimeout(flush, 0);
+			return () => clearTimeout(deferred);
+		}
+		flush();
 	}, [controlled, flush, onCommit, pending]);
 	const watch = useRef<((doc: Document) => void) | null>(null);
 	const feature = useMemo(
@@ -190,10 +189,7 @@ export function useDragTracking(
 		function finishRelease(release: Release) {
 			if (release.gesture.controlled) {
 				waiting.current = release;
-				if (!mounted) return;
-				// Reconcile in layout after the SDK receives the controlled props.
-				// Joining an async transition could defer this past another edit.
-				setPending(release);
+				if (mounted) setPending(release);
 				return;
 			}
 			release.gesture.finish(release.event, latest.current);
@@ -210,7 +206,6 @@ export function useDragTracking(
 		// React capture handlers for the next press can already edit the crop.
 		// Settle the previous release before any of those handlers run.
 		function finishBeforePress() {
-			tracking?.finishReleased();
 			const release = waiting.current;
 			if (!release) return;
 			flushSync(() => setPending(release));
@@ -222,7 +217,6 @@ export function useDragTracking(
 			moving = start?.pointerId === event.pointerId ? start : undefined;
 		}
 		function handleBlur(event: FocusEvent) {
-			if (event.eventPhase === event.AT_TARGET) tracking?.finishReleased();
 			if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);
 		}
 		function detach() {
@@ -269,4 +263,10 @@ export function useDragTracking(
 			// Keep the plain crop snapshots alive for that final callback.
 		};
 	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, flush]);
+	// A key or controller can propose another edit in the same React batch.
+	// Let the owner adjust the release until pointerup has finished dispatching.
+	return () => {
+		const release = waiting.current;
+		if (release && !release.event.eventPhase) flush();
+	};
 }

@@ -12,7 +12,7 @@ import { isHandleResize, type PointerStart, useCropGesture, useDragTracking } fr
 type Size = { width: number; height: number };
 type Crop = Required<ImageCrop>;
 
-function sameDimensions(a: Crop, b: Crop) {
+function sameDimensions(a: Size, b: Size) {
 	return a.width === b.width && a.height === b.height;
 }
 
@@ -165,6 +165,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		onCropChange(crop, details) {
+			finishPreviousRelease();
 			const state = handle.instance.get();
 			const { natural, crop: previous, dragging } = state;
 			const resizing = isHandleResize(details, dragging);
@@ -222,9 +223,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	});
 	function handleCommit(crop: Crop, details: ImageCropperCropCommitDetails): void {
 		const state = handle.instance.get();
-		const { natural } = state;
-		// Each SDK step consumes the pending drag commit. The latest edit
-		// becomes the baseline for any pointer movement that follows.
+		const { natural, src } = state;
+		// Each SDK step consumes the drag commit and sets the baseline for further moves.
 		if (state.dragging && state.dragging !== "pan" && (details.reason === "step-key" || gesture.afterKey.current)) {
 			lastMoves.current.clear();
 			gesture.afterKey.current = {
@@ -233,7 +233,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 					const current = handle.instance.get();
 					const released = current.crop;
 					if (options.crop && committed.current !== crop) return;
-					if (current.natural !== natural || !released || sameCrop(crop, released)) return;
+					// Remounting the same photo creates a new size object.
+					if (current.src !== src || !natural || !current.natural || !sameDimensions(natural, current.natural)) return;
+					if (!released || sameCrop(crop, released)) return;
 					const source = sourceOf(event);
 					commit(released, { reason: "drag", event, source });
 				},
@@ -285,7 +287,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
+	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const hasCrop = useSyncExternalStore(
 		instance.subscribe,
 		() => instance.get().crop !== null,
