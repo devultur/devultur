@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type {
 	ImageCrop,
 	ImageCropperCropChangeDetails,
@@ -141,7 +142,7 @@ export function useDragTracking(
 		const release = waiting.current;
 		if (!release) return;
 		waiting.current = null;
-		// If the editor vanishes or a new press takes over before layout,
+		// If the editor vanishes before layout,
 		// the final accepted move can still be waiting for its React render.
 		const proposal = release.gesture.proposal;
 		const pendingCrop = !rendered && proposal?.before === release.instance.get().crop ? proposal.next : undefined;
@@ -154,7 +155,18 @@ export function useDragTracking(
 		setPending(undefined);
 		if (waiting.current === pending) flush(true);
 	}, [flush, onCommit, pending]);
-	const feature = useMemo(() => pressFeature(instance, pointer, flush), [instance, pointer, flush]);
+	const finishBeforePress = useCallback(() => {
+		const release = waiting.current;
+		if (!release) return;
+		// Another press in the same batch must start from the owner's
+		// rendered selection, including a replacement of the last proposal.
+		flushSync(() => setPending(release));
+		flush(true);
+	}, [flush]);
+	const feature = useMemo(
+		() => pressFeature(instance, pointer, finishBeforePress),
+		[instance, pointer, finishBeforePress],
+	);
 	useLayoutEffect(() => {
 		instance.use(feature);
 		let mounted = true;

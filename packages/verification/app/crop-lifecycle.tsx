@@ -136,6 +136,11 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						events.push(details.canceled ? "cancelled" : "replaced");
 						return;
 					}
+					if (duringRelease && crop.y === 32) {
+						setCrop({ ...crop, y: 41, height: 499 });
+						events.push("reset");
+						return;
+					}
 					if (duringRelease && crop.y === 30) {
 						details.cancel();
 						flushSync(() => setCrop({ ...crop, y: 41, height: 499 }));

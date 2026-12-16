@@ -205,7 +205,50 @@ async function releaseSource(context: Context) {
 	);
 }
 
+async function nextPress(context: Context, override: boolean) {
+	const { page, verify } = context;
+	for (const end of override ? ["reset", "replace"] : ["Escape", "blur", "pointercancel"]) {
+		const top = await pressToResize(context, override ? "cropDuringRelease" : "cropReleaseControlled");
+		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+		await settle(page);
+		const before = await snapshot(page);
+		verify("previous preview", before, before.crop?.y === 55 && before.events.at(-1) === "step-key:41:499");
+		const clientY = end === "reset" ? 72 : end === "replace" ? 71 : 79;
+		await top.evaluate(
+			(node, { pointer, clientY }) => {
+				const input = { ...pointer, bubbles: true };
+				node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY }));
+				node.dispatchEvent(new PointerEvent("pointerup", { ...input, clientY, buttons: 0 }));
+				node.dispatchEvent(new PointerEvent("pointerdown", input));
+			},
+			{ pointer: down, clientY },
+		);
+		await settle(page);
+		if (!override) {
+			await top.dispatchEvent("pointermove", { ...down, clientY: 80 });
+			await settle(page);
+			const moved = await snapshot(page);
+			verify("new gesture moved", moved, moved.crop?.y !== 39);
+		}
+		if (end === "Escape") await page.keyboard.press("Escape");
+		else if (end === "blur") await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+		else await top.dispatchEvent("pointercancel", { ...down, buttons: 0 });
+		await settle(page);
+		const result = await snapshot(page);
+		const y = end === "reset" ? 41 : end === "replace" ? 44 : 39;
+		const changes = end === "reset" ? ["reset"] : end === "replace" ? ["replaced", "drag:44:496"] : ["drag:39:501"];
+		verify(
+			override ? "owner before next press" : "next press origin",
+			{ end, result },
+			result.crop?.y === y && result.events.join() === [...before.events, ...changes].join(),
+		);
+		await checkExport(context, 100, 540 - y);
+	}
+}
+
 export const commitChecks = {
+	cropNextPressOverride: { run: (context: Context) => nextPress(context, true) },
+	cropNextPressOrigin: { run: (context: Context) => nextPress(context, false) },
 	cropReleaseSource: { run: releaseSource },
 	cropLatestEdit: { run: latestEdit },
 	cropInterleavedKey: { run: interleavedResize },
