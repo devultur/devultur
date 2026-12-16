@@ -1,6 +1,8 @@
 import {
 	type Context,
 	cloneElement,
+	createContext,
+	createElement,
 	isValidElement,
 	type PointerEventHandler,
 	type ReactElement,
@@ -95,10 +97,22 @@ function isGesturePart(node: ReactElement) {
 	);
 }
 
+// A wrapper can install its own theme after the outer scope, bypassing the
+// usual SDK renderer. Track which wrappers have a mounted render boundary.
+const SlotOwner = /* @__PURE__ */ createContext<{ mounted: number } | null>(null);
+
 // Keep the committed result while the SDK renders the next view with its own
 // merged props and children. Each render function only receives its own inputs.
 function RenderedPart({ retained, output }: { retained: boolean; output: ReactNode }) {
 	const committed = useRef(output);
+	const owner = useContext(SlotOwner);
+	useLayoutEffect(() => {
+		if (!owner) return;
+		owner.mounted++;
+		return () => {
+			owner.mounted--;
+		};
+	}, [owner]);
 	useLayoutEffect(() => {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
@@ -170,6 +184,7 @@ function observeRender(render: ReleaseProps["render"]) {
 type SavedPart = { part: Part; output?: ReactElement };
 type ForwardProps = ReleaseProps & { cropPart: Part; retainCropHost: boolean };
 function ForwardedPart({ cropPart, retainCropHost: retained, ...props }: ForwardProps) {
+	const owner = useMemo(() => ({ mounted: 0 }), []);
 	const incoming = cloneElement(cropPart, props);
 	const render = incoming.props.render;
 	const observed = useMemo(() => observeRender(render), [render]);
@@ -180,13 +195,28 @@ function ForwardedPart({ cropPart, retainCropHost: retained, ...props }: Forward
 	const held = committed.current;
 	const children = retained ? releaseTree(held.part.props.children, incoming.props.children) : incoming.props.children;
 	const part = children === incoming.props.children ? incoming : clonePart(incoming, { children });
-	if (retained && held.part.type !== part.type) return releaseTree(held.part, part, true);
-	const previous = held.output;
-	if (retained && previous && typeof render === "function" && held.part.props.render !== render) {
-		const apply: PartRender = (...args) => releaseTree(previous, render(...args), true) as ReactElement;
-		return cloneElement(part, { render: apply });
+	function child() {
+		if (retained && held.part.type !== part.type) return releaseTree(held.part, part, true);
+		const template = held.part.props.render;
+		// Only keep the previous host when a closer provider bypasses the SDK
+		// boundary. The handle itself supplies the current theme and callbacks.
+		if (
+			retained &&
+			render == null &&
+			owner.mounted === 0 &&
+			isValidElement(template) &&
+			typeof template.type === "string"
+		) {
+			return cloneElement(part, { render: createElement(template.type, { key: template.key ?? undefined }) });
+		}
+		const previous = held.output;
+		if (retained && previous && typeof render === "function" && held.part.props.render !== render) {
+			const apply: PartRender = (...args) => releaseTree(previous, render(...args), true) as ReactElement;
+			return cloneElement(part, { render: apply });
+		}
+		return observed ? cloneElement(part, { render: observed.apply }) : part;
 	}
-	return observed ? cloneElement(part, { render: observed.apply }) : part;
+	return <SlotOwner.Provider value={owner}>{child()}</SlotOwner.Provider>;
 }
 
 // A theme may supply a new provider between a viewport and its controls.

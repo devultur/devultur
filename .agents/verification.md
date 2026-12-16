@@ -183,6 +183,10 @@ and callback added by cloning. Both cases must commit row 45 and export a yellow
 section and explicit JSX. The actual host of each control must survive independently. Check that
 bubbling selects the yellow row at 45 and a stopped release keeps the green row at 44.
 `cropInsideThemedSwap` repeats the host change under a nested SDK provider. Also check the theme attribute.
+`cropSharedHandles` and `cropSharedTags` share a renderer across two edges. Check the names through
+both refs in the callback and the identity of the mounted nodes. `cropInsideOwnTheme` moves the
+provider into the wrapper itself. Removing the override must keep the themed target connected
+through release. All three must commit row 45 and export the yellow source pixel.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

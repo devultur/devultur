@@ -17,7 +17,7 @@ export async function release(preview: boolean, enter = false) {
 	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
 	fireEvent.load(image);
 	await act(settle);
-	const initial = screen.getByRole("slider");
+	const initial = screen.getByRole("slider", { name: /Top edge|Custom top edge/i });
 	fireEvent.pointerDown(initial, pointer);
 	fireEvent.pointerMove(initial, { ...pointer, clientY: 82 });
 	await nextFrame();
@@ -29,7 +29,7 @@ export async function release(preview: boolean, enter = false) {
 		expect(initial.tagName).toBe("DIV");
 		fireEvent.pointerEnter(initial, { ...pointer, clientY: 79 });
 	}
-	const edge = screen.getByRole("slider");
+	const edge = screen.getByRole("slider", { name: /Top edge|Custom top edge/i });
 	if (enter) expect(edge.tagName).toBe("SECTION");
 	act(() => {
 		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
