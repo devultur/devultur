@@ -109,8 +109,8 @@ function partRenderer(render: ReleaseProps["render"], retained: boolean): PartRe
 	};
 }
 
-const defaultPart = partRenderer(undefined, false);
-const heldPart = partRenderer(undefined, true);
+const defaultPart = /* @__PURE__ */ partRenderer(undefined, false);
+const heldPart = /* @__PURE__ */ partRenderer(undefined, true);
 
 function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	if (Array.isArray(node)) {
