@@ -11,13 +11,12 @@ import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import {
 	ImageCropperHandle as DevulturHandle,
-	ImageCropperConfirm,
 	ImageCropperImage,
 	ImageCropperViewport,
 } from "@devultur/react/image-cropper";
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
-import { DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
+import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
 import { photo } from "./cropper";
 
 const MemoHandle = memo(DevulturHandle);
@@ -50,6 +49,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const [controller] = useState(createImageCropperController);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
+	const [locked, setLocked] = useState(false);
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	window.cropper = controller;
 	window.cropEvents = events;
@@ -285,7 +285,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 						{!inside && handleLayout()}
 					</ImageCropperViewport>
 				)}
-				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
+				{confirmControls(fixture, locked, () => setLocked(!locked))}
 			</ImageCropper>
 		</div>
 	);

@@ -130,7 +130,12 @@
 		"cropInsideForwardPair",
 		"cropInsideFixedPair",
 		"cropSlotForwardPair",
-		"cropSlotFixedPair"
+		"cropSlotFixedPair",
+		"cropSlottedConfirm",
+		"cropInsideClonedHandle",
+		"cropInsideDefaultSection",
+		"cropInsideDefaultFunction",
+		"cropInsideThemedHandle"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -198,7 +203,8 @@
 		"Switch a fixed top edge from div to section during capture. Use viewport children, a JSX render and a function render, including a replacement or retired callback.",
 		"Change the callback in a layout or forwarded viewport during release. Remove a section or keyed handle render and let the root apply an edit. Press ArrowUp twice on a control inside a stable frame component.",
 		"Remove a top edge inside a plain wrapper or a frame component in capture.",
-		"Replace or retire a callback on both kinds of handle inside a forwarded viewport. Read the first PNG pixel after capture, bubble and two keyboard steps."
+		"Replace or retire a callback on both kinds of handle inside a forwarded viewport. Read the first PNG pixel after capture, bubble and two keyboard steps.",
+		"Clone the confirm and handle controls with extra props. Remove a renderer and allow the wrapper to supply its own section and callback. Apply a nested SDK theme."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -266,7 +272,8 @@
 		"Only the current callback may run. The saved crop and PNG start at row 45 after bubbling, or row 44 after stopping propagation or retiring the callback.",
 		"The active callback receives pointerup once. The exported PNG starts at row 44 after retirement or a stopped release and row 45 after a bubble edit. Keyboard focus stays on the same element through row 58.",
 		"The root receives one release unless stopped. The removed edge is gone afterwards and the PNG begins at row 44.",
-		"At x=100 the source has a green pixel on row 44, yellow on 45 and cyan on 58. The first exported pixel must match the selected row even when the encoded size is unchanged."
+		"At x=100 the source has a green pixel on row 44, yellow on 45 and cyan on 58. The first exported pixel must match the selected row even when the encoded size is unchanged.",
+		"The disabled button exports zero files. The enabled button exports once. The handle keeps the supplied class and receives the cloned callback. A restored section handler advances the selection to the yellow pixel at row 45 unless stopped."
 	],
 	"checks": [
 		"cropBox",
@@ -423,7 +430,12 @@
 		"cropInsideForwardPair",
 		"cropInsideFixedPair",
 		"cropSlotForwardPair",
-		"cropSlotFixedPair"
+		"cropSlotFixedPair",
+		"cropSlottedConfirm",
+		"cropInsideClonedHandle",
+		"cropInsideDefaultSection",
+		"cropInsideDefaultFunction",
+		"cropInsideThemedHandle"
 	],
 	"mutations": [
 		{
@@ -1771,8 +1783,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropForwardFocus",
 			"assertion": "same focused control",
-			"find": "if (isCustom(node)) return <ForwardedPart",
-			"replace": "if (isCustom(node) && typeof render===\"function\") return <ForwardedPart",
+			"find": "if (isCustom(node))",
+			"replace": "if (isCustom(node) && typeof render===\"function\")",
 			"round": 30
 		},
 		{
@@ -1826,7 +1838,7 @@
 			"check": "cropLayoutBubble",
 			"assertion": "release phases",
 			"find": "return releaseTree(before, next, true) as ReactElement;",
-			"replace": "return slot ? releaseTree(before,next,true) : next;",
+			"replace": "return held.slot ? releaseTree(before,next,true) : next;",
 			"round": 31
 		},
 		{
@@ -1852,8 +1864,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropDropRender",
 			"assertion": "release phases",
-			"find": "if (render == null) {",
-			"replace": "if (render == null) return held.part; {",
+			"find": "if (render == null) return current;",
+			"replace": "if (render == null) return held.part;",
 			"round": 31
 		},
 		{
@@ -1933,8 +1945,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDropSection",
 			"assertion": "release phases",
-			"find": "if (render == null) {",
-			"replace": "if (render == null) return current; {",
+			"find": "? retainDefault(held, inherited) : inherited;",
+			"replace": "? inherited : inherited;",
 			"round": 32
 		},
 		{
@@ -1942,8 +1954,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDropKey",
 			"assertion": "release phases",
-			"find": "if (render == null) {",
-			"replace": "if (render == null) return current; {",
+			"find": "? retainDefault(held, inherited) : inherited;",
+			"replace": "? inherited : inherited;",
 			"round": 32
 		},
 		{
@@ -2035,6 +2047,69 @@
 			"find": "return bakeAndHandOver(source, crop);",
 			"replace": "return bakeAndHandOver(source, { ...crop, y: crop.y === 58 ? crop.y + 1 : crop.y });",
 			"round": 32
+		},
+		{
+			"id": "ignore-slot-disabled",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropSlottedConfirm",
+			"assertion": "locked confirm",
+			"find": "const incoming = cloneElement(cropPart, props);",
+			"replace": "const incoming = cropPart;",
+			"round": 33
+		},
+		{
+			"id": "ignore-slot-handler",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideClonedHandle",
+			"assertion": "release phases",
+			"find": "const incoming = cloneElement(cropPart, props);",
+			"replace": "const incoming = cloneElement(cropPart, {...props, onPointerUp:cropPart.props.onPointerUp});",
+			"round": 33
+		},
+		{
+			"id": "ignore-slot-class",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideClonedHandle",
+			"assertion": "cloned handle class",
+			"find": "const incoming = cloneElement(cropPart, props);",
+			"replace": "const incoming = cloneElement(cropPart,{...props,className:cropPart.props.className});",
+			"round": 33
+		},
+		{
+			"id": "omit-default-section",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideDefaultSection",
+			"assertion": "release phases",
+			"find": "const next = renderElement(\"div\", merged, render, state);",
+			"replace": "const next = renderElement(\"div\", merged, undefined, state);",
+			"round": 33
+		},
+		{
+			"id": "omit-default-function",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideDefaultFunction",
+			"assertion": "release phases",
+			"find": "const next = renderElement(\"div\", merged, render, state);",
+			"replace": "const next = renderElement(\"div\", merged, undefined, state);",
+			"round": 33
+		},
+		{
+			"id": "ignore-inner-theme",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideThemedHandle",
+			"assertion": "nested handle theme",
+			"find": "const inherited = useContext(Attributes);",
+			"replace": "const inherited = null;",
+			"round": 33
+		},
+		{
+			"id": "drop-retained-control-attrs",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideDefaultSection",
+			"assertion": "release phases",
+			"find": "const original = held.output ?? renderElement(\"div\", merged, host, state);",
+			"replace": "const original=host;",
+			"round": 33
 		}
 	],
 	"limits": [

@@ -22,6 +22,11 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropSlottedConfirm: "Clone a confirm button with disabled set and check the encoder remains idle.",
+	cropInsideClonedHandle: "Add a class and a release handler to a forwarded handle by cloning it.",
+	cropInsideDefaultSection: "Drop a JSX override and recover the section with its own release handler.",
+	cropInsideDefaultFunction: "Drop a function override and recover the section with its own release handler.",
+	cropInsideThemedHandle: "Keep nested SDK attributes on the forwarded handle throughout release.",
 	cropInsideForwardPair: "Replace a forwarded handle callback inside a forwarded viewport.",
 	cropInsideFixedPair: "Change the host of a fixed top edge and update its callback inside a forwarded viewport.",
 	cropSlotForwardPair: "Retire a callback on a handle inside a forwarded viewport and change the host.",

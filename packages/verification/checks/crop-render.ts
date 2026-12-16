@@ -81,7 +81,21 @@ function stableFocus(
 	};
 }
 
+async function lockedConfirm({ page, open, verify }: Context) {
+	await open("cropSlottedConfirm", 1100);
+	await page.getByRole("button", { name: "Lock", exact: true }).click();
+	await settle(page);
+	const button = page.getByRole("button", { name: "Confirm" });
+	const disabled = await button.isDisabled();
+	await button.evaluate((node) => (node as HTMLButtonElement).click());
+	await settle(page);
+	const files = await page.evaluate(() => window.cropFiles.length);
+	verify("locked confirm", { disabled, files }, disabled && files === 0);
+	await page.getByRole("button", { name: "Unlock", exact: true }).click();
+	await checkExport({ page, verify }, 100);
+}
 export const renderChecks = {
+	cropSlottedConfirm: { run: lockedConfirm },
 	cropLayoutFocus: { run: stableFocus("cropLayoutFocus") },
 	cropOmittedFocus: { run: stableFocus("cropOmittedFocus") },
 	cropForwardFocus: { run: stableFocus("cropForwardFocus") },
