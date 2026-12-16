@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
-import { type ComponentProps, forwardRef, memo, type ReactNode, useState } from "react";
-import { flushSync } from "react-dom";
-import { cleanup, render, screen } from "@testing-library/react";
-import { imageCropper } from "@ui-sdk/core/image-cropper";
+import { type ComponentProps, forwardRef, memo, type ReactNode } from "react";
+import { cleanup } from "@testing-library/react";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
-import { PartAttributesProvider } from "@ui-sdk/react/primitive";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { release } from "./crop-test-release";
-import { createImageCropperController, ImageCropper } from "./index";
-import { ImageCropperImage, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
+import { afterEach, beforeEach, it, vi } from "vitest";
+import { checkRelease, phases, Theme, Themed } from "./crop-test-owners";
+import { ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -19,20 +15,6 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 type HandleProps = ComponentProps<typeof SdkHandle>;
-function Theme({ children }: { children: ReactNode }) {
-	return (
-		<PartAttributesProvider primitive={imageCropper} attributes={(slot, props) => ({ ...props, "data-theme": slot })}>
-			{children}
-		</PartAttributesProvider>
-	);
-}
-function Themed(props: HandleProps) {
-	return (
-		<Theme>
-			<SdkHandle {...props} />
-		</Theme>
-	);
-}
 function DefaultSection({
 	onBubble,
 	render = <section onPointerUp={onBubble} />,
@@ -71,7 +53,6 @@ const RefThemed = forwardRef<HTMLDivElement, HandleProps>((props, ref) => (
 		<SdkHandle {...props} ref={ref} />
 	</Theme>
 ));
-const phases = ["pending", "capture", "preview"] as const;
 const stages = phases.flatMap((phase) => ["handle", "selection", "viewport"].map((part) => ({ phase, part })));
 const layouts = stages.flatMap((stage) =>
 	["direct", "nested", "tracked", "add", "retire"].map((mode) => ({ ...stage, mode })),
@@ -203,51 +184,6 @@ it.each(callbacks.flatMap((mode) => phases.map((phase) => ({ mode, phase }))))("
 		mode === "onTrack" || mode === "nested-slot" ? "parent" : "handle",
 	);
 });
-async function checkRelease(
-	phase: (typeof phases)[number],
-	control: (changed: boolean, bubble: () => void, stale: () => void) => ReactNode,
-	owner: "parent" | "handle" = "handle",
-) {
-	const preview = phase === "preview";
-	const pending = phase === "pending";
-	const controller = createImageCropperController();
-	const events: string[] = [];
-	function Owner() {
-		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
-		const choose = (y: number) => setCrop({ ...crop, y, height: 540 - y });
-		const changed = crop.y === (pending ? 39 : 44);
-		function bubble() {
-			events.push("bubble");
-			choose(45);
-		}
-		return (
-			<ImageCropper
-				src="/photo.png"
-				controller={controller}
-				crop={crop}
-				onCropChange={setCrop}
-				onPointerUp={owner === "parent" ? bubble : undefined}
-				onPointerUpCapture={() => {
-					events.push("capture");
-					if (!pending) flushSync(() => choose(44));
-				}}
-				onCropCommit={(value, details) => events.push(`${details.reason}:${value.y}`)}
-			>
-				<ImageCropperViewport>
-					<ImageCropperImage alt="Photo" />
-					{control(changed, bubble, () => events.push("old"))}
-				</ImageCropperViewport>
-			</ImageCropper>
-		);
-	}
-	render(<Owner />);
-	const target = await release(preview);
-	expect(target.getAttribute("data-theme")).toBe("handle");
-	expect(events).toEqual(["step-key:41", "capture", "bubble", "drag:45"]);
-	expect(controller.getCrop()).toMatchObject({ y: 45, height: 495 });
-	expect(screen.getByRole("slider", { name: "Top edge" })).toBe(target);
-}
-
 function Div(props: ComponentProps<"div">) {
 	return <div {...props} />;
 }

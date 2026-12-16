@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRef, forwardRef, memo, StrictMode, useId, useState } from "react";
+import { createRef, forwardRef, memo, StrictMode, useId, useMemo, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ImageCropper } from "./parts/image-cropper";
@@ -43,4 +43,36 @@ it("keeps state, comparator and ref in a nested layout through parent updates", 
 	expect(root.current?.id).toBe(id);
 	app.unmount();
 	expect(root.current).toBeNull();
+});
+it.each(["function", "forwardRef"])("preserves stable %s children that measure the host", (kind) => {
+	const measure = vi.fn();
+	type Props = { onMeasure: (rect: DOMRect) => void };
+	function Measuring({ onMeasure }: Props) {
+		return (
+			<div
+				ref={(node) => {
+					if (node) onMeasure(node.getBoundingClientRect());
+				}}
+			/>
+		);
+	}
+	const Control =
+		kind === "function" ? Measuring : forwardRef<HTMLDivElement, Props>((props, _ref) => Measuring(props));
+	function Owner() {
+		const [, setBounds] = useState<DOMRect>();
+		const stable = useMemo(
+			() => (
+				<Control
+					onMeasure={(rect) => {
+						measure();
+						if (measure.mock.calls.length < 5) setBounds(rect);
+					}}
+				/>
+			),
+			[],
+		);
+		return <ImageCropper src="/photo.png">{stable}</ImageCropper>;
+	}
+	render(<Owner />);
+	expect(measure).toHaveBeenCalledOnce();
 });

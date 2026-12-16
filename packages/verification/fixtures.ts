@@ -22,6 +22,15 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropThemeResolvedClass: "Change a class layout's host before pointerup reaches the parent.",
+	cropThemeResolvedLazy: "Change a lazy layout's host during release.",
+	cropThemeResolvedLazyFilter: "Filter a lazy layout's child by its public SDK type.",
+	cropThemeResolvedKey: "Change the key of a component rendered by the handle.",
+	cropThemeResolvedConsumer: "Replace a release handler returned by a context consumer.",
+	cropThemeResolvedToDefault: "Adopt a component's default release handler.",
+	cropThemeResolvedFromDefault: "Retire a component's default release handler.",
+	cropThemeResolvedComposed: "Replace a default handler with a callback composed inside a component.",
+	cropThemeResolvedStable: "Keep a memoized child mounted while its ref measures the control.",
 	cropThemeResolvedToComponent: "Replace a div with a forwarding component during release.",
 	cropThemeResolvedToNative: "Replace a forwarding component with a native section during release.",
 	cropThemeResolvedRemoved: "Retire a handler when replacing a forwarding component during release.",
