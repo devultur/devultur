@@ -143,6 +143,17 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
+	if (
+		fixture === "cropStoppedRelease" ||
+		fixture === "cropCaptureRelease" ||
+		fixture === "cropUnmountedHandle" ||
+		fixture === "cropReplacedRoot"
+	) {
+		await page.getByRole("slider", { name: "Top edge" }).waitFor();
+		await page.waitForFunction(() => document.querySelector("img")?.naturalWidth === 1000);
+		await settle(page);
+		return;
+	}
 	if (fixture === "cropDelayedRoot") {
 		await page.getByRole("button", { name: "Mount editor" }).waitFor();
 		return;

@@ -84,7 +84,48 @@ async function closeFromOwner(context: Context) {
 		await ownerAtClose(context, fixture);
 }
 
+function releaseTarget(
+	fixture: "cropStoppedRelease" | "cropCaptureRelease" | "cropUnmountedHandle" | "cropReplacedRoot",
+) {
+	return async (context: Context) => {
+		const { page, verify } = context;
+		for (const clientX of [500, 501]) {
+			const top = await pressToResize(context, fixture);
+			const before = await snapshot(page);
+			verify("key before close", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41");
+			await top.evaluate(
+				(node, input) => {
+					node.dispatchEvent(new PointerEvent("pointermove", input));
+					node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+				},
+				{ ...down, clientX, clientY: 79, bubbles: true },
+			);
+			await settle(page);
+			const after = await page.evaluate(() => ({
+				events: window.cropEvents,
+				y: document.querySelector("[data-crop-y]")?.getAttribute("data-crop-y"),
+			}));
+			verify(
+				"root release",
+				after,
+				after.events.filter((event) => event === "up").length === 1 &&
+					!!after.y &&
+					(fixture !== "cropReplacedRoot" || after.events.includes("capture")),
+			);
+			verify(
+				"no rollback after release",
+				after,
+				after.y === "39" && after.events.filter((event) => event.startsWith("drag:")).join() === "drag:39",
+			);
+		}
+	};
+}
+
 export const rootChecks = {
+	cropStoppedRelease: { run: releaseTarget("cropStoppedRelease") },
+	cropCaptureRelease: { run: releaseTarget("cropCaptureRelease") },
+	cropUnmountedHandle: { run: releaseTarget("cropUnmountedHandle") },
+	cropReplacedRoot: { run: releaseTarget("cropReplacedRoot") },
 	cropSecondPress: { run: secondPress },
 	cropCloseFromOwner: { run: closeFromOwner },
 	cropCloseAfterFrame: { run: (context: Context) => ownerAtClose(context, "cropHandoffOwner", true) },
