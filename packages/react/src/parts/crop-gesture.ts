@@ -6,7 +6,7 @@ import type {
 	ImageCropperOptions,
 	imageCropper,
 } from "@ui-sdk/core/image-cropper";
-import { cropFrame } from "./crop-frame";
+import { cropFrame, releaseFrame } from "./crop-frame";
 
 type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
@@ -23,7 +23,7 @@ export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY
 	crop: Required<ImageCrop> | null;
 	edge: ReturnType<Instance["get"]>["dragging"];
 	cancelled?: boolean;
-	flushFrame?: () => void;
+	frame?: ReturnType<typeof cropFrame>;
 };
 
 // The SDK rounds before notifying us. An edge can shift by one pixel while
@@ -73,7 +73,7 @@ function pressFeature(
 				if (!isControlled.current || !start || start.pointerId !== event.pointerId || fromHandle)
 					return selectionPointerdown(event, element, handle);
 				const frame = cropFrame(element, () => !!afterKey.current?.controlled);
-				start.flushFrame = frame?.flush;
+				start.frame = frame;
 				selectionPointerdown(event, frame?.element ?? element, handle);
 			};
 			internal.viewportPointerdown = (event, element) => {
@@ -106,7 +106,8 @@ function trackMoves(
 	function handleRelease(event: PointerEvent) {
 		if (!owns(event)) return;
 		release = event;
-		if (afterKey.current?.controlled) owner?.flushFrame?.();
+		if (afterKey.current?.controlled && owner?.frame)
+			releaseFrame(instance, instance.part("root").el, event, owner.frame);
 	}
 	function handleCancel(event: PointerEvent) {
 		if (owner && owns(event)) owner.cancelled = true;
@@ -126,7 +127,7 @@ function trackMoves(
 		doc?.removeEventListener("pointerup", handleRelease, true);
 		doc?.removeEventListener("pointercancel", handleCancel, true);
 		doc?.removeEventListener("keydown", handleEscape, true);
-		if (owner) owner.flushFrame = undefined;
+		if (owner) owner.frame = undefined;
 		const interrupted = afterKey.current;
 		afterKey.current = null;
 		if (release && interrupted) {

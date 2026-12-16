@@ -15,6 +15,7 @@ import {
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import { GestureLifecycle } from "./crop-lifecycle";
+import { CropPropagation } from "./crop-propagation";
 import {
 	AlternativeSelection,
 	CancelSelection,
@@ -117,6 +118,13 @@ function App() {
 		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
+	if (
+		fixture === "cropStoppedRelease" ||
+		fixture === "cropCaptureRelease" ||
+		fixture === "cropUnmountedHandle" ||
+		fixture === "cropReplacedRoot"
+	)
+		return <CropPropagation fixture={fixture} />;
 	if (
 		fixture === "cropRenderPress" ||
 		fixture === "cropSdkPress" ||

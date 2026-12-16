@@ -121,7 +121,9 @@ lets that second press render before moving and cancelling. Both compare the sav
 `cropHandoffOwner` keeps the parent's decision visible after the editor closes on release.
 `cropCloseFromOwner` also closes from an ancestor, a custom root and a handler installed after pointer-down.
 `cropCloseAfterFrame` releases in the last move's frame. `cropSecondPress` checks that a second handler's edit
-never enters the first commit.
+never enters the first commit. `cropStoppedRelease` and `cropCaptureRelease` close while stopping
+propagation. `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
+Each checks the callback count, the saved selection and the parent after teardown.
 `cropDelayedRoot` attaches the viewport after mount and compares its first released crop with the PNG. Completing the save must never commit a later controlled selection. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
 controller edit does not save that edit a second time. `cropReleaseSource` compares a synthetic release
 with browser mouse input after the same keyboard edit.
