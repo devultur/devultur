@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { useState } from "react";
+import { Children, type PointerEvent as ReactPointerEvent, useState } from "react";
+import { flushSync } from "react-dom";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
+import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper } from "./index";
+import { ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -24,6 +27,23 @@ const pointer = {
 	clientY: 100,
 };
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+async function moveEdge(preview: boolean, events: string[]) {
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	events.length = 0;
+	const edge = screen.getByRole("slider", { name: "Top edge" });
+	fireEvent.pointerDown(edge, pointer);
+	fireEvent.pointerMove(edge, { ...pointer, clientY: 82 });
+	await nextFrame();
+	fireEvent.keyDown(edge, { key: "ArrowUp" });
+	await act(settle);
+	fireEvent.pointerMove(edge, { ...pointer, clientY: 79 });
+	if (preview) await nextFrame();
+	return edge;
+}
+
 const inputs = ["mouseup", "focusin", "focusout", "keyup", "pointercancel", "contextmenu"];
 it.each(
 	inputs.flatMap((input) => [true, false].flatMap((preview) => [41, 44].map((y) => ({ input, preview, y })))),
@@ -56,19 +76,7 @@ it.each(
 		);
 	}
 	render(<Editor />);
-	const image = screen.getByRole("img");
-	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
-	fireEvent.load(image);
-	await act(settle);
-	events.length = 0;
-	const edge = screen.getByRole("slider", { name: "Top edge" });
-	fireEvent.pointerDown(edge, pointer);
-	fireEvent.pointerMove(edge, { ...pointer, clientY: 82 });
-	await nextFrame();
-	fireEvent.keyDown(edge, { key: "ArrowUp" });
-	await act(settle);
-	fireEvent.pointerMove(edge, { ...pointer, clientY: 79 });
-	if (preview) await nextFrame();
+	const edge = await moveEdge(preview, events);
 	act(() => {
 		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
 		fireEvent(edge, new Event(input, { bubbles: true }));
@@ -77,4 +85,115 @@ it.each(
 	await nextFrame();
 	expect(controller.getCrop()?.y).toBe(y);
 	expect(events).toEqual(["step-key:41", "ancestor", "drag:39", "edit"]);
+});
+
+const ownerScenarios = [true, false].flatMap((preview) =>
+	[41, 43].flatMap((y) => [true, false].map((sync) => ({ preview, y, sync }))),
+);
+it.each(ownerScenarios)("keeps the acknowledged release at $y before the next render ($preview, $sync)", async ({
+	preview,
+	y,
+	sync,
+}) => {
+	const controller = createImageCropperController();
+	const events: string[] = [];
+	let edit!: () => void;
+	let observed!: ReactPointerEvent;
+	let current!: EventTarget;
+
+	function Owner() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		edit = () => setCrop({ x: 100, y: 44, width: 800, height: 496 });
+		return (
+			<div
+				data-testid="owner"
+				onPointerUp={(event) => {
+					observed = event;
+					current = event.currentTarget;
+					events.push(`read:${controller.getCrop()?.y}`);
+				}}
+			>
+				<ImageCropper
+					src="/photo.png"
+					controller={controller}
+					crop={crop}
+					onCropChange={setCrop}
+					onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+					onPointerUp={(event) => {
+						event.nativeEvent.stopImmediatePropagation();
+						setCrop({ x: 100, y, width: 800, height: 540 - y });
+					}}
+				/>
+			</div>
+		);
+	}
+	render(<Owner />);
+	const edge = await moveEdge(preview, events);
+	act(() => {
+		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
+		if (sync) flushSync(edit);
+		else edit();
+	});
+	await act(settle);
+	await nextFrame();
+	expect(current).toBe(screen.getByTestId("owner"));
+	expect(observed.currentTarget).toBeNull();
+	expect(Object.getOwnPropertyDescriptor(observed, "currentTarget")).toMatchObject({
+		value: null,
+		writable: true,
+		configurable: true,
+	});
+	expect(controller.getCrop()?.y).toBe(44);
+	expect(events).toEqual(["step-key:41", `read:${y}`, ...(y === 41 ? [] : ["drag:43"])]);
+});
+
+it.each(
+	["data", "children"].flatMap((prop) => [true, false].map((preview) => ({ prop, preview }))),
+)("supplies the active $prop to the handle render ($preview)", async ({ prop, preview }) => {
+	const controller = createImageCropperController();
+	const events: string[] = [];
+	function Owner() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const changed = crop.y === 44;
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCropChange={setCrop}
+				onPointerUpCapture={() => flushSync(() => setCrop({ x: 100, y: 44, width: 800, height: 496 }))}
+				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+			>
+				<ImageCropperViewport>
+					<ImageCropperImage alt="Photo" />
+					<SdkHandle
+						position="n"
+						data-row={crop.y}
+						render={(props) => {
+							if (!changed) return <div {...props} />;
+							const row = prop === "children" ? Children.only(props.children).props["data-row"] : props["data-row"];
+							return (
+								<div
+									{...props}
+									onPointerUp={() => {
+										events.push(`row:${row}`);
+										setCrop({ x: 100, y: row, width: 800, height: 540 - row });
+									}}
+								/>
+							);
+						}}
+					>
+						{changed && prop === "children" ? <span data-row={crop.y} /> : null}
+					</SdkHandle>
+				</ImageCropperViewport>
+			</ImageCropper>
+		);
+	}
+	render(<Owner />);
+	const edge = await moveEdge(preview, events);
+	fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
+	await act(settle);
+	await nextFrame();
+	expect(controller.getCrop()?.y).toBe(44);
+	expect(events).toEqual(["step-key:41", "row:44", "drag:44"]);
 });

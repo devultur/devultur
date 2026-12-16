@@ -18,6 +18,7 @@ import { soundFixtures } from "../fixtures";
 import { GestureLifecycle } from "./crop-lifecycle";
 import { CropOwner } from "./crop-owner";
 import { CropPropagation } from "./crop-propagation";
+import { RenderInputs } from "./crop-render";
 import {
 	AlternativeSelection,
 	CancelSelection,
@@ -131,6 +132,8 @@ function App() {
 		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
+	if (fixture === "cropRenderRow" || fixture === "cropRenderChild" || fixture === "cropReadThenEdit")
+		return <RenderInputs fixture={fixture} />;
 	if (
 		fixture === "cropImmediateCapture" ||
 		fixture === "cropImmediateBubble" ||

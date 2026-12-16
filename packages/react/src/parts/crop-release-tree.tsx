@@ -1,0 +1,110 @@
+import {
+	cloneElement,
+	isValidElement,
+	type PointerEventHandler,
+	type ReactElement,
+	type ReactNode,
+	useLayoutEffect,
+	useRef,
+} from "react";
+import {
+	ImageCropperSelection,
+	ImageCropperViewport,
+	ImageCropperHandle as SdkHandle,
+} from "@ui-sdk/react/image-cropper";
+import { ImageCropperHandle } from "./crop-handle";
+
+type PartRender = (...args: unknown[]) => ReactNode;
+type ReleaseProps = {
+	children?: ReactNode;
+	render?: ReactNode | PartRender;
+	onPointerUp?: PointerEventHandler;
+	onPointerUpCapture?: PointerEventHandler;
+};
+
+// Match keyed siblings by identity even if a parent moves them during capture.
+// The actual order stays fixed until the release has finished propagating.
+function releaseChildren(held: ReactNode[], current: ReactNode[]) {
+	const keyed = new Map<string, ReactElement>();
+	for (const child of current) if (isValidElement(child) && child.key !== null) keyed.set(child.key, child);
+	const next = held.map((child, index) => {
+		const match = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
+		return releaseTree(child, match ?? current[index]);
+	});
+	return next.every((child, index) => child === held[index]) ? held : next;
+}
+
+// Keep the target and its ancestors mounted, but let React dispatch to the
+// current handlers on matching parts, including a part's custom render element.
+function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
+	if (held === current) return held;
+	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
+	if (Array.isArray(current)) return releaseChildren([held], current)[0];
+	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
+	if (held.type !== current.type || held.key !== current.key) return held;
+	const previous = held.props;
+	const updated = current.props;
+	// Keep the SDK in charge of merging attributes, events and children.
+	// The render boundary protects the result, so the part itself can update.
+	if (isGesturePart(current) && typeof previous.render === "function" && typeof updated.render === "function")
+		return current;
+	const changes: ReleaseProps = {};
+	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
+		if (previous[key] !== updated[key]) changes[key] = updated[key];
+	}
+	for (const key of ["children", "render"] as const) {
+		const before = previous[key];
+		const after = updated[key];
+		if (before === after) continue;
+		if (typeof before === "function" || typeof after === "function") continue;
+		const child = releaseTree(before, after);
+		if (child !== before) changes[key] = child;
+	}
+	return Object.keys(changes).length ? clonePart(held, changes) : held;
+}
+
+function clonePart(part: ReactElement<ReleaseProps>, changes: ReleaseProps) {
+	const children = changes.children;
+	if (Array.isArray(children) && children.length > 1) return cloneElement(part, changes, ...children);
+	return cloneElement(part, changes);
+}
+
+function isGesturePart(node: ReactElement) {
+	return (
+		node.type === SdkHandle ||
+		node.type === ImageCropperHandle ||
+		node.type === ImageCropperViewport ||
+		node.type === ImageCropperSelection
+	);
+}
+
+// Keep the committed result while the SDK renders the next view with its own
+// merged props and children. Each render function only receives its own inputs.
+function RenderedPart({ retained, output }: { retained: boolean; output: ReactNode }) {
+	const committed = useRef(output);
+	useLayoutEffect(() => {
+		if (!retained) committed.current = output;
+	}, [output, retained]);
+	return retained ? releaseTree(committed.current, output) : output;
+}
+
+function guardRender(node: ReactNode, retained: boolean): ReactNode {
+	if (Array.isArray(node)) {
+		const children = node.map((child) => guardRender(child, retained));
+		return children.every((child, index) => child === node[index]) ? node : children;
+	}
+	if (!isValidElement<ReleaseProps>(node)) return node;
+	const { children, render } = node.props;
+	const guarded = guardRender(children, retained);
+	const changes: ReleaseProps = {};
+	if (guarded !== children) changes.children = guarded;
+	if (typeof render === "function" && isGesturePart(node)) {
+		changes.render = (...args) => <RenderedPart retained={retained} output={render(...args)} />;
+	}
+	return Object.keys(changes).length ? clonePart(node, changes) : node;
+}
+
+export function releaseView(held: ReactElement | undefined, root: ReactElement | null) {
+	const view = held ? releaseTree(held, root) : root;
+	return guardRender(view, !!held);
+}

@@ -1,0 +1,56 @@
+import type { RenderFixture } from "../fixtures";
+import { settle } from "../server";
+import type { Context } from "./context";
+import { down, pressToResize } from "./crop-commit";
+import { checkExport, snapshot } from "./crop-lifecycle";
+
+const decisions = [41, 43].flatMap((y) => [true, false].map((sync) => ({ y, sync })));
+
+function renderCheck(fixture: RenderFixture) {
+	const reading = fixture === "cropReadThenEdit";
+	const cases = [true, false].flatMap((preview) =>
+		(reading ? decisions : [{ y: 44, sync: true }]).map((decision) => ({ ...decision, preview })),
+	);
+	return async (context: Context) => {
+		const { page, verify } = context;
+		for (const { preview, sync, y } of cases) {
+			const top = await pressToResize(context, fixture);
+			const before = await snapshot(page);
+			verify("keyboard origin", before, before.events.join() === "step-key:41:499" && before.crop?.y === 41);
+			if (preview) {
+				await top.dispatchEvent("pointermove", { ...down, clientY: 79 });
+				await settle(page);
+				const shown = await snapshot(page);
+				verify("rendered move", shown, shown.crop?.y === 39);
+			}
+			const accepted = await top.evaluate(
+				(node, { input, preview, reading, sync }) => {
+					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
+					node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+					const atRelease = window.cropper.getCrop()?.y;
+					if (reading) window.editAfterRelease(sync);
+					return atRelease;
+				},
+				{ input: { ...down, clientX: y === 41 ? 501 : 500, clientY: 79, bubbles: true }, preview, sync, reading },
+			);
+			await settle(page);
+			const after = await snapshot(page);
+			const expected = reading ? [`read:${y}`, ...(y === 41 ? [] : ["drag:43:497"])] : ["row:44", "drag:44:496"];
+			verify(
+				reading ? "read without edit" : "current render inputs",
+				{ preview, sync, y, accepted, after },
+				accepted === y &&
+					after.events.join() === [...before.events, ...expected].join() &&
+					after.crop?.y === 44 &&
+					after.crop.height === 496,
+			);
+			const output = await checkExport(context, 100, 496);
+			verify("current image row", output, output.topLeft.join() === "0,255,0,255");
+		}
+	};
+}
+export const renderChecks = {
+	cropRenderRow: { run: renderCheck("cropRenderRow") },
+	cropRenderChild: { run: renderCheck("cropRenderChild") },
+	cropReadThenEdit: { run: renderCheck("cropReadThenEdit") },
+};
