@@ -14,7 +14,7 @@ function withValue<T extends object, K extends keyof T>(target: T, key: K, value
 	});
 }
 
-export function cropFrame(element: HTMLElement) {
+export function cropFrame(element: HTMLElement, interrupted: () => boolean) {
 	const doc = element.ownerDocument;
 	const view = doc.defaultView;
 	if (!view) return;
@@ -24,7 +24,9 @@ export function cropFrame(element: HTMLElement) {
 		pending = callback;
 		id = view.requestAnimationFrame((time) => {
 			pending = undefined;
-			callback(time);
+			// The owner can close from any ancestor in the same animation frame.
+			if (interrupted()) flushSync(() => callback(time));
+			else callback(time);
 		});
 		return id;
 	};

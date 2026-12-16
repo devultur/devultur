@@ -140,11 +140,6 @@ async function pendingSave(context: Context) {
 		await settle(page);
 		const released = await snapshot(page);
 		const expected = moved ? [...before.events, "drag:55:485"] : before.events;
-		verify(
-			"released before save",
-			released,
-			released.crop?.y === (moved ? 55 : 41) && released.events.join() === expected.join(),
-		);
 		await checkExport(context, 100, moved ? 485 : 499);
 		await page.getByRole("button", { name: "Later crop" }).click();
 		await page.getByRole("button", { name: "Finish save" }).click();
@@ -153,8 +148,11 @@ async function pendingSave(context: Context) {
 		const after = await snapshot(page);
 		verify(
 			"no late commit",
-			after,
-			after.crop?.y === 20 && after.events.join() === [...expected, "export", "saved"].join(),
+			{ released, after },
+			released.crop?.y === (moved ? 55 : 41) &&
+				released.events.join() === expected.join() &&
+				after.crop?.y === 20 &&
+				after.events.join() === [...expected, "export", "saved"].join(),
 		);
 	}
 }

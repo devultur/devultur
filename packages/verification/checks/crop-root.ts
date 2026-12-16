@@ -3,25 +3,30 @@ import type { Context } from "./context";
 import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
 
-async function ownerAtClose(context: Context) {
+async function ownerAtClose(
+	context: Context,
+	fixture: "cropHandoffOwner" | "cropAncestorOwner" | "cropRenderOwner" | "cropLateOwner" = "cropHandoffOwner",
+	separateFrame = false,
+) {
 	const { page, verify } = context;
 	for (const clientY of [79, 78]) {
-		const top = await pressToResize(context, "cropHandoffOwner");
+		const top = await pressToResize(context, fixture);
 		const before = await snapshot(page);
 		verify("keyboard before close", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41:499");
 		await top.evaluate(
-			(node, input) => {
+			async (node, { input, separateFrame }) => {
 				node.dispatchEvent(new PointerEvent("pointermove", input));
+				if (separateFrame) await new Promise(requestAnimationFrame);
 				node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
 			},
-			{ ...down, clientY, bubbles: true },
+			{ input: { ...down, clientY, bubbles: true }, separateFrame },
 		);
 		const y = await page.getByText("Unmounted").getAttribute("data-crop-y");
 		await settle(page);
 		const events = await page.evaluate(() => window.cropEvents);
 		const expected = clientY === 79 ? before.events : [...before.events, "drag:44:496"];
 		verify(
-			"accepted on close",
+			separateFrame ? "owner after frame" : "accepted on close",
 			{ clientY, y, events },
 			y === (clientY === 79 ? "41" : "44") && events.join() === expected.join(),
 		);
@@ -44,4 +49,45 @@ async function delayedRoot(context: Context) {
 	await checkExport(context, 100, 485);
 }
 
-export const rootChecks = { cropHandoffOwner: { run: ownerAtClose }, cropDelayedRoot: { run: delayedRoot } };
+async function secondPress(context: Context) {
+	const { page, verify } = context;
+	for (const fixture of ["cropPressCapture", "cropPressHandler"] as const) {
+		for (const moved of [true, false]) {
+			const top = await pressToResize(context, fixture);
+			const first = await snapshot(page);
+			verify("first keyboard edit", first, first.crop?.y === 41 && first.events.at(-1) === "step-key:41:499");
+			if (moved) await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+			await settle(page);
+			await top.evaluate(
+				(node, { pointer, moved }) => {
+					const input = { ...pointer, bubbles: true };
+					node.dispatchEvent(new PointerEvent("pointerup", { ...input, clientY: moved ? 95 : 82, buttons: 0 }));
+					node.dispatchEvent(new PointerEvent("pointerdown", input));
+					node.dispatchEvent(new PointerEvent("pointercancel", { ...input, buttons: 0 }));
+				},
+				{ pointer: down, moved },
+			);
+			await settle(page);
+			const result = await snapshot(page);
+			const expected = moved ? [...first.events, "drag:55:485", "second"] : [...first.events, "second"];
+			verify(
+				"separate press edits",
+				{ fixture, moved, result },
+				result.crop?.y === 44 && result.events.join() === expected.join(),
+			);
+		}
+	}
+}
+
+async function closeFromOwner(context: Context) {
+	for (const fixture of ["cropAncestorOwner", "cropRenderOwner", "cropLateOwner"] as const)
+		await ownerAtClose(context, fixture);
+}
+
+export const rootChecks = {
+	cropSecondPress: { run: secondPress },
+	cropCloseFromOwner: { run: closeFromOwner },
+	cropCloseAfterFrame: { run: (context: Context) => ownerAtClose(context, "cropHandoffOwner", true) },
+	cropHandoffOwner: { run: ownerAtClose },
+	cropDelayedRoot: { run: delayedRoot },
+};
