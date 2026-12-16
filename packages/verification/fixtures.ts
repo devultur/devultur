@@ -22,6 +22,16 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropRemovePlain: "Remove the top edge inside a component returning its children in a div.",
+	cropRemoveFrame: "Remove the top edge inside a nested frame component during capture.",
+	cropSlotLayout: "Retire a handler in the layout wrapping the handle.",
+	cropInsideLayout: "Replace the release callback supplied by a layout function.",
+	cropSlotCustomViewport: "Retire the callback in a forwarded viewport render.",
+	cropInsideCustomViewport: "Replace the callback in a forwarded viewport render.",
+	cropInsideDropSection: "Drop a section render and receive pointerup on the root.",
+	cropInsideDropKey: "Drop a keyed JSX render and receive pointerup on the root.",
+	cropInsideFixedJsx: "Switch a fixed top edge from JSX to a render function in capture.",
+	cropLayoutFocus: "Render a component as the frame around a focused crop control.",
 	cropInsideFixedPosition:
 		"Deliver the top edge release through a component that sets its own position inside the viewport render function.",
 	cropInsideFixedElement: "Replace the release handler on a fixed top edge in a viewport render element.",

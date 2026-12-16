@@ -49,7 +49,43 @@ function renderCheck(fixture: RenderFixture) {
 		}
 	};
 }
+function stableFocus(
+	fixture: "cropLayoutFocus" | "cropOmittedFocus" | "cropFocusHandle" | "cropFocusViewport" | "cropForwardFocus",
+) {
+	return async (context: Context) => {
+		const { page, open, verify } = context;
+		await open(fixture, 1100);
+		const handle = page.getByRole("slider", { name: "Top edge" });
+		await handle.focus();
+		const original = await handle.elementHandle();
+		if (!original) throw Error("Missing top edge");
+		for (const y of [59, 58]) {
+			await page.keyboard.press("ArrowUp");
+			await settle(page);
+			const measurement = await original.evaluate((node) => ({
+				connected: node.isConnected,
+				focused: document.activeElement === node,
+				row: window.cropper.getCrop()?.y,
+				events: window.cropEvents,
+			}));
+			verify(
+				"same focused control",
+				{ y, measurement },
+				measurement.connected && measurement.focused && measurement.row === y,
+			);
+		}
+		const result = await snapshot(page);
+		verify("two keyboard steps", result, result.events.join() === "step-key:59:481,step-key:58:482");
+		await checkExport(context, 100, 482);
+	};
+}
+
 export const renderChecks = {
+	cropLayoutFocus: { run: stableFocus("cropLayoutFocus") },
+	cropOmittedFocus: { run: stableFocus("cropOmittedFocus") },
+	cropForwardFocus: { run: stableFocus("cropForwardFocus") },
+	cropFocusHandle: { run: stableFocus("cropFocusHandle") },
+	cropFocusViewport: { run: stableFocus("cropFocusViewport") },
 	cropRenderRow: { run: renderCheck("cropRenderRow") },
 	cropRenderChild: { run: renderCheck("cropRenderChild") },
 	cropReadThenEdit: { run: renderCheck("cropReadThenEdit") },

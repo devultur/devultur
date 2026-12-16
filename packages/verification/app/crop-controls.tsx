@@ -1,5 +1,6 @@
 import type { PointerEventHandler } from "react";
-import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
+import { ImageCropperHandle, ImageCropperImage, ImageCropperViewport } from "@ui-sdk/react/image-cropper";
+import type { OwnerFixture } from "../fixtures";
 export function TopHandle(props: Omit<React.ComponentProps<typeof ImageCropperHandle>, "position">) {
 	return <ImageCropperHandle {...props} position="n" />;
 }
@@ -21,4 +22,64 @@ export function DefaultHandle({
 	...props
 }: React.ComponentProps<typeof ImageCropperHandle> & { onBubble: PointerEventHandler<HTMLElement> }) {
 	return <ImageCropperHandle {...props} render={render} />;
+}
+
+function Frame({ children }: { children: React.ReactNode }) {
+	return <div>{children}</div>;
+}
+function Container({ children, render: Body }: { children: React.ReactNode; render: typeof Frame }) {
+	return <Body>{children}</Body>;
+}
+function Viewport(props: React.ComponentProps<typeof ImageCropperViewport>) {
+	return <ImageCropperViewport {...props} />;
+}
+
+type Action = PointerEventHandler<HTMLElement>;
+export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Action, bubble: Action) {
+	const handler = changed ? (fixture.startsWith("cropSlot") ? undefined : bubble) : stale;
+	const edge = <ImageCropperHandle position="n" />;
+	const photo = <ImageCropperImage alt="Test photo" />;
+	function example() {
+		switch (fixture) {
+			case "cropSlotLayout":
+			case "cropInsideLayout":
+				return <Layout render={(child) => <div onPointerUp={handler}>{child}</div>}>{edge}</Layout>;
+			case "cropInsideDropSection":
+				return (
+					<ForwardedHandle
+						position="n"
+						render={changed ? undefined : (props) => <section {...props} onPointerUp={stale} />}
+					/>
+				);
+			case "cropInsideDropKey":
+				return <ForwardedHandle position="n" render={changed ? undefined : <div key="custom" onPointerUp={stale} />} />;
+			case "cropInsideFixedJsx":
+				return (
+					<TopHandle
+						render={changed ? (props) => <div {...props} onPointerUp={bubble} /> : <div onPointerUp={stale} />}
+					/>
+				);
+			case "cropRemovePlain":
+				return <Frame>{!changed && edge}</Frame>;
+			case "cropRemoveFrame":
+				return <Container render={Frame}>{!changed && edge}</Container>;
+			case "cropLayoutFocus":
+				return <Container render={Frame}>{edge}</Container>;
+		}
+	}
+	if (fixture === "cropSlotCustomViewport" || fixture === "cropInsideCustomViewport")
+		return (
+			<Viewport render={(props) => <div {...props} onPointerUp={handler} />}>
+				{photo}
+				{edge}
+			</Viewport>
+		);
+	const handle = example();
+	if (handle)
+		return (
+			<ImageCropperViewport>
+				{photo}
+				{handle}
+			</ImageCropperViewport>
+		);
 }

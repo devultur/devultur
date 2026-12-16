@@ -159,6 +159,13 @@ function whose handler advances to row 45. Neither should run the retired callba
 `cropInsideFixedPosition`, `cropInsideFixedElement` and `cropSlotFixed` repeat the release with the
 position set inside the wrapper. Verify the active callback and the first PNG row when the host tag
 changes in a viewport function, a JSX render or the viewport children.
+`cropSlotLayout`, `cropSlotCustomViewport` and their `cropInside` variants retire or replace the
+release callback. A retired handler leaves row 44 intact. Its replacement advances to row 45.
+`cropInsideFixedJsx` changes the render mode on a top edge. `cropInsideDropSection` and
+`cropInsideDropKey` drop the custom host. The root must still receive the release unless capture
+stopped it. `cropLayoutFocus` mounts a stable frame component and checks both keyboard steps.
+`cropRemovePlain` and `cropRemoveFrame` remove the control in capture. Check that the release reaches
+the root before the edge disappears, unless capture stops propagation.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read
