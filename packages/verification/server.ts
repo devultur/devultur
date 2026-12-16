@@ -149,6 +149,7 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 		fixture === "cropViewportUnmountedHandle" ||
 		fixture === "cropCaptureCloseWithBubble" ||
 		fixture === "cropStoppedRelease" ||
+		fixture === "cropOpenRelease" ||
 		fixture === "cropStoppedOpen" ||
 		fixture === "cropCaptureRelease" ||
 		fixture === "cropUnmountedHandle" ||

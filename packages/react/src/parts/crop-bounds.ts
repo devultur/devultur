@@ -165,7 +165,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		onCropChange(crop, details) {
-			finishPreviousRelease();
+			releases.finishPreviousRelease();
 			const state = handle.instance.get();
 			const { natural, crop: previous, dragging } = state;
 			const resizing = isHandleResize(details, dragging);
@@ -229,9 +229,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			lastMoves.current.clear();
 			gesture.afterKey.current = {
 				controlled: options.crop !== undefined,
-				finish(event, commit) {
+				finish(event, commit, selection) {
 					const current = handle.instance.get();
-					const released = current.crop;
+					const released = selection === undefined ? current.crop : selection;
 					if (options.crop && committed.current !== crop) return;
 					// Remounting the same photo creates a new size object.
 					if (current.src !== src || !natural || !current.natural || !sameDimensions(natural, current.natural)) return;
@@ -287,13 +287,10 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
-	const hasCrop = useSyncExternalStore(
-		instance.subscribe,
-		() => instance.get().crop !== null,
-		() => false,
-	);
+	const releases = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
+	const readSelection = () => instance.get().crop !== null;
+	const hasCrop = useSyncExternalStore(instance.subscribe, readSelection, () => false);
 	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource);
 	const getImageSize = useCallback((): Size | null => instance.get().natural, [instance]);
-	return { handle, getImageSize, hasSelection };
+	return { handle, getImageSize, hasSelection, finishOwnerRelease: releases.finishOwnerRelease };
 }

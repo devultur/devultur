@@ -133,11 +133,14 @@ function releaseTarget(
 	};
 }
 
-function stoppedOpen(action: "press" | "blur" | "Escape" | "idle" | "hover" | "key" | "click" | "controller") {
+function openRelease(
+	action: "press" | "blur" | "Escape" | "idle" | "hover" | "key" | "click" | "controller",
+	stop = true,
+) {
 	return async (context: Context) => {
 		const { page, verify } = context;
 		const contact = action === "hover" ? { ...down, pointerType: "pen" } : down;
-		const top = await pressToResize(context, "cropStoppedOpen", contact);
+		const top = await pressToResize(context, stop ? "cropStoppedOpen" : "cropOpenRelease", contact);
 		const before = await snapshot(page);
 		verify("keyboard before stop", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41");
 		const clicks = await top.evaluate(
@@ -151,14 +154,10 @@ function stoppedOpen(action: "press" | "blur" | "Escape" | "idle" | "hover" | "k
 					document.dispatchEvent(new PointerEvent("pointercancel", input));
 				}
 				if (action === "blur") window.dispatchEvent(new FocusEvent("blur"));
-				if (action === "Escape" || action === "key")
-					node.dispatchEvent(
-						new KeyboardEvent("keydown", {
-							key: action === "key" ? "ArrowUp" : "Escape",
-							bubbles: true,
-							cancelable: true,
-						}),
-					);
+				if (action === "Escape" || action === "key") {
+					const key = action === "key" ? "ArrowUp" : "Escape";
+					node.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+				}
 				if (action === "hover")
 					node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY: 93, buttons: 0 }));
 				if (action === "controller") window.cropper.setCrop({ x: 100, y: 20, width: 800, height: 480, rotation: 0 });
@@ -177,7 +176,7 @@ function stoppedOpen(action: "press" | "blur" | "Escape" | "idle" | "hover" | "k
 		if (action === "key") expected.push("step-key:38");
 		if (action === "controller") expected.push("imperative:20");
 		verify(
-			`stopped before ${action}`,
+			`${stop ? "stopped" : "released"} before ${action}`,
 			{ after, clicks },
 			after.crop?.y === (action === "key" ? 38 : action === "controller" ? 20 : 39) &&
 				after.events.join() === expected.join() &&
@@ -242,18 +241,46 @@ async function photoOnRelease(context: Context) {
 	verify("photo at release", after, after.events.join() === "step-key:41,up");
 }
 
+async function releaseBeforeEdit(context: Context, stop = true) {
+	const { page, verify } = context;
+	for (const preview of [true, false]) {
+		const edge = await pressToResize(context, stop ? "cropStoppedOpen" : "cropOpenRelease");
+		if (preview) {
+			await edge.dispatchEvent("pointermove", { ...down, clientY: 79 });
+			await settle(page);
+		}
+		await edge.evaluate(
+			(node, { preview, input }) => {
+				if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
+				node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+				node.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+			},
+			{ preview, input: { ...down, clientY: 79, bubbles: true } },
+		);
+		await settle(page);
+		const after = await snapshot(page);
+		const events = after.events.join();
+		const ordered = events === "step-key:41,up,drag:39,parent" || (!stop && events === "step-key:41,up,parent,drag:39");
+		verify("drag before parent edit", { preview, after }, ordered && after.crop?.y === 44);
+	}
+}
+
 export const rootChecks = {
+	cropStoppedOwner: { run: releaseBeforeEdit },
+	cropOpenOwner: { run: (context: Context) => releaseBeforeEdit(context, false) },
+	cropOpenKey: { run: openRelease("key", false) },
+	cropOpenController: { run: openRelease("controller", false) },
 	cropPhotoOnRelease: { run: photoOnRelease },
 	cropRemountedPhoto: { run: remountedPhoto("cropReplacedRoot") },
 	cropReplacedPhoto: { run: remountedPhoto("cropReplacedPhoto") },
-	cropStoppedOpen: { run: stoppedOpen("idle") },
-	cropStoppedPress: { run: stoppedOpen("press") },
-	cropStoppedBlur: { run: stoppedOpen("blur") },
-	cropStoppedEscape: { run: stoppedOpen("Escape") },
-	cropStoppedHover: { run: stoppedOpen("hover") },
-	cropStoppedKey: { run: stoppedOpen("key") },
-	cropStoppedClick: { run: stoppedOpen("click") },
-	cropStoppedController: { run: stoppedOpen("controller") },
+	cropStoppedOpen: { run: openRelease("idle") },
+	cropStoppedPress: { run: openRelease("press") },
+	cropStoppedBlur: { run: openRelease("blur") },
+	cropStoppedEscape: { run: openRelease("Escape") },
+	cropStoppedHover: { run: openRelease("hover") },
+	cropStoppedKey: { run: openRelease("key") },
+	cropStoppedClick: { run: openRelease("click") },
+	cropStoppedController: { run: openRelease("controller") },
 	cropAncestorUnmountedHandle: { run: releaseTarget("cropAncestorUnmountedHandle") },
 	cropRenderUnmountedHandle: { run: releaseTarget("cropRenderUnmountedHandle") },
 	cropViewportUnmountedHandle: { run: releaseTarget("cropViewportUnmountedHandle") },

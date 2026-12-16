@@ -186,23 +186,23 @@ it.each(
 	expect(screen.getByTestId("parent").textContent).toBe(String(decision === "edit parent on close" ? 44 : expected));
 });
 
-it.each([
-	"press",
-	"blur",
-	"Escape",
-	"none",
-	"controller",
-	"hover",
-	"key",
-	"click",
-])("finishes a stopped release before the next event (%s)", async (mode) => {
+const followingInputs = ["press", "blur", "Escape", "none", "controller", "hover", "key", "click", "parent", "during"];
+const releases = [
+	...followingInputs.map((mode) => ({ mode, stop: true })),
+	...["during", "parent"].map((mode) => ({ mode, stop: false })),
+];
+it.each(
+	releases.flatMap((settings) => [true, false].map((preview) => ({ ...settings, preview }))),
+)("separates release and $mode (preview=$preview, stopped=$stop)", async ({ mode, preview, stop }) => {
 	const commits: string[] = [];
 	const released = vi.fn();
 	const clicked = vi.fn();
+	let updateParent!: () => void;
 	const controller = createImageCropperController();
 	const contact = mode === "hover" ? { ...pointer, pointerType: "pen" } : pointer;
 	function Editor() {
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		updateParent = () => setCrop({ x: 100, y: 44, width: 800, height: 496 });
 		return (
 			<>
 				<output data-testid="parent">{crop?.y}</output>
@@ -213,7 +213,8 @@ it.each([
 					controller={controller}
 					onPointerUp={(event) => {
 						released();
-						event.stopPropagation();
+						if (stop) event.stopPropagation();
+						if (mode === "during") updateParent();
 					}}
 					onCropCommit={(value, details) => commits.push(`${details.reason}:${value.y}`)}
 				/>
@@ -224,9 +225,14 @@ it.each([
 	const edge = await startResize(commits, contact);
 	edge.parentElement!.addEventListener("click", clicked);
 	expect(screen.getByTestId("parent").textContent).toBe("41");
+	fireEvent.pointerMove(edge, { ...contact, clientY: 79 });
+	if (preview)
+		await act(async () => {
+			await new Promise(requestAnimationFrame);
+		});
 	act(() => {
-		fireEvent.pointerMove(edge, { ...contact, clientY: 79 });
 		fireEvent.pointerUp(edge, { ...contact, clientY: 79, buttons: 0 });
+		if (mode === "parent") updateParent();
 		if (mode === "controller") controller.setCrop({ x: 100, y: 20, width: 800, height: 480, rotation: 0 });
 		if (mode === "hover") fireEvent.pointerMove(edge, { ...contact, clientY: 93, buttons: 0 });
 		if (mode === "key") fireEvent.keyDown(edge, { key: "ArrowUp" });
@@ -248,11 +254,12 @@ it.each([
 		fireEvent.click(edge, { detail: 1 });
 		expect(clicked).toHaveBeenCalledOnce();
 	}
-	const expected = ["step-key:41", "drag:39"];
+	const expected = ["step-key:41", mode === "during" ? "drag:44" : "drag:39"];
 	if (mode === "key") expected.push("step-key:38");
 	if (mode === "controller") expected.push("imperative:20");
 	expect(commits).toEqual(expected);
-	expect(screen.getByTestId("parent").textContent).toBe(mode === "key" ? "38" : mode === "controller" ? "20" : "39");
+	const y = { key: 38, controller: 20, parent: 44, during: 44 }[mode] ?? 39;
+	expect(screen.getByTestId("parent").textContent).toBe(String(y));
 });
 
 it.each(["same", "source", "dimensions"])("checks photo identity after a root remount (%s)", async (change) => {

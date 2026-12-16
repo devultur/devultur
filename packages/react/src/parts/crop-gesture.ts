@@ -12,11 +12,12 @@ type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
 type InterruptedDrag = {
 	controlled: boolean;
-	finish: (event: PointerEvent, commit: Commit) => void;
+	finish: (event: PointerEvent, commit: Commit, selection?: Required<ImageCrop> | null) => void;
 };
 type Release = {
 	event: PointerEvent;
 	gesture: InterruptedDrag;
+	selection?: Required<ImageCrop> | null;
 	resume?: () => void;
 	moves: Map<string, PointerEvent>;
 };
@@ -153,7 +154,7 @@ export function useDragTracking(
 ) {
 	const latest = useRef(onCommit);
 	const isControlled = useRef(controlled);
-	const [pending, setPending] = useState<Release>();
+	const [pending, setPending] = useState<PointerEvent>();
 	const waiting = useRef<Release | null>(null);
 	// A release may close the editor or be followed immediately by another
 	// press. Consume it exactly once, before either can replace the gesture.
@@ -163,21 +164,23 @@ export function useDragTracking(
 		waiting.current = null;
 		setPending(undefined);
 		release.resume?.();
-		release.gesture.finish(release.event, latest.current);
+		release.gesture.finish(release.event, latest.current, release.selection);
 		release.moves.clear();
 	}, []);
 	useLayoutEffect(() => {
 		latest.current = onCommit;
 		isControlled.current = controlled;
-		if (!pending || waiting.current !== pending) return;
+		const release = waiting.current;
+		if (!release || release.event !== pending) return;
 		// A native release can flush React between listeners. Keep the target
 		// mounted until the owner has had its chance to handle that event.
-		if (pending.event.eventPhase) {
+		if (pending.eventPhase) {
+			release.selection = instance.get().crop;
 			const deferred = setTimeout(flush, 0);
 			return () => clearTimeout(deferred);
 		}
 		flush();
-	}, [controlled, flush, onCommit, pending]);
+	}, [controlled, flush, instance, onCommit, pending]);
 	const watch = useRef<((doc: Document) => void) | null>(null);
 	const feature = useMemo(
 		() => pressFeature(instance, pointer, watch, afterKey, isControlled),
@@ -188,11 +191,14 @@ export function useDragTracking(
 		let mounted = true;
 		function finishRelease(release: Release) {
 			if (release.gesture.controlled) {
+				// Only props received during pointerup belong to the release. A later
+				// parent edit can render in the same batch as the pending notification.
+				release.selection = instance.get().crop;
 				waiting.current = release;
-				if (mounted) setPending(release);
+				if (mounted) setPending(release.event);
 				return;
 			}
-			release.gesture.finish(release.event, latest.current);
+			release.gesture.finish(release.event, latest.current, release.selection);
 			release.moves.clear();
 		}
 		let active = false;
@@ -208,7 +214,7 @@ export function useDragTracking(
 		function finishBeforePress() {
 			const release = waiting.current;
 			if (!release) return;
-			flushSync(() => setPending(release));
+			flushSync(() => setPending(release.event));
 			flush();
 		}
 		function handleMove(event: PointerEvent) {
@@ -263,10 +269,18 @@ export function useDragTracking(
 			// Keep the plain crop snapshots alive for that final callback.
 		};
 	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, flush]);
-	// A key or controller can propose another edit in the same React batch.
-	// Let the owner adjust the release until pointerup has finished dispatching.
-	return () => {
-		const release = waiting.current;
-		if (release && !release.event.eventPhase) flush();
+	return {
+		finishPreviousRelease() {
+			const release = waiting.current;
+			if (release && !release.event.eventPhase) flush();
+		},
+		finishOwnerRelease(event: PointerEvent) {
+			const release = waiting.current;
+			if (!release || release.event !== event) return;
+			// Apply the release handler's own changes before an unrelated edit
+			// can join the same batch and replace the crop that should be saved.
+			flushSync(() => setPending(release.event));
+			if (event.cancelBubble) flush();
+		},
 	};
 }

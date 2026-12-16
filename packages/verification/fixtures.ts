@@ -37,6 +37,7 @@ export const fixtures = {
 	cropViewportUnmountedHandle: "Close from the viewport while the final frame removes the handle.",
 	cropCaptureCloseWithBubble: "Close during capture while a bubble handler is also present.",
 	cropStoppedRelease: "Stop propagation in the editor release handler and close it.",
+	cropOpenRelease: "Keep the editor open after a bubbling release.",
 	cropStoppedOpen: "Stop propagation in the editor release handler while keeping the editor open.",
 	cropCaptureRelease: "Stop propagation and close the editor during release capture.",
 	cropUnmountedHandle: "The final controlled crop removes the pressed handle.",
