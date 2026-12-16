@@ -219,6 +219,9 @@ selection or viewport as its child listener changes. Keep one handle connected t
 dispatch. Check that the replacement mounts once with a live section ref, including when
 a fragment or context provider wraps it. React may render a replacement to determine its
 handlers before release. The Suspense boundary must defer mount effects until the event ends.
+The root cases change the tag, key or rendering component while adding, replacing or removing
+the handle callback. A removed callback leaves the green pixel at row 44. An added or updated
+callback commits row 45 once and exports the yellow pixel. A stale callback would move to row 46.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

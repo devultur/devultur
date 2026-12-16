@@ -59,6 +59,28 @@ function ConsumerMeasurement() {
 	return <div data-measurements={measurements}>{stable}</div>;
 }
 
+function Section(props: ComponentProps<"section">) {
+	return <section {...props} />;
+}
+
+export function rootElement(fixture: OwnerFixture, changed: boolean) {
+	switch (fixture) {
+		case "cropThemeResolvedHostRootTagRemove":
+			return changed ? <section /> : <div />;
+		case "cropThemeResolvedHostRootKeyReplace":
+			return <div key={String(changed)} />;
+		case "cropThemeResolvedHostRootComponentKeyAdd":
+			return <Previous key={String(changed)} />;
+		case "cropThemeResolvedHostRootToComponentReplace":
+			return changed ? <Section /> : <div />;
+		case "cropThemeResolvedHostRootToNativeRemove":
+			return changed ? <div /> : <Section />;
+		case "cropThemeResolvedHostRootComponentReplace":
+			return changed ? <Section /> : <Previous />;
+		default:
+			return fixture === "cropCaptureSwap" && changed ? <section /> : <div />;
+	}
+}
 type Action = PointerEventHandler<HTMLElement>;
 export function HostChange({
 	fixture,
@@ -71,6 +93,11 @@ export function HostChange({
 	bubble: Action;
 	stale: Action;
 }) {
+	if (fixture.startsWith("cropThemeResolvedHostRoot")) {
+		const initial = fixture.endsWith("Add") ? undefined : stale;
+		const current = fixture.endsWith("Remove") ? undefined : bubble;
+		return <Handle position="n" onPointerUp={changed ? current : initial} />;
+	}
 	if (fixture === "cropThemeResolvedHostMeasure")
 		return (
 			<>

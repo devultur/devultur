@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { render, screen } from "@testing-library/react";
 import { imageCropper } from "@ui-sdk/core/image-cropper";
@@ -32,6 +32,7 @@ export async function checkRelease(
 	control: (changed: boolean, bubble: () => void, stale: () => void) => ReactNode,
 	owner: "parent" | "handle" = "handle",
 	persist = false,
+	root?: (changed: boolean) => ReactElement,
 ) {
 	const preview = phase === "preview";
 	const pending = phase === "pending";
@@ -48,6 +49,7 @@ export async function checkRelease(
 		return (
 			<ImageCropper
 				src="/photo.png"
+				render={root?.(changed)}
 				controller={controller}
 				crop={crop}
 				onCropChange={setCrop}
