@@ -17,6 +17,7 @@ import {
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
+import { themePanel } from "./crop-theme";
 import { photo } from "./cropper";
 
 const MemoHandle = memo(DevulturHandle);
@@ -97,6 +98,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const keyed = fixture === "cropKeyedHandler";
 	const capture =
 		fixture.startsWith("cropSlot") ||
+		fixture.startsWith("cropTheme") ||
 		fixture.startsWith("cropShared") ||
 		fixture === "cropDropRender" ||
 		fixture === "cropChangeRender" ||
@@ -240,6 +242,8 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 			: undefined;
 	const rootHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: stopAtRoot,
+		cropThemeParentAdd: handleBubble,
+		cropThemeParentDrop: handleBubble,
 		cropLayoutBubble: handleBubble,
 		cropInsideDropSection: handleBubble,
 		cropInsideDropKey: handleBubble,
@@ -276,7 +280,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 					files.push(file);
 				}}
 			>
-				{layoutExample(fixture, swapped, stale, handleBubble) ?? (
+				{themePanel(fixture, crop.y, stale, handleBubble) ?? layoutExample(fixture, swapped, stale, handleBubble) ?? (
 					<ImageCropperViewport
 						render={viewportRenders[fixture]}
 						onPointerUpCapture={nativeCapture ? handleEdit : undefined}

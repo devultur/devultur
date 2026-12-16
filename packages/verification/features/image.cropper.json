@@ -145,7 +145,19 @@
 		"cropInsideThemedSwap",
 		"cropSharedHandles",
 		"cropSharedTags",
-		"cropInsideOwnTheme"
+		"cropInsideOwnTheme",
+		"cropThemeDefault",
+		"cropThemeBare",
+		"cropThemeTag",
+		"cropThemeKey",
+		"cropThemeAdd",
+		"cropThemeFunction",
+		"cropThemeMixed",
+		"cropThemeElement",
+		"cropThemeDrop",
+		"cropThemeTyped",
+		"cropThemeParentAdd",
+		"cropThemeParentDrop"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -217,7 +229,8 @@
 		"Clone the confirm and handle controls with extra props. Remove a renderer and allow the wrapper to supply its own section and callback. Apply a nested SDK theme.",
 		"Enter a handle after the final move so only the wrapper changes its host. Clone a fixed top edge with an accessible label and callback. Repeat with and without a pending frame.",
 		"Add and remove explicit section renderers on a viewport and handle with section defaults. Repeat the local host replacement with components forwarding refs and with a nested SDK theme.",
-		"Share one renderer between top and bottom handles with identical or different tags. Remove an override on a handle that installs its own theme."
+		"Share one renderer between top and bottom handles with identical or different tags. Remove an override on a handle that installs its own theme.",
+		"Switch the inner theme's JSX, key and render function while flushing the last move. Restore a default section and customize a handle chosen by its component type."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -289,7 +302,8 @@
 		"The disabled button exports zero files. The enabled button exports once. The handle keeps the supplied class and receives the cloned callback. A restored section handler advances the selection to the yellow pixel at row 45 unless stopped.",
 		"The new section stays connected during release. The clone keeps its label and the panel keeps its class. Both cases run capture and bubble once, commit row 45 and export the yellow first pixel.",
 		"A viewport keeps its own committed host without replacing the handle. The current control receives capture and bubble while connected. Only an unstopped release advances to the yellow pixel at row 45.",
-		"The refs report Top edge and Bottom edge during the same callback. Both original nodes remain connected. The themed handle keeps its attribute. The commit and PNG begin on row 45."
+		"The refs report Top edge and Bottom edge during the same callback. Both original nodes remain connected. The themed handle keeps its attribute. The commit and PNG begin on row 45.",
+		"The handle stays connected in both pointerup phases. The type-selected handle retains its custom label. The active handler runs once and the controller, commit and first PNG pixel identify row 45."
 	],
 	"checks": [
 		"cropBox",
@@ -461,7 +475,19 @@
 		"cropInsideThemedSwap",
 		"cropSharedHandles",
 		"cropSharedTags",
-		"cropInsideOwnTheme"
+		"cropInsideOwnTheme",
+		"cropThemeDefault",
+		"cropThemeBare",
+		"cropThemeTag",
+		"cropThemeKey",
+		"cropThemeAdd",
+		"cropThemeFunction",
+		"cropThemeMixed",
+		"cropThemeElement",
+		"cropThemeDrop",
+		"cropThemeTyped",
+		"cropThemeParentAdd",
+		"cropThemeParentDrop"
 	],
 	"mutations": [
 		{
@@ -1863,7 +1889,7 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropLayoutBubble",
 			"assertion": "release phases",
-			"find": "return cloneElement(part, { render: apply });",
+			"find": "\t\t\treturn cloneElement(part, { render: apply });",
 			"replace": "return part;",
 			"round": 31
 		},
@@ -1935,7 +1961,7 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlotLayout",
 			"assertion": "release phases",
-			"find": "return cloneElement(part, { render: apply });",
+			"find": "\t\t\treturn cloneElement(part, { render: apply });",
 			"replace": "return held.part;",
 			"round": 32
 		},
@@ -1944,7 +1970,7 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideLayout",
 			"assertion": "release phases",
-			"find": "return cloneElement(part, { render: apply });",
+			"find": "\t\t\treturn cloneElement(part, { render: apply });",
 			"replace": "return held.part;",
 			"round": 32
 		},
@@ -2079,8 +2105,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlottedConfirm",
 			"assertion": "locked confirm",
-			"find": "const incoming = cloneElement(cropPart, props);",
-			"replace": "const incoming = cropPart;",
+			"find": "if (exposed && isCustom(node)) return node;",
+			"replace": "if (exposed && isCustom(node)) return <SlotOwner.Provider value={null}>{node}</SlotOwner.Provider>;",
 			"round": 33
 		},
 		{
@@ -2088,8 +2114,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideClonedHandle",
 			"assertion": "release phases",
-			"find": "const incoming = cloneElement(cropPart, props);",
-			"replace": "const incoming = cloneElement(cropPart, {...props, onPointerUp:cropPart.props.onPointerUp});",
+			"find": "const given = inherited?.(slot, props) ?? props;",
+			"replace": "const given = {...(inherited?.(slot, props) ?? props), \"onPointerUp\":undefined};",
 			"round": 33
 		},
 		{
@@ -2097,8 +2123,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideClonedHandle",
 			"assertion": "cloned handle class",
-			"find": "const incoming = cloneElement(cropPart, props);",
-			"replace": "const incoming = cloneElement(cropPart,{...props,className:cropPart.props.className});",
+			"find": "const given = inherited?.(slot, props) ?? props;",
+			"replace": "const given = {...(inherited?.(slot, props) ?? props), \"className\":undefined};",
 			"round": 33
 		},
 		{
@@ -2151,8 +2177,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideClonedLabel",
 			"assertion": "cloned label",
-			"find": "const incoming = cloneElement(cropPart, props);",
-			"replace": "const incoming = cloneElement(cropPart, {...props, 'aria-label': undefined});",
+			"find": "const given = inherited?.(slot, props) ?? props;",
+			"replace": "const given = {...(inherited?.(slot, props) ?? props), \"aria-label\":undefined};",
 			"round": 33
 		},
 		{
@@ -2232,9 +2258,126 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideOwnTheme",
 			"assertion": "shared release identity",
-			"find": "owner.mounted === 0 &&",
-			"replace": "false &&",
+			"find": "if (retained && owner.mounted === 0) {",
+			"replace": "if (false) {",
 			"round": 34
+		},
+		{
+			"id": "hide-public-crop-type",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeTyped",
+			"assertion": "public handle identity",
+			"round": 35,
+			"find": "if (exposed && isCustom(node)) return node;",
+			"replace": ""
+		},
+		{
+			"id": "suppress-wrapper-default",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeDefault",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const next = part.props.render;",
+			"replace": "const next=part.props.render;if(next==null && isValidElement(before))return cloneElement(part,{render:<section/>});"
+		},
+		{
+			"id": "skip-consumed-release",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeBare",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "if (next == null && !updated.props.onPointerUp) {",
+			"replace": "if (false) {"
+		},
+		{
+			"id": "skip-themed-tag",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeTag",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const pinned = unscopedRender(held, part);",
+			"replace": "if(render!=null)return part;const pinned=unscopedRender(held,part);"
+		},
+		{
+			"id": "skip-themed-key",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeKey",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const pinned = unscopedRender(held, part);",
+			"replace": "if(render!=null)return part;const pinned=unscopedRender(held,part);"
+		},
+		{
+			"id": "skip-themed-add",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeAdd",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const pinned = unscopedRender(held, part);",
+			"replace": "if(render!=null)return part;const pinned=unscopedRender(held,part);"
+		},
+		{
+			"id": "skip-themed-function",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeFunction",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const pinned = unscopedRender(held, part);",
+			"replace": "if(render!=null)return part;const pinned=unscopedRender(held,part);"
+		},
+		{
+			"id": "skip-themed-mixed",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeMixed",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const pinned = unscopedRender(held, part);",
+			"replace": "if(render!=null)return part;const pinned=unscopedRender(held,part);"
+		},
+		{
+			"id": "skip-themed-element",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeElement",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const pinned = unscopedRender(held, part);",
+			"replace": "if(render!=null)return part;const pinned=unscopedRender(held,part);"
+		},
+		{
+			"id": "drop-themed-function",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeDrop",
+			"assertion": "themed release",
+			"round": 35,
+			"find": "const template = held.output ?? before;",
+			"replace": "const template = before;"
+		},
+		{
+			"id": "restore-only-jsx-additions",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeDrop",
+			"assertion": "themed release",
+			"find": "before == null && next != null",
+			"replace": "before == null && isValidElement(next)",
+			"round": 35
+		},
+		{
+			"id": "require-handle-on-add",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeParentAdd",
+			"assertion": "themed release",
+			"find": "before == null && next != null",
+			"replace": "before == null && next != null && part.props.onPointerUp",
+			"round": 35
+		},
+		{
+			"id": "require-handle-on-drop",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeParentDrop",
+			"assertion": "themed release",
+			"find": "const template = held.output ?? before;",
+			"replace": "if(next==null&&!part.props.onPointerUp)return part;const template=held.output??before;",
+			"round": 35
 		}
 	],
 	"limits": [
