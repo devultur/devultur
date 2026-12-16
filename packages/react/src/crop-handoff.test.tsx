@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from "react";
+import { type ComponentPropsWithRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
@@ -27,6 +27,61 @@ async function move(clientY: number) {
 		await new Promise(requestAnimationFrame);
 	});
 }
+
+function DelayedRoot({ enabled, ...props }: ComponentPropsWithRef<"div"> & { enabled: boolean }) {
+	return enabled ? <div {...props} /> : null;
+}
+
+it.each(
+	["normal", "delayed"].flatMap((root) => [39, 41, 44, 55].map((y) => ({ root, y }))),
+)("honors the parent decision at y=$y while closing the $root editor", async ({ root, y }) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const events: string[] = [];
+	function Editor() {
+		const [visible, setVisible] = useState(true);
+		const [enabled, setEnabled] = useState(false);
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		return (
+			<>
+				<button type="button" onClick={() => setEnabled(true)}>
+					Mount now
+				</button>
+				<output data-testid="selection">{crop?.y}</output>
+				{visible && (
+					<ImageCropper
+						src="/photo.png"
+						crop={crop}
+						render={root === "delayed" ? <DelayedRoot enabled={enabled} /> : undefined}
+						onCropChange={(next) => setCrop(next.y === 39 ? { ...next, y, height: 540 - y } : next)}
+						onPointerUp={() => setVisible(false)}
+						onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+					/>
+				)}
+			</>
+		);
+	}
+	render(<Editor />);
+	if (root === "delayed") fireEvent.click(screen.getByText("Mount now"));
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	events.length = 0;
+	const edge = screen.getByRole("slider", { name: "Top edge" });
+	fireEvent.pointerDown(edge, pointer);
+	await move(82);
+	fireEvent.keyDown(edge, { key: "ArrowUp" });
+	if (y === 55) await move(95);
+	act(() => {
+		if (y !== 55) fireEvent.pointerMove(document, { ...pointer, clientY: 79 });
+		fireEvent.pointerUp(edge, { ...pointer, clientY: y === 55 ? 95 : 79, buttons: 0 });
+	});
+	await act(settle);
+	expect(screen.queryByRole("img")).toBeNull();
+	expect(screen.getByTestId("selection").textContent).toBe(String(y));
+	expect(events).toEqual(y === 41 ? ["step-key:41"] : ["step-key:41", `drag:${y}`]);
+});
 
 it.each(
 	["click", "Escape", "blur", "cancel"].flatMap((end) => [39, 41, 44].map((y) => ({ end, y }))),

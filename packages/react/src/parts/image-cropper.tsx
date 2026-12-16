@@ -151,23 +151,27 @@ function ImageCropper({
 		() => ({ outputFormat, maxWidth, quality, onCrop, onReject, onError }),
 		[outputFormat, maxWidth, quality, onCrop, onReject, onError],
 	);
-	const { handle, getImageSize, hasSelection } = useBoundedCropper({
-		src: shown?.url,
-		controller: cropper,
-		crop,
-		// A File's URL arrives after mount. Associate its initial selection with that URL.
-		defaultCrop: shown ? defaultCrop : undefined,
-		onCropChange,
-		onCropCommit,
-		mode,
-		aspectRatio,
-		maxZoom,
-		minWidth,
-		minHeight,
-		shape,
-		disabled,
-		debug,
-	});
+	const canCloseOnRelease = !!crop && !!(props.onPointerUp || props.onPointerUpCapture);
+	const { handle, getImageSize, hasSelection } = useBoundedCropper(
+		{
+			src: shown?.url,
+			controller: cropper,
+			crop,
+			// A File's URL arrives after mount. Associate its initial selection with that URL.
+			defaultCrop: shown ? defaultCrop : undefined,
+			onCropChange,
+			onCropCommit,
+			mode,
+			aspectRatio,
+			maxZoom,
+			minWidth,
+			minHeight,
+			shape,
+			disabled,
+			debug,
+		},
+		canCloseOnRelease,
+	);
 	const content = (state: ImageCropperState) => (
 		<CroppingScope
 			source={shown?.source ?? null}

@@ -143,6 +143,10 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
+	if (fixture === "cropDelayedRoot") {
+		await page.getByRole("button", { name: "Mount editor" }).waitFor();
+		return;
+	}
 	if (fixture === "cropUpload") {
 		await page.getByRole("button", { name: "Pick photo" }).waitFor();
 		return;

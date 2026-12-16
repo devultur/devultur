@@ -118,7 +118,7 @@ export function handleMinimum(instance: CropperInstance | null, vertical: boolea
 	return Math.max(1, Math.round(minimum));
 }
 
-export function useBoundedCropper(options: ImageCropperOptions) {
+export function useBoundedCropper(options: ImageCropperOptions, canCloseOnRelease: boolean) {
 	const { onCropChange } = options;
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
@@ -288,7 +288,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	useDragTracking(instance, gesture, handleCommit);
+	useDragTracking(instance, gesture, handleCommit, canCloseOnRelease);
 	const hasCrop = useSyncExternalStore(
 		instance.subscribe,
 		() => instance.get().crop !== null,
