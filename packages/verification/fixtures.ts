@@ -22,6 +22,21 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropThemeResolvedToComponent: "Replace a div with a forwarding component during release.",
+	cropThemeResolvedToNative: "Replace a forwarding component with a native section during release.",
+	cropThemeResolvedRemoved: "Retire a handler when replacing a forwarding component during release.",
+	cropThemeResolvedJsx: "Add a release callback in the new JSX, keeping the same tag.",
+	cropThemeResolvedFunction: "Add a callback inside a function that returns a section.",
+	cropThemeResolvedDefault: "Retire a function and recover the default section callback.",
+	cropThemeResolvedAdjust: "Restore the default rendered from an adjust prop.",
+	cropThemeResolvedTrack: "Track focus independently while removing an override and handling release on the parent.",
+	cropThemeResolvedRetire: "Retire a section listener and keep only the parent adjustment.",
+	cropThemeResolvedNested: "Select a direct SDK handle by type and remove its host under a nested theme.",
+	cropThemeResolvedViewport: "Drop the wrapper viewport override without disconnecting the handle.",
+	cropThemeResolvedSelection: "Drop the selection override without disconnecting a nested control.",
+	cropThemeResolvedMemo: "Update a memoized themed wrapper while preserving its release.",
+	cropThemeResolvedRef: "Update a themed wrapper forwarding the handle ref while preserving release.",
+	cropThemeResolvedLive: "Use the current listener provided by a theme updated in capture.",
 	cropProviderOmit: "Keep the caller's renderer when an external theme omits render.",
 	cropProviderClear: "Clear the supplied renderer by explicitly returning undefined.",
 	cropProviderReplace: "Apply the renderer from the external provider.",

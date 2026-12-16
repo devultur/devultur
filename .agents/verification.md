@@ -173,8 +173,7 @@ pixel without changing its size must fail the check for rows 45 and 58.
 `cropSlottedConfirm` checks that a disabled clone exports nothing before the enabled control exports
 one file. `cropInsideClonedHandle` checks the class and event supplied by the slot. `cropInsideDefaultSection`
 and `cropInsideDefaultFunction` remove an override in capture and restore the wrapper’s own callback.
-`cropInsideThemedHandle` checks the nearest SDK attributes provider. Recheck this integration on SDK
-updates, as beta.25 returns the primitive context provider from its experimental PartAttributesProvider.
+`cropInsideThemedHandle` checks the nearest SDK attributes provider. Repeat these checks after upgrading the SDK.
 `cropInsideLocal` replaces the handle on pointer entry without rendering its parent. Check that the
 new section stays connected through release. `cropInsideClonedLabel` checks the label, panel class
 and callback added by cloning. Both cases must commit row 45 and export a yellow first pixel.
@@ -201,6 +200,13 @@ callback. The parent must still receive the release with capture props or onDoub
 SDK handle filtering by child type. The `cropProvider` cases compare the actual viewport, selection
 and handle tags. Omission and inherited properties preserve the caller's section. An explicit
 undefined restores the standard div, while an explicit replacement produces an article.
+The `cropThemeResolved` cases use the actual element returned by each layout after child filtering,
+theme application and defaults. Compare adding, replacing and retiring release listeners across
+handles, selections and viewports. Switch between native tags and components forwarding refs in both
+directions, including removal of a previous listener. Include unrelated focus tracking, nested themes, memoized wrappers
+and forwarded refs. The pending case uses clientX=502 so the final move changes the renderer before
+capture. The other two change it in capture with or without a rendered preview. Require a connected
+target, one adjustment and a yellow first pixel in the 800×495 PNG.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read
