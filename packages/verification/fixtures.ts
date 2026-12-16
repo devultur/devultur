@@ -22,6 +22,10 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropInsideFixedPosition:
+		"Deliver the top edge release through a component that sets its own position inside the viewport render function.",
+	cropInsideFixedElement: "Replace the release handler on a fixed top edge in a viewport render element.",
+	cropSlotFixed: "Retire the callback supplied by a fixed top edge renderer among viewport children.",
 	cropDropRender: "Remove a forwarded render function during capture and restore the default handle.",
 	cropChangeRender: "Replace a forwarded JSX render with a function supplying the new callback.",
 	cropSlotTag: "Retire a release handler while changing the handle tag in capture.",

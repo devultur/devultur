@@ -205,3 +205,69 @@ it.each(transitions)("refreshes a forwarded $from render switching to $to (previ
 	expect(events).toEqual(to === "default" ? ["step-key:41", "drag:44"] : ["step-key:41", "new", "drag:45"]);
 	expect(controller.getCrop()?.y).toBe(to === "default" ? 44 : 45);
 });
+
+function TopHandle(props: Omit<HandleProps, "position">) {
+	return <SdkHandle {...props} position="n" />;
+}
+
+const fixedPositions = ["children", "element", "function"].flatMap((mode) =>
+	["prop", "render", "retired"].flatMap((handler) => [false, true].map((preview) => ({ mode, handler, preview }))),
+);
+it.each(fixedPositions)("updates a fixed-position handle via $mode ($handler, preview=$preview)", async ({
+	mode,
+	handler,
+	preview,
+}) => {
+	const events: string[] = [];
+	const controller = createImageCropperController();
+	function Owner() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const changed = crop.y === 44;
+		const Tag = changed ? "section" : "div";
+		function select(y: number) {
+			setCrop({ ...crop, y, height: 540 - y });
+		}
+		function handleBubble() {
+			events.push("bubble");
+			select(45);
+		}
+		const controls = (
+			<>
+				<ImageCropperImage alt="Photo" />
+				<TopHandle
+					onPointerUp={handler === "prop" ? handleBubble : undefined}
+					render={(props) => {
+						if (handler === "prop") return <Tag {...props} />;
+						if (handler === "retired" && changed) return <Tag {...props} />;
+						return <Tag {...props} onPointerUp={changed ? handleBubble : () => events.push("stale")} />;
+					}}
+				/>
+			</>
+		);
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCropChange={setCrop}
+				onPointerUpCapture={() => {
+					events.push("capture");
+					flushSync(() => select(44));
+				}}
+				onCropCommit={(value, details) => events.push(`${details.reason}:${value.y}`)}
+			>
+				{mode === "children" ? (
+					<ImageCropperViewport>{controls}</ImageCropperViewport>
+				) : (
+					<ImageCropperViewport
+						render={mode === "element" ? <div>{controls}</div> : (props) => <div {...props}>{controls}</div>}
+					/>
+				)}
+			</ImageCropper>
+		);
+	}
+	render(<Owner />);
+	await release(preview);
+	expect(events).toEqual(["step-key:41", "capture", ...(handler === "retired" ? ["drag:44"] : ["bubble", "drag:45"])]);
+	expect(controller.getCrop()?.y).toBe(handler === "retired" ? 44 : 45);
+});

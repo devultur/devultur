@@ -113,7 +113,10 @@
 		"cropWrapperDefault",
 		"cropOmittedFocus",
 		"cropDropRender",
-		"cropChangeRender"
+		"cropChangeRender",
+		"cropInsideFixedPosition",
+		"cropInsideFixedElement",
+		"cropSlotFixed"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -177,7 +180,8 @@
 		"Update a handle attribute or add a child in capture. Read it in the handle render function. Separately, observe a stopped release at y=41 or 43, then set y=44 in the same task with and without flushSync.",
 		"Wrap each handle import in React.memo and remove its callback in capture. Switch the handle or viewport to a function returning the same div after ArrowUp and press ArrowUp again.",
 		"Create a handle in a viewport render function or JSX element and change its tag in capture. Remove a handler forwarded through an app component. Repeat the nested release and keyboard focus changes with a forwarded handle.",
-		"Change the control tag, key or layout in capture and remove the old handler. Exercise a default render supplied by a wrapper and add a render prop between ArrowUp presses."
+		"Change the control tag, key or layout in capture and remove the old handler. Exercise a default render supplied by a wrapper and add a render prop between ArrowUp presses.",
+		"Switch a fixed top edge from div to section during capture. Use viewport children, a JSX render and a function render, including a replacement or retired callback."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -241,7 +245,8 @@
 		"The new renderer sees the current row and child and exports from row 44. The observer saves no extra crop at y=41 and saves y=43 exactly once before the parent edit.",
 		"Memoized handles use the latest callback and save y=44. Both keys reach the same focused node, move the crop to y=59 then y=58 and export an 800×482 PNG.",
 		"The nested handle still receives the bubble callback and saves row 45. Stopping capture leaves row 44. A retired forwarded callback cannot change the PNG.",
-		"A retired handler leaves row 44 intact. A layout or wrapper default receives one bubbling release at row 45 unless stopped. The same focused element reaches row 58 after two ArrowUp presses."
+		"A retired handler leaves row 44 intact. A layout or wrapper default receives one bubbling release at row 45 unless stopped. The same focused element reaches row 58 after two ArrowUp presses.",
+		"Only the current callback may run. The saved crop and PNG start at row 45 after bubbling, or row 44 after stopping propagation or retiring the callback."
 	],
 	"checks": [
 		"cropBox",
@@ -381,7 +386,10 @@
 		"cropWrapperDefault",
 		"cropOmittedFocus",
 		"cropDropRender",
-		"cropChangeRender"
+		"cropChangeRender",
+		"cropInsideFixedPosition",
+		"cropInsideFixedElement",
+		"cropSlotFixed"
 	],
 	"mutations": [
 		{
@@ -1729,7 +1737,7 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropForwardFocus",
 			"assertion": "same focused control",
-			"find": "return forwardRender(node, render);",
+			"find": "return forwardRender(part, render);",
 			"replace": "return cloneElement(node, {render:partRenderer(render,retained)});",
 			"round": 30
 		},
@@ -1821,6 +1829,33 @@
 			"assertion": "release phases",
 			"find": "const previous = held.props.render;",
 			"replace": "const previous = held.props.render; if(typeof previous !== typeof render) return current;",
+			"round": 31
+		},
+		{
+			"id": "replace-fixed-position-target",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideFixedPosition",
+			"assertion": "release phases",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (isGesturePart(current) || forwarded.has(held)) return current;",
+			"round": 31
+		},
+		{
+			"id": "miss-fixed-render-update",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideFixedElement",
+			"assertion": "release phases",
+			"find": "forwarded.has(held) || ",
+			"replace": "",
+			"round": 31
+		},
+		{
+			"id": "keep-fixed-render-handler",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropSlotFixed",
+			"assertion": "release phases",
+			"find": "if (typeof render === \"function\" && typeof node.type !== \"string\") return forwardRender(part, render);",
+			"replace": "if(typeof render===\"function\" && isHandleWrapper(node))return forwardRender(part,render);",
 			"round": 31
 		}
 	],

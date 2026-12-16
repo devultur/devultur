@@ -52,7 +52,7 @@ function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false):
 	// Keep the SDK in charge of merging attributes, events and children.
 	// The render boundary protects the result, so the part itself can update.
 	if (isGesturePart(current)) return current;
-	if (isHandleWrapper(current) && (previous.render != null || updated.render != null))
+	if (forwarded.has(held) || (isHandleWrapper(current) && (previous.render != null || updated.render != null)))
 		return releaseHandle(held, current);
 	const changes: ReleaseProps = {};
 	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
@@ -169,11 +169,12 @@ function guardRender(node: ReactNode, retained: boolean): ReactNode {
 		const guardedRender = render == null ? (retained ? heldPart : defaultPart) : partRenderer(render, retained);
 		return cloneElement(node, { render: guardedRender });
 	}
-	if (typeof render === "function" && isHandleWrapper(node)) {
-		return forwardRender(node, render);
-	}
 	const guarded = guardRender(children, retained);
-	return guarded === children ? node : clonePart(node, { children: guarded });
+	const part = guarded === children ? node : clonePart(node, { children: guarded });
+	// A wrapper can set its position internally. The SDK slot supplied when it
+	// calls the renderer distinguishes that case from a layout render function.
+	if (typeof render === "function" && typeof node.type !== "string") return forwardRender(part, render);
+	return part;
 }
 
 export function releaseView(held: ReactElement | undefined, root: ReactElement | null) {

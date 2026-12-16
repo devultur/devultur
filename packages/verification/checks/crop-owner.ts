@@ -111,9 +111,7 @@ function ownerEdit(fixture: OwnerFixture) {
 		fixture === "cropChangeRender" ||
 		fixture === "cropWrapperDefault" ||
 		fixture === "cropLayoutBubble" ||
-		fixture === "cropInsideFunction" ||
-		fixture === "cropInsideElement" ||
-		fixture === "cropInsideForward";
+		fixture.startsWith("cropInside");
 	const capture = adjustsInBubble || replacesTarget || retired || fixture === "cropKeyedHandler";
 	return async (context: Context) => {
 		const { page, verify } = context;
@@ -246,6 +244,9 @@ function stableFocus(fixture: "cropOmittedFocus" | "cropFocusHandle" | "cropFocu
 }
 
 export const ownerChecks = {
+	cropInsideFixedPosition: { run: ownerEdit("cropInsideFixedPosition") },
+	cropInsideFixedElement: { run: ownerEdit("cropInsideFixedElement") },
+	cropSlotFixed: { run: ownerEdit("cropSlotFixed") },
 	cropDropRender: { run: ownerEdit("cropDropRender") },
 	cropChangeRender: { run: ownerEdit("cropChangeRender") },
 	cropSlotTag: { run: ownerEdit("cropSlotTag") },
