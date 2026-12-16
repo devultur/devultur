@@ -242,6 +242,8 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 			: undefined;
 	const rootHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: stopAtRoot,
+		cropThemeCaptureProps: handleBubble,
+		cropThemeDoubleClick: handleBubble,
 		cropThemeParentAdd: handleBubble,
 		cropThemeParentDrop: handleBubble,
 		cropLayoutBubble: handleBubble,

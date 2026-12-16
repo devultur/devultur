@@ -6,7 +6,12 @@ import {
 	type PointerEventHandler,
 	type ReactNode,
 } from "react";
-import { ImageCropperHandle, ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-cropper";
+import {
+	ImageCropperHandle,
+	ImageCropperImage,
+	ImageCropperSelection,
+	ImageCropperViewport,
+} from "@devultur/react/image-cropper";
 import { imageCropper } from "@ui-sdk/core/image-cropper";
 import { ImageCropperHandle as Handle } from "@ui-sdk/react/image-cropper";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
@@ -44,6 +49,38 @@ function SectionHandle({ render, onPointerUp, ...props }: HandleProps) {
 		</Theme>
 	);
 }
+function DefaultSection({
+	onBubble,
+	render = <section onPointerUp={onBubble} />,
+	...props
+}: HandleProps & { onBubble: Action }) {
+	return (
+		<Theme>
+			<Handle {...props} render={render} />
+		</Theme>
+	);
+}
+function OnlyHandle({ children }: { children: React.ReactElement }) {
+	return children.type === Handle ? children : null;
+}
+
+export function ownerTheme(fixture: OwnerFixture, owner: ReactNode) {
+	if (!fixture.startsWith("cropProvider")) return owner;
+	return (
+		<PartAttributesProvider
+			primitive={imageCropper}
+			attributes={(slot, props) => {
+				if (slot !== "handle" && slot !== "selection" && slot !== "viewport") return props;
+				const { render: _original, ...rest } = props;
+				if (fixture === "cropProviderOmit") return rest;
+				if (fixture === "cropProviderInherited") return Object.assign(Object.create({ render: <aside /> }), rest);
+				return { ...rest, render: fixture === "cropProviderClear" ? undefined : <article /> };
+			}}
+		>
+			{owner}
+		</PartAttributesProvider>
+	);
+}
 function localRender(fixture: OwnerFixture, changed: boolean): HandleProps["render"] {
 	switch (fixture) {
 		case "cropThemeTag":
@@ -66,8 +103,46 @@ function localRender(fixture: OwnerFixture, changed: boolean): HandleProps["rend
 	}
 }
 export function themePanel(fixture: OwnerFixture, row: number, stale: Action, bubble: Action) {
+	if (fixture.startsWith("cropProvider"))
+		return (
+			<ImageCropperViewport render={<section />}>
+				<ImageCropperImage alt="Photo" />
+				<ImageCropperSelection render={(props) => <section {...props} />} />
+				<ImageCropperHandle position="n" render={<section />} />
+			</ImageCropperViewport>
+		);
 	if (!fixture.startsWith("cropTheme")) return;
 	function edge() {
+		switch (fixture) {
+			case "cropThemeCallback":
+			case "cropThemeBareCallback":
+				return (
+					<DefaultSection
+						position="n"
+						onBubble={bubble}
+						render={
+							row === 44 ? undefined : <section onPointerUp={fixture === "cropThemeCallback" ? stale : undefined} />
+						}
+					/>
+				);
+			case "cropThemeFiltered":
+				return (
+					<OnlyHandle>
+						<Handle position="n" />
+					</OnlyHandle>
+				);
+			case "cropThemeCaptureProps":
+				return (
+					<ThemedHandle
+						position="n"
+						onPointerDownCapture={() => {}}
+						onKeyDownCapture={() => {}}
+						render={row === 39 ? undefined : <section />}
+					/>
+				);
+			case "cropThemeDoubleClick":
+				return <ThemedHandle position="n" onDoubleClick={() => {}} render={row === 39 ? undefined : <section />} />;
+		}
 		if (fixture === "cropThemeTyped")
 			return (
 				<Controls bubble={bubble}>
