@@ -166,6 +166,10 @@ release callback. A retired handler leaves row 44 intact. Its replacement advanc
 stopped it. `cropLayoutFocus` mounts a stable frame component and checks both keyboard steps.
 `cropRemovePlain` and `cropRemoveFrame` remove the control in capture. Check that the release reaches
 the root before the edge disappears, unless capture stops propagation.
+`cropInsideForwardPair` and `cropInsideFixedPair` replace the callback through a forwarded viewport.
+`cropSlotForwardPair` and `cropSlotFixedPair` retire it. Check the PNG at (0, 0) against the pixel
+at x=100 in the source. Row 44 is green, row 45 yellow and row 58 cyan. Moving the crop down one
+pixel without changing its size must fail the check for rows 45 and 58.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

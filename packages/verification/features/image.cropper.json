@@ -126,7 +126,11 @@
 		"cropInsideFixedJsx",
 		"cropLayoutFocus",
 		"cropRemovePlain",
-		"cropRemoveFrame"
+		"cropRemoveFrame",
+		"cropInsideForwardPair",
+		"cropInsideFixedPair",
+		"cropSlotForwardPair",
+		"cropSlotFixedPair"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -193,7 +197,8 @@
 		"Change the control tag, key or layout in capture and remove the old handler. Exercise a default render supplied by a wrapper and add a render prop between ArrowUp presses.",
 		"Switch a fixed top edge from div to section during capture. Use viewport children, a JSX render and a function render, including a replacement or retired callback.",
 		"Change the callback in a layout or forwarded viewport during release. Remove a section or keyed handle render and let the root apply an edit. Press ArrowUp twice on a control inside a stable frame component.",
-		"Remove a top edge inside a plain wrapper or a frame component in capture."
+		"Remove a top edge inside a plain wrapper or a frame component in capture.",
+		"Replace or retire a callback on both kinds of handle inside a forwarded viewport. Read the first PNG pixel after capture, bubble and two keyboard steps."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -260,7 +265,8 @@
 		"A retired handler leaves row 44 intact. A layout or wrapper default receives one bubbling release at row 45 unless stopped. The same focused element reaches row 58 after two ArrowUp presses.",
 		"Only the current callback may run. The saved crop and PNG start at row 45 after bubbling, or row 44 after stopping propagation or retiring the callback.",
 		"The active callback receives pointerup once. The exported PNG starts at row 44 after retirement or a stopped release and row 45 after a bubble edit. Keyboard focus stays on the same element through row 58.",
-		"The root receives one release unless stopped. The removed edge is gone afterwards and the PNG begins at row 44."
+		"The root receives one release unless stopped. The removed edge is gone afterwards and the PNG begins at row 44.",
+		"At x=100 the source has a green pixel on row 44, yellow on 45 and cyan on 58. The first exported pixel must match the selected row even when the encoded size is unchanged."
 	],
 	"checks": [
 		"cropBox",
@@ -413,7 +419,11 @@
 		"cropInsideFixedJsx",
 		"cropLayoutFocus",
 		"cropRemovePlain",
-		"cropRemoveFrame"
+		"cropRemoveFrame",
+		"cropInsideForwardPair",
+		"cropInsideFixedPair",
+		"cropSlotForwardPair",
+		"cropSlotFixedPair"
 	],
 	"mutations": [
 		{
@@ -1970,6 +1980,60 @@
 			"assertion": "release phases",
 			"find": "const children = retained ? releaseTree(held.part.props.children, incoming.props.children) : incoming.props.children;",
 			"replace": "const children = incoming.props.children;",
+			"round": 32
+		},
+		{
+			"id": "stale-inside-forward-pair",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideForwardPair",
+			"assertion": "release phases",
+			"find": "return releaseWrapper(held, part);",
+			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"round": 32
+		},
+		{
+			"id": "stale-inside-fixed-pair",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideFixedPair",
+			"assertion": "release phases",
+			"find": "return releaseWrapper(held, part);",
+			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"round": 32
+		},
+		{
+			"id": "stale-slot-forward-pair",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropSlotForwardPair",
+			"assertion": "release phases",
+			"find": "return releaseWrapper(held, part);",
+			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"round": 32
+		},
+		{
+			"id": "stale-slot-fixed-pair",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropSlotFixedPair",
+			"assertion": "release phases",
+			"find": "return releaseWrapper(held, part);",
+			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"round": 32
+		},
+		{
+			"id": "shift-export-row-45",
+			"file": "packages/primitives/src/image-cropper/confirm.ts",
+			"check": "cropInsideForwardPair",
+			"assertion": "owner first row",
+			"find": "return bakeAndHandOver(source, crop);",
+			"replace": "return bakeAndHandOver(source, { ...crop, y: crop.y === 45 ? crop.y + 1 : crop.y });",
+			"round": 32
+		},
+		{
+			"id": "shift-export-row-58",
+			"file": "packages/primitives/src/image-cropper/confirm.ts",
+			"check": "cropLayoutFocus",
+			"assertion": "keyboard first row",
+			"find": "return bakeAndHandOver(source, crop);",
+			"replace": "return bakeAndHandOver(source, { ...crop, y: crop.y === 58 ? crop.y + 1 : crop.y });",
 			"round": 32
 		}
 	],

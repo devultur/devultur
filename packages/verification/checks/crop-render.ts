@@ -76,7 +76,8 @@ function stableFocus(
 		}
 		const result = await snapshot(page);
 		verify("two keyboard steps", result, result.events.join() === "step-key:59:481,step-key:58:482");
-		await checkExport(context, 100, 482);
+		const output = await checkExport(context, 100, 482);
+		verify("keyboard first row", output, output.topLeft.join() === "0,255,255,255");
 	};
 }
 

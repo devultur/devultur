@@ -74,6 +74,23 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 				{edge}
 			</Viewport>
 		);
+	if (fixture.endsWith("Pair")) {
+		const swap = fixture === "cropInsideFixedPair" || fixture === "cropSlotForwardPair";
+		const Tag = swap && changed ? "section" : "div";
+		const render: React.ComponentProps<typeof ImageCropperHandle>["render"] = (props) => (
+			<Tag {...props} onPointerUp={handler} />
+		);
+		return (
+			<Viewport>
+				{photo}
+				{fixture.endsWith("FixedPair") ? (
+					<TopHandle render={render} />
+				) : (
+					<ForwardedHandle position="n" render={render} />
+				)}
+			</Viewport>
+		);
+	}
 	const handle = example();
 	if (handle)
 		return (

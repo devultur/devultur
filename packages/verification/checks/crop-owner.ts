@@ -137,7 +137,7 @@ function ownerEdit(fixture: OwnerFixture) {
 				verify("owner rerender", detail, changed);
 			}
 			const output = await checkExport(context, 100, height);
-			verify("owner first row", output, output.topLeft.join() === (y === 44 ? "0,255,0,255" : "255,0,0,255"));
+			verify("owner first row", output, output.topLeft.join() === (y === 44 ? "0,255,0,255" : "255,255,0,255"));
 		}
 	};
 }
@@ -215,6 +215,10 @@ function nextInput(input: NextInput) {
 }
 
 export const ownerChecks = {
+	cropInsideForwardPair: { run: ownerEdit("cropInsideForwardPair") },
+	cropInsideFixedPair: { run: ownerEdit("cropInsideFixedPair") },
+	cropSlotForwardPair: { run: ownerEdit("cropSlotForwardPair") },
+	cropSlotFixedPair: { run: ownerEdit("cropSlotFixedPair") },
 	cropRemovePlain: { run: ownerEdit("cropRemovePlain") },
 	cropRemoveFrame: { run: ownerEdit("cropRemoveFrame") },
 	cropSlotLayout: { run: ownerEdit("cropSlotLayout") },
