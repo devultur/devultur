@@ -156,7 +156,8 @@ export const pressToResize = async ({ page, open }: Context, fixture: ResizeFixt
 		await page.waitForFunction(() => window.cropper.getCrop() !== null);
 	}
 	await nativeScale(page, 1000);
-	const top = page.getByRole("slider", { name: "Top edge" });
+	const top =
+		fixture === "cropInsideClonedLabel" ? page.getByRole("slider") : page.getByRole("slider", { name: "Top edge" });
 	await top.dispatchEvent("pointerdown", pointer);
 	await top.dispatchEvent("pointermove", { ...pointer, clientY: 82 });
 	await settle(page);

@@ -94,7 +94,57 @@ async function lockedConfirm({ page, open, verify }: Context) {
 	await page.getByRole("button", { name: "Unlock", exact: true }).click();
 	await checkExport({ page, verify }, 100);
 }
+function changedHandle(fixture: "cropInsideLocal" | "cropInsideClonedLabel") {
+	return async (context: Context) => {
+		const { page, verify } = context;
+		for (const preview of [false, true]) {
+			const top = await pressToResize(context, fixture);
+			const local = fixture === "cropInsideLocal";
+			if (!local) {
+				const label = await top.getAttribute("aria-label");
+				verify("cloned label", { label }, label === "Custom top edge");
+				const panels = await page.locator("[data-panel=clone].cloned-panel").count();
+				verify("cloned panel", { panels }, panels === 1);
+			}
+			if (preview) {
+				await top.dispatchEvent("pointermove", { ...down, clientY: 79 });
+				await settle(page);
+			}
+			const before = await snapshot(page);
+			verify(
+				"local origin",
+				before,
+				before.crop?.y === (preview ? 39 : 41) && before.events.join() === "step-key:41:499",
+			);
+			const seen = await top.evaluate(
+				(node, { input, local, preview }) => {
+					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
+					if (local) node.dispatchEvent(new PointerEvent("pointerover", input));
+					const target = document.querySelector('[data-slot="image-cropper-handle"]');
+					const replaced = target !== node && target?.tagName === "SECTION" && !node.isConnected;
+					target?.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+					return { replaced, connected: target?.isConnected };
+				},
+				{ input: { ...down, clientY: 79, bubbles: true }, local, preview },
+			);
+			await settle(page);
+			const after = await snapshot(page);
+			verify(
+				"mounted release",
+				{ preview, seen, after },
+				seen.replaced === local &&
+					seen.connected === true &&
+					after.events.join() === "step-key:41:499,capture,bubble,drag:45:495" &&
+					after.crop?.y === 45,
+			);
+			const file = await checkExport(context, 100, 495);
+			verify("mounted first row", file, file.topLeft.join() === "255,255,0,255");
+		}
+	};
+}
 export const renderChecks = {
+	cropInsideLocal: { run: changedHandle("cropInsideLocal") },
+	cropInsideClonedLabel: { run: changedHandle("cropInsideClonedLabel") },
 	cropSlottedConfirm: { run: lockedConfirm },
 	cropLayoutFocus: { run: stableFocus("cropLayoutFocus") },
 	cropOmittedFocus: { run: stableFocus("cropOmittedFocus") },

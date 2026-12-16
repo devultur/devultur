@@ -175,6 +175,9 @@ one file. `cropInsideClonedHandle` checks the class and event supplied by the sl
 and `cropInsideDefaultFunction` remove an override in capture and restore the wrapper’s own callback.
 `cropInsideThemedHandle` checks the nearest SDK attributes provider. Recheck this integration on SDK
 updates, as beta.25 returns the primitive context provider from its experimental PartAttributesProvider.
+`cropInsideLocal` replaces the handle on pointer entry without rendering its parent. Check that the
+new section stays connected through release. `cropInsideClonedLabel` checks the label, panel class
+and callback added by cloning. Both cases must commit row 45 and export a yellow first pixel.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

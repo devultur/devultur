@@ -22,6 +22,9 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropInsideLocal: "Change the handle host from local pointerenter state after a keyboard edit.",
+	cropInsideClonedLabel:
+		"Clone a fixed handle with a label and callback inside a layout that clones the rendered panel.",
 	cropSlottedConfirm: "Clone a confirm button with disabled set and check the encoder remains idle.",
 	cropInsideClonedHandle: "Add a class and a release handler to a forwarded handle by cloning it.",
 	cropInsideDefaultSection: "Drop a JSX override and recover the section with its own release handler.",
