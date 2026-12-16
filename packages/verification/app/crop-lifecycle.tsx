@@ -18,6 +18,11 @@ type GestureFixture =
 	| "cropHandleAncestorParallel"
 	| "cropSmallerOrigin"
 	| "cropRejectOnce"
+	| "cropPressCapture"
+	| "cropPressHandler"
+	| "cropAncestorOwner"
+	| "cropRenderOwner"
+	| "cropLateOwner"
 	| "cropHandoffOwner"
 	| "cropDelayedRoot"
 	| "cropBatchedOwner"
@@ -41,8 +46,12 @@ function DelayedRoot({ enabled, ...props }: ComponentPropsWithRef<"div"> & { ena
 
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const delayed = fixture === "cropDelayedRoot";
-	const closing = fixture === "cropHandoffOwner";
-	const outerClose = fixture === "cropOuterClose";
+	const closing = fixture === "cropHandoffOwner" || fixture === "cropLateOwner";
+	const [late, setLate] = useState(false);
+	const closesHere = fixture === "cropHandoffOwner" || late;
+	const owner = closing || fixture === "cropAncestorOwner" || fixture === "cropRenderOwner";
+	const pressEdit = fixture === "cropPressCapture" || fixture === "cropPressHandler";
+	const outerClose = fixture === "cropOuterClose" || fixture === "cropAncestorOwner";
 	const [enabled, setEnabled] = useState(false);
 	const duringRelease = fixture === "cropDuringRelease" || fixture === "cropBatchedOwner";
 	const pendingSave = fixture === "cropPendingSave" || fixture === "cropCloseOnRelease";
@@ -56,7 +65,8 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	const controlled =
 		outerClose ||
 		delayed ||
-		closing ||
+		owner ||
+		pressEdit ||
 		pendingSave ||
 		duringRelease ||
 		fixture === "cropReleaseControlled" ||
@@ -78,6 +88,12 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 	window.cropEvents = events;
 	window.cropFiles = files;
 	if (!mounted) return <p data-crop-y={crop.y}>Unmounted</p>;
+	function handlePress() {
+		if (events.includes("pressed")) {
+			events.push("second");
+			setCrop({ ...crop, y: 44, height: 496 });
+		} else events.push("pressed");
+	}
 	const viewport = (
 		<ImageCropperViewport
 			onPointerDown={
@@ -95,7 +111,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 				}}
 			/>
 			{(release || smaller || fixture === "cropSdkHandle" || fixture === "cropHandleAncestorParallel") && (
-				<SdkHandle position="n" />
+				<SdkHandle position="n" onPointerDown={fixture === "cropPressHandler" ? handlePress : undefined} />
 			)}
 		</ImageCropperViewport>
 	);
@@ -127,13 +143,16 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 			<div onPointerUp={outerClose ? () => setMounted(false) : undefined}>
 				<ImageCropper
 					aria-label="Photo"
+					onPointerDownCapture={fixture === "cropPressCapture" ? handlePress : undefined}
 					controller={controller}
 					src={source}
 					crop={controlled ? crop : undefined}
 					aspectRatio={smaller ? 5 / 3 : undefined}
 					outputFormat="png"
 					render={
-						delayed ? (
+						fixture === "cropRenderOwner" ? (
+							<div onPointerUp={() => setMounted(false)} />
+						) : delayed ? (
 							<DelayedRoot enabled={enabled} />
 						) : renderViewport ? (
 							({ children, ...props }) => (
@@ -145,7 +164,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						) : undefined
 					}
 					onPointerUp={
-						closing || fixture === "cropCloseOnRelease" || fixture === "cropDuringRelease"
+						closesHere || fixture === "cropCloseOnRelease" || fixture === "cropDuringRelease"
 							? (event) => {
 									if (pendingSave && event.pointerId === 2) events.push(`up:${event.pointerType}:${event.pointerId}`);
 									if (closing || fixture === "cropCloseOnRelease") {
@@ -160,7 +179,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 							: undefined
 					}
 					onCropChange={(crop, details) => {
-						if (closing && (crop.y === 39 || crop.y === 38)) {
+						if (owner && (crop.y === 39 || crop.y === 38)) {
 							const y = crop.y === 39 ? 41 : 44;
 							setCrop({ ...crop, y, height: 540 - y });
 							return;
@@ -196,6 +215,7 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 						if (details.reason === "image-load" && events.length) details.cancel();
 					}}
 					onCropCommit={(crop, details) => {
+						if (fixture === "cropLateOwner" && details.reason === "step-key") setLate(true);
 						if (pendingSave && details.reason === "step-key")
 							startTransition(async () => {
 								await save.promise;

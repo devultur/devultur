@@ -118,7 +118,7 @@ export function handleMinimum(instance: CropperInstance | null, vertical: boolea
 	return Math.max(1, Math.round(minimum));
 }
 
-export function useBoundedCropper(options: ImageCropperOptions, canCloseOnRelease: boolean) {
+export function useBoundedCropper(options: ImageCropperOptions) {
 	const { onCropChange } = options;
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
@@ -214,10 +214,7 @@ export function useBoundedCropper(options: ImageCropperOptions, canCloseOnReleas
 				const blockedKey = resizing && details.reason === "step-key";
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
-			const interrupted = gesture.afterKey.current;
 			onCropChange?.(crop, details);
-			if (interrupted?.controlled && event && dragging)
-				interrupted.proposal = details.canceled ? undefined : { before: previous, next: crop };
 			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
@@ -232,9 +229,9 @@ export function useBoundedCropper(options: ImageCropperOptions, canCloseOnReleas
 			lastMoves.current.clear();
 			gesture.afterKey.current = {
 				controlled: options.crop !== undefined,
-				finish(event, commit, proposal) {
+				finish(event, commit) {
 					const current = handle.instance.get();
-					const released = proposal ?? current.crop;
+					const released = current.crop;
 					if (options.crop && committed.current !== crop) return;
 					if (current.natural !== natural || !released || sameCrop(crop, released)) return;
 					const source = sourceOf(event);
@@ -288,7 +285,7 @@ export function useBoundedCropper(options: ImageCropperOptions, canCloseOnReleas
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	useDragTracking(instance, gesture, handleCommit, canCloseOnRelease);
+	useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const hasCrop = useSyncExternalStore(
 		instance.subscribe,
 		() => instance.get().crop !== null,

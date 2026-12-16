@@ -9,15 +9,12 @@ import type {
 import { cropFrame } from "./crop-frame";
 
 type Instance = ReturnType<typeof imageCropper>;
-type Crop = Required<ImageCrop>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
 type InterruptedDrag = {
 	controlled: boolean;
-	proposal?: { before: Crop | null; next: Crop };
-	finish: (event: PointerEvent, commit: Commit, proposal?: Crop) => void;
+	finish: (event: PointerEvent, commit: Commit) => void;
 };
 type Release = {
-	instance: Instance;
 	event: PointerEvent;
 	gesture: InterruptedDrag;
 	moves: Map<string, PointerEvent>;
@@ -52,14 +49,15 @@ export function useCropGesture() {
 function pressFeature(
 	instance: Instance,
 	pointer: ReturnType<typeof useCropGesture>["pointer"],
-	flush: (doc: Document) => void,
-	mayClose: { readonly current: boolean },
+	watch: { readonly current: ((doc: Document) => void) | null },
+	afterKey: ReturnType<typeof useCropGesture>["afterKey"],
+	isControlled: { readonly current: boolean },
 ): Parameters<Instance["use"]>[0] {
 	function capture(event: PointerEvent, edge: PointerStart["edge"] = null) {
 		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
 		if (event.button !== 0 || event.defaultPrevented) return;
 		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
-		flush((event.target as Element).ownerDocument);
+		watch.current?.((event.target as Element).ownerDocument);
 		pointer.current.set(pointerType, { pointerId, clientX, clientY, edge, crop: instance.get().crop });
 	}
 	return {
@@ -72,9 +70,9 @@ function pressFeature(
 				const fromHandle = handle === "move" && target?.closest?.('[data-slot="image-cropper-handle"]');
 				if (!fromHandle && instance.get().mode === "box") capture(event, handle);
 				const start = pointer.current.get(event.pointerType);
-				if (!mayClose.current || !start || start.pointerId !== event.pointerId || fromHandle)
+				if (!isControlled.current || !start || start.pointerId !== event.pointerId || fromHandle)
 					return selectionPointerdown(event, element, handle);
-				const frame = cropFrame(element);
+				const frame = cropFrame(element, () => !!afterKey.current?.controlled);
 				start.flushFrame = frame?.flush;
 				selectionPointerdown(event, frame?.element ?? element, handle);
 			};
@@ -132,7 +130,7 @@ function trackMoves(
 		const interrupted = afterKey.current;
 		afterKey.current = null;
 		if (release && interrupted) {
-			finish({ instance, event: release, gesture: interrupted, moves });
+			finish({ event: release, gesture: interrupted, moves });
 			return;
 		}
 		queueMicrotask(() => moves.clear());
@@ -143,48 +141,32 @@ export function useDragTracking(
 	instance: Instance,
 	{ dragStart, pointer, lastMoves, afterKey }: ReturnType<typeof useCropGesture>,
 	onCommit: Commit,
-	canCloseOnRelease: boolean,
+	controlled: boolean,
 ) {
 	const latest = useRef(onCommit);
-	const mayClose = useRef(canCloseOnRelease);
+	const isControlled = useRef(controlled);
 	const [pending, setPending] = useState<Release>();
 	const waiting = useRef<Release | null>(null);
 	// A release may close the editor or be followed immediately by another
 	// press. Consume it exactly once, before either can replace the gesture.
-	const flush = useCallback((rendered = false) => {
+	const flush = useCallback(() => {
 		const release = waiting.current;
 		if (!release) return;
 		waiting.current = null;
-		// If the editor vanishes before layout,
-		// the final accepted move can still be waiting for its React render.
-		const proposal = release.gesture.proposal;
-		const pendingCrop = !rendered && proposal?.before === release.instance.get().crop ? proposal.next : undefined;
-		release.gesture.finish(release.event, latest.current, pendingCrop);
+		release.gesture.finish(release.event, latest.current);
 		release.moves.clear();
 	}, []);
 	useLayoutEffect(() => {
 		latest.current = onCommit;
-		mayClose.current = canCloseOnRelease;
+		isControlled.current = controlled;
 		if (!pending) return;
 		setPending(undefined);
-		if (waiting.current === pending) flush(true);
-	}, [canCloseOnRelease, flush, onCommit, pending]);
+		if (waiting.current === pending) flush();
+	}, [controlled, flush, onCommit, pending]);
 	const watch = useRef<((doc: Document) => void) | null>(null);
-	const finishBeforePress = useCallback(
-		(doc: Document) => {
-			watch.current?.(doc);
-			const release = waiting.current;
-			if (!release) return;
-			// Another press in the same batch must start from the owner's
-			// rendered selection, including a replacement of the last proposal.
-			flushSync(() => setPending(release));
-			flush(true);
-		},
-		[flush],
-	);
 	const feature = useMemo(
-		() => pressFeature(instance, pointer, finishBeforePress, mayClose),
-		[instance, pointer, finishBeforePress],
+		() => pressFeature(instance, pointer, watch, afterKey, isControlled),
+		[instance, pointer, afterKey],
 	);
 	useLayoutEffect(() => {
 		instance.use(feature);
@@ -208,6 +190,14 @@ export function useDragTracking(
 		// The SDK starts a box drag synchronously when one pointer crosses
 		// the threshold. Another device can have a primary press of its own.
 		let moving: PointerStart | undefined;
+		// React capture handlers for the next press can already edit the crop.
+		// Settle the previous release before any of those handlers run.
+		function finishBeforePress() {
+			const release = waiting.current;
+			if (!release) return;
+			flushSync(() => setPending(release));
+			flush();
+		}
 		function handleMove(event: PointerEvent) {
 			if (active) return;
 			const start = pointer.current.get(event.pointerType);
@@ -217,6 +207,7 @@ export function useDragTracking(
 			if (active && event.eventPhase === event.AT_TARGET) cancelDrag(pointer.current);
 		}
 		function detach() {
+			doc?.removeEventListener("pointerdown", finishBeforePress, true);
 			doc?.removeEventListener("pointermove", handleMove, true);
 			doc?.defaultView?.removeEventListener("blur", handleBlur, true);
 		}
@@ -225,6 +216,7 @@ export function useDragTracking(
 			if (doc === next) return;
 			detach();
 			doc = next;
+			doc.addEventListener("pointerdown", finishBeforePress, true);
 			doc.addEventListener("pointermove", handleMove, true);
 			doc.defaultView?.addEventListener("blur", handleBlur, true);
 		};
@@ -233,8 +225,6 @@ export function useDragTracking(
 		let stop: (() => void) | undefined;
 		const unsubscribe = instance.subscribe(() => {
 			const { dragging, crop } = instance.get();
-			const interrupted = afterKey.current;
-			if (interrupted?.proposal && interrupted.proposal.before !== crop) interrupted.proposal = undefined;
 			if (dragging && !active) {
 				dragStart.current = crop;
 				if (dragging !== "pan") stop = trackMoves(instance, { pointer, lastMoves, afterKey }, moving, finishRelease);

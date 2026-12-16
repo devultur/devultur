@@ -5,6 +5,7 @@ import { cropImage } from "@ui-sdk/core/image";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, expect, it, vi } from "vitest";
 import { createImageCropperController, ImageCropper, type ImageCropperProps } from "./index";
+import { ImageCropperHandle, ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
 
 vi.mock("@ui-sdk/core/image", () => ({ cropImage: vi.fn(async () => new File(["crop"], "photo.png")) }));
 afterEach(() => {
@@ -33,7 +34,9 @@ function DelayedRoot({ enabled, ...props }: ComponentPropsWithRef<"div"> & { ena
 }
 
 it.each(
-	["normal", "delayed"].flatMap((root) => [39, 41, 44, 55].map((y) => ({ root, y }))),
+	["normal", "delayed", "render", "ancestor", "late", "frame"].flatMap((root) =>
+		[39, 41, 44, 55].map((y) => ({ root, y })),
+	),
 )("honors the parent decision at y=$y while closing the $root editor", async ({ root, y }) => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
@@ -42,8 +45,11 @@ it.each(
 		const [visible, setVisible] = useState(true);
 		const [enabled, setEnabled] = useState(false);
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		const close = () => setVisible(false);
+		const [late, setLate] = useState(false);
+		const rendered = root === "render" ? <div onPointerUp={close} /> : undefined;
 		return (
-			<>
+			<div onPointerUp={root === "ancestor" ? close : undefined}>
 				<button type="button" onClick={() => setEnabled(true)}>
 					Mount now
 				</button>
@@ -52,13 +58,16 @@ it.each(
 					<ImageCropper
 						src="/photo.png"
 						crop={crop}
-						render={root === "delayed" ? <DelayedRoot enabled={enabled} /> : undefined}
+						render={root === "delayed" ? <DelayedRoot enabled={enabled} /> : rendered}
 						onCropChange={(next) => setCrop(next.y === 39 ? { ...next, y, height: 540 - y } : next)}
-						onPointerUp={() => setVisible(false)}
-						onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+						onPointerUp={late || ["normal", "frame", "delayed"].includes(root) ? close : undefined}
+						onCropCommit={(next, details) => {
+							if (root === "late" && details.reason === "step-key") setLate(true);
+							events.push(`${details.reason}:${next.y}`);
+						}}
 					/>
 				)}
-			</>
+			</div>
 		);
 	}
 	render(<Editor />);
@@ -73,8 +82,9 @@ it.each(
 	await move(82);
 	fireEvent.keyDown(edge, { key: "ArrowUp" });
 	if (y === 55) await move(95);
-	act(() => {
+	await act(async () => {
 		if (y !== 55) fireEvent.pointerMove(document, { ...pointer, clientY: 79 });
+		if (root === "frame") await new Promise(requestAnimationFrame);
 		fireEvent.pointerUp(edge, { ...pointer, clientY: y === 55 ? 95 : 79, buttons: 0 });
 	});
 	await act(settle);
@@ -140,4 +150,54 @@ it.each(
 		expect.objectContaining({ y, height: 540 - y }),
 		expect.anything(),
 	);
+});
+
+it.each(
+	["root", "handle"].flatMap((owner) => [true, false].map((moved) => ({ owner, moved }))),
+)("excludes the second $owner edit from the first release (moved=$moved)", async ({ owner, moved }) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const events: string[] = [];
+	const controller = createImageCropperController();
+	let presses = 0;
+	function Editor() {
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		function handlePress() {
+			if (++presses === 2) setCrop({ ...crop!, y: 44, height: 496 });
+		}
+		return (
+			<ImageCropper
+				src="/photo.png"
+				crop={crop}
+				controller={controller}
+				onCropChange={setCrop}
+				onPointerDownCapture={owner === "root" ? handlePress : undefined}
+				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+			>
+				<ImageCropperViewport>
+					<ImageCropperImage alt="Photo" />
+					<ImageCropperHandle position="n" onPointerDown={owner === "handle" ? handlePress : undefined} />
+				</ImageCropperViewport>
+			</ImageCropper>
+		);
+	}
+	render(<Editor />);
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	events.length = 0;
+	const edge = screen.getByRole("slider", { name: "Top edge" });
+	fireEvent.pointerDown(edge, pointer);
+	await move(82);
+	fireEvent.keyDown(edge, { key: "ArrowUp" });
+	if (moved) await move(95);
+	act(() => {
+		fireEvent.pointerUp(edge, { ...pointer, clientY: moved ? 95 : 82, buttons: 0 });
+		fireEvent.pointerDown(edge, pointer);
+		fireEvent.pointerCancel(document, pointer);
+	});
+	await act(settle);
+	expect(controller.getCrop()?.y).toBe(44);
+	expect(events).toEqual(moved ? ["step-key:41", "drag:55"] : ["step-key:41"]);
 });
