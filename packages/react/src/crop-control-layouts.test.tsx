@@ -3,16 +3,22 @@ import {
 	Component,
 	type ComponentProps,
 	createContext,
+	createRef,
+	Fragment,
 	forwardRef,
 	lazy,
 	memo,
 	type ReactElement,
+	type Ref,
 	Suspense,
+	useLayoutEffect,
 } from "react";
 import { cleanup } from "@testing-library/react";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
-import { afterEach, beforeEach, it, vi } from "vitest";
+import { mergeProps } from "@ui-sdk/react/primitive";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { checkRelease, phases, Theme, Themed } from "./crop-test-owners";
+import { ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -120,4 +126,65 @@ it.each(
 		},
 		["class", "memo-class", "lazy", "lazy-filter", "from-default"].includes(mode) ? "parent" : "handle",
 	);
+});
+
+const hosts = ["function", "forwardRef", "class", "fragment", "provider"] as const;
+const layouts = ["viewport", "selection", "handle"] as const;
+const variants = layouts.flatMap((slot) => hosts.flatMap((host) => phases.map((phase) => ({ slot, host, phase }))));
+it.each(variants)("mounts one $host replacement in $slot at $phase", async ({ slot, host, phase }) => {
+	const mounted: (string | undefined)[] = [];
+	const node = createRef<HTMLElement>();
+	const record = () => {
+		mounted.push(node.current?.tagName);
+	};
+	const counts: number[] = [];
+	function Box({ ref, adjust, ...props }: ComponentProps<"section"> & { adjust?: () => void }) {
+		useLayoutEffect(record, []);
+		const section = (
+			<section {...props} onPointerUp={adjust ?? props.onPointerUp} ref={mergeProps({ ref: node }, { ref }).ref} />
+		);
+		if (host === "fragment") return <Fragment>{section}</Fragment>;
+		if (host === "provider") return <ThemeValue.Provider value="new">{section}</ThemeValue.Provider>;
+		return section;
+	}
+	class ClassBox extends Component<ComponentProps<"section"> & { innerRef: Ref<HTMLElement> | undefined }> {
+		componentDidMount() {
+			record();
+		}
+		render() {
+			const { innerRef, ...props } = this.props;
+			return <section {...props} ref={mergeProps({ ref: node }, { ref: innerRef }).ref} />;
+		}
+	}
+	const ClassPanel = forwardRef<HTMLElement, ComponentProps<"section">>((props, ref) => (
+		<ClassBox {...props} innerRef={ref} />
+	));
+	const Forward = forwardRef<HTMLElement, ComponentProps<"section">>((props, ref) => <Box {...props} ref={ref} />);
+	const Host = host === "class" ? ClassPanel : host === "forwardRef" ? Forward : Box;
+	const Panel = (props: ComponentProps<"div">) => <div {...props} />;
+	await checkRelease(
+		phase,
+		(changed, bubble, stale) => {
+			function update() {
+				counts.push(document.querySelectorAll('[data-slot="image-cropper-handle"]').length);
+				bubble();
+			}
+			const edge = <SdkHandle position="n" onPointerUp={changed ? update : stale} />;
+			const template = changed ? <Host /> : <Panel />;
+			if (slot === "handle" && (host === "fragment" || host === "provider"))
+				return <Themed position="n" render={changed ? <Box adjust={update} /> : <Panel onPointerUp={stale} />} />;
+			if (slot === "handle")
+				return <Themed position="n" render={changed ? <Host onPointerUp={update} /> : <Panel onPointerUp={stale} />} />;
+			const Wrapper = slot === "viewport" ? ImageCropperViewport : ImageCropperSelection;
+			return (
+				<Theme>
+					<Wrapper render={template}>{edge}</Wrapper>
+				</Theme>
+			);
+		},
+		"handle",
+		true,
+	);
+	expect(counts).toEqual([1]);
+	expect(mounted).toEqual(["SECTION"]);
 });

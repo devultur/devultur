@@ -214,6 +214,11 @@ Change the key of a rendered component and switch components with default or com
 The stable-child case caps state updates to turn a potential render loop into a countable failure.
 Its ref must measure once. The lazy adapter depends on the React 19 lazy initializer and payload,
 so include these checks when upgrading React.
+The `cropThemeResolvedHost` cases measure a stable context consumer and replace a handle,
+selection or viewport as its child listener changes. Keep one handle connected throughout
+dispatch. Check that the replacement mounts once with a live section ref, including when
+a fragment or context provider wraps it. React may render a replacement to determine its
+handlers before release. The Suspense boundary must defer mount effects until the event ends.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

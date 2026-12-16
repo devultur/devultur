@@ -21,6 +21,7 @@ import {
 } from "@ui-sdk/react/image-cropper";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import type { OwnerFixture } from "../fixtures";
+import { HostChange } from "./crop-host";
 import { photo } from "./cropper";
 
 type Action = PointerEventHandler<HTMLElement>;
@@ -133,6 +134,12 @@ export function ResolvedControls({
 	const override = changed ? undefined : <section />;
 	const edge = <Handle position="n" />;
 	function control() {
+		if (fixture.startsWith("cropThemeResolvedHost"))
+			return (
+				<Theme>
+					<HostChange fixture={fixture} changed={changed || row === 45} bubble={bubble} stale={stale} />
+				</Theme>
+			);
 		switch (fixture) {
 			case "cropThemeResolvedClass":
 				return <ClassLayout changed={changed} />;
@@ -254,7 +261,9 @@ export function ResolvedControls({
 	const photo = <ImageCropperImage alt="Photo" />;
 	return (
 		<div onPointerDownCapture={(event) => setPending(event.clientX === 502)}>
-			{fixture === "cropThemeResolvedViewport" ? (
+			{fixture === "cropThemeResolvedHostViewport" ? (
+				control()
+			) : fixture === "cropThemeResolvedViewport" ? (
 				<Theme>
 					<ImageCropperViewport render={override}>
 						{photo}

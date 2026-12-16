@@ -12,7 +12,7 @@ function themedRelease(fixture: OwnerFixture) {
 			const preview = phase === "preview";
 			const pointer = phase === "pending" ? { ...down, clientX: 502 } : down;
 			const edge = await pressToResize(context, fixture, pointer);
-			if (fixture === "cropThemeResolvedStable") {
+			if (fixture === "cropThemeResolvedStable" || fixture === "cropThemeResolvedHostMeasure") {
 				const measurements = await page.locator("[data-measurements]").getAttribute("data-measurements");
 				verify("single measurement", { measurements }, measurements === "1");
 			}
@@ -70,6 +70,12 @@ function themedRelease(fixture: OwnerFixture) {
 					after.events.join() === "step-key:41:499,capture,bubble,drag:45:495" &&
 					after.crop?.y === 45,
 			);
+			if (fixture.startsWith("cropThemeResolvedHost") && fixture !== "cropThemeResolvedHostMeasure") {
+				const stats = await page
+					.locator("[data-mounts]")
+					.evaluate((node) => ({ mounts: node.getAttribute("data-mounts"), count: node.getAttribute("data-count") }));
+				verify("single mounted host", stats, stats.mounts === "SECTION" && stats.count === "1");
+			}
 			const file = await checkExport(context, 100, 495);
 			verify("themed first pixel", file, file.topLeft.join() === "255,255,0,255");
 		}
@@ -93,6 +99,12 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedHostMeasure: { run: themedRelease("cropThemeResolvedHostMeasure") },
+	cropThemeResolvedHostSelection: { run: themedRelease("cropThemeResolvedHostSelection") },
+	cropThemeResolvedHostViewport: { run: themedRelease("cropThemeResolvedHostViewport") },
+	cropThemeResolvedHostMount: { run: themedRelease("cropThemeResolvedHostMount") },
+	cropThemeResolvedHostFragment: { run: themedRelease("cropThemeResolvedHostFragment") },
+	cropThemeResolvedHostProvider: { run: themedRelease("cropThemeResolvedHostProvider") },
 	cropThemeResolvedClass: { run: themedRelease("cropThemeResolvedClass") },
 	cropThemeResolvedLazy: { run: themedRelease("cropThemeResolvedLazy") },
 	cropThemeResolvedLazyFilter: { run: themedRelease("cropThemeResolvedLazyFilter") },

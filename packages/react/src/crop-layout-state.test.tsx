@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRef, forwardRef, memo, StrictMode, useId, useMemo, useState } from "react";
+import { createContext, createRef, Fragment, forwardRef, memo, StrictMode, useId, useMemo, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ImageCropper } from "./parts/image-cropper";
@@ -44,7 +44,13 @@ it("keeps state, comparator and ref in a nested layout through parent updates", 
 	app.unmount();
 	expect(root.current).toBeNull();
 });
-it.each(["function", "forwardRef"])("preserves stable %s children that measure the host", (kind) => {
+it.each([
+	"function",
+	"forwardRef",
+	"consumer",
+	"consumer-in-div",
+	"consumer-fragment",
+])("preserves stable %s children that measure the host", (kind) => {
 	const measure = vi.fn();
 	type Props = { onMeasure: (rect: DOMRect) => void };
 	function Measuring({ onMeasure }: Props) {
@@ -56,11 +62,12 @@ it.each(["function", "forwardRef"])("preserves stable %s children that measure t
 			/>
 		);
 	}
+	const Value = createContext(false);
 	const Control =
 		kind === "function" ? Measuring : forwardRef<HTMLDivElement, Props>((props, _ref) => Measuring(props));
 	function Owner() {
 		const [, setBounds] = useState<DOMRect>();
-		const stable = useMemo(
+		const measureNode = useMemo(
 			() => (
 				<Control
 					onMeasure={(rect) => {
@@ -71,6 +78,29 @@ it.each(["function", "forwardRef"])("preserves stable %s children that measure t
 			),
 			[],
 		);
+		const stable = useMemo(() => {
+			if (!kind.startsWith("consumer")) return measureNode;
+			const read = (
+				<Value.Consumer>
+					{() => (
+						<div
+							ref={(node) => {
+								if (!node) return;
+								measure();
+								if (measure.mock.calls.length < 5) setBounds(node.getBoundingClientRect());
+							}}
+						/>
+					)}
+				</Value.Consumer>
+			);
+			return kind === "consumer-in-div" ? (
+				<div>{read}</div>
+			) : kind === "consumer-fragment" ? (
+				<Fragment key="stable">{read}</Fragment>
+			) : (
+				read
+			);
+		}, [measureNode]);
 		return <ImageCropper src="/photo.png">{stable}</ImageCropper>;
 	}
 	render(<Owner />);

@@ -10,6 +10,8 @@ import {
 	type PointerEventHandler,
 	type ReactElement,
 	type ReactNode,
+	Suspense,
+	use,
 	useContext,
 	useLayoutEffect,
 	useMemo,
@@ -77,7 +79,7 @@ function clonePart(part: ReactElement<ReleaseProps>, changes: ReleaseProps) {
 	return cloneElement(part, changes);
 }
 
-const Releasing = /* @__PURE__ */ createContext(false);
+const Releasing = /* @__PURE__ */ createContext<Promise<void> | undefined>(undefined);
 
 // A different render component can add, combine or remove handlers inside
 // its own render. Resolve those handlers through React without mounting a
@@ -96,11 +98,30 @@ function handlerChange(held: ReactNode, current: ReactNode) {
 	return { props: incoming.props };
 }
 
-function ResolvedHandler({ value, delivery }: { value: Part; delivery: Delivery }) {
-	useLayoutEffect(() => {
-		delivery.props = value.props;
-	}, [delivery, value]);
+// The candidate tree only supplies handlers. The boundary waits for the
+// original pointer dispatch, so no probe runs mount effects or attaches refs.
+// The live tree keeps its target, while its descendants still reconcile.
+function UntilReleased({ done }: { done: Promise<void> }) {
+	use(done);
 	return null;
+}
+
+function withHandlers(node: ReactNode, delivery: Delivery, resolve: boolean): ReactNode {
+	if (Array.isArray(node)) return node.map((child) => withHandlers(child, delivery, resolve));
+	if (!isValidElement<ReleaseProps>(node) || node.type === ScopedPart) return node;
+	if (typeof node.type !== "string") {
+		if (typeof node.props.children === "function") return node;
+		return clonePart(node, { children: withHandlers(node.props.children, delivery, resolve) });
+	}
+	if (node.props["data-slot"] !== delivery.props["data-slot"]) return resolve ? null : node;
+	if (resolve) {
+		delivery.props = node.props;
+		return null;
+	}
+	return clonePart(node, {
+		onPointerUpCapture: (event) => delivery.props.onPointerUpCapture?.(event),
+		onPointerUp: (event) => delivery.props.onPointerUp?.(event),
+	});
 }
 
 // Each mounted layout owns its result. A local update can replace a handle
@@ -114,32 +135,28 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	useLayoutEffect(() => {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
-	if (resolve) {
-		return isValidElement<ReleaseProps>(output) && typeof output.type === "string" ? (
-			<ResolvedHandler value={output} delivery={resolve} />
-		) : (
-			output
-		);
-	}
+	if (resolve) return withHandlers(output, resolve, true);
 	const change = retained && !parent ? handlerChange(committed.current, output) : undefined;
 	const delivery = parent ?? change;
-	const target = delivery ? committed.current : view();
+	const target = view();
 	function view() {
 		return retained ? releaseTree(committed.current, output, true) : output;
 	}
-	const native = delivery && isValidElement<ReleaseProps>(target) && typeof target.type === "string";
 	const replacement = change && isValidElement(output) && output.type === ScopedPart;
+	const host = isValidElement<ReleaseProps>(target) && typeof target.type === "string";
 	return (
 		<>
-			<Deliver.Provider value={native ? null : (delivery ?? null)}>
-				{native
-					? clonePart(target, {
-							onPointerUpCapture: (event) => delivery.props.onPointerUpCapture?.(event),
-							onPointerUp: (event) => delivery.props.onPointerUp?.(event),
-						})
-					: target}
+			<Deliver.Provider value={host ? null : (delivery ?? null)}>
+				{delivery ? withHandlers(target, delivery, false) : target}
 			</Deliver.Provider>
-			{replacement && <Resolve.Provider value={change}>{output}</Resolve.Provider>}
+			{replacement && retained && (
+				<Suspense fallback={null}>
+					<Resolve.Provider value={change}>
+						{output}
+						<UntilReleased done={retained} />
+					</Resolve.Provider>
+				</Suspense>
+			)}
 		</>
 	);
 }
@@ -213,6 +230,7 @@ function ScopedPart({ part }: { part: Part }) {
 		return Component === part.type ? part : createElement(Component, part.props);
 	}, [Component, part]);
 }
+const consumers = new WeakMap<Part, Part>();
 function guardRender(node: ReactNode): ReactNode {
 	if (Array.isArray(node)) {
 		const children = node.map((child) => guardRender(child));
@@ -227,13 +245,21 @@ function guardRender(node: ReactNode): ReactNode {
 		typeof children === "function" &&
 		(node.type as { $$typeof?: symbol }).$$typeof === Symbol.for("react.consumer")
 	) {
-		return clonePart(node, { children: observedRender(children) });
+		const saved = consumers.get(node);
+		if (saved) return saved;
+		const consumer = clonePart(node, { children: observedRender(children) });
+		consumers.set(node, consumer);
+		return consumer;
 	}
 	const nested = guardRender(children);
 	return nested === children ? node : clonePart(node, { children: nested });
 }
-export function releaseView(held: ReactElement | undefined, root: ReactElement | null) {
+export function releaseView(
+	release: { root: ReactElement; done: Promise<void> } | undefined,
+	root: ReactElement | null,
+) {
+	const held = release?.root;
 	const current = guardRender(root);
 	const view = held ? releaseTree(guardRender(held), current) : current;
-	return <Releasing.Provider value={!!held}>{view}</Releasing.Provider>;
+	return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;
 }
