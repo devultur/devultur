@@ -141,6 +141,11 @@ still run once unless the handler stops propagation. Repeat with and without an 
 `cropRetiredHandler` keeps the same elements and removes the root callback in capture.
 `cropKeyedHandler` moves a keyed handle and supplies a new handler on its render element. Check that
 only the current callback runs and that the controller, commit and first PNG row still agree.
+`cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
+while changing the controlled selection. A later listener cannot run on that node.
+Read the commit at the end of the React handler. For a previously installed document listener, read
+the first controlled render after dispatch. Verify that restoring
+y=41 adds no drag commit, replacing it with y=44 adds exactly one, and both PNGs match the controller.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
 With the browser mouse, wait for the new root to decode the photo before releasing. `cropRemountedPhoto`
 saves the final selection once. `cropReplacedPhoto` loads a different photo with the same dimensions

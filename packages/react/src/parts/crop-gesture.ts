@@ -19,7 +19,7 @@ type Release = {
 	gesture: InterruptedDrag;
 	selection?: Required<ImageCrop> | null;
 	resume?: () => void;
-	detach?: () => void;
+	observer?: ReturnType<typeof observeRelease>;
 	moves: Map<string, PointerEvent>;
 };
 export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY"> & {
@@ -164,7 +164,7 @@ export function useDragTracking(
 		if (!release) return;
 		waiting.current = null;
 		setPending(undefined);
-		release.detach?.();
+		if (release.observer?.isPending) release.observer.detach();
 		release.resume?.();
 		release.gesture.finish(release.event, latest.current, release.selection);
 		release.moves.clear();
@@ -181,6 +181,9 @@ export function useDragTracking(
 			const deferred = setTimeout(flush, 0);
 			return () => clearTimeout(deferred);
 		}
+		// stopImmediatePropagation skips the trailing listener on the same node.
+		// Only in that case is this render our first chance to read the owner's edit.
+		if (release.observer?.isPending) release.selection = instance.get().crop;
 		flush();
 	}, [controlled, flush, instance, onCommit, pending]);
 	const watch = useRef<((doc: Document) => void) | null>(null);
@@ -199,9 +202,8 @@ export function useDragTracking(
 				waiting.current = release;
 				if (!mounted) return;
 				setPending(release.event);
-				release.detach = observeRelease(release.event, () => {
+				release.observer = observeRelease(release.event, () => {
 					if (waiting.current !== release) return;
-					release.detach = undefined;
 					// Drain the handlers' controlled edits before a later action can join
 					// their batch. The layout effect records the crop during dispatch.
 					flushSync(() => {});

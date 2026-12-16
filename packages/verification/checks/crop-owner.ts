@@ -5,40 +5,69 @@ import { checkExport, snapshot } from "./crop-lifecycle";
 
 const variants = [true, false].flatMap((preview) => [false, true].map((stop) => ({ preview, stop })));
 
-function ownerEdit(
-	fixture:
-		| "cropRetiredHandler"
-		| "cropKeyedHandler"
-		| "cropAncestorEdit"
-		| "cropViewportEdit"
-		| "cropHandleEdit"
-		| "cropCaptureSwap"
-		| "cropCaptureRemove",
-) {
+type Interrupt = "cropImmediateCapture" | "cropImmediateBubble" | "cropImmediateDocument";
+type Owner =
+	| "cropRetiredHandler"
+	| "cropKeyedHandler"
+	| "cropAncestorEdit"
+	| "cropViewportEdit"
+	| "cropHandleEdit"
+	| "cropCaptureSwap"
+	| "cropCaptureRemove";
+async function release(context: Context, fixture: Owner | Interrupt, preview: boolean, clientX: number) {
+	const { page, verify } = context;
+	const edge = await pressToResize(context, fixture);
+	const before = await snapshot(page);
+	verify("keyboard before owner", before, before.crop?.y === 41 && before.events.join() === "step-key:41:499");
+	if (preview) {
+		await edge.dispatchEvent("pointermove", { ...down, clientY: 79 });
+		await settle(page);
+		const shown = await snapshot(page);
+		verify("owner preview", shown, shown.crop?.y === 39);
+	}
+	const atRelease = await edge.evaluate(
+		(node, { preview, input }) => {
+			if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
+			node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+			return window.cropEvents.slice();
+		},
+		{ preview, input: { ...down, clientX, clientY: 79, bubbles: true } },
+	);
+	await settle(page);
+	const after = await snapshot(page);
+	return { before, after, edge, atRelease };
+}
+
+function interruptedOwner(fixture: Interrupt) {
+	return async (context: Context) => {
+		for (const { preview, stop: restore } of variants) {
+			const { before, after, atRelease } = await release(context, fixture, preview, restore ? 501 : 500);
+			const y = restore ? 41 : 44;
+			const height = 540 - y;
+			const commits = restore ? [] : ["drag:44:496"];
+			const expected = [...before.events, "immediate", ...commits].join();
+			if (fixture !== "cropImmediateDocument") {
+				context.verify("immediate handler", { preview, restore, atRelease }, atRelease.join() === expected);
+			}
+			context.verify(
+				"immediate decision",
+				{ preview, restore, after },
+				after.crop?.y === y && after.crop.height === height && after.events.join() === expected,
+			);
+			const output = await checkExport(context, 100, height);
+			context.verify("immediate export", output, output.topLeft.join() === (restore ? "255,0,0,255" : "0,255,0,255"));
+		}
+	};
+}
+
+function ownerEdit(fixture: Owner) {
 	const replacesTarget = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
 	const retired = fixture === "cropRetiredHandler";
 	const capture = replacesTarget || retired || fixture === "cropKeyedHandler";
 	return async (context: Context) => {
 		const { page, verify } = context;
 		for (const { preview, stop } of variants) {
-			const edge = await pressToResize(context, fixture);
-			const before = await snapshot(page);
-			verify("keyboard before owner", before, before.crop?.y === 41 && before.events.join() === "step-key:41:499");
-			if (preview) {
-				await edge.dispatchEvent("pointermove", { ...down, clientY: 79 });
-				await settle(page);
-				const shown = await snapshot(page);
-				verify("owner preview", shown, shown.crop?.y === 39);
-			}
-			await edge.evaluate(
-				(node, { preview, input }) => {
-					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
-					node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
-				},
-				{ preview, input: { ...down, clientX: stop ? 501 : 500, clientY: 79, bubbles: true } },
-			);
-			await settle(page);
-			const after = await snapshot(page);
+			const { before, after, edge } = await release(context, fixture, preview, stop ? 501 : 500);
 			const expected = capture ? (stop || retired ? ["capture"] : ["capture", "bubble"]) : ["up"];
 			const detail = { preview, stop, after };
 			verify("release phases", detail, after.events.filter((name) => !name.includes(":")).join() === expected.join());
@@ -118,6 +147,10 @@ async function closeFromOwner(context: Context) {
 }
 
 export const ownerChecks = {
+	cropImmediateCapture: { run: interruptedOwner("cropImmediateCapture") },
+	cropImmediateBubble: { run: interruptedOwner("cropImmediateBubble") },
+	cropImmediateDocument: { run: interruptedOwner("cropImmediateDocument") },
+
 	cropCloseFromOwner: { run: closeFromOwner },
 	cropCloseAfterFrame: { run: (context: Context) => ownerAtClose(context, "cropHandoffOwner", true) },
 	cropHandoffOwner: { run: ownerAtClose },

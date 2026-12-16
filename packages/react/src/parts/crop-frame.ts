@@ -138,14 +138,35 @@ export function useReleaseTarget(instance: object, root: ReactElement | null) {
 	return held ? releaseTree(held, root) : root;
 }
 
+const observers = new WeakMap<PointerEvent, EventListener>();
+
+// A native stopImmediatePropagation in a React handler can prevent even
+// the next listener on that container. Finish the stopped release here.
+function withRelease(handler?: PointerEventHandler<HTMLElement>): PointerEventHandler<HTMLElement> {
+	return (event) => {
+		try {
+			handler?.(event);
+		} finally {
+			const native = event.nativeEvent;
+			if (native.cancelBubble) observers.get(native)?.(native);
+		}
+	};
+}
+
+export function releaseHandlers(props: Pick<ReleaseProps, "onPointerUp" | "onPointerUpCapture">) {
+	return { onPointerUp: withRelease(props.onPointerUp), onPointerUpCapture: withRelease(props.onPointerUpCapture) };
+}
+
 // React delegates events to its container. A consumer can stop propagation
 // there from any part or ancestor. Observe the end of this release after the
 // already registered handlers, including capture stops, without altering them.
 export function observeRelease(event: PointerEvent, finish: () => void) {
 	const path = event.composedPath();
 	const doc = event.currentTarget;
-	if (!doc || path[0] === doc) return;
+	if (!doc) return;
+	observers.set(event, afterHandlers);
 	const detach = () => {
+		observers.delete(event);
 		for (const node of path) {
 			node.removeEventListener("pointerup", afterHandlers, true);
 			node.removeEventListener("pointerup", afterHandlers);
@@ -160,5 +181,10 @@ export function observeRelease(event: PointerEvent, finish: () => void) {
 		if (node !== doc) node.addEventListener("pointerup", afterHandlers, true);
 		node.addEventListener("pointerup", afterHandlers);
 	}
-	return detach;
+	return {
+		detach,
+		get isPending() {
+			return observers.get(event) === afterHandlers;
+		},
+	};
 }
