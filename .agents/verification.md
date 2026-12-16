@@ -120,7 +120,10 @@ mouse is still dragging. The second device must never commit the mouse selection
 lets that second press render before moving and cancelling. Both compare the saved coordinates with the PNG.
 `cropHandoffOwner` keeps the parent's decision visible after the editor closes on release.
 `cropCloseFromOwner` also closes from an ancestor, a custom root and a handler installed after pointer-down.
-`cropCloseAfterFrame` releases in the last move's frame. `cropSecondPress` checks that a second handler's edit
+`cropCloseAfterFrame` reads the controller in the next callback of the movement frame, before
+`pointerup` can flush a pending update. The restore starts from a preview at y=55 and must show
+y=41. The replacement must show y=44. Then check the parent and saved events after closing.
+`cropSecondPress` checks that a second handler's edit
 never enters the first commit. `cropStoppedRelease` and `cropCaptureRelease` close while stopping
 propagation. `cropStoppedOpen` stops the event while the editor stays mounted. The first release must
 finish before another press, Escape or window blur, and also when the user waits. Repeat with a pen
