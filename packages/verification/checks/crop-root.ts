@@ -5,36 +5,6 @@ import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
 import { ownerChecks } from "./crop-owner";
 
-async function ownerAtClose(
-	context: Context,
-	fixture: "cropHandoffOwner" | "cropAncestorOwner" | "cropRenderOwner" | "cropLateOwner" = "cropHandoffOwner",
-	separateFrame = false,
-) {
-	const { page, verify } = context;
-	for (const clientY of [79, 78]) {
-		const top = await pressToResize(context, fixture);
-		const before = await snapshot(page);
-		verify("keyboard before close", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41:499");
-		await top.evaluate(
-			async (node, { input, separateFrame }) => {
-				node.dispatchEvent(new PointerEvent("pointermove", input));
-				if (separateFrame) await new Promise(requestAnimationFrame);
-				node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
-			},
-			{ input: { ...down, clientY, bubbles: true }, separateFrame },
-		);
-		const y = await page.getByText("Unmounted").getAttribute("data-crop-y");
-		await settle(page);
-		const events = await page.evaluate(() => window.cropEvents);
-		const expected = clientY === 79 ? before.events : [...before.events, "drag:44:496"];
-		verify(
-			separateFrame ? "owner after frame" : "accepted on close",
-			{ clientY, y, events },
-			y === (clientY === 79 ? "41" : "44") && events.join() === expected.join(),
-		);
-	}
-}
-
 async function delayedRoot(context: Context) {
 	const { page, verify } = context;
 	const top = await pressToResize(context, "cropDelayedRoot");
@@ -79,11 +49,6 @@ async function secondPress(context: Context) {
 			);
 		}
 	}
-}
-
-async function closeFromOwner(context: Context) {
-	for (const fixture of ["cropAncestorOwner", "cropRenderOwner", "cropLateOwner"] as const)
-		await ownerAtClose(context, fixture);
 }
 
 function releaseTarget(
@@ -292,8 +257,5 @@ export const rootChecks = {
 	cropUnmountedHandle: { run: releaseTarget("cropUnmountedHandle") },
 	cropReplacedRoot: { run: releaseTarget("cropReplacedRoot") },
 	cropSecondPress: { run: secondPress },
-	cropCloseFromOwner: { run: closeFromOwner },
-	cropCloseAfterFrame: { run: (context: Context) => ownerAtClose(context, "cropHandoffOwner", true) },
-	cropHandoffOwner: { run: ownerAtClose },
 	cropDelayedRoot: { run: delayedRoot },
 };

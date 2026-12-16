@@ -53,7 +53,65 @@ function ownerEdit(
 	};
 }
 
+async function ownerAtClose(
+	context: Context,
+	fixture: "cropHandoffOwner" | "cropAncestorOwner" | "cropRenderOwner" | "cropLateOwner" = "cropHandoffOwner",
+	separateFrame = false,
+) {
+	const { page, verify } = context;
+	for (const clientY of [79, 78]) {
+		const top = await pressToResize(context, fixture);
+		const before = await snapshot(page);
+		verify("keyboard before close", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41:499");
+		const restored = clientY === 79;
+		const expectedY = restored ? 41 : 44;
+		// Restoring the key position must be distinguishable from a stale keyboard selection.
+		if (separateFrame && restored) {
+			await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
+			await settle(page);
+			const preview = await snapshot(page);
+			verify("preview before restore", preview, preview.crop?.y === 55 && preview.crop.height === 485);
+		}
+		const frame = await top.evaluate(
+			async (node, { input, separateFrame }) => {
+				node.dispatchEvent(new PointerEvent("pointermove", input));
+				if (separateFrame) await new Promise(requestAnimationFrame);
+				// Release can flush pending React work. Read the controller in the same
+				// animation frame, before dispatching pointerup or yielding to the test.
+				const crop = separateFrame ? window.cropper.getCrop() : null;
+				const shown = crop && { y: crop.y, height: crop.height };
+				node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
+				return shown;
+			},
+			{ input: { ...down, clientY, bubbles: true }, separateFrame },
+		);
+		if (separateFrame)
+			verify(
+				"owner before release",
+				{ clientY, expectedY, frame },
+				frame?.y === expectedY && frame.height === 540 - expectedY,
+			);
+		const y = await page.getByText("Unmounted").getAttribute("data-crop-y");
+		await settle(page);
+		const events = await page.evaluate(() => window.cropEvents);
+		const expected = restored ? before.events : [...before.events, "drag:44:496"];
+		verify(
+			separateFrame ? "owner after frame" : "accepted on close",
+			{ clientY, y, events },
+			y === String(expectedY) && events.join() === expected.join(),
+		);
+	}
+}
+
+async function closeFromOwner(context: Context) {
+	for (const fixture of ["cropAncestorOwner", "cropRenderOwner", "cropLateOwner"] as const)
+		await ownerAtClose(context, fixture);
+}
+
 export const ownerChecks = {
+	cropCloseFromOwner: { run: closeFromOwner },
+	cropCloseAfterFrame: { run: (context: Context) => ownerAtClose(context, "cropHandoffOwner", true) },
+	cropHandoffOwner: { run: ownerAtClose },
 	cropAncestorEdit: { run: ownerEdit("cropAncestorEdit") },
 	cropViewportEdit: { run: ownerEdit("cropViewportEdit") },
 	cropHandleEdit: { run: ownerEdit("cropHandleEdit") },
