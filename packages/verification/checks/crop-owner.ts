@@ -6,7 +6,9 @@ import { checkExport, snapshot } from "./crop-lifecycle";
 const variants = [true, false].flatMap((preview) => [false, true].map((stop) => ({ preview, stop })));
 
 type Interrupt = "cropImmediateCapture" | "cropImmediateBubble" | "cropImmediateDocument";
+type Boundary = "cropNativeCapture" | "cropNativeBubble" | "cropDocumentNext" | "cropAncestorNext";
 type Owner =
+	| "cropFunctionHandler"
 	| "cropRetiredHandler"
 	| "cropKeyedHandler"
 	| "cropAncestorEdit"
@@ -14,7 +16,13 @@ type Owner =
 	| "cropHandleEdit"
 	| "cropCaptureSwap"
 	| "cropCaptureRemove";
-async function release(context: Context, fixture: Owner | Interrupt, preview: boolean, clientX: number) {
+async function release(
+	context: Context,
+	fixture: Owner | Interrupt | Boundary,
+	preview: boolean,
+	clientX: number,
+	action: "release" | "immediate" | "doubleClick" = "release",
+) {
 	const { page, verify } = context;
 	const edge = await pressToResize(context, fixture);
 	const before = await snapshot(page);
@@ -26,12 +34,14 @@ async function release(context: Context, fixture: Owner | Interrupt, preview: bo
 		verify("owner preview", shown, shown.crop?.y === 39);
 	}
 	const atRelease = await edge.evaluate(
-		(node, { preview, input }) => {
+		(node, { preview, input, action }) => {
 			if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
-			node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
-			return window.cropEvents.slice();
+			node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0, altKey: action === "immediate" }));
+			const state = { events: window.cropEvents.slice(), y: window.cropper.getCrop()?.y };
+			if (action === "doubleClick") node.dispatchEvent(new MouseEvent("dblclick", input));
+			return state;
 		},
-		{ preview, input: { ...down, clientX, clientY: 79, bubbles: true } },
+		{ preview, action, input: { ...down, clientX, clientY: 79, bubbles: true } },
 	);
 	await settle(page);
 	const after = await snapshot(page);
@@ -47,7 +57,11 @@ function interruptedOwner(fixture: Interrupt) {
 			const commits = restore ? [] : ["drag:44:496"];
 			const expected = [...before.events, "immediate", ...commits].join();
 			if (fixture !== "cropImmediateDocument") {
-				context.verify("immediate handler", { preview, restore, atRelease }, atRelease.join() === expected);
+				context.verify(
+					"immediate handler",
+					{ preview, restore, atRelease },
+					atRelease.y === y && [expected, [...before.events, "immediate"].join()].includes(atRelease.events.join()),
+				);
 			}
 			context.verify(
 				"immediate decision",
@@ -60,9 +74,35 @@ function interruptedOwner(fixture: Interrupt) {
 	};
 }
 
+function eventBoundary(fixture: Boundary) {
+	const separate = fixture === "cropDocumentNext" || fixture === "cropAncestorNext";
+	const actions = separate ? (["doubleClick"] as const) : (["release", "immediate"] as const);
+	const cases = variants.flatMap((variant) => actions.map((action) => ({ ...variant, action })));
+	return async (context: Context) => {
+		for (const { preview, stop: restore, action } of cases) {
+			const { before, after, atRelease } = await release(context, fixture, preview, restore ? 501 : 500, action);
+			const y = restore ? 41 : 44;
+			const expected = separate
+				? ["stopped", "drag:39:501", "edit"]
+				: restore
+					? ["native", "edit"]
+					: ["native", "edit", "drag:44:496"];
+			context.verify(
+				separate ? "edit after release" : "last React handler",
+				{ preview, y, action, atRelease, after },
+				after.crop?.y === y &&
+					after.crop.height === 540 - y &&
+					after.events.join() === [...before.events, ...expected].join(),
+			);
+			const output = await checkExport(context, 100, 540 - y);
+			context.verify("owner row", output, output.topLeft.join() === (restore ? "255,0,0,255" : "0,255,0,255"));
+		}
+	};
+}
+
 function ownerEdit(fixture: Owner) {
 	const replacesTarget = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
-	const retired = fixture === "cropRetiredHandler";
+	const retired = fixture === "cropRetiredHandler" || fixture === "cropFunctionHandler";
 	const capture = replacesTarget || retired || fixture === "cropKeyedHandler";
 	return async (context: Context) => {
 		const { page, verify } = context;
@@ -147,6 +187,12 @@ async function closeFromOwner(context: Context) {
 }
 
 export const ownerChecks = {
+	cropNativeCapture: { run: eventBoundary("cropNativeCapture") },
+	cropNativeBubble: { run: eventBoundary("cropNativeBubble") },
+	cropDocumentNext: { run: eventBoundary("cropDocumentNext") },
+	cropAncestorNext: { run: eventBoundary("cropAncestorNext") },
+	cropFunctionHandler: { run: ownerEdit("cropFunctionHandler") },
+
 	cropImmediateCapture: { run: interruptedOwner("cropImmediateCapture") },
 	cropImmediateBubble: { run: interruptedOwner("cropImmediateBubble") },
 	cropImmediateDocument: { run: interruptedOwner("cropImmediateDocument") },

@@ -143,9 +143,13 @@ still run once unless the handler stops propagation. Repeat with and without an 
 only the current callback runs and that the controller, commit and first PNG row still agree.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
-Read the commit at the end of the React handler. For a previously installed document listener, read
+Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read
 the first controlled render after dispatch. Verify that restoring
 y=41 adds no drag commit, replacing it with y=44 adds exactly one, and both PNGs match the controller.
+`cropNativeCapture` and `cropNativeBubble` exercise both native stop methods. The remaining React handler still
+decides the selection. `cropDocumentNext` and `cropAncestorNext` edit from an independent double-click
+in the same task. The drag must save y=39 before the new edit. `cropFunctionHandler` removes a handle
+callback from a render function during capture.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
 With the browser mouse, wait for the new root to decode the photo before releasing. `cropRemountedPhoto`
 saves the final selection once. `cropReplacedPhoto` loads a different photo with the same dimensions

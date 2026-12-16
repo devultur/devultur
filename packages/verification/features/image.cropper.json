@@ -84,7 +84,12 @@
 		"cropKeyedHandler",
 		"cropImmediateCapture",
 		"cropImmediateBubble",
-		"cropImmediateDocument"
+		"cropImmediateDocument",
+		"cropNativeCapture",
+		"cropNativeBubble",
+		"cropDocumentNext",
+		"cropAncestorNext",
+		"cropFunctionHandler"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -142,7 +147,8 @@
 		"After a stopped release, change the controlled selection from a double-click in the same task. Repeat with the previous frame already rendered. Repeat the parent, key and controller edits after a bubbling release.",
 		"Adjust y=39 to y=44 from a handle, viewport or ancestor on release. Replace the root or remove the handle in capture. Repeat with a rendered or pending movement and with propagation enabled or stopped.",
 		"Remove the root bubble handler during capture. Repeat with a custom handle that gets a new handler and moves among keyed siblings.",
-		"Restore y=41 or substitute y=44 and call stopImmediatePropagation in capture, bubbling or an earlier document listener. Repeat with the move pending and already rendered."
+		"Restore y=41 or substitute y=44 and call stopImmediatePropagation in capture, bubbling or an earlier document listener. Repeat with the move pending and already rendered.",
+		"Stop native propagation both normally and immediately from the root during capture or bubbling, then edit in the remaining React handler. Separately, stop all subsequent native listeners and edit on a double-click in the same task. Retire a callback from a handle render function."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -200,7 +206,8 @@
 		"The stopped drag saves y=39 before the parent changes the selection to y=44. A bubbling release also saves y=39. Immediate key and controller edits preserve commit order with and without propagation.",
 		"Capture precedes one bubbling callback unless stopped. The controller, single drag commit and decoded 800×496 PNG all reflect the owner's selection. The first output row carries the marker from source row 44.",
 		"The retired handler never runs. The moved handle runs its replacement once unless capture stopped propagation. The PNG starts on row 44.",
-		"The controller and decoded PNG reflect the update. The restore adds no drag commit and the replacement adds just one. A stopped React handler finishes the commit before another parent edit can join the batch."
+		"The controller reflects a stopped root handler's edit on return. Restoring y=41 adds no drag commit. Replacing the crop saves y=44 once. The PNG matches the selection.",
+		"The last React handler can still adjust a native stop. A separate double-click follows drag:39 and changes only the next selection. Retired render callbacks do not run."
 	],
 	"checks": [
 		"cropBox",
@@ -307,7 +314,12 @@
 		"cropKeyedHandler",
 		"cropImmediateCapture",
 		"cropImmediateBubble",
-		"cropImmediateDocument"
+		"cropImmediateDocument",
+		"cropNativeCapture",
+		"cropNativeBubble",
+		"cropDocumentNext",
+		"cropAncestorNext",
+		"cropFunctionHandler"
 	],
 	"mutations": [
 		{
@@ -1421,7 +1433,7 @@
 			"file": "packages/react/src/parts/crop-frame.ts",
 			"check": "cropImmediateCapture",
 			"assertion": "immediate handler",
-			"find": "if (native.cancelBubble) observers.get(native)?.(native);",
+			"find": "if (native.cancelBubble) observers.get(native)?.(event);",
 			"replace": "",
 			"round": 27
 		},
@@ -1430,7 +1442,7 @@
 			"file": "packages/react/src/parts/crop-frame.ts",
 			"check": "cropImmediateBubble",
 			"assertion": "immediate handler",
-			"find": "if (native.cancelBubble) observers.get(native)?.(native);",
+			"find": "if (native.cancelBubble) observers.get(native)?.(event);",
 			"replace": "",
 			"round": 27
 		},
@@ -1439,9 +1451,63 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropImmediateDocument",
 			"assertion": "immediate decision",
-			"find": "if (release.observer?.isPending) release.selection = instance.get().crop;",
+			"find": "if (release.observer?.needsSnapshot) release.selection = instance.get().crop;",
 			"replace": "",
 			"round": 27
+		},
+		{
+			"id": "early-native-capture",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNativeCapture",
+			"assertion": "last React handler",
+			"find": "hasSnapshot = true;",
+			"replace": "hasSnapshot = true; afterHandlers(event);",
+			"round": 28
+		},
+		{
+			"id": "early-native-bubble",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNativeBubble",
+			"assertion": "last React handler",
+			"find": "hasSnapshot = true;",
+			"replace": "hasSnapshot = true; afterHandlers(event);",
+			"round": 28
+		},
+		{
+			"id": "merge-document-edit",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropDocumentNext",
+			"assertion": "edit after release",
+			"find": "if (!event.eventPhase) beforeInput();",
+			"replace": "",
+			"round": 28
+		},
+		{
+			"id": "merge-ancestor-edit",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropAncestorNext",
+			"assertion": "edit after release",
+			"find": "if (!event.eventPhase) beforeInput();",
+			"replace": "",
+			"round": 28
+		},
+		{
+			"id": "retain-render-function",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropFunctionHandler",
+			"assertion": "release phases",
+			"find": "changes.render = (...args) => releaseTree(before(...args), after(...args));",
+			"replace": "changes.render = before;",
+			"round": 28
+		},
+		{
+			"id": "ignore-react-continuation",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNativeBubble",
+			"assertion": "last React handler",
+			"find": "if (!stopped && event.nativeEvent.eventPhase) continued();",
+			"replace": "",
+			"round": 28
 		}
 	],
 	"limits": [
