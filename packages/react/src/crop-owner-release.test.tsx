@@ -25,10 +25,7 @@ const pointer = {
 	clientX: 500,
 	clientY: 100,
 };
-const nextFrame = () =>
-	act(async () => {
-		await new Promise(requestAnimationFrame);
-	});
+const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 async function release(preview: boolean, afterRelease?: () => void) {
 	const image = screen.getByRole("img");
 	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
@@ -104,7 +101,17 @@ it.each(
 	expect(events).toEqual(["step-key:41", ...expected, "drag:44"]);
 });
 
-const bubbleTargets = ["root", "render", "viewport", "handle", "custom handle", "keyed", "singleton", "expanded"];
+const bubbleTargets = [
+	"root",
+	"render",
+	"viewport",
+	"handle",
+	"custom handle",
+	"function handle",
+	"keyed",
+	"singleton",
+	"expanded",
+];
 it.each(
 	bubbleTargets.flatMap((target) =>
 		["remove", "replace", "add"].flatMap((edit) => [true, false].map((preview) => ({ target, edit, preview }))),
@@ -126,7 +133,13 @@ it.each(
 			<SdkHandle
 				key="edge"
 				position="n"
-				render={target === "custom handle" ? <div onPointerUp={handler("custom handle")} /> : undefined}
+				render={
+					target === "function handle" ? (
+						(props) => <div {...props} onPointerUp={handler("function handle")} />
+					) : target === "custom handle" ? (
+						<div onPointerUp={handler("custom handle")} />
+					) : undefined
+				}
 				onPointerUp={handler(["keyed", "singleton", "expanded"].includes(target) ? target : "handle")}
 			/>
 		);
@@ -225,4 +238,61 @@ it.each([true, false])("separates immediate stop from a later parent edit (previ
 	await release(preview, () => edit());
 	expect(controller.getCrop()).toMatchObject({ y: 44, height: 496 });
 	expect(events).toEqual(["step-key:41", "drag:39"]);
+});
+
+const boundaries = ["bubble", "capture", "document", "ancestor", "bubble-immediate", "capture-immediate"];
+it.each(
+	boundaries.flatMap((location) => [true, false].flatMap((preview) => [41, 44].map((y) => ({ location, preview, y })))),
+)("separates $location from the next event at $y (preview=$preview)", async ({ location, preview, y }) => {
+	const commits: string[] = [];
+	const controller = createImageCropperController();
+	const separate = location === "document" || location === "ancestor";
+	const next = { x: 100, y, width: 800, height: 540 - y };
+
+	function Editor() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		useEffect(() => {
+			if (location !== "document") return;
+			const stop = (event: PointerEvent) => event.stopImmediatePropagation();
+			document.addEventListener("pointerup", stop);
+			return () => document.removeEventListener("pointerup", stop);
+		}, []);
+		const stopNative: PointerEventHandler<HTMLElement> = (event) =>
+			location.endsWith("immediate")
+				? event.nativeEvent.stopImmediatePropagation()
+				: event.nativeEvent.stopPropagation();
+		return (
+			<div
+				onPointerUp={
+					location === "ancestor"
+						? (event) => event.nativeEvent.stopImmediatePropagation()
+						: location.startsWith("bubble")
+							? () => setCrop(next)
+							: undefined
+				}
+			>
+				<ImageCropper
+					src="/photo.png"
+					crop={crop}
+					controller={controller}
+					onCropChange={setCrop}
+					onPointerUpCapture={location.startsWith("capture") ? stopNative : undefined}
+					onPointerUp={location.startsWith("bubble") ? stopNative : undefined}
+					onDoubleClick={() => setCrop(next)}
+					onCropCommit={(value, details) => commits.push(`${details.reason}:${value.y}`)}
+				>
+					<ImageCropperViewport onPointerUpCapture={location.startsWith("capture") ? () => setCrop(next) : undefined}>
+						<ImageCropperImage alt="Photo" />
+						<SdkHandle position="n" />
+					</ImageCropperViewport>
+				</ImageCropper>
+			</div>
+		);
+	}
+	render(<Editor />);
+	const doubleClick = () => fireEvent.doubleClick(screen.getByRole("slider", { name: "Top edge" }));
+	await release(preview, separate ? doubleClick : undefined);
+	expect(controller.getCrop()).toMatchObject(next);
+	const expected = separate ? ["drag:39"] : y === 41 ? [] : ["drag:44"];
+	expect(commits).toEqual(["step-key:41", ...expected]);
 });

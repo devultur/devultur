@@ -123,6 +123,11 @@ function App() {
 		fixture === "cropImmediateCapture" ||
 		fixture === "cropImmediateBubble" ||
 		fixture === "cropImmediateDocument" ||
+		fixture === "cropNativeCapture" ||
+		fixture === "cropNativeBubble" ||
+		fixture === "cropDocumentNext" ||
+		fixture === "cropAncestorNext" ||
+		fixture === "cropFunctionHandler" ||
 		fixture === "cropRetiredHandler" ||
 		fixture === "cropKeyedHandler" ||
 		fixture === "cropAncestorEdit" ||

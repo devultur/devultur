@@ -183,7 +183,7 @@ export function useDragTracking(
 		}
 		// stopImmediatePropagation skips the trailing listener on the same node.
 		// Only in that case is this render our first chance to read the owner's edit.
-		if (release.observer?.isPending) release.selection = instance.get().crop;
+		if (release.observer?.needsSnapshot) release.selection = instance.get().crop;
 		flush();
 	}, [controlled, flush, instance, onCommit, pending]);
 	const watch = useRef<((doc: Document) => void) | null>(null);
@@ -202,13 +202,17 @@ export function useDragTracking(
 				waiting.current = release;
 				if (!mounted) return;
 				setPending(release.event);
-				release.observer = observeRelease(release.event, () => {
-					if (waiting.current !== release) return;
-					// Drain the handlers' controlled edits before a later action can join
-					// their batch. The layout effect records the crop during dispatch.
-					flushSync(() => {});
-					if (release.event.cancelBubble) flush();
-				});
+				release.observer = observeRelease(
+					release.event,
+					() => {
+						if (waiting.current !== release) return;
+						// Drain the handlers' controlled edits before a later action can join
+						// their batch. The layout effect records the crop during dispatch.
+						flushSync(() => {});
+						if (release.event.cancelBubble) flush();
+					},
+					finishBeforePress,
+				);
 				return;
 			}
 			release.gesture.finish(release.event, latest.current, release.selection);

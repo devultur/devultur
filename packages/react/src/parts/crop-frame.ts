@@ -4,6 +4,7 @@ import {
 	type PointerEventHandler,
 	type ReactElement,
 	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
 	useLayoutEffect,
 	useState,
 } from "react";
@@ -83,9 +84,10 @@ export function releaseFrame(instance: object, root: Element | null | undefined,
 	return resume;
 }
 
+type PartRender = (...args: unknown[]) => ReactNode;
 type ReleaseProps = {
 	children?: ReactNode;
-	render?: ReactNode;
+	render?: ReactNode | PartRender;
 	onPointerUp?: PointerEventHandler;
 	onPointerUpCapture?: PointerEventHandler;
 };
@@ -117,8 +119,18 @@ function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
 		if (previous[key] !== updated[key]) changes[key] = updated[key];
 	}
 	for (const key of ["children", "render"] as const) {
-		const child = releaseTree(previous[key], updated[key]);
-		if (child !== previous[key]) changes[key] = child;
+		const before = previous[key];
+		const after = updated[key];
+		if (before === after) continue;
+		if (key === "render" && typeof before === "function" && typeof after === "function") {
+			// SDK render props receive the same part props and state. Preserve
+			// the pressed element even when the new render changes its tag.
+			changes.render = (...args) => releaseTree(before(...args), after(...args));
+			continue;
+		}
+		if (typeof before === "function" || typeof after === "function") continue;
+		const child = releaseTree(before, after);
+		if (child !== before) changes[key] = child;
 	}
 	return Object.keys(changes).length ? cloneElement(held, changes) : held;
 }
@@ -138,17 +150,38 @@ export function useReleaseTarget(instance: object, root: ReactElement | null) {
 	return held ? releaseTree(held, root) : root;
 }
 
-const observers = new WeakMap<PointerEvent, EventListener>();
+// React 19 checks the synthetic propagation flag before moving to the
+// next component. An immediate native stop hides that handoff from DOM
+// listeners. Observe only the next check on this event, keep its result,
+// and restore the original method before the next user callback.
+function onContinuation(event: ReactPointerEvent, continued: () => void) {
+	const original = event.isPropagationStopped;
+	if (original.call(event) || !Object.getOwnPropertyDescriptor(event, "isPropagationStopped")?.writable) return;
+	function restore() {
+		if (event.isPropagationStopped === check) event.isPropagationStopped = original;
+	}
+	function check() {
+		restore();
+		const stopped = original.call(event);
+		if (!stopped && event.nativeEvent.eventPhase) continued();
+		return stopped;
+	}
+	event.isPropagationStopped = check;
+	queueMicrotask(restore);
+	return restore;
+}
 
-// A native stopImmediatePropagation in a React handler can prevent even
-// the next listener on that container. Finish the stopped release here.
+const observers = new WeakMap<PointerEvent, (event: ReactPointerEvent) => void>();
+
+// Native propagation can stop while React still has handlers to call.
+// Record the root's edit here, but leave the commit to the end of dispatch.
 function withRelease(handler?: PointerEventHandler<HTMLElement>): PointerEventHandler<HTMLElement> {
 	return (event) => {
 		try {
 			handler?.(event);
 		} finally {
 			const native = event.nativeEvent;
-			if (native.cancelBubble) observers.get(native)?.(native);
+			if (native.cancelBubble) observers.get(native)?.(event);
 		}
 	};
 }
@@ -160,13 +193,31 @@ export function releaseHandlers(props: Pick<ReleaseProps, "onPointerUp" | "onPoi
 // React delegates events to its container. A consumer can stop propagation
 // there from any part or ancestor. Observe the end of this release after the
 // already registered handlers, including capture stops, without altering them.
-export function observeRelease(event: PointerEvent, finish: () => void) {
+export function observeRelease(event: PointerEvent, finish: () => void, beforeInput: () => void) {
 	const path = event.composedPath();
 	const doc = event.currentTarget;
 	if (!doc) return;
-	observers.set(event, afterHandlers);
+	let hasSnapshot = false;
+	let restore: (() => void) | undefined;
+	const snapshot = (synthetic: ReactPointerEvent) => {
+		flushSync(() => {});
+		hasSnapshot = true;
+		restore = onContinuation(synthetic, () => {
+			hasSnapshot = false;
+		});
+	};
+	observers.set(event, snapshot);
+	// An immediate stop can skip the trailing listener. Don't let a second
+	// input join that pending render and replace the earlier selection.
+	const inputs = ["click", "dblclick", "keydown", "wheel", "input", "change"];
+	const handleInput = () => {
+		if (!event.eventPhase) beforeInput();
+	};
+	for (const type of inputs) doc.addEventListener(type, handleInput, true);
 	const detach = () => {
+		restore?.();
 		observers.delete(event);
+		for (const type of inputs) doc.removeEventListener(type, handleInput, true);
 		for (const node of path) {
 			node.removeEventListener("pointerup", afterHandlers, true);
 			node.removeEventListener("pointerup", afterHandlers);
@@ -184,7 +235,10 @@ export function observeRelease(event: PointerEvent, finish: () => void) {
 	return {
 		detach,
 		get isPending() {
-			return observers.get(event) === afterHandlers;
+			return observers.get(event) === snapshot;
+		},
+		get needsSnapshot() {
+			return this.isPending && !hasSnapshot;
 		},
 	};
 }
