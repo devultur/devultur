@@ -17,27 +17,9 @@ import {
 } from "@devultur/react/image-cropper";
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
+import { DefaultHandle, ForwardedHandle, Layout, TopHandle } from "./crop-controls";
 import { photo } from "./cropper";
 
-function ForwardedHandle(props: React.ComponentProps<typeof ImageCropperHandle>) {
-	return <ImageCropperHandle {...props} />;
-}
-function Layout({
-	children,
-	render,
-}: {
-	children: React.ReactNode;
-	render: (children: React.ReactNode) => React.ReactNode;
-}) {
-	return render(children);
-}
-function DefaultHandle({
-	onBubble,
-	render = <div onPointerUp={onBubble} />,
-	...props
-}: React.ComponentProps<typeof ImageCropperHandle> & { onBubble: PointerEventHandler<HTMLElement> }) {
-	return <ImageCropperHandle {...props} render={render} />;
-}
 const MemoHandle = memo(DevulturHandle);
 const MemoSdk = memo(ImageCropperHandle);
 const customHandles: Partial<
@@ -87,7 +69,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const interrupt: PointerEventHandler<HTMLElement> = (event) => stopImmediately(event.nativeEvent);
 	const Handle = customHandles[fixture] ?? ImageCropperHandle;
 	const functional = fixture === "cropFunctionHandler" || (fixture !== "cropForwardFocus" && !!customHandles[fixture]);
-	const inside = fixture === "cropInsideFunction" || fixture === "cropInsideElement" || fixture === "cropInsideForward";
+	const inside = fixture.startsWith("cropInside");
 	const NestedHandle = fixture === "cropInsideForward" ? ForwardedHandle : ImageCropperHandle;
 	const custom = crop.y === 59 ? (props: React.ComponentProps<"div">) => <div {...props} /> : undefined;
 	const nativeCapture = fixture === "cropNativeCapture";
@@ -187,6 +169,8 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 						render={(props) => <Tag {...props} onPointerUp={swapped ? undefined : stale} />}
 					/>
 				);
+			case "cropSlotFixed":
+				return <TopHandle render={(props) => <Tag {...props} onPointerUp={swapped ? undefined : stale} />} />;
 			case "cropSlotForward":
 				return <ForwardedHandle position="n" render={slot} />;
 			case "cropLayoutBubble":
@@ -203,14 +187,18 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const nestedControls = inside ? (
 		<>
 			<ImageCropperImage alt="Test photo" />
-			<NestedHandle
-				position="n"
-				onPointerUp={handleBubble}
-				render={(props) => (swapped ? <section {...props} /> : <div {...props} />)}
-			/>
+			{fixture === "cropInsideFixedPosition" ? (
+				<TopHandle onPointerUp={handleBubble} render={(props) => <Tag {...props} />} />
+			) : fixture === "cropInsideFixedElement" ? (
+				<TopHandle render={(props) => <Tag {...props} onPointerUp={swapped ? handleBubble : stale} />} />
+			) : (
+				<NestedHandle position="n" onPointerUp={handleBubble} render={(props) => <Tag {...props} />} />
+			)}
 		</>
 	) : null;
 	const viewportRenders: Partial<Record<OwnerFixture, React.ComponentProps<typeof ImageCropperViewport>["render"]>> = {
+		cropInsideFixedPosition: (props) => <div {...props}>{nestedControls}</div>,
+		cropInsideFixedElement: <div>{nestedControls}</div>,
 		cropInsideFunction: (props) => <div {...props}>{nestedControls}</div>,
 		cropInsideForward: (props) => <div {...props}>{nestedControls}</div>,
 		cropInsideElement: <div>{nestedControls}</div>,

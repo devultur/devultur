@@ -156,6 +156,9 @@ when `render` is undefined. Both must reach row 45 unless capture stops propagat
 adds and removes the render prop entirely between ArrowUp presses on the same focused control.
 `cropDropRender` returns to the default handle at row 44. `cropChangeRender` changes from JSX to a
 function whose handler advances to row 45. Neither should run the retired callback.
+`cropInsideFixedPosition`, `cropInsideFixedElement` and `cropSlotFixed` repeat the release with the
+position set inside the wrapper. Verify the active callback and the first PNG row when the host tag
+changes in a viewport function, a JSX render or the viewport children.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read
