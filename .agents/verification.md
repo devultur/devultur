@@ -149,6 +149,13 @@ callback adjusts the crop from row 44 to 45. Stopping in capture leaves row 44. 
 controller, PNG height and first pixel. `cropForwardedHandler` retires a callback through a wrapper.
 `cropInsideForward` repeats the tag change with that wrapper inside the viewport and `cropForwardFocus`
 checks that its top edge retains keyboard focus across the render change.
+`cropSlotTag`, `cropSlotKey`, `cropSlotViewport`, `cropSlotFunction` and `cropSlotForward` retire a handler
+while changing the rendered tag or key. Only capture should run and the PNG should start on green row 44.
+`cropLayoutBubble` changes an enclosing layout. `cropWrapperDefault` relies on the wrapper's own default
+when `render` is undefined. Both must reach row 45 unless capture stops propagation. `cropOmittedFocus`
+adds and removes the render prop entirely between ArrowUp presses on the same focused control.
+`cropDropRender` returns to the default handle at row 44. `cropChangeRender` changes from JSX to a
+function whose handler advances to row 45. Neither should run the retired callback.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

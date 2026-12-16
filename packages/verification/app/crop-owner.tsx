@@ -22,6 +22,22 @@ import { photo } from "./cropper";
 function ForwardedHandle(props: React.ComponentProps<typeof ImageCropperHandle>) {
 	return <ImageCropperHandle {...props} />;
 }
+function Layout({
+	children,
+	render,
+}: {
+	children: React.ReactNode;
+	render: (children: React.ReactNode) => React.ReactNode;
+}) {
+	return render(children);
+}
+function DefaultHandle({
+	onBubble,
+	render = <div onPointerUp={onBubble} />,
+	...props
+}: React.ComponentProps<typeof ImageCropperHandle> & { onBubble: PointerEventHandler<HTMLElement> }) {
+	return <ImageCropperHandle {...props} render={render} />;
+}
 const MemoHandle = memo(DevulturHandle);
 const MemoSdk = memo(ImageCropperHandle);
 const customHandles: Partial<
@@ -90,7 +106,17 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	};
 	const retired = fixture === "cropRetiredHandler" || functional;
 	const keyed = fixture === "cropKeyedHandler";
-	const capture = inside || keyed || retired || fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
+	const capture =
+		fixture.startsWith("cropSlot") ||
+		fixture === "cropDropRender" ||
+		fixture === "cropChangeRender" ||
+		fixture === "cropLayoutBubble" ||
+		fixture === "cropWrapperDefault" ||
+		inside ||
+		keyed ||
+		retired ||
+		fixture === "cropCaptureSwap" ||
+		fixture === "cropCaptureRemove";
 	const swapped = crop.y === 44;
 	const handleRelease: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
@@ -107,6 +133,15 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		setCrop({ ...crop, y: crop.y - 1, height: crop.height + 1 });
 	};
 	const bubble = () => events.push("bubble");
+	const Tag = swapped && fixture !== "cropSlotKey" ? "section" : "div";
+	const slot = (
+		<Tag key={fixture === "cropSlotKey" ? String(swapped) : "slot"} onPointerUp={swapped ? undefined : stale} />
+	);
+	const handleBubble: PointerEventHandler<HTMLElement> = (event) => {
+		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
+		events.push("bubble");
+		setCrop({ x: 100, y: 45, width: 800, height: 495 });
+	};
 	const edge = (
 		<Handle
 			key="edge"
@@ -125,6 +160,42 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	);
 	const decoration = <span key="decoration" />;
 	function handleLayout() {
+		switch (fixture) {
+			case "cropDropRender":
+				return (
+					<ForwardedHandle
+						position="n"
+						render={swapped ? undefined : (props) => <div {...props} onPointerUp={stale} />}
+					/>
+				);
+			case "cropChangeRender":
+				return (
+					<ForwardedHandle
+						position="n"
+						render={
+							swapped ? (props) => <section {...props} onPointerUp={handleBubble} /> : <div onPointerUp={stale} />
+						}
+					/>
+				);
+			case "cropSlotKey":
+			case "cropSlotTag":
+				return <ImageCropperHandle position="n" render={slot} />;
+			case "cropSlotFunction":
+				return (
+					<ImageCropperHandle
+						position="n"
+						render={(props) => <Tag {...props} onPointerUp={swapped ? undefined : stale} />}
+					/>
+				);
+			case "cropSlotForward":
+				return <ForwardedHandle position="n" render={slot} />;
+			case "cropLayoutBubble":
+				return <Layout render={(children) => <Tag>{children}</Tag>}>{edge}</Layout>;
+			case "cropWrapperDefault":
+				return <DefaultHandle position="n" render={undefined} onBubble={handleBubble} />;
+			case "cropOmittedFocus":
+				return <ForwardedHandle position="n" {...(custom ? { render: custom } : {})} />;
+		}
 		if (!keyed) return (fixture !== "cropCaptureRemove" || !swapped) && edge;
 		if (swapped) return [decoration, edge];
 		return crop.y === 39 ? edge : [edge, decoration];
@@ -134,10 +205,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 			<ImageCropperImage alt="Test photo" />
 			<NestedHandle
 				position="n"
-				onPointerUp={() => {
-					events.push("bubble");
-					setCrop({ x: 100, y: 45, width: 800, height: 495 });
-				}}
+				onPointerUp={handleBubble}
 				render={(props) => (swapped ? <section {...props} /> : <div {...props} />)}
 			/>
 		</>
@@ -147,6 +215,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		cropInsideForward: (props) => <div {...props}>{nestedControls}</div>,
 		cropInsideElement: <div>{nestedControls}</div>,
 		cropFocusViewport: custom,
+		cropSlotViewport: slot,
 	};
 	const nextY = useRef<number | null>(null);
 	const stopAtRoot: PointerEventHandler<HTMLElement> = (event) => {
@@ -174,6 +243,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 			: undefined;
 	const rootHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: stopAtRoot,
+		cropLayoutBubble: handleBubble,
 		cropNativeBubble: handleStop,
 		cropImmediateBubble: interrupt,
 		cropRetiredHandler: swapped ? undefined : stale,

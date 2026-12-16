@@ -40,19 +40,20 @@ function releaseChildren(held: ReactNode[], current: ReactNode[]) {
 
 // Keep the target and its ancestors mounted, but let React dispatch to the
 // current handlers on matching parts, including a part's custom render element.
-function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
+function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false): ReactNode {
 	if (held === current) return held;
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
 	if (Array.isArray(current)) return releaseChildren([held], current)[0];
 	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
-	if (held.type !== current.type || held.key !== current.key) return held;
+	// A slot still represents the same control even when its host tag or key changes.
+	if (!isRenderSlot && (held.type !== current.type || held.key !== current.key)) return held;
 	const previous = held.props;
 	const updated = current.props;
 	// Keep the SDK in charge of merging attributes, events and children.
 	// The render boundary protects the result, so the part itself can update.
 	if (isGesturePart(current)) return current;
-	// A wrapper can forward a render function with its own props and children.
-	if (typeof previous.render === "function" && typeof updated.render === "function") return current;
+	if (isHandleWrapper(current) && (previous.render != null || updated.render != null))
+		return releaseHandle(held, current);
 	const changes: ReleaseProps = {};
 	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
 		if (previous[key] !== updated[key]) changes[key] = updated[key];
@@ -62,7 +63,7 @@ function releaseTree(held: ReactNode, current: ReactNode): ReactNode {
 		const after = updated[key];
 		if (before === after) continue;
 		if (typeof before === "function" || typeof after === "function") continue;
-		const child = releaseTree(before, after);
+		const child = releaseTree(before, after, key === "render");
 		if (child !== before) changes[key] = child;
 	}
 	return Object.keys(changes).length ? clonePart(held, changes) : held;
@@ -98,7 +99,7 @@ function RenderedPart({ retained, output }: { retained: boolean; output: ReactNo
 	useLayoutEffect(() => {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
-	return retained ? releaseTree(committed.current, output) : output;
+	return retained ? releaseTree(committed.current, output, true) : output;
 }
 
 // Always use the same React boundary. Switching to a render function that
@@ -117,14 +118,44 @@ function partRenderer(render: ReleaseProps["render"], retained: boolean): PartRe
 const defaultPart = /* @__PURE__ */ partRenderer(undefined, false);
 const heldPart = /* @__PURE__ */ partRenderer(undefined, true);
 
-// A consumer may forward the handle's position and render props to either
-// package. Keep the boundary mounted if its renderer changes to or from undefined.
-function forwardsHandle(node: ReactElement<ReleaseProps>) {
-	return (
-		typeof node.type !== "string" &&
-		"render" in node.props &&
-		handlePositions.some((position) => position === node.props.position)
-	);
+// Let the wrapper supply its default if there is no renderer. For explicit
+// renders keep the old host through dispatch, even when a function replaces
+// JSX. Never invoke a previous render function with the new control's props.
+function releaseHandle(held: ReactElement<ReleaseProps>, current: ReactElement<ReleaseProps>) {
+	const render = current.props.render;
+	if (render == null) return current;
+	const previous = held.props.render;
+	if (isValidElement(previous) && isValidElement(render)) {
+		return cloneElement(current, { render: releaseTree(previous, render, true) });
+	}
+	const output = forwarded.get(held);
+	if (typeof previous === "function" && !output) return held;
+	const apply: PartRender = (props, state) => {
+		const before = output ?? renderElement("div", props, isValidElement(previous) ? previous : undefined, state);
+		const next =
+			typeof render === "function"
+				? render(props, state)
+				: renderElement("div", props, isValidElement(render) ? render : undefined, state);
+		return releaseTree(before, next, true) as ReactElement;
+	};
+	return cloneElement(current, { render: apply });
+}
+
+function isHandleWrapper(node: ReactElement<ReleaseProps>) {
+	return typeof node.type !== "string" && handlePositions.some((position) => position === node.props.position);
+}
+
+// A wrapper owns its defaults. Record only renders actually invoked by the
+// SDK, without adding a component between the forwarding part and its DOM node.
+const forwarded = /* @__PURE__ */ new WeakMap<ReactElement, ReactElement>();
+function forwardRender(node: ReactElement<ReleaseProps>, render: PartRender) {
+	const apply: PartRender = (...args) => {
+		const output = render(...args);
+		if (args[0]?.["data-slot"] === "image-cropper-handle") forwarded.set(wrapper, output);
+		return output;
+	};
+	const wrapper = cloneElement(node, { render: apply });
+	return wrapper;
 }
 
 function guardRender(node: ReactNode, retained: boolean): ReactNode {
@@ -134,9 +165,12 @@ function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	}
 	if (!isValidElement<ReleaseProps>(node)) return node;
 	const { children, render } = node.props;
-	if (isGesturePart(node) || forwardsHandle(node)) {
+	if (isGesturePart(node)) {
 		const guardedRender = render == null ? (retained ? heldPart : defaultPart) : partRenderer(render, retained);
 		return cloneElement(node, { render: guardedRender });
+	}
+	if (typeof render === "function" && isHandleWrapper(node)) {
+		return forwardRender(node, render);
 	}
 	const guarded = guardRender(children, retained);
 	return guarded === children ? node : clonePart(node, { children: guarded });
