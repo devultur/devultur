@@ -42,6 +42,8 @@ Without selectors, `run` and `challenge` cover all features. IDs, changes and re
 
 The default engine is Chromium and the default profile is standard. One engine runs at a time. Each check gets a fresh context. Quick samples two phone widths. Standard covers eleven from 320 to 800 CSS pixels. Deep adds five layouts at 61 widths from 480 through 960 in 8px steps, each at 14.56, 15 and 16px root fonts. A reach challenge also runs the sweep to catch the old stack walk. Each mutation runs once on the first selected engine with a passing original. It gets a fresh Vite server and cache or a separate Vitest process and cache. The transform requires a unique match. Only the failed assertion named in the mutation’s `assertion` field counts. A different assertion or a surviving mutation fails the challenge. No source file is rewritten.
 
+The verifier closes each Vite server and invalidates the transformed modules in every environment. This releases cached code and source maps even if Vite's resolver still holds the environment. A shutdown error remains a separate blocked observation. A timeout never counts as a caught mutation.
+
 The Vite app resolves package imports to source. It binds only to loopback on port 5217. Set `MEDIA_PORT=5271` to change it. Leave other listeners alone. The [generator](../packages/verification/generate.ts) uses ffmpeg with libvpx. To regenerate the three 12-second WebM clips, captions, transcript, storyboard and orange sprite run `pnpm --filter @devultur/verification fixtures`.
 
 In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Both before and after metadata loads, its center must match the player center and its visible 64px circle must intercept part of the seek bar. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. It checks the opacity of the play button and its ancestors. Once metadata loads, a positive duration must enable the slider. A 75% seek in the default, nested and split layouts must put both the video and the controller within half a slider step of the target.
@@ -207,6 +209,11 @@ directions, including removal of a previous listener. Include unrelated focus tr
 and forwarded refs. The pending case uses clientX=502 so the final move changes the renderer before
 capture. The other two change it in capture with or without a rendered preview. Require a connected
 target, one adjustment and a yellow first pixel in the 800×495 PNG.
+Repeat through a class, a lazy layout that filters children by type, and a context consumer.
+Change the key of a rendered component and switch components with default or composed handlers.
+The stable-child case caps state updates to turn a potential render loop into a countable failure.
+Its ref must measure once. The lazy adapter depends on the React 19 lazy initializer and payload,
+so include these checks when upgrading React.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

@@ -12,6 +12,10 @@ function themedRelease(fixture: OwnerFixture) {
 			const preview = phase === "preview";
 			const pointer = phase === "pending" ? { ...down, clientX: 502 } : down;
 			const edge = await pressToResize(context, fixture, pointer);
+			if (fixture === "cropThemeResolvedStable") {
+				const measurements = await page.locator("[data-measurements]").getAttribute("data-measurements");
+				verify("single measurement", { measurements }, measurements === "1");
+			}
 			if (fixture === "cropThemeTyped") {
 				const label = await edge.getAttribute("aria-label");
 				verify("public handle identity", { label }, label === "Custom top edge");
@@ -89,6 +93,15 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedClass: { run: themedRelease("cropThemeResolvedClass") },
+	cropThemeResolvedLazy: { run: themedRelease("cropThemeResolvedLazy") },
+	cropThemeResolvedLazyFilter: { run: themedRelease("cropThemeResolvedLazyFilter") },
+	cropThemeResolvedKey: { run: themedRelease("cropThemeResolvedKey") },
+	cropThemeResolvedConsumer: { run: themedRelease("cropThemeResolvedConsumer") },
+	cropThemeResolvedToDefault: { run: themedRelease("cropThemeResolvedToDefault") },
+	cropThemeResolvedFromDefault: { run: themedRelease("cropThemeResolvedFromDefault") },
+	cropThemeResolvedComposed: { run: themedRelease("cropThemeResolvedComposed") },
+	cropThemeResolvedStable: { run: themedRelease("cropThemeResolvedStable") },
 	cropThemeResolvedToComponent: { run: themedRelease("cropThemeResolvedToComponent") },
 	cropThemeResolvedToNative: { run: themedRelease("cropThemeResolvedToNative") },
 	cropThemeResolvedRemoved: { run: themedRelease("cropThemeResolvedRemoved") },

@@ -1,10 +1,15 @@
 import {
+	Component,
 	type ComponentProps,
+	createContext,
 	forwardRef,
+	lazy,
 	memo,
 	type PointerEventHandler,
 	type ReactElement,
 	type ReactNode,
+	Suspense,
+	useMemo,
 	useState,
 } from "react";
 import { imageCropper } from "@ui-sdk/core/image-cropper";
@@ -59,8 +64,51 @@ function Box(props: ComponentProps<"div">) {
 function Panel(props: ComponentProps<"section">) {
 	return <section {...props} />;
 }
+class ClassLayout extends Component<{ changed: boolean }> {
+	render() {
+		return <Local position="n" render={this.props.changed ? <section /> : <div />} />;
+	}
+}
+const LazyLayout = lazy(async () => ({ default: ClassLayout }));
+const LazyFilter = lazy(async () => ({ default: OnlyHandle }));
+const EdgeContext = createContext("top");
+type AdjustProps = ComponentProps<"div"> & { adjust: Action };
+function AdjustedEdge({ adjust, onPointerUp, ...props }: AdjustProps) {
+	return (
+		<div
+			{...props}
+			onPointerUp={(event) => {
+				adjust(event);
+				onPointerUp?.(event);
+			}}
+		/>
+	);
+}
+function DefaultEdge({ adjust, onPointerUp = adjust, ...props }: AdjustProps) {
+	return <div {...props} onPointerUp={onPointerUp} />;
+}
+function Measurement({ read }: { read: (value: DOMRect) => void }) {
+	return (
+		<span
+			ref={(element) => {
+				if (element) read(element.getBoundingClientRect());
+			}}
+		/>
+	);
+}
+function MeasureOnce() {
+	const [count, setCount] = useState(0);
+	const measurement = useMemo(() => <Measurement read={() => setCount((previous) => Math.min(previous + 1, 4))} />, []);
+	return <div data-measurements={count}>{measurement}</div>;
+}
+
 export function parentAdjusts(fixture: OwnerFixture) {
 	return [
+		"cropThemeResolvedClass",
+		"cropThemeResolvedLazy",
+		"cropThemeResolvedLazyFilter",
+		"cropThemeResolvedFromDefault",
+		"cropThemeResolvedStable",
 		"cropThemeResolvedTrack",
 		"cropThemeResolvedRetire",
 		"cropThemeResolvedRemoved",
@@ -86,6 +134,49 @@ export function ResolvedControls({
 	const edge = <Handle position="n" />;
 	function control() {
 		switch (fixture) {
+			case "cropThemeResolvedClass":
+				return <ClassLayout changed={changed} />;
+			case "cropThemeResolvedLazy":
+				return (
+					<Suspense fallback={null}>
+						<LazyLayout changed={changed} />
+					</Suspense>
+				);
+			case "cropThemeResolvedLazyFilter":
+				return (
+					<Theme>
+						<Suspense fallback={null}>
+							<LazyFilter>
+								<Handle position="n" render={override} />
+							</LazyFilter>
+						</Suspense>
+					</Theme>
+				);
+			case "cropThemeResolvedKey":
+				return (
+					<Local position="n" render={<Box key={changed ? "new" : "old"} onPointerUp={changed ? bubble : stale} />} />
+				);
+			case "cropThemeResolvedConsumer":
+				return (
+					<EdgeContext.Consumer>
+						{() => <Local position="n" onPointerUp={changed ? bubble : stale} />}
+					</EdgeContext.Consumer>
+				);
+			case "cropThemeResolvedToDefault":
+				return <Local position="n" render={changed ? <DefaultEdge adjust={bubble} /> : <div />} />;
+			case "cropThemeResolvedFromDefault":
+				return <Local position="n" render={changed ? <div /> : <DefaultEdge adjust={stale} />} />;
+			case "cropThemeResolvedComposed":
+				return (
+					<Local position="n" render={changed ? <AdjustedEdge adjust={bubble} /> : <DefaultEdge adjust={stale} />} />
+				);
+			case "cropThemeResolvedStable":
+				return (
+					<Theme>
+						<MeasureOnce />
+						{edge}
+					</Theme>
+				);
 			case "cropThemeResolvedToComponent":
 				return (
 					<Local
