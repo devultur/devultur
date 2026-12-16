@@ -82,7 +82,7 @@ export function releaseFrame(instance: object, root: Element | null | undefined,
 }
 
 export function useHeldTarget(instance: object, root: ReactElement | null) {
-	const [held, setHeld] = useState<{ root: ReactElement; done: Promise<void> }>();
+	const [held, setHeld] = useState<Promise<void>>();
 	useLayoutEffect(() => {
 		if (!root) return;
 		targets.set(instance, () => {
@@ -90,7 +90,7 @@ export function useHeldTarget(instance: object, root: ReactElement | null) {
 			const done = new Promise<void>((resolve) => {
 				complete = resolve;
 			});
-			setHeld({ root, done });
+			setHeld(done);
 			return () => {
 				setHeld(undefined);
 				complete();

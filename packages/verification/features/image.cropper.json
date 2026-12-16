@@ -196,7 +196,13 @@
 		"cropThemeResolvedHostViewport",
 		"cropThemeResolvedHostMount",
 		"cropThemeResolvedHostFragment",
-		"cropThemeResolvedHostProvider"
+		"cropThemeResolvedHostProvider",
+		"cropThemeResolvedHostRootTagRemove",
+		"cropThemeResolvedHostRootKeyReplace",
+		"cropThemeResolvedHostRootComponentKeyAdd",
+		"cropThemeResolvedHostRootToComponentReplace",
+		"cropThemeResolvedHostRootToNativeRemove",
+		"cropThemeResolvedHostRootComponentReplace"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -274,7 +280,8 @@
 		"Move the release callback between JSX, a function, a wrapper default, a nested provider and the parent. Repeat with a pending preview, capture and a rendered preview. Include focus tracking, memo and forwardRef.",
 		"Switch between a native tag and a component forwarding its props and ref. Remove the handler when switching between forwarding components.",
 		"Repeat the themed release through classes, lazy layouts, context consumers, keyed component hosts and composed or default callbacks. Measure a stable child through parent updates.",
-		"Replace the host of a handle, selection or viewport during release. Measure a stable consumer and exercise fragments and nested providers."
+		"Replace the host of a handle, selection or viewport during release. Measure a stable consumer and exercise fragments and nested providers.",
+		"Change the root tag, key or component while updating the callback of the top handle."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -352,7 +359,8 @@
 		"Each themed control stays connected during capture and bubble. The current callback adjusts the crop once. Row 45 must agree with the controller, commit and first yellow pixel of the 800×495 PNG.",
 		"Release handlers are read from the current element even if its type changes. A removed handler stays retired and the parent can still set row 45.",
 		"The current release handlers run once and the first exported pixel is yellow at row 45. A stable child measures its node once.",
-		"One measurement per stable consumer. The live child handles release. Only one handle exists during bubble and the replacement mounts once with its ref attached."
+		"One measurement per stable consumer. The live child handles release. Only one handle exists during bubble and the replacement mounts once with its ref attached.",
+		"The handle remains connected. Removal exports green row 44 and no bubble event. New or updated callbacks export yellow row 45 and fire once."
 	],
 	"checks": [
 		"cropBox",
@@ -575,7 +583,13 @@
 		"cropThemeResolvedHostViewport",
 		"cropThemeResolvedHostMount",
 		"cropThemeResolvedHostFragment",
-		"cropThemeResolvedHostProvider"
+		"cropThemeResolvedHostProvider",
+		"cropThemeResolvedHostRootTagRemove",
+		"cropThemeResolvedHostRootKeyReplace",
+		"cropThemeResolvedHostRootComponentKeyAdd",
+		"cropThemeResolvedHostRootToComponentReplace",
+		"cropThemeResolvedHostRootToNativeRemove",
+		"cropThemeResolvedHostRootComponentReplace"
 	],
 	"mutations": [
 		{
@@ -1419,8 +1433,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
+			"find": "<Releasing.Provider value={done}>",
+			"replace": "<Releasing.Provider value={undefined}>",
 			"round": 23
 		},
 		{
@@ -1428,8 +1442,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
+			"find": "<Releasing.Provider value={done}>",
+			"replace": "<Releasing.Provider value={undefined}>",
 			"round": 23
 		},
 		{
@@ -1437,8 +1451,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropAncestorUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
+			"find": "<Releasing.Provider value={done}>",
+			"replace": "<Releasing.Provider value={undefined}>",
 			"round": 24
 		},
 		{
@@ -1446,8 +1460,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropRenderUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
+			"find": "<Releasing.Provider value={done}>",
+			"replace": "<Releasing.Provider value={undefined}>",
 			"round": 24
 		},
 		{
@@ -1455,8 +1469,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropViewportUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
+			"find": "<Releasing.Provider value={done}>",
+			"replace": "<Releasing.Provider value={undefined}>",
 			"round": 24
 		},
 		{
@@ -1653,8 +1667,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropRetiredHandler",
 			"assertion": "release phases",
-			"find": "const view = held ? releaseTree(guardRender(held), current) : current;",
-			"replace": "const view=held?guardRender(held):current;",
+			"find": "const target = view();",
+			"replace": "const target = retained && committed.current?.props?.[\"data-slot\"]===\"image-cropper\"?committed.current:view();",
 			"round": 27
 		},
 		{
@@ -2816,6 +2830,60 @@
 			"assertion": "themed release",
 			"find": "if (resolve) return withHandlers(output, resolve, true);",
 			"replace": "if(resolve)return isValidElement(output)&&typeof output.type===\"string\"?withHandlers(output,resolve,true):null;",
+			"round": 38
+		},
+		{
+			"id": "freeze-root-tag-remove",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostRootTagRemove",
+			"assertion": "themed release",
+			"find": "return <LayoutOutput value={node} />;",
+			"replace": "return <LayoutOutput value={<>{node}</>} />;",
+			"round": 38
+		},
+		{
+			"id": "freeze-root-key-replace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostRootKeyReplace",
+			"assertion": "themed release",
+			"find": "return <LayoutOutput value={node} />;",
+			"replace": "return <LayoutOutput value={<>{node}</>} />;",
+			"round": 38
+		},
+		{
+			"id": "freeze-root-component-key-add",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostRootComponentKeyAdd",
+			"assertion": "themed release",
+			"find": "return <LayoutOutput value={node} />;",
+			"replace": "return guardRender(node);",
+			"round": 38
+		},
+		{
+			"id": "freeze-root-to-component-replace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostRootToComponentReplace",
+			"assertion": "themed release",
+			"find": "if (held.type === ScopedPart && held.props.part?.type === current.type) return cloneElement(held, { part: current });",
+			"replace": "if (held.type === ScopedPart && held.props.part?.type === current.type) return held;",
+			"round": 38
+		},
+		{
+			"id": "freeze-root-to-native-remove",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostRootToNativeRemove",
+			"assertion": "themed release",
+			"find": "if (current.type === ScopedPart && current.props.part?.type === held.type) return current.props.part;",
+			"replace": "if (current.type === ScopedPart && current.props.part?.type === held.type) return held;",
+			"round": 38
+		},
+		{
+			"id": "freeze-root-component-replace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostRootComponentReplace",
+			"assertion": "themed release",
+			"find": "const target = view();",
+			"replace": "const target=delivery?.props[\"data-slot\"]===\"image-cropper\" ? committed.current :view();",
 			"round": 38
 		}
 	],

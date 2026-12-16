@@ -63,21 +63,22 @@ function themedRelease(fixture: OwnerFixture) {
 			);
 			await settle(page);
 			const after = await snapshot(page);
+			const isRoot = fixture.startsWith("cropThemeResolvedHostRoot");
+			const removed = isRoot && fixture.endsWith("Remove");
+			const expected = removed ? "step-key:41:499,capture,drag:44:496" : "step-key:41:499,capture,bubble,drag:45:495";
 			verify(
 				"themed release",
 				{ phase, path, after },
-				path.join() === "true,true" &&
-					after.events.join() === "step-key:41:499,capture,bubble,drag:45:495" &&
-					after.crop?.y === 45,
+				path.join() === "true,true" && after.events.join() === expected && after.crop?.y === (removed ? 44 : 45),
 			);
-			if (fixture.startsWith("cropThemeResolvedHost") && fixture !== "cropThemeResolvedHostMeasure") {
+			if (!isRoot && fixture.startsWith("cropThemeResolvedHost") && fixture !== "cropThemeResolvedHostMeasure") {
 				const stats = await page
 					.locator("[data-mounts]")
 					.evaluate((node) => ({ mounts: node.getAttribute("data-mounts"), count: node.getAttribute("data-count") }));
 				verify("single mounted host", stats, stats.mounts === "SECTION" && stats.count === "1");
 			}
-			const file = await checkExport(context, 100, 495);
-			verify("themed first pixel", file, file.topLeft.join() === "255,255,0,255");
+			const file = await checkExport(context, 100, removed ? 496 : 495);
+			verify("themed first pixel", file, file.topLeft.join() === (removed ? "0,255,0,255" : "255,255,0,255"));
 		}
 	};
 }
@@ -99,6 +100,12 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedHostRootTagRemove: { run: themedRelease("cropThemeResolvedHostRootTagRemove") },
+	cropThemeResolvedHostRootKeyReplace: { run: themedRelease("cropThemeResolvedHostRootKeyReplace") },
+	cropThemeResolvedHostRootComponentKeyAdd: { run: themedRelease("cropThemeResolvedHostRootComponentKeyAdd") },
+	cropThemeResolvedHostRootToComponentReplace: { run: themedRelease("cropThemeResolvedHostRootToComponentReplace") },
+	cropThemeResolvedHostRootToNativeRemove: { run: themedRelease("cropThemeResolvedHostRootToNativeRemove") },
+	cropThemeResolvedHostRootComponentReplace: { run: themedRelease("cropThemeResolvedHostRootComponentReplace") },
 	cropThemeResolvedHostMeasure: { run: themedRelease("cropThemeResolvedHostMeasure") },
 	cropThemeResolvedHostSelection: { run: themedRelease("cropThemeResolvedHostSelection") },
 	cropThemeResolvedHostViewport: { run: themedRelease("cropThemeResolvedHostViewport") },

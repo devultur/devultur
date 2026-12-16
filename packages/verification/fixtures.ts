@@ -22,6 +22,12 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropThemeResolvedHostRootTagRemove: "Remove the handle callback as the root tag changes.",
+	cropThemeResolvedHostRootKeyReplace: "Replace the handle callback while changing the native root key.",
+	cropThemeResolvedHostRootComponentKeyAdd: "Add the handle callback as the component root key changes.",
+	cropThemeResolvedHostRootToComponentReplace: "Update the handle when the native root becomes a component.",
+	cropThemeResolvedHostRootToNativeRemove: "Retire the handle callback when the component becomes a native root.",
+	cropThemeResolvedHostRootComponentReplace: "Change root components as the child release callback changes.",
 	cropThemeResolvedHostMeasure: "Measure a stable context consumer after a parent update.",
 	cropThemeResolvedHostSelection: "Replace the selection and update its child handler on release.",
 	cropThemeResolvedHostViewport: "Replace the viewport and update its child handler on release.",

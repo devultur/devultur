@@ -188,3 +188,41 @@ it.each(variants)("mounts one $host replacement in $slot at $phase", async ({ sl
 	expect(counts).toEqual([1]);
 	expect(mounted).toEqual(["SECTION"]);
 });
+
+function Panel(props: ComponentProps<"section">) {
+	return <section {...props} />;
+}
+const roots = {
+	tag: (changed: boolean) => (changed ? <section /> : <div />),
+	key: (changed: boolean) => <div key={String(changed)} />,
+	component: (changed: boolean) => (changed ? <Panel /> : <Div />),
+	toComponent: (changed: boolean) => (changed ? <Panel /> : <div />),
+	toNative: (changed: boolean) => (changed ? <div /> : <Panel />),
+	componentKey: (changed: boolean) => <Div key={String(changed)} />,
+};
+const ancestors = [...(Object.keys(roots) as (keyof typeof roots)[]), "selection", "viewport"] as const;
+it.each(
+	ancestors.flatMap((ancestor) =>
+		phases.flatMap((phase) => ["add", "replace", "remove"].map((edit) => ({ ancestor, phase, edit }))),
+	),
+)("applies $edit on the child under $ancestor at $phase", async ({ ancestor, phase, edit }) => {
+	const root = ancestor === "selection" || ancestor === "viewport" ? undefined : roots[ancestor];
+	await checkRelease(
+		phase,
+		(changed, bubble, stale) => {
+			const initial = edit === "add" ? undefined : stale;
+			const next = edit === "remove" ? undefined : bubble;
+			const edge = <SdkHandle position="n" onPointerUp={changed ? next : initial} />;
+			if (root) return <Theme>{edge}</Theme>;
+			const Ancestor = ancestor === "selection" ? ImageCropperSelection : ImageCropperViewport;
+			return (
+				<Theme>
+					<Ancestor render={roots.component(changed)}>{edge}</Ancestor>
+				</Theme>
+			);
+		},
+		edit === "remove" ? "parent" : "handle",
+		false,
+		root,
+	);
+});

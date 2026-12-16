@@ -46,6 +46,10 @@ function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false):
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
 	if (Array.isArray(current)) return releaseChildren([held], current)[0];
 	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
+	// Only native parents have already wrapped their children. When the parent
+	// changes kind, keep the mounted representation of the same child.
+	if (held.type === ScopedPart && held.props.part?.type === current.type) return cloneElement(held, { part: current });
+	if (current.type === ScopedPart && current.props.part?.type === held.type) return current.props.part;
 	// A slot still represents the same control even when its host tag or key changes.
 	if (!isRenderSlot && (held.type !== current.type || held.key !== current.key)) return held;
 	// A host can change between an intrinsic element and a forwarding
@@ -254,12 +258,18 @@ function guardRender(node: ReactNode): ReactNode {
 	const nested = guardRender(children);
 	return nested === children ? node : clonePart(node, { children: nested });
 }
-export function releaseView(
-	release: { root: ReactElement; done: Promise<void> } | undefined,
-	root: ReactElement | null,
-) {
-	const held = release?.root;
-	const current = guardRender(root);
-	const view = held ? releaseTree(guardRender(held), current) : current;
-	return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;
+// The SDK places the root host under a React context provider. Preserve
+// that provider and reconcile the host itself as one render slot.
+function rootOutput(node: ReactNode): ReactNode {
+	if (
+		isValidElement<ReleaseProps>(node) &&
+		(node.type as { $$typeof?: symbol }).$$typeof === Symbol.for("react.context")
+	) {
+		return clonePart(node, { children: rootOutput(node.props.children) });
+	}
+	return <LayoutOutput value={node} />;
+}
+// Root renderers need the same host retention and live child handlers as nested slots.
+export function releaseView(done: Promise<void> | undefined, root: ReactElement | null) {
+	return <Releasing.Provider value={done}>{rootOutput(root)}</Releasing.Provider>;
 }

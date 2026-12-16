@@ -17,6 +17,7 @@ import {
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
+import { rootElement } from "./crop-host";
 import { markedPhoto, parentAdjusts } from "./crop-resolved";
 import { themePanel } from "./crop-theme";
 
@@ -97,11 +98,14 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		fixture === "cropCaptureRemove" ||
 		fixture.startsWith("cropRemove");
 	const swapped = crop.y === 44;
+	const [pendingRoot, setPendingRoot] = useState(false);
+	const changeRoot = fixture.startsWith("cropThemeResolvedHostRoot");
+	const dropHandler = changeRoot && fixture.endsWith("Remove");
 	const handleRelease: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
 		events.push(capture ? "capture" : "up");
 		if (event.clientX === 501) event.stopPropagation();
-		if (event.clientX === 502 && fixture.startsWith("cropThemeResolved")) return;
+		if (event.clientX === 502 && fixture.startsWith("cropThemeResolved") && !dropHandler) return;
 		const update = () => setCrop({ x: 100, y: 44, width: 800, height: 496 });
 		// A capture handler can render immediately, before the bubble listeners run.
 		if (capture) flushSync(update);
@@ -110,7 +114,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const stale: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
 		events.push("stale");
-		setCrop({ ...crop, y: crop.y - 1, height: crop.height + 1 });
+		setCrop(changeRoot ? { ...crop, y: 46, height: 494 } : { ...crop, y: crop.y - 1, height: crop.height + 1 });
 	};
 	const bubble = () => events.push("bubble");
 	const Tag = swapped && fixture !== "cropSlotKey" ? "section" : "div";
@@ -252,7 +256,10 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	};
 	const captureHandler = nativeCapture ? handleStop : fixture === "cropImmediateCapture" ? interrupt : undefined;
 	return (
-		<div onPointerUp={ancestorHandlers[fixture]}>
+		<div
+			onPointerDownCapture={changeRoot ? (event) => setPendingRoot(event.clientX === 502) : undefined}
+			onPointerUp={ancestorHandlers[fixture]}
+		>
 			<ImageCropper
 				src={source}
 				controller={controller}
@@ -260,7 +267,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				onCropChange={setCrop}
 				outputFormat="png"
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
-				render={fixture === "cropCaptureSwap" && swapped ? <section /> : <div />}
+				render={rootElement(fixture, swapped || (pendingRoot && crop.y === 39))}
 				{...nextHandlers}
 				onDoubleClick={subsequent ? handleEdit : undefined}
 				onPointerUpCapture={capture ? handleRelease : captureHandler}
