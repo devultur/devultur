@@ -138,6 +138,9 @@ Compare the controller and drag commit with the decoded 800×496 PNG. Its first 
 matching row 44 of the source image. `cropCaptureSwap` and
 `cropCaptureRemove` replace the root or remove the handle in capture. The bubbling callback must
 still run once unless the handler stops propagation. Repeat with and without an outstanding frame.
+`cropRetiredHandler` keeps the same elements and removes the root callback in capture.
+`cropKeyedHandler` moves a keyed handle and supplies a new handler on its render element. Check that
+only the current callback runs and that the controller, commit and first PNG row still agree.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
 With the browser mouse, wait for the new root to decode the photo before releasing. `cropRemountedPhoto`
 saves the final selection once. `cropReplacedPhoto` loads a different photo with the same dimensions

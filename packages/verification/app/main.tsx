@@ -120,6 +120,8 @@ function App() {
 	)
 		return <CropPhoto fixture={fixture} />;
 	if (
+		fixture === "cropRetiredHandler" ||
+		fixture === "cropKeyedHandler" ||
 		fixture === "cropAncestorEdit" ||
 		fixture === "cropViewportEdit" ||
 		fixture === "cropHandleEdit" ||

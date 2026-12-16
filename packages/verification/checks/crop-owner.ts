@@ -6,9 +6,18 @@ import { checkExport, snapshot } from "./crop-lifecycle";
 const variants = [true, false].flatMap((preview) => [false, true].map((stop) => ({ preview, stop })));
 
 function ownerEdit(
-	fixture: "cropAncestorEdit" | "cropViewportEdit" | "cropHandleEdit" | "cropCaptureSwap" | "cropCaptureRemove",
+	fixture:
+		| "cropRetiredHandler"
+		| "cropKeyedHandler"
+		| "cropAncestorEdit"
+		| "cropViewportEdit"
+		| "cropHandleEdit"
+		| "cropCaptureSwap"
+		| "cropCaptureRemove",
 ) {
-	const capture = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
+	const replacesTarget = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
+	const retired = fixture === "cropRetiredHandler";
+	const capture = replacesTarget || retired || fixture === "cropKeyedHandler";
 	return async (context: Context) => {
 		const { page, verify } = context;
 		for (const { preview, stop } of variants) {
@@ -30,7 +39,7 @@ function ownerEdit(
 			);
 			await settle(page);
 			const after = await snapshot(page);
-			const expected = capture ? (stop ? ["capture"] : ["capture", "bubble"]) : ["up"];
+			const expected = capture ? (stop || retired ? ["capture"] : ["capture", "bubble"]) : ["up"];
 			const detail = { preview, stop, after };
 			verify("release phases", detail, after.events.filter((name) => !name.includes(":")).join() === expected.join());
 			verify(
@@ -40,7 +49,7 @@ function ownerEdit(
 					after.crop.height === 496 &&
 					after.events.join() === [...before.events, ...expected, "drag:44:496"].join(),
 			);
-			if (capture) {
+			if (replacesTarget) {
 				const changed =
 					fixture === "cropCaptureRemove"
 						? (await edge.count()) === 0
@@ -112,6 +121,8 @@ export const ownerChecks = {
 	cropCloseFromOwner: { run: closeFromOwner },
 	cropCloseAfterFrame: { run: (context: Context) => ownerAtClose(context, "cropHandoffOwner", true) },
 	cropHandoffOwner: { run: ownerAtClose },
+	cropRetiredHandler: { run: ownerEdit("cropRetiredHandler") },
+	cropKeyedHandler: { run: ownerEdit("cropKeyedHandler") },
 	cropAncestorEdit: { run: ownerEdit("cropAncestorEdit") },
 	cropViewportEdit: { run: ownerEdit("cropViewportEdit") },
 	cropHandleEdit: { run: ownerEdit("cropHandleEdit") },
