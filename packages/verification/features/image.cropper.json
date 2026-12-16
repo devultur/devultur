@@ -94,7 +94,11 @@
 		"cropNextInput",
 		"cropRenderRow",
 		"cropRenderChild",
-		"cropReadThenEdit"
+		"cropReadThenEdit",
+		"cropMemoHandle",
+		"cropMemoSdk",
+		"cropFocusHandle",
+		"cropFocusViewport"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -155,7 +159,8 @@
 		"Restore y=41 or substitute y=44 and call stopImmediatePropagation in capture, bubbling or an earlier document listener. Repeat with the move pending and already rendered.",
 		"Stop native propagation both normally and immediately from the root during capture or bubbling, then edit in the remaining React handler. Separately, stop all subsequent native listeners and edit on a double-click in the same task. Retire a callback from a handle render function.",
 		"Stop pointerup immediately in the root while the ancestor only observes it. In the same task, edit from mouseup, keyup, focusin, focusout, pointercancel or contextmenu.",
-		"Update a handle attribute or add a child in capture. Read it in the handle render function. Separately, observe a stopped release at y=41 or 43, then set y=44 in the same task with and without flushSync."
+		"Update a handle attribute or add a child in capture. Read it in the handle render function. Separately, observe a stopped release at y=41 or 43, then set y=44 in the same task with and without flushSync.",
+		"Wrap each handle import in React.memo and remove its callback in capture. Switch the handle or viewport to a function returning the same div after ArrowUp and press ArrowUp again."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -216,7 +221,8 @@
 		"The controller reflects a stopped root handler's edit on return. Restoring y=41 adds no drag commit. Replacing the crop saves y=44 once. The PNG matches the selection.",
 		"The last React handler can still adjust a native stop. A separate double-click follows drag:39 and changes only the next selection. Retired render callbacks do not run.",
 		"The drag saves y=39 before the follow-up input changes the selection to y=41 or y=44. Check the exported PNG with and without a rendered preview.",
-		"The new renderer sees the current row and child and exports from row 44. The observer saves no extra crop at y=41 and saves y=43 exactly once before the parent edit."
+		"The new renderer sees the current row and child and exports from row 44. The observer saves no extra crop at y=41 and saves y=43 exactly once before the parent edit.",
+		"Memoized handles use the latest callback and save y=44. Both keys reach the same focused node, move the crop to y=59 then y=58 and export an 800×482 PNG."
 	],
 	"checks": [
 		"cropBox",
@@ -337,7 +343,11 @@
 		"cropNextMenu",
 		"cropRenderRow",
 		"cropRenderChild",
-		"cropReadThenEdit"
+		"cropReadThenEdit",
+		"cropMemoHandle",
+		"cropMemoSdk",
+		"cropFocusHandle",
+		"cropFocusViewport"
 	],
 	"mutations": [
 		{
@@ -1181,8 +1191,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropUnmountedHandle",
 			"assertion": "root release",
-			"find": "const view = held ? releaseTree(held, root) : root;",
-			"replace": "const view = root;",
+			"find": "return guardRender(view, !!held);",
+			"replace": "return guardRender(root, false);",
 			"round": 23
 		},
 		{
@@ -1190,8 +1200,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "const view = held ? releaseTree(held, root) : root;",
-			"replace": "const view = root;",
+			"find": "return guardRender(view, !!held);",
+			"replace": "return guardRender(root, false);",
 			"round": 23
 		},
 		{
@@ -1199,8 +1209,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropAncestorUnmountedHandle",
 			"assertion": "root release",
-			"find": "const view = held ? releaseTree(held, root) : root;",
-			"replace": "const view = root;",
+			"find": "return guardRender(view, !!held);",
+			"replace": "return guardRender(root, false);",
 			"round": 24
 		},
 		{
@@ -1208,8 +1218,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropRenderUnmountedHandle",
 			"assertion": "root release",
-			"find": "const view = held ? releaseTree(held, root) : root;",
-			"replace": "const view = root;",
+			"find": "return guardRender(view, !!held);",
+			"replace": "return guardRender(root, false);",
 			"round": 24
 		},
 		{
@@ -1217,8 +1227,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropViewportUnmountedHandle",
 			"assertion": "root release",
-			"find": "const view = held ? releaseTree(held, root) : root;",
-			"replace": "const view = root;",
+			"find": "return guardRender(view, !!held);",
+			"replace": "return guardRender(root, false);",
 			"round": 24
 		},
 		{
@@ -1433,8 +1443,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropKeyedHandler",
 			"assertion": "release phases",
-			"find": "[\"children\", \"render\"] as const",
-			"replace": "[\"children\"] as const",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return held; return current;}",
 			"round": 27
 		},
 		{
@@ -1514,8 +1524,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFunctionHandler",
 			"assertion": "release phases",
-			"find": "if (isGesturePart(current) && typeof previous.render === \"function\" && typeof updated.render === \"function\")\n\t\treturn current;",
-			"replace": "if (isGesturePart(current) && typeof previous.render === \"function\" && typeof updated.render === \"function\")\n\t\treturn held;",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return held; return current;}",
 			"round": 28
 		},
 		{
@@ -1586,8 +1596,8 @@
 			"check": "cropRenderRow",
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"assertion": "current render inputs",
-			"find": "if (isGesturePart(current) && typeof previous.render === \"function\" && typeof updated.render === \"function\")\n\t\treturn current;",
-			"replace": "if (isGesturePart(current) && typeof previous.render === \"function\" && typeof updated.render === \"function\")\n\t\treturn cloneElement(held, {render:updated.render});",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return cloneElement(held, {render:updated.render}); return current;}",
 			"round": 29
 		},
 		{
@@ -1595,8 +1605,8 @@
 			"check": "cropRenderChild",
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"assertion": "current render inputs",
-			"find": "if (isGesturePart(current) && typeof previous.render === \"function\" && typeof updated.render === \"function\")\n\t\treturn current;",
-			"replace": "if (isGesturePart(current) && typeof previous.render === \"function\" && typeof updated.render === \"function\")\n\t\treturn held;",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return held; return current;}",
 			"round": 29
 		},
 		{
@@ -1607,6 +1617,42 @@
 			"find": "restore = observeContinuation(synthetic);",
 			"replace": "restore = observeContinuation(synthetic); hasSnapshot = false;",
 			"round": 29
+		},
+		{
+			"id": "ignore-memo-devultur",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropMemoHandle",
+			"assertion": "release phases",
+			"find": "type.$$typeof === Symbol.for(\"react.memo\")",
+			"replace": "false",
+			"round": 30
+		},
+		{
+			"id": "ignore-memo-sdk",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropMemoSdk",
+			"assertion": "release phases",
+			"find": "type.$$typeof === Symbol.for(\"react.memo\")",
+			"replace": "false",
+			"round": 30
+		},
+		{
+			"id": "remount-render-handle",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropFocusHandle",
+			"assertion": "same focused control",
+			"find": "if (isGesturePart(node)) {",
+			"replace": "if (typeof render === \"function\" && isGesturePart(node)) {",
+			"round": 30
+		},
+		{
+			"id": "remount-render-viewport",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropFocusViewport",
+			"assertion": "same focused control",
+			"find": "if (isGesturePart(node)) {",
+			"replace": "if (typeof render === \"function\" && isGesturePart(node)) {",
+			"round": 30
 		}
 	],
 	"limits": [

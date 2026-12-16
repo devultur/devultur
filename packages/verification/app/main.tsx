@@ -14,7 +14,7 @@ import {
 	VideoPlayerVideo,
 } from "@devultur/react/video-player";
 import type { Fixture } from "../fixtures";
-import { soundFixtures } from "../fixtures";
+import { isOwnerFixture, soundFixtures } from "../fixtures";
 import { GestureLifecycle } from "./crop-lifecycle";
 import { CropOwner } from "./crop-owner";
 import { CropPropagation } from "./crop-propagation";
@@ -134,25 +134,7 @@ function App() {
 		return <CropPhoto fixture={fixture} />;
 	if (fixture === "cropRenderRow" || fixture === "cropRenderChild" || fixture === "cropReadThenEdit")
 		return <RenderInputs fixture={fixture} />;
-	if (
-		fixture === "cropImmediateCapture" ||
-		fixture === "cropImmediateBubble" ||
-		fixture === "cropImmediateDocument" ||
-		fixture === "cropNextInput" ||
-		fixture === "cropNativeCapture" ||
-		fixture === "cropNativeBubble" ||
-		fixture === "cropDocumentNext" ||
-		fixture === "cropAncestorNext" ||
-		fixture === "cropFunctionHandler" ||
-		fixture === "cropRetiredHandler" ||
-		fixture === "cropKeyedHandler" ||
-		fixture === "cropAncestorEdit" ||
-		fixture === "cropViewportEdit" ||
-		fixture === "cropHandleEdit" ||
-		fixture === "cropCaptureSwap" ||
-		fixture === "cropCaptureRemove"
-	)
-		return <CropOwner fixture={fixture} />;
+	if (isOwnerFixture(fixture)) return <CropOwner fixture={fixture} />;
 	if (
 		fixture === "cropAncestorUnmountedHandle" ||
 		fixture === "cropRenderUnmountedHandle" ||

@@ -21,8 +21,32 @@ export const soundFixtures = {
 	soundSourceImmediate: "A volume callback accepts the level and replaces the source in one render.",
 };
 
+const ownerFixtures = {
+	cropImmediateCapture: "Change the selection and stop all following pointerup listeners in capture.",
+	cropImmediateBubble: "Change the selection and stop all following pointerup listeners in bubble.",
+	cropImmediateDocument: "Change the selection and stop all following pointerup listeners in document.",
+	cropNextInput: "Edit the controlled crop from a second input after an immediate native stop.",
+	cropNativeCapture: "Stop the native event in capture and edit in the viewport.",
+	cropNativeBubble: "Stop the native event in the root and edit in its React ancestor.",
+	cropDocumentNext: "Stop all later listeners on the document before a separate double-click.",
+	cropAncestorNext: "Stop all later listeners in an ancestor before a separate double-click.",
+	cropMemoHandle: "Retire the callback in a memoized Devultur handle render.",
+	cropMemoSdk: "Retire the callback in a memoized UI SDK handle render.",
+	cropFocusHandle: "Toggle a handle render function between two keyboard steps.",
+	cropFocusViewport: "Toggle a viewport render function between two keyboard steps.",
+	cropFunctionHandler: "Remove the handler from a handle render function during capture.",
+	cropRetiredHandler: "Remove the root release handler from capture without removing the handle.",
+	cropKeyedHandler: "Replace a custom handle handler and reorder its keyed siblings in capture.",
+	cropAncestorEdit: "Adjust the released crop from the ancestor.",
+	cropViewportEdit: "Adjust the released crop from the viewport.",
+	cropHandleEdit: "Adjust the released crop from a direct SDK handle.",
+	cropCaptureSwap: "Swap the cropper root during capture.",
+	cropCaptureRemove: "Remove the handle during capture.",
+} as const;
+
 export const fixtures = {
 	seekPortal: "Only the seek control is in a separate document.",
+	...ownerFixtures,
 	cropInitial: "Load a picked file with a custom initial selection and switch its labels to English.",
 	cropCancelled: "Cancel initial, equal-sized and larger photos, accepting only the second selection.",
 	cropAlternative: "Replace a photo and apply a custom region during a cancelled load.",
@@ -37,25 +61,9 @@ export const fixtures = {
 	cropViewportUnmountedHandle: "Close from the viewport while the final frame removes the handle.",
 	cropCaptureCloseWithBubble: "Close during capture while a bubble handler is also present.",
 	cropStoppedRelease: "Stop propagation in the editor release handler and close it.",
-	cropImmediateCapture: "Change the selection and stop all following pointerup listeners in capture.",
-	cropImmediateBubble: "Change the selection and stop all following pointerup listeners in bubble.",
-	cropImmediateDocument: "Change the selection and stop all following pointerup listeners in document.",
 	cropRenderRow: "Read updated handle attributes inside a function render.",
 	cropRenderChild: "Read the single child added to a handle in capture.",
 	cropReadThenEdit: "Read a stopped release in an ancestor before an independent parent edit.",
-	cropNextInput: "Edit the controlled crop from a second input after an immediate native stop.",
-	cropNativeCapture: "Stop the native event in capture and edit in the viewport.",
-	cropNativeBubble: "Stop the native event in the root and edit in its React ancestor.",
-	cropDocumentNext: "Stop all later listeners on the document before a separate double-click.",
-	cropAncestorNext: "Stop all later listeners in an ancestor before a separate double-click.",
-	cropFunctionHandler: "Remove the handler from a handle render function during capture.",
-	cropRetiredHandler: "Remove the root release handler from capture without removing the handle.",
-	cropKeyedHandler: "Replace a custom handle handler and reorder its keyed siblings in capture.",
-	cropAncestorEdit: "Adjust the released crop from the ancestor.",
-	cropViewportEdit: "Adjust the released crop from the viewport.",
-	cropHandleEdit: "Adjust the released crop from a direct SDK handle.",
-	cropCaptureSwap: "Swap the cropper root during capture.",
-	cropCaptureRemove: "Remove the handle during capture.",
 	cropOpenRelease: "Keep the editor open after a bubbling release.",
 	cropStoppedOpen: "Stop propagation in the editor release handler while keeping the editor open.",
 	cropCaptureRelease: "Stop propagation and close the editor during release capture.",
@@ -167,3 +175,8 @@ export const fixtures = {
 } as const;
 export type Fixture = keyof typeof fixtures;
 export type RenderFixture = "cropRenderRow" | "cropRenderChild" | "cropReadThenEdit";
+
+export type OwnerFixture = keyof typeof ownerFixtures;
+export function isOwnerFixture(fixture: Fixture): fixture is OwnerFixture {
+	return Object.hasOwn(ownerFixtures, fixture);
+}

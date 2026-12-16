@@ -141,6 +141,9 @@ still run once unless the handler stops propagation. Repeat with and without an 
 `cropRetiredHandler` keeps the same elements and removes the root callback in capture.
 `cropKeyedHandler` moves a keyed handle and supplies a new handler on its render element. Check that
 only the current callback runs and that the controller, commit and first PNG row still agree.
+`cropMemoHandle` and `cropMemoSdk` repeat the retirement for memoized handles from both packages.
+`cropFocusHandle` and `cropFocusViewport` switch the render function on and off without changing the tag.
+Both ArrowUp presses must reach the same focused node and the PNG must start at y=58.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read
