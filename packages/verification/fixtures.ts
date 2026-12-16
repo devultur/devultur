@@ -39,6 +39,7 @@ export const fixtures = {
 	cropImmediateCapture: "Change the selection and stop all following pointerup listeners in capture.",
 	cropImmediateBubble: "Change the selection and stop all following pointerup listeners in bubble.",
 	cropImmediateDocument: "Change the selection and stop all following pointerup listeners in document.",
+	cropNextInput: "Edit the controlled crop from a second input after an immediate native stop.",
 	cropNativeCapture: "Stop the native event in capture and edit in the viewport.",
 	cropNativeBubble: "Stop the native event in the root and edit in its React ancestor.",
 	cropDocumentNext: "Stop all later listeners on the document before a separate double-click.",

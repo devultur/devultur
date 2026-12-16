@@ -1,4 +1,4 @@
-import { type MouseEventHandler, type PointerEventHandler, useCallback, useEffect, useState } from "react";
+import { type MouseEventHandler, type PointerEventHandler, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import { ImageCropperConfirm, ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-cropper";
@@ -6,6 +6,7 @@ import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import { photo } from "./cropper";
 
 type Owner =
+	| "cropNextInput"
 	| "cropNativeCapture"
 	| "cropNativeBubble"
 	| "cropDocumentNext"
@@ -112,7 +113,32 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 		if (swapped) return [decoration, edge];
 		return crop.y === 39 ? edge : [edge, decoration];
 	}
+	const nextY = useRef<number | null>(null);
+	const stopAtRoot: PointerEventHandler<HTMLElement> = (event) => {
+		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
+		event.nativeEvent.stopImmediatePropagation();
+		nextY.current = event.clientX === 501 ? 41 : 44;
+	};
+	function handleNext() {
+		const y = nextY.current;
+		if (y === null) return;
+		nextY.current = null;
+		events.push("edit");
+		setCrop({ x: 100, y, width: 800, height: 540 - y });
+	}
+	const nextHandlers =
+		fixture === "cropNextInput"
+			? {
+					onMouseUp: handleNext,
+					onKeyUp: handleNext,
+					onFocus: handleNext,
+					onBlur: handleNext,
+					onPointerCancel: handleNext,
+					onContextMenu: handleNext,
+				}
+			: undefined;
 	const rootHandlers: Partial<Record<Owner, PointerEventHandler<HTMLElement>>> = {
+		cropNextInput: stopAtRoot,
 		cropNativeBubble: handleStop,
 		cropImmediateBubble: interrupt,
 		cropRetiredHandler: swapped ? undefined : stale,
@@ -120,6 +146,7 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 		cropCaptureRemove: bubble,
 	};
 	const ancestorHandlers: Partial<Record<Owner, PointerEventHandler<HTMLElement>>> = {
+		cropNextInput: () => events.push("ancestor"),
 		cropAncestorNext: interrupt,
 		cropNativeBubble: handleEdit,
 		cropAncestorEdit: handleRelease,
@@ -135,6 +162,7 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 				outputFormat="png"
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
 				render={fixture === "cropCaptureSwap" && swapped ? <section /> : <div />}
+				{...nextHandlers}
 				onDoubleClick={subsequent ? handleEdit : undefined}
 				onPointerUpCapture={capture ? handleRelease : captureHandler}
 				onPointerUp={rootHandlers[fixture]}

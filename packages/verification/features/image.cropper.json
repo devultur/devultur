@@ -89,7 +89,8 @@
 		"cropNativeBubble",
 		"cropDocumentNext",
 		"cropAncestorNext",
-		"cropFunctionHandler"
+		"cropFunctionHandler",
+		"cropNextInput"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -148,7 +149,8 @@
 		"Adjust y=39 to y=44 from a handle, viewport or ancestor on release. Replace the root or remove the handle in capture. Repeat with a rendered or pending movement and with propagation enabled or stopped.",
 		"Remove the root bubble handler during capture. Repeat with a custom handle that gets a new handler and moves among keyed siblings.",
 		"Restore y=41 or substitute y=44 and call stopImmediatePropagation in capture, bubbling or an earlier document listener. Repeat with the move pending and already rendered.",
-		"Stop native propagation both normally and immediately from the root during capture or bubbling, then edit in the remaining React handler. Separately, stop all subsequent native listeners and edit on a double-click in the same task. Retire a callback from a handle render function."
+		"Stop native propagation both normally and immediately from the root during capture or bubbling, then edit in the remaining React handler. Separately, stop all subsequent native listeners and edit on a double-click in the same task. Retire a callback from a handle render function.",
+		"Stop pointerup immediately in the root while the ancestor only observes it. In the same task, edit from mouseup, keyup, focusin, focusout, pointercancel or contextmenu."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -207,7 +209,8 @@
 		"Capture precedes one bubbling callback unless stopped. The controller, single drag commit and decoded 800×496 PNG all reflect the owner's selection. The first output row carries the marker from source row 44.",
 		"The retired handler never runs. The moved handle runs its replacement once unless capture stopped propagation. The PNG starts on row 44.",
 		"The controller reflects a stopped root handler's edit on return. Restoring y=41 adds no drag commit. Replacing the crop saves y=44 once. The PNG matches the selection.",
-		"The last React handler can still adjust a native stop. A separate double-click follows drag:39 and changes only the next selection. Retired render callbacks do not run."
+		"The last React handler can still adjust a native stop. A separate double-click follows drag:39 and changes only the next selection. Retired render callbacks do not run.",
+		"The drag saves y=39 before the follow-up input changes the selection to y=41 or y=44. Check the exported PNG with and without a rendered preview."
 	],
 	"checks": [
 		"cropBox",
@@ -319,7 +322,13 @@
 		"cropNativeBubble",
 		"cropDocumentNext",
 		"cropAncestorNext",
-		"cropFunctionHandler"
+		"cropFunctionHandler",
+		"cropNextMouse",
+		"cropNextKey",
+		"cropNextFocus",
+		"cropNextBlur",
+		"cropNextCancel",
+		"cropNextMenu"
 	],
 	"mutations": [
 		{
@@ -1508,6 +1517,60 @@
 			"find": "if (!stopped && event.nativeEvent.eventPhase) continued();",
 			"replace": "",
 			"round": 28
+		},
+		{
+			"id": "merge-release-with-mouseup",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNextMouse",
+			"assertion": "release before mouseup",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc); inputs.delete(\"mouseup\");",
+			"round": 29
+		},
+		{
+			"id": "merge-release-with-keyup",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNextKey",
+			"assertion": "release before keyup",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc); inputs.delete(\"keyup\");",
+			"round": 29
+		},
+		{
+			"id": "merge-release-with-focusin",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNextFocus",
+			"assertion": "release before focusin",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc); inputs.delete(\"focusin\");",
+			"round": 29
+		},
+		{
+			"id": "merge-release-with-focusout",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNextBlur",
+			"assertion": "release before focusout",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc); inputs.delete(\"focusout\");",
+			"round": 29
+		},
+		{
+			"id": "merge-release-with-pointercancel",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNextCancel",
+			"assertion": "release before pointercancel",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc); inputs.delete(\"pointercancel\");",
+			"round": 29
+		},
+		{
+			"id": "merge-release-with-contextmenu",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropNextMenu",
+			"assertion": "release before contextmenu",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc); inputs.delete(\"contextmenu\");",
+			"round": 29
 		}
 	],
 	"limits": [

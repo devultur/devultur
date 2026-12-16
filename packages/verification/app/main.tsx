@@ -123,6 +123,7 @@ function App() {
 		fixture === "cropImmediateCapture" ||
 		fixture === "cropImmediateBubble" ||
 		fixture === "cropImmediateDocument" ||
+		fixture === "cropNextInput" ||
 		fixture === "cropNativeCapture" ||
 		fixture === "cropNativeBubble" ||
 		fixture === "cropDocumentNext" ||

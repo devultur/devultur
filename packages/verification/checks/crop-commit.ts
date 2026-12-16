@@ -133,6 +133,7 @@ export const pressToResize = async (
 		| "cropImmediateCapture"
 		| "cropImmediateBubble"
 		| "cropImmediateDocument"
+		| "cropNextInput"
 		| "cropNativeCapture"
 		| "cropNativeBubble"
 		| "cropDocumentNext"
