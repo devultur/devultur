@@ -170,6 +170,11 @@ the root before the edge disappears, unless capture stops propagation.
 `cropSlotForwardPair` and `cropSlotFixedPair` retire it. Check the PNG at (0, 0) against the pixel
 at x=100 in the source. Row 44 is green, row 45 yellow and row 58 cyan. Moving the crop down one
 pixel without changing its size must fail the check for rows 45 and 58.
+`cropSlottedConfirm` checks that a disabled clone exports nothing before the enabled control exports
+one file. `cropInsideClonedHandle` checks the class and event supplied by the slot. `cropInsideDefaultSection`
+and `cropInsideDefaultFunction` remove an override in capture and restore the wrapper’s own callback.
+`cropInsideThemedHandle` checks the nearest SDK attributes provider. Recheck this integration on SDK
+updates, as beta.25 returns the primitive context provider from its experimental PartAttributesProvider.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

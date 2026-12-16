@@ -122,6 +122,14 @@ function ownerEdit(fixture: OwnerFixture) {
 			const y = adjustsInBubble && !stop ? 45 : 44;
 			const height = 540 - y;
 			const detail = { preview, stop, after };
+			if (fixture === "cropInsideClonedHandle") {
+				const classes = await edge.getAttribute("class");
+				verify("cloned handle class", { classes }, classes?.split(" ").includes("slot-handle") === true);
+			}
+			if (fixture === "cropInsideThemedHandle") {
+				const theme = await edge.getAttribute("data-theme");
+				verify("nested handle theme", { theme }, theme === "handle");
+			}
 			verify("release phases", detail, after.events.filter((name) => !name.includes(":")).join() === expected.join());
 			verify(
 				"owner selection",
@@ -215,6 +223,10 @@ function nextInput(input: NextInput) {
 }
 
 export const ownerChecks = {
+	cropInsideClonedHandle: { run: ownerEdit("cropInsideClonedHandle") },
+	cropInsideDefaultSection: { run: ownerEdit("cropInsideDefaultSection") },
+	cropInsideDefaultFunction: { run: ownerEdit("cropInsideDefaultFunction") },
+	cropInsideThemedHandle: { run: ownerEdit("cropInsideThemedHandle") },
 	cropInsideForwardPair: { run: ownerEdit("cropInsideForwardPair") },
 	cropInsideFixedPair: { run: ownerEdit("cropInsideFixedPair") },
 	cropSlotForwardPair: { run: ownerEdit("cropSlotForwardPair") },

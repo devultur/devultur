@@ -1,20 +1,23 @@
 import {
+	type Context,
 	cloneElement,
 	isValidElement,
 	type PointerEventHandler,
 	type ReactElement,
 	type ReactNode,
+	useContext,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 } from "react";
+import { imageCropper } from "@ui-sdk/core/image-cropper";
 import {
 	ImageCropperSelection,
 	type ImageCropperState,
 	ImageCropperViewport,
 	ImageCropperHandle as SdkHandle,
 } from "@ui-sdk/react/image-cropper";
-import { type RenderProp, renderElement } from "@ui-sdk/react/primitive";
+import { type PartAttributes, PartAttributesProvider, type RenderProp, renderElement } from "@ui-sdk/react/primitive";
 import { ImageCropperHandle } from "./crop-handle";
 
 type PartRender = Exclude<RenderProp<ImageCropperState>, ReactElement>;
@@ -146,7 +149,12 @@ function observeRender(render: ReleaseProps["render"]) {
 type RenderedHost = { output?: ReactElement; slot?: string };
 type SavedPart = RenderedHost & { part: Part };
 
-function ForwardedPart({ part: incoming, retained }: { part: Part; retained: boolean }) {
+type ForwardProps = ReleaseProps & { cropPart: Part; retainCropHost: boolean };
+
+// Slot components can clone children and add attributes before this component renders.
+function ForwardedPart({ cropPart, retainCropHost, ...props }: ForwardProps) {
+	const incoming = cloneElement(cropPart, props);
+	const retained = retainCropHost;
 	const render = incoming.props.render;
 	const observed = useMemo(() => observeRender(render), [render]);
 	const committed = useRef<SavedPart>({ part: incoming });
@@ -156,12 +164,28 @@ function ForwardedPart({ part: incoming, retained }: { part: Part; retained: boo
 	const held = committed.current;
 	const children = retained ? releaseTree(held.part.props.children, incoming.props.children) : incoming.props.children;
 	const part = children === incoming.props.children ? incoming : clonePart(incoming, { children });
-	if (retained && held.part.type !== part.type) return held.part;
-	if (retained && (held.part.props.render !== render || held.slot?.startsWith("image-cropper-"))) {
-		return releaseWrapper(held, part);
+	const inherited = useContext(Attributes);
+	const releasing = retained && (held.part.props.render !== render || held.slot?.startsWith("image-cropper-"));
+	const attributes = releasing && render == null ? retainDefault(held, inherited) : inherited;
+	function child() {
+		if (retained && held.part.type !== part.type) return held.part;
+		if (releasing) {
+			return releaseWrapper(held, part);
+		}
+		return observed ? cloneElement(part, { render: observed.apply }) : part;
 	}
-	return observed ? cloneElement(part, { render: observed.apply }) : part;
+	return <Attributes.Provider value={attributes}>{child()}</Attributes.Provider>;
 }
+
+// UI SDK beta.25 exposes the provider but no consumer. Its provider factory
+// returns the context element for this primitive. Keep any surrounding theme
+// intact, including a provider between the root and a custom control.
+type CropAttributes = PartAttributes<typeof imageCropper>;
+function cropAttributes() {
+	const provider = PartAttributesProvider({ primitive: imageCropper, attributes: (_, props) => props });
+	return provider.type as Context<CropAttributes | null>;
+}
+const Attributes = /* @__PURE__ */ cropAttributes();
 
 // Preserve the host through pointerup. The wrapper still receives the current
 // props and children, so only the current release handlers run.
@@ -169,16 +193,12 @@ function releaseWrapper(held: SavedPart, current: Part) {
 	const render = current.props.render;
 	const previous = held.part.props.render;
 	const output = held.output;
-	const slot = held.slot;
+
 	if (typeof previous === "function" && !output) return current;
 	if (isValidElement(previous) && isValidElement(render)) {
 		return cloneElement(current, { render: releaseTree(previous, render, true) });
 	}
-	if (render == null) {
-		const host = output ?? previous;
-		if (!isValidElement(host) || (host.type === "div" && host.key === null)) return current;
-		if (output && !slot?.startsWith("image-cropper-")) return current;
-	}
+	if (render == null) return current;
 	const apply: PartRender = (...args) => {
 		const [props, state] = args;
 		const before = output ?? renderElement("div", props, isValidElement(previous) ? previous : undefined, state);
@@ -189,6 +209,28 @@ function releaseWrapper(held: SavedPart, current: Part) {
 		return releaseTree(before, next, true) as ReactElement;
 	};
 	return cloneElement(current, { render: apply });
+}
+
+// Read the resolved render after a component applies its default props.
+// Keep the previous tag for dispatch, with the SDK's current merged handlers.
+function retainDefault(held: SavedPart, inherited: CropAttributes | null): CropAttributes | null {
+	const host = held.output ?? held.part.props.render;
+	if (!isValidElement(host)) return inherited;
+	if (held.output && !held.slot?.startsWith("image-cropper-")) return inherited;
+	return (slot, props) => {
+		const given = inherited?.(slot, props) ?? props;
+		if (held.slot && held.slot !== `image-cropper-${slot}`) return given;
+		if (slot !== "handle" && slot !== "viewport" && slot !== "selection") return given;
+		const render = (given.render ?? props.render) as RenderProp<ImageCropperState> | undefined;
+		const apply: PartRender = (merged, state) => {
+			// The original JSX is only a template. Reattach the SDK attributes and
+			// ref before updating the callbacks on its retained host.
+			const original = held.output ?? renderElement("div", merged, host, state);
+			const next = renderElement("div", merged, render, state);
+			return releaseTree(original, next, true) as ReactElement;
+		};
+		return { ...given, render: apply };
+	};
 }
 
 function guardRender(node: ReactNode, retained: boolean): ReactNode {
@@ -204,7 +246,8 @@ function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	}
 	const guarded = guardRender(children, retained);
 	const part = guarded === children ? node : clonePart(node, { children: guarded });
-	if (isCustom(node)) return <ForwardedPart key={node.key ?? undefined} part={part} retained={retained} />;
+	if (isCustom(node))
+		return <ForwardedPart key={node.key ?? undefined} {...part.props} cropPart={part} retainCropHost={retained} />;
 	return part;
 }
 

@@ -1,5 +1,8 @@
-import type { PointerEventHandler } from "react";
+import { cloneElement, type PointerEventHandler, type ReactElement } from "react";
+import { ImageCropperConfirm } from "@devultur/react/image-cropper";
+import { imageCropper } from "@ui-sdk/core/image-cropper";
 import { ImageCropperHandle, ImageCropperImage, ImageCropperViewport } from "@ui-sdk/react/image-cropper";
+import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import type { OwnerFixture } from "../fixtures";
 export function TopHandle(props: Omit<React.ComponentProps<typeof ImageCropperHandle>, "position">) {
 	return <ImageCropperHandle {...props} position="n" />;
@@ -34,6 +37,16 @@ function Viewport(props: React.ComponentProps<typeof ImageCropperViewport>) {
 	return <ImageCropperViewport {...props} />;
 }
 
+function Slot({ children, ...props }: { children: ReactElement } & Record<string, unknown>) {
+	return cloneElement(children, props);
+}
+function SectionHandle({
+	onBubble,
+	render = <section onPointerUp={onBubble} />,
+	...props
+}: React.ComponentProps<typeof ImageCropperHandle> & { onBubble: Action }) {
+	return <ImageCropperHandle {...props} render={render} />;
+}
 type Action = PointerEventHandler<HTMLElement>;
 export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Action, bubble: Action) {
 	const handler = changed ? (fixture.startsWith("cropSlot") ? undefined : bubble) : stale;
@@ -41,6 +54,37 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 	const photo = <ImageCropperImage alt="Test photo" />;
 	function example() {
 		switch (fixture) {
+			case "cropInsideClonedHandle":
+				return (
+					<Slot className="slot-handle" onPointerUp={bubble}>
+						<ForwardedHandle position="n" />
+					</Slot>
+				);
+			case "cropInsideDefaultSection":
+				return (
+					<SectionHandle
+						position="n"
+						onBubble={bubble}
+						render={changed ? undefined : <section onPointerUp={stale} />}
+					/>
+				);
+			case "cropInsideDefaultFunction":
+				return (
+					<SectionHandle
+						position="n"
+						onBubble={bubble}
+						render={changed ? undefined : (props) => <section {...props} onPointerUp={stale} />}
+					/>
+				);
+			case "cropInsideThemedHandle":
+				return (
+					<PartAttributesProvider
+						primitive={imageCropper}
+						attributes={(slot, props) => ({ ...props, "data-theme": slot })}
+					>
+						<ForwardedHandle position="n" onPointerUp={bubble} />
+					</PartAttributesProvider>
+				);
 			case "cropSlotLayout":
 			case "cropInsideLayout":
 				return <Layout render={(child) => <div onPointerUp={handler}>{child}</div>}>{edge}</Layout>;
@@ -99,4 +143,17 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 				{handle}
 			</ImageCropperViewport>
 		);
+}
+
+export function confirmControls(fixture: OwnerFixture, locked: boolean, toggle: () => void) {
+	const confirm = <ImageCropperConfirm>Confirm</ImageCropperConfirm>;
+	if (fixture !== "cropSlottedConfirm") return confirm;
+	return (
+		<>
+			<button type="button" onClick={toggle}>
+				{locked ? "Unlock" : "Lock"}
+			</button>
+			<Slot disabled={locked}>{confirm}</Slot>
+		</>
+	);
 }
