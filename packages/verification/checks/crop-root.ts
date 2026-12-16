@@ -3,6 +3,7 @@ import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
 import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
+import { ownerChecks } from "./crop-owner";
 
 async function ownerAtClose(
 	context: Context,
@@ -266,6 +267,7 @@ async function releaseBeforeEdit(context: Context, stop = true) {
 }
 
 export const rootChecks = {
+	...ownerChecks,
 	cropStoppedOwner: { run: releaseBeforeEdit },
 	cropOpenOwner: { run: (context: Context) => releaseBeforeEdit(context, false) },
 	cropOpenKey: { run: openRelease("key", false) },

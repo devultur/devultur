@@ -165,7 +165,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const handle = usePrimitive(imageCropper, {
 		...options,
 		onCropChange(crop, details) {
-			releases.finishPreviousRelease();
+			finishPreviousRelease();
 			const state = handle.instance.get();
 			const { natural, crop: previous, dragging } = state;
 			const resizing = isHandleResize(details, dragging);
@@ -287,10 +287,10 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	const releases = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
+	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const readSelection = () => instance.get().crop !== null;
 	const hasCrop = useSyncExternalStore(instance.subscribe, readSelection, () => false);
 	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource);
 	const getImageSize = useCallback((): Size | null => instance.get().natural, [instance]);
-	return { handle, getImageSize, hasSelection, finishOwnerRelease: releases.finishOwnerRelease };
+	return { handle, getImageSize, hasSelection };
 }
