@@ -64,7 +64,7 @@ function Frame({ children }: { children: ReactNode }) {
 function Container({ children, render: Body }: { children: ReactNode; render: typeof Frame }) {
 	return <Body>{children}</Body>;
 }
-const locations = ["layout", "viewport", "outer", "fixed"];
+const locations = ["layout", "viewport", "outer", "fixed", "forwarded", "internal", "forwarded swap", "internal swap"];
 it.each(
 	locations.flatMap((location) =>
 		[true, false].flatMap((replace) => [true, false].map((preview) => ({ location, replace, preview }))),
@@ -89,14 +89,17 @@ it.each(
 					events.push("old");
 					select(crop.y - 1);
 				};
-		const edge =
-			location === "fixed" ? (
-				<TopHandle
-					render={changed ? (props) => <div {...props} onPointerUp={update} /> : <div onPointerUp={update} />}
-				/>
-			) : (
-				<SdkHandle position="n" />
-			);
+		const Tag = changed && location.endsWith("swap") ? "section" : "div";
+		const handle: ComponentProps<typeof SdkHandle>["render"] = (props) => <Tag {...props} onPointerUp={update} />;
+		const edge = location.startsWith("internal") ? (
+			<TopHandle render={handle} />
+		) : location.startsWith("forwarded") ? (
+			<Forwarded position="n" render={handle} />
+		) : location === "fixed" ? (
+			<TopHandle render={changed ? (props) => <div {...props} onPointerUp={update} /> : <div onPointerUp={update} />} />
+		) : (
+			<SdkHandle position="n" />
+		);
 		const viewport = (
 			<Viewport render={location === "viewport" ? (props) => <div {...props} onPointerUp={update} /> : undefined}>
 				<ImageCropperImage alt="Photo" />

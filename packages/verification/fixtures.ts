@@ -22,6 +22,10 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropInsideForwardPair: "Replace a forwarded handle callback inside a forwarded viewport.",
+	cropInsideFixedPair: "Change the host of a fixed top edge and update its callback inside a forwarded viewport.",
+	cropSlotForwardPair: "Retire a callback on a handle inside a forwarded viewport and change the host.",
+	cropSlotFixedPair: "Retire the render callback of a fixed top edge inside a forwarded viewport.",
 	cropRemovePlain: "Remove the top edge inside a component returning its children in a div.",
 	cropRemoveFrame: "Remove the top edge inside a nested frame component during capture.",
 	cropSlotLayout: "Retire a handler in the layout wrapping the handle.",

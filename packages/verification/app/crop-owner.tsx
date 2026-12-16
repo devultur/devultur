@@ -35,9 +35,16 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const [source] = useState(() => {
 		const canvas = photo(1000, 600);
 		const context = canvas.getContext("2d")!;
-		// The first exported row should be this one, even if the output size is unchanged.
-		context.fillStyle = "#0f0";
-		context.fillRect(0, 44, 210, 1);
+		// The first pixel at x=100 distinguishes capture, bubble and keyboard
+		// selections without changing the red/blue boundary used to check x.
+		for (const [row, color] of [
+			[44, "#0f0"],
+			[45, "#ff0"],
+			[58, "#0ff"],
+		] as const) {
+			context.fillStyle = color;
+			context.fillRect(100, row, 1, 1);
+		}
 		return canvas.toDataURL();
 	});
 	const [controller] = useState(createImageCropperController);
