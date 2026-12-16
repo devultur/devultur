@@ -22,6 +22,12 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropThemeResolvedHostMeasure: "Measure a stable context consumer after a parent update.",
+	cropThemeResolvedHostSelection: "Replace the selection and update its child handler on release.",
+	cropThemeResolvedHostViewport: "Replace the viewport and update its child handler on release.",
+	cropThemeResolvedHostMount: "Check the new component mounts exactly once with a live ref.",
+	cropThemeResolvedHostFragment: "Resolve an incoming component inside a fragment without a duplicate handle.",
+	cropThemeResolvedHostProvider: "Resolve the adjusted release inside a provider without a duplicate handle.",
 	cropThemeResolvedClass: "Change a class layout's host before pointerup reaches the parent.",
 	cropThemeResolvedLazy: "Change a lazy layout's host during release.",
 	cropThemeResolvedLazyFilter: "Filter a lazy layout's child by its public SDK type.",

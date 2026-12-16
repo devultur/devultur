@@ -190,7 +190,13 @@
 		"cropThemeResolvedToDefault",
 		"cropThemeResolvedFromDefault",
 		"cropThemeResolvedComposed",
-		"cropThemeResolvedStable"
+		"cropThemeResolvedStable",
+		"cropThemeResolvedHostMeasure",
+		"cropThemeResolvedHostSelection",
+		"cropThemeResolvedHostViewport",
+		"cropThemeResolvedHostMount",
+		"cropThemeResolvedHostFragment",
+		"cropThemeResolvedHostProvider"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -267,7 +273,8 @@
 		"Compare omission, removal, replacement and inherited render values on three themed parts. Restore a wrapper callback with and without a previous JSX handler, filter a direct SDK child by type and repeat a root release with unrelated capture and double click listeners.",
 		"Move the release callback between JSX, a function, a wrapper default, a nested provider and the parent. Repeat with a pending preview, capture and a rendered preview. Include focus tracking, memo and forwardRef.",
 		"Switch between a native tag and a component forwarding its props and ref. Remove the handler when switching between forwarding components.",
-		"Repeat the themed release through classes, lazy layouts, context consumers, keyed component hosts and composed or default callbacks. Measure a stable child through parent updates."
+		"Repeat the themed release through classes, lazy layouts, context consumers, keyed component hosts and composed or default callbacks. Measure a stable child through parent updates.",
+		"Replace the host of a handle, selection or viewport during release. Measure a stable consumer and exercise fragments and nested providers."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -344,7 +351,8 @@
 		"An omitted or inherited renderer keeps the section. An explicit undefined resets to div and a replacement selects article. The filtered SDK control remains accessible and the active handler advances the PNG origin to the yellow row at 45.",
 		"Each themed control stays connected during capture and bubble. The current callback adjusts the crop once. Row 45 must agree with the controller, commit and first yellow pixel of the 800×495 PNG.",
 		"Release handlers are read from the current element even if its type changes. A removed handler stays retired and the parent can still set row 45.",
-		"The current release handlers run once and the first exported pixel is yellow at row 45. A stable child measures its node once."
+		"The current release handlers run once and the first exported pixel is yellow at row 45. A stable child measures its node once.",
+		"One measurement per stable consumer. The live child handles release. Only one handle exists during bubble and the replacement mounts once with its ref attached."
 	],
 	"checks": [
 		"cropBox",
@@ -561,7 +569,13 @@
 		"cropThemeResolvedToDefault",
 		"cropThemeResolvedFromDefault",
 		"cropThemeResolvedComposed",
-		"cropThemeResolvedStable"
+		"cropThemeResolvedStable",
+		"cropThemeResolvedHostMeasure",
+		"cropThemeResolvedHostSelection",
+		"cropThemeResolvedHostViewport",
+		"cropThemeResolvedHostMount",
+		"cropThemeResolvedHostFragment",
+		"cropThemeResolvedHostProvider"
 	],
 	"mutations": [
 		{
@@ -1405,8 +1419,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={!!held}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={false}>{current}</Releasing.Provider>;",
+			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
+			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
 			"round": 23
 		},
 		{
@@ -1414,8 +1428,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={!!held}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={false}>{current}</Releasing.Provider>;",
+			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
+			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
 			"round": 23
 		},
 		{
@@ -1423,8 +1437,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropAncestorUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={!!held}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={false}>{current}</Releasing.Provider>;",
+			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
+			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
 			"round": 24
 		},
 		{
@@ -1432,8 +1446,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropRenderUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={!!held}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={false}>{current}</Releasing.Provider>;",
+			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
+			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
 			"round": 24
 		},
 		{
@@ -1441,8 +1455,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropViewportUnmountedHandle",
 			"assertion": "root release",
-			"find": "return <Releasing.Provider value={!!held}>{view}</Releasing.Provider>;",
-			"replace": "return <Releasing.Provider value={false}>{current}</Releasing.Provider>;",
+			"find": "return <Releasing.Provider value={release?.done}>{view}</Releasing.Provider>;",
+			"replace": "return <Releasing.Provider value={undefined}>{current}</Releasing.Provider>;",
 			"round": 24
 		},
 		{
@@ -2647,7 +2661,7 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedToComponent",
 			"assertion": "themed release",
-			"find": "delivery.props = value.props;",
+			"find": "delivery.props = node.props;",
 			"replace": "delivery.props = {};",
 			"round": 36
 		},
@@ -2719,8 +2733,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedToDefault",
 			"assertion": "themed release",
-			"find": "delivery.props = value.props;",
-			"replace": "return;",
+			"find": "delivery.props = node.props;",
+			"replace": "return null;",
 			"round": 37
 		},
 		{
@@ -2737,7 +2751,7 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedComposed",
 			"assertion": "themed release",
-			"find": "delivery.props = value.props;",
+			"find": "delivery.props = node.props;",
 			"replace": "delivery.props = {onPointerUp:delivery.props.onPointerUp};",
 			"round": 37
 		},
@@ -2749,6 +2763,60 @@
 			"find": "}, [Component, part]);",
 			"replace": "}, [Component, part, {}]);",
 			"round": 37
+		},
+		{
+			"id": "recreate-measuring-consumer",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostMeasure",
+			"assertion": "single measurement",
+			"find": "if (saved) return saved;",
+			"replace": "if (false) return saved;",
+			"round": 38
+		},
+		{
+			"id": "freeze-selection-descendant",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostSelection",
+			"assertion": "themed release",
+			"find": "const target = view();",
+			"replace": "const target=delivery ? committed.current : view();",
+			"round": 38
+		},
+		{
+			"id": "freeze-viewport-descendant",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostViewport",
+			"assertion": "themed release",
+			"find": "const target = view();",
+			"replace": "const target=delivery ? committed.current : view();",
+			"round": 38
+		},
+		{
+			"id": "mount-replacement-in-parallel",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostMount",
+			"assertion": "single mounted host",
+			"find": "<UntilReleased done={retained} />",
+			"replace": "{null}",
+			"round": 38
+		},
+		{
+			"id": "ignore-resolved-fragment",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostFragment",
+			"assertion": "themed release",
+			"find": "if (resolve) return withHandlers(output, resolve, true);",
+			"replace": "if(resolve)return isValidElement(output)&&typeof output.type===\"string\"?withHandlers(output,resolve,true):null;",
+			"round": 38
+		},
+		{
+			"id": "ignore-resolved-provider",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostProvider",
+			"assertion": "themed release",
+			"find": "if (resolve) return withHandlers(output, resolve, true);",
+			"replace": "if(resolve)return isValidElement(output)&&typeof output.type===\"string\"?withHandlers(output,resolve,true):null;",
+			"round": 38
 		}
 	],
 	"limits": [

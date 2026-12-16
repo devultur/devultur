@@ -31,6 +31,7 @@ export async function checkRelease(
 	phase: (typeof phases)[number],
 	control: (changed: boolean, bubble: () => void, stale: () => void) => ReactNode,
 	owner: "parent" | "handle" = "handle",
+	persist = false,
 ) {
 	const preview = phase === "preview";
 	const pending = phase === "pending";
@@ -39,7 +40,7 @@ export async function checkRelease(
 	function Owner() {
 		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 		const choose = (y: number) => setCrop({ ...crop, y, height: 540 - y });
-		const changed = crop.y === (pending ? 39 : 44);
+		const changed = crop.y === (pending ? 39 : 44) || (persist && crop.y === 45);
 		function bubble() {
 			events.push("bubble");
 			choose(45);
@@ -69,5 +70,5 @@ export async function checkRelease(
 	expect(target.getAttribute("data-theme")).toBe("handle");
 	expect(events).toEqual(["step-key:41", "capture", "bubble", "drag:45"]);
 	expect(controller.getCrop()).toMatchObject({ y: 45, height: 495 });
-	expect(screen.getByRole("slider", { name: "Top edge" })).toBe(target);
+	if (!persist) expect(screen.getByRole("slider", { name: "Top edge" })).toBe(target);
 }

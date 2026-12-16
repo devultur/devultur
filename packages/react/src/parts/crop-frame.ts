@@ -82,12 +82,19 @@ export function releaseFrame(instance: object, root: Element | null | undefined,
 }
 
 export function useHeldTarget(instance: object, root: ReactElement | null) {
-	const [held, setHeld] = useState<ReactElement>();
+	const [held, setHeld] = useState<{ root: ReactElement; done: Promise<void> }>();
 	useLayoutEffect(() => {
 		if (!root) return;
 		targets.set(instance, () => {
-			setHeld(root);
-			return () => setHeld(undefined);
+			let complete!: () => void;
+			const done = new Promise<void>((resolve) => {
+				complete = resolve;
+			});
+			setHeld({ root, done });
+			return () => {
+				setHeld(undefined);
+				complete();
+			};
 		});
 		return () => {
 			targets.delete(instance);
