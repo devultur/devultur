@@ -178,6 +178,11 @@ updates, as beta.25 returns the primitive context provider from its experimental
 `cropInsideLocal` replaces the handle on pointer entry without rendering its parent. Check that the
 new section stays connected through release. `cropInsideClonedLabel` checks the label, panel class
 and callback added by cloning. Both cases must commit row 45 and export a yellow first pixel.
+`cropInsideLocalComponent` repeats the local replacement with components forwarding refs and props.
+`cropInsideAddSection`, `cropInsideAddViewport` and `cropInsideDropViewport` alternate a default
+section and explicit JSX. The actual host of each control must survive independently. Check that
+bubbling selects the yellow row at 45 and a stopped release keeps the green row at 44.
+`cropInsideThemedSwap` repeats the host change under a nested SDK provider. Also check the theme attribute.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

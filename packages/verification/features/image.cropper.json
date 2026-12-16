@@ -137,7 +137,12 @@
 		"cropInsideDefaultFunction",
 		"cropInsideThemedHandle",
 		"cropInsideLocal",
-		"cropInsideClonedLabel"
+		"cropInsideClonedLabel",
+		"cropInsideAddSection",
+		"cropInsideAddViewport",
+		"cropInsideDropViewport",
+		"cropInsideLocalComponent",
+		"cropInsideThemedSwap"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -207,7 +212,8 @@
 		"Remove a top edge inside a plain wrapper or a frame component in capture.",
 		"Replace or retire a callback on both kinds of handle inside a forwarded viewport. Read the first PNG pixel after capture, bubble and two keyboard steps.",
 		"Clone the confirm and handle controls with extra props. Remove a renderer and allow the wrapper to supply its own section and callback. Apply a nested SDK theme.",
-		"Enter a handle after the final move so only the wrapper changes its host. Clone a fixed top edge with an accessible label and callback. Repeat with and without a pending frame."
+		"Enter a handle after the final move so only the wrapper changes its host. Clone a fixed top edge with an accessible label and callback. Repeat with and without a pending frame.",
+		"Add and remove explicit section renderers on a viewport and handle with section defaults. Repeat the local host replacement with components forwarding refs and with a nested SDK theme."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -277,7 +283,8 @@
 		"The root receives one release unless stopped. The removed edge is gone afterwards and the PNG begins at row 44.",
 		"At x=100 the source has a green pixel on row 44, yellow on 45 and cyan on 58. The first exported pixel must match the selected row even when the encoded size is unchanged.",
 		"The disabled button exports zero files. The enabled button exports once. The handle keeps the supplied class and receives the cloned callback. A restored section handler advances the selection to the yellow pixel at row 45 unless stopped.",
-		"The new section stays connected during release. The clone keeps its label and the panel keeps its class. Both cases run capture and bubble once, commit row 45 and export the yellow first pixel."
+		"The new section stays connected during release. The clone keeps its label and the panel keeps its class. Both cases run capture and bubble once, commit row 45 and export the yellow first pixel.",
+		"A viewport keeps its own committed host without replacing the handle. The current control receives capture and bubble while connected. Only an unstopped release advances to the yellow pixel at row 45."
 	],
 	"checks": [
 		"cropBox",
@@ -441,7 +448,12 @@
 		"cropInsideDefaultFunction",
 		"cropInsideThemedHandle",
 		"cropInsideLocal",
-		"cropInsideClonedLabel"
+		"cropInsideClonedLabel",
+		"cropInsideAddSection",
+		"cropInsideAddViewport",
+		"cropInsideDropViewport",
+		"cropInsideLocalComponent",
+		"cropInsideThemedSwap"
 	],
 	"mutations": [
 		{
@@ -1285,8 +1297,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropUnmountedHandle",
 			"assertion": "root release",
-			"find": "return guardRender(view, !!held);",
-			"replace": "return guardRender(root, false);",
+			"find": "return <ReleaseScope retained={!!held}>{guardRender(view, !!held)}</ReleaseScope>;",
+			"replace": "return <ReleaseScope retained={false}>{guardRender(root,false)}</ReleaseScope>;",
 			"round": 23
 		},
 		{
@@ -1294,8 +1306,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "return guardRender(view, !!held);",
-			"replace": "return guardRender(root, false);",
+			"find": "return <ReleaseScope retained={!!held}>{guardRender(view, !!held)}</ReleaseScope>;",
+			"replace": "return <ReleaseScope retained={false}>{guardRender(root,false)}</ReleaseScope>;",
 			"round": 23
 		},
 		{
@@ -1303,8 +1315,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropAncestorUnmountedHandle",
 			"assertion": "root release",
-			"find": "return guardRender(view, !!held);",
-			"replace": "return guardRender(root, false);",
+			"find": "return <ReleaseScope retained={!!held}>{guardRender(view, !!held)}</ReleaseScope>;",
+			"replace": "return <ReleaseScope retained={false}>{guardRender(root,false)}</ReleaseScope>;",
 			"round": 24
 		},
 		{
@@ -1312,8 +1324,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropRenderUnmountedHandle",
 			"assertion": "root release",
-			"find": "return guardRender(view, !!held);",
-			"replace": "return guardRender(root, false);",
+			"find": "return <ReleaseScope retained={!!held}>{guardRender(view, !!held)}</ReleaseScope>;",
+			"replace": "return <ReleaseScope retained={false}>{guardRender(root,false)}</ReleaseScope>;",
 			"round": 24
 		},
 		{
@@ -1321,8 +1333,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropViewportUnmountedHandle",
 			"assertion": "root release",
-			"find": "return guardRender(view, !!held);",
-			"replace": "return guardRender(root, false);",
+			"find": "return <ReleaseScope retained={!!held}>{guardRender(view, !!held)}</ReleaseScope>;",
+			"replace": "return <ReleaseScope retained={false}>{guardRender(root,false)}</ReleaseScope>;",
 			"round": 24
 		},
 		{
@@ -1537,8 +1549,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropKeyedHandler",
 			"assertion": "release phases",
-			"find": "if (isGesturePart(current)) return current;",
-			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return held; return current;}",
+			"find": "if (current.type === ScopedPart) return current;",
+			"replace": "if(current.type===ScopedPart)return current.props.cropPart.type===SdkHandle?held:current;",
 			"round": 27
 		},
 		{
@@ -1618,8 +1630,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFunctionHandler",
 			"assertion": "release phases",
-			"find": "if (isGesturePart(current)) return current;",
-			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return held; return current;}",
+			"find": "if (current.type === ScopedPart) return current;",
+			"replace": "if(current.type===ScopedPart)return current.props.cropPart.type===SdkHandle?held:current;",
 			"round": 28
 		},
 		{
@@ -1690,8 +1702,8 @@
 			"check": "cropRenderRow",
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"assertion": "current render inputs",
-			"find": "if (isGesturePart(current)) return current;",
-			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return cloneElement(held, {render:updated.render}); return current;}",
+			"find": "if (current.type === ScopedPart) return current;",
+			"replace": "if(current.type===ScopedPart)return current.props.cropPart.type===SdkHandle?cloneElement(current,{\"data-row\":previous[\"data-row\"]}):current;",
 			"round": 29
 		},
 		{
@@ -1699,8 +1711,8 @@
 			"check": "cropRenderChild",
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"assertion": "current render inputs",
-			"find": "if (isGesturePart(current)) return current;",
-			"replace": "if (isGesturePart(current)) {if(current.type===SdkHandle) return held; return current;}",
+			"find": "if (current.type === ScopedPart) return current;",
+			"replace": "if(current.type===ScopedPart)return current.props.cropPart.type===SdkHandle?held:current;",
 			"round": 29
 		},
 		{
@@ -1717,8 +1729,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropMemoHandle",
 			"assertion": "release phases",
-			"find": "if (isGesturePart(current)) return current;",
-			"replace": "if (typeof current.type === \"object\" && current.type.$$typeof===Symbol.for(\"react.memo\")) return held; if (isGesturePart(current)) return current;",
+			"find": "if (current.type === ScopedPart) return current;",
+			"replace": "if(current.type===ScopedPart)return current.props.cropPart.type.$$typeof===Symbol.for(\"react.memo\")?held:current;",
 			"round": 30
 		},
 		{
@@ -1726,8 +1738,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropMemoSdk",
 			"assertion": "release phases",
-			"find": "if (isGesturePart(current)) return current;",
-			"replace": "if (typeof current.type === \"object\" && current.type.$$typeof===Symbol.for(\"react.memo\")) return held; if (isGesturePart(current)) return current;",
+			"find": "if (current.type === ScopedPart) return current;",
+			"replace": "if(current.type===ScopedPart)return current.props.cropPart.type.$$typeof===Symbol.for(\"react.memo\")?held:current;",
 			"round": 30
 		},
 		{
@@ -1735,8 +1747,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFocusHandle",
 			"assertion": "same focused control",
-			"find": "if (isGesturePart(node)) {",
-			"replace": "if (typeof render === \"function\" && isGesturePart(node)) {",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if (slot===\"handle\" && typeof render!==\"function\") return given; return { ...given, render: partRenderer(render, retained) };",
 			"round": 30
 		},
 		{
@@ -1744,8 +1756,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFocusViewport",
 			"assertion": "same focused control",
-			"find": "if (isGesturePart(node)) {",
-			"replace": "if (typeof render === \"function\" && isGesturePart(node)) {",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if (slot===\"viewport\" && typeof render!==\"function\") return given; return { ...given, render: partRenderer(render, retained) };",
 			"round": 30
 		},
 		{
@@ -1753,8 +1765,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropForwardedHandler",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "return held.part;",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 30
 		},
 		{
@@ -1762,8 +1774,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideFunction",
 			"assertion": "release phases",
-			"find": "output={guardRender(output, retained)}",
-			"replace": "output={output}",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if(slot===\"handle\")return given;return { ...given, render: partRenderer(render, retained) };",
 			"round": 30
 		},
 		{
@@ -1771,8 +1783,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideElement",
 			"assertion": "release phases",
-			"find": "output={guardRender(output, retained)}",
-			"replace": "output={output}",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if(slot===\"handle\")return given;return { ...given, render: partRenderer(render, retained) };",
 			"round": 30
 		},
 		{
@@ -1780,8 +1792,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideForward",
 			"assertion": "release phases",
-			"find": "return releaseTree(before, next, true) as ReactElement;",
-			"replace": "return next;",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "return {...given,render:partRenderer(render,retained && slot!==\"handle\")};",
 			"round": 30
 		},
 		{
@@ -1790,7 +1802,7 @@
 			"check": "cropForwardFocus",
 			"assertion": "same focused control",
 			"find": "if (isCustom(node))",
-			"replace": "if (isCustom(node) && typeof render===\"function\")",
+			"replace": "if (isCustom(node) && (node.props.position == null || typeof node.props.render===\"function\"))",
 			"round": 30
 		},
 		{
@@ -1843,8 +1855,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropLayoutBubble",
 			"assertion": "release phases",
-			"find": "return releaseTree(before, next, true) as ReactElement;",
-			"replace": "return held.slot ? releaseTree(before,next,true) : next;",
+			"find": "return cloneElement(part, { render: apply });",
+			"replace": "return part;",
 			"round": 31
 		},
 		{
@@ -1852,8 +1864,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropWrapperDefault",
 			"assertion": "release phases",
-			"find": "if (isGesturePart(node)) {",
-			"replace": "if (isGesturePart(node) || (node.props.position && \"render\" in node.props && node.props.render === undefined)) {",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if(slot===\"handle\" && isValidElement(render) && render.type!==\"div\" || (slot===\"handle\" && isValidElement(render) && render.props.onPointerUp))return {...given,render:partRenderer(undefined,retained)};return { ...given, render: partRenderer(render, retained) };",
 			"round": 31
 		},
 		{
@@ -1861,8 +1873,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropOmittedFocus",
 			"assertion": "same focused control",
-			"find": "if (isGesturePart(node)) {",
-			"replace": "if (isGesturePart(node) || (node.props.position && \"render\" in node.props)) {",
+			"find": "if (isCustom(node))",
+			"replace": "if (isCustom(node) && (node.props.position == null || typeof node.props.render===\"function\"))",
 			"round": 31
 		},
 		{
@@ -1870,8 +1882,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropDropRender",
 			"assertion": "release phases",
-			"find": "if (render == null) return current;",
-			"replace": "if (render == null) return held.part;",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 31
 		},
 		{
@@ -1879,8 +1891,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropChangeRender",
 			"assertion": "release phases",
-			"find": "const previous = held.part.props.render;",
-			"replace": "const previous = held.part.props.render; if(typeof previous !== typeof render) return current;",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "return {...given,render:partRenderer(render,retained && slot!==\"handle\")};",
 			"round": 31
 		},
 		{
@@ -1888,8 +1900,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideFixedPosition",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "return part;",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "return {...given,render:partRenderer(render,retained && slot!==\"handle\")};",
 			"round": 31
 		},
 		{
@@ -1897,8 +1909,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideFixedElement",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if(!part.props.position) return held.part; return releaseWrapper(held,part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 31
 		},
 		{
@@ -1906,8 +1918,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlotFixed",
 			"assertion": "release phases",
-			"find": "const output = held.output;",
-			"replace": "if(!current.props.position)return held.part; const output=held.output;",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 31
 		},
 		{
@@ -1915,8 +1927,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlotLayout",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if(held.slot!==\"image-cropper-handle\")return held.part;return releaseWrapper(held,part);",
+			"find": "return cloneElement(part, { render: apply });",
+			"replace": "return held.part;",
 			"round": 32
 		},
 		{
@@ -1924,8 +1936,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideLayout",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if(held.slot!==\"image-cropper-handle\")return held.part;return releaseWrapper(held,part);",
+			"find": "return cloneElement(part, { render: apply });",
+			"replace": "return held.part;",
 			"round": 32
 		},
 		{
@@ -1933,8 +1945,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlotCustomViewport",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if(held.slot!==\"image-cropper-handle\")return held.part;return releaseWrapper(held,part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-viewport\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -1942,8 +1954,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideCustomViewport",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if(held.slot!==\"image-cropper-handle\")return held.part;return releaseWrapper(held,part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-viewport\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -1951,8 +1963,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDropSection",
 			"assertion": "release phases",
-			"find": "? retainDefault(held, inherited) : inherited;",
-			"replace": "? inherited : inherited;",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "return {...given,render:partRenderer(render,retained && slot!==\"handle\")};",
 			"round": 32
 		},
 		{
@@ -1960,8 +1972,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDropKey",
 			"assertion": "release phases",
-			"find": "? retainDefault(held, inherited) : inherited;",
-			"replace": "? inherited : inherited;",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "return {...given,render:partRenderer(render,retained && slot!==\"handle\")};",
 			"round": 32
 		},
 		{
@@ -1969,8 +1981,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideFixedJsx",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if(isValidElement(held.part.props.render)) return held.part;return releaseWrapper(held,part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -1978,8 +1990,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropLayoutFocus",
 			"assertion": "same focused control",
-			"find": "const observed = useMemo(() => observeRender(render, host), [render, host]);",
-			"replace": "const observed = observeRender(render,host);",
+			"find": "const observed = useMemo(() => observeRender(render), [render]);",
+			"replace": "const observed=observeRender(render);",
 			"round": 32
 		},
 		{
@@ -2005,8 +2017,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideForwardPair",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -2014,8 +2026,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideFixedPair",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -2023,8 +2035,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlotForwardPair",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -2032,8 +2044,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropSlotFixedPair",
 			"assertion": "release phases",
-			"find": "return releaseWrapper(held, part);",
-			"replace": "if (held.slot === \"image-cropper-handle\") return held.part; return releaseWrapper(held, part);",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return committed.current;return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 32
 		},
 		{
@@ -2086,8 +2098,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDefaultSection",
 			"assertion": "release phases",
-			"find": "const next = renderElement(\"div\", merged, render, state);",
-			"replace": "const next = renderElement(\"div\", merged, undefined, state);",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if(slot===\"handle\" && isValidElement(render) && render.type!==\"div\" || (slot===\"handle\" && isValidElement(render) && render.props.onPointerUp))return {...given,render:partRenderer(undefined,retained)};return { ...given, render: partRenderer(render, retained) };",
 			"round": 33
 		},
 		{
@@ -2095,8 +2107,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDefaultFunction",
 			"assertion": "release phases",
-			"find": "const next = renderElement(\"div\", merged, render, state);",
-			"replace": "const next = renderElement(\"div\", merged, undefined, state);",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if(slot===\"handle\" && isValidElement(render) && render.type!==\"div\" || (slot===\"handle\" && isValidElement(render) && render.props.onPointerUp))return {...given,render:partRenderer(undefined,retained)};return { ...given, render: partRenderer(render, retained) };",
 			"round": 33
 		},
 		{
@@ -2113,8 +2125,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideDefaultSection",
 			"assertion": "release phases",
-			"find": "const original = held.output ?? renderElement(\"div\", merged, host, state);",
-			"replace": "const original=host;",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && committed.current.props?.[\"data-slot\"]===\"image-cropper-handle\")return cloneElement(releaseTree(committed.current,output,true),{\"data-slot\":undefined});return retained ? releaseTree(committed.current, output, true) : output;",
 			"round": 33
 		},
 		{
@@ -2122,8 +2134,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropInsideLocal",
 			"assertion": "mounted release",
-			"find": "host.committed.output = host.pending.output;",
-			"replace": "",
+			"find": "if (!retained) committed.current = output;",
+			"replace": "if(!retained && committed.current.type===output.type)committed.current=output;",
 			"round": 33
 		},
 		{
@@ -2143,6 +2155,51 @@
 			"find": "record.output = output;",
 			"replace": "record.output=output;return <>{output}</>;",
 			"round": 33
+		},
+		{
+			"id": "guess-handle-div",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideAddSection",
+			"assertion": "release phases",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && output.props?.[\"data-slot\"]===\"image-cropper-handle\" && output.type===\"section\")return <div {...output.props}/>;return retained ? releaseTree(committed.current, output, true) : output;",
+			"round": 34
+		},
+		{
+			"id": "guess-viewport-div",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideAddViewport",
+			"assertion": "release phases",
+			"find": "return retained ? releaseTree(committed.current, output, true) : output;",
+			"replace": "if(retained && output.props?.[\"data-slot\"]===\"image-cropper-viewport\" && output.type===\"section\")return <div {...output.props}/>;return retained ? releaseTree(committed.current, output, true) : output;",
+			"round": 34
+		},
+		{
+			"id": "restore-viewport-on-handle",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideDropViewport",
+			"assertion": "release phases",
+			"find": "return { ...given, render: partRenderer(render, retained) };",
+			"replace": "if(slot===\"handle\" && retained)return {...given,render:partRenderer(<section/>,false)};return { ...given, render: partRenderer(render, retained) };",
+			"round": 34
+		},
+		{
+			"id": "ignore-local-component-host",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideLocalComponent",
+			"assertion": "mounted release",
+			"find": "if (!retained) committed.current = { part: incoming, ...observed?.record };",
+			"replace": "if(!retained && committed.current.part.type===incoming.type)committed.current={part:incoming,...observed?.record};",
+			"round": 34
+		},
+		{
+			"id": "skip-inner-release-scope",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideThemedSwap",
+			"assertion": "release phases",
+			"find": "return <ReleaseScope retained={retainCropHost}>{child}</ReleaseScope>;",
+			"replace": "return child;",
+			"round": 34
 		}
 	],
 	"limits": [

@@ -22,6 +22,11 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropInsideThemedSwap: "Change the host of a handle inside a nested SDK theme in capture.",
+	cropInsideAddSection: "Switch a handle from its default section to an explicit section at release.",
+	cropInsideAddViewport: "Switch a viewport from its default section to an explicit section at release.",
+	cropInsideDropViewport: "Remove the viewport override without replacing its child handle.",
+	cropInsideLocalComponent: "Locally replace a custom handle component that forwards its props and ref.",
 	cropInsideLocal: "Change the handle host from local pointerenter state after a keyboard edit.",
 	cropInsideClonedLabel:
 		"Clone a fixed handle with a label and callback inside a layout that clones the rendered panel.",

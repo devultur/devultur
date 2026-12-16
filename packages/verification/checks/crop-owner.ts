@@ -126,7 +126,7 @@ function ownerEdit(fixture: OwnerFixture) {
 				const classes = await edge.getAttribute("class");
 				verify("cloned handle class", { classes }, classes?.split(" ").includes("slot-handle") === true);
 			}
-			if (fixture === "cropInsideThemedHandle") {
+			if (fixture === "cropInsideThemedHandle" || fixture === "cropInsideThemedSwap") {
 				const theme = await edge.getAttribute("data-theme");
 				verify("nested handle theme", { theme }, theme === "handle");
 			}
@@ -223,6 +223,10 @@ function nextInput(input: NextInput) {
 }
 
 export const ownerChecks = {
+	cropInsideThemedSwap: { run: ownerEdit("cropInsideThemedSwap") },
+	cropInsideAddSection: { run: ownerEdit("cropInsideAddSection") },
+	cropInsideAddViewport: { run: ownerEdit("cropInsideAddViewport") },
+	cropInsideDropViewport: { run: ownerEdit("cropInsideDropViewport") },
 	cropInsideClonedHandle: { run: ownerEdit("cropInsideClonedHandle") },
 	cropInsideDefaultSection: { run: ownerEdit("cropInsideDefaultSection") },
 	cropInsideDefaultFunction: { run: ownerEdit("cropInsideDefaultFunction") },

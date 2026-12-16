@@ -94,12 +94,12 @@ async function lockedConfirm({ page, open, verify }: Context) {
 	await page.getByRole("button", { name: "Unlock", exact: true }).click();
 	await checkExport({ page, verify }, 100);
 }
-function changedHandle(fixture: "cropInsideLocal" | "cropInsideClonedLabel") {
+function changedHandle(fixture: "cropInsideLocalComponent" | "cropInsideLocal" | "cropInsideClonedLabel") {
 	return async (context: Context) => {
 		const { page, verify } = context;
 		for (const preview of [false, true]) {
 			const top = await pressToResize(context, fixture);
-			const local = fixture === "cropInsideLocal";
+			const local = fixture !== "cropInsideClonedLabel";
 			if (!local) {
 				const label = await top.getAttribute("aria-label");
 				verify("cloned label", { label }, label === "Custom top edge");
@@ -143,6 +143,7 @@ function changedHandle(fixture: "cropInsideLocal" | "cropInsideClonedLabel") {
 	};
 }
 export const renderChecks = {
+	cropInsideLocalComponent: { run: changedHandle("cropInsideLocalComponent") },
 	cropInsideLocal: { run: changedHandle("cropInsideLocal") },
 	cropInsideClonedLabel: { run: changedHandle("cropInsideClonedLabel") },
 	cropSlottedConfirm: { run: lockedConfirm },

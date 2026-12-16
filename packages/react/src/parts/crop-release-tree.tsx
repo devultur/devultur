@@ -17,13 +17,7 @@ import {
 	ImageCropperViewport,
 	ImageCropperHandle as SdkHandle,
 } from "@ui-sdk/react/image-cropper";
-import {
-	mergeProps,
-	type PartAttributes,
-	PartAttributesProvider,
-	type RenderProp,
-	renderElement,
-} from "@ui-sdk/react/primitive";
+import { type PartAttributes, PartAttributesProvider, type RenderProp, renderElement } from "@ui-sdk/react/primitive";
 import { ImageCropperHandle } from "./crop-handle";
 
 type PartRender = Exclude<RenderProp<ImageCropperState>, ReactElement>;
@@ -61,7 +55,7 @@ function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false):
 	// Keep the SDK in charge of merging attributes, events and children.
 	// The render boundary protects the result, so the part itself can update.
 	if (isGesturePart(current)) return current;
-	if (current.type === ForwardedPart) return current;
+	if (current.type === ScopedPart) return current;
 	if (isCustom(current) && (previous.render != null || updated.render != null)) return current;
 	const changes: ReleaseProps = {};
 	for (const key of ["onPointerUp", "onPointerUpCapture"] as const) {
@@ -115,17 +109,15 @@ function RenderedPart({ retained, output }: { retained: boolean; output: ReactNo
 // returns the same div must leave focus, pointer capture and refs intact.
 function partRenderer(render: ReleaseProps["render"], retained: boolean): PartRender {
 	return (props, state) => {
-		const output =
-			typeof render === "function"
-				? render(props, state)
-				: renderElement("div", props, isValidElement(render) ? render : undefined, state);
-		// The renderer can create gesture parts that were never in props.children.
+		const output = renderElement(
+			"div",
+			props,
+			typeof render === "function" || isValidElement(render) ? render : undefined,
+			state,
+		);
 		return <RenderedPart retained={retained} output={guardRender(output, retained)} />;
 	};
 }
-
-const defaultPart = /* @__PURE__ */ partRenderer(undefined, false);
-const heldPart = /* @__PURE__ */ partRenderer(undefined, true);
 
 type Part = ReactElement<ReleaseProps>;
 function isCustom(node: Part) {
@@ -133,77 +125,6 @@ function isCustom(node: Part) {
 	return (
 		typeof type === "function" || (type !== null && typeof type === "object" && ("render" in type || "type" in type))
 	);
-}
-
-// A layout can call render(children), forward render to an SDK part, or mount
-// it as a React component. Keep the callable stable for that component instance.
-// Only a render that actually ran can supply the previous host.
-function observeRender(render: ReleaseProps["render"], host: ReturnType<typeof trackHost>) {
-	if (typeof render !== "function" || render.prototype?.isReactComponent) return;
-	const record: RenderedHost = {};
-	const apply: PartRender = (...args) => {
-		const output = render(...args);
-		if (!isValidElement<{ ref?: React.Ref<Element> }>(output)) return output;
-		record.slot = args[0]?.["data-slot"];
-		if (typeof output.type === "string" && record.slot?.startsWith("image-cropper-")) {
-			const ref = mergeProps({ ref: output.props.ref }, { ref: host.attach }).ref;
-			record.output = cloneElement(output, { ref });
-			host.pending = record;
-			return record.output;
-		}
-		record.output = output;
-		return output;
-	};
-	return { apply, record };
-}
-
-type RenderedHost = { output?: ReactElement; slot?: string };
-type SavedPart = RenderedHost & { part: Part };
-// A local state update can replace a control without rendering its parent.
-// Update the saved host when React attaches the replacement. A render that
-// never mounts must not displace the active release target.
-function trackHost() {
-	const host = {
-		pending: undefined as RenderedHost | undefined,
-		committed: undefined as SavedPart | undefined,
-		attach(element: Element | null) {
-			if (!element || !host.committed || !host.pending) return;
-			host.committed.output = host.pending.output;
-			host.committed.slot = host.pending.slot;
-		},
-	};
-	return host;
-}
-
-type ForwardProps = ReleaseProps & { cropPart: Part; retainCropHost: boolean };
-
-// Slot components can clone children and add attributes before this component renders.
-function ForwardedPart({ cropPart, retainCropHost, ...props }: ForwardProps) {
-	const incoming = cloneElement(cropPart, props);
-	const retained = retainCropHost;
-	const render = incoming.props.render;
-	const host = useMemo(trackHost, []);
-	const observed = useMemo(() => observeRender(render, host), [render, host]);
-	const committed = useRef<SavedPart>({ part: incoming });
-	useLayoutEffect(() => {
-		if (retained) return;
-		committed.current = { part: incoming, ...observed?.record };
-		host.committed = committed.current;
-	}, [incoming, observed, retained, host]);
-	const held = committed.current;
-	const children = retained ? releaseTree(held.part.props.children, incoming.props.children) : incoming.props.children;
-	const part = children === incoming.props.children ? incoming : clonePart(incoming, { children });
-	const inherited = useContext(Attributes);
-	const releasing = retained && (held.part.props.render !== render || held.slot?.startsWith("image-cropper-"));
-	const attributes = releasing && render == null ? retainDefault(held, inherited) : inherited;
-	function child() {
-		if (retained && held.part.type !== part.type) return held.part;
-		if (releasing) {
-			return releaseWrapper(held, part);
-		}
-		return observed ? cloneElement(part, { render: observed.apply }) : part;
-	}
-	return <Attributes.Provider value={attributes}>{child()}</Attributes.Provider>;
 }
 
 // UI SDK beta.25 exposes the provider but no consumer. Its provider factory
@@ -216,71 +137,80 @@ function cropAttributes() {
 }
 const Attributes = /* @__PURE__ */ cropAttributes();
 
-// Preserve the host through pointerup. The wrapper still receives the current
-// props and children, so only the current release handlers run.
-function releaseWrapper(held: SavedPart, current: Part) {
-	const render = current.props.render;
-	const previous = held.part.props.render;
-	const output = held.output;
-
-	if (typeof previous === "function" && !output) return current;
-	if (isValidElement(previous) && isValidElement(render)) {
-		return cloneElement(current, { render: releaseTree(previous, render, true) });
-	}
-	if (render == null) return current;
-	const apply: PartRender = (...args) => {
-		const [props, state] = args;
-		const before = output ?? renderElement("div", props, isValidElement(previous) ? previous : undefined, state);
-		const next =
-			typeof render === "function"
-				? render(...args)
-				: renderElement("div", props, isValidElement(render) ? render : undefined, state);
-		return releaseTree(before, next, true) as ReactElement;
-	};
-	return cloneElement(current, { render: apply });
-}
-
-// Read the resolved render after a component applies its default props.
-// Keep the previous tag for dispatch, with the SDK's current merged handlers.
-function retainDefault(held: SavedPart, inherited: CropAttributes | null): CropAttributes | null {
-	const host = held.output ?? held.part.props.render;
-	if (!isValidElement(host)) return inherited;
-	if (held.output && !held.slot?.startsWith("image-cropper-")) return inherited;
-	return (slot, props) => {
-		const given = inherited?.(slot, props) ?? props;
-		if (held.slot && held.slot !== `image-cropper-${slot}`) return given;
-		if (slot !== "handle" && slot !== "viewport" && slot !== "selection") return given;
-		const render = (given.render ?? props.render) as RenderProp<ImageCropperState> | undefined;
-		const apply: PartRender = (merged, state) => {
-			// The original JSX is only a template. Reattach the SDK attributes and
-			// ref before updating the callbacks on its retained host.
-			const original = held.output ?? renderElement("div", merged, host, state);
-			const next = renderElement("div", merged, render, state);
-			return releaseTree(original, next, true) as ReactElement;
+// Decorate each part after its wrapper and theme have resolved their defaults.
+// A viewport and its handles each retain their own committed output.
+const guarded = /* @__PURE__ */ Symbol("crop release");
+function ReleaseScope({ retained, children }: { retained: boolean; children: ReactNode }) {
+	const inherited = useContext(Attributes);
+	const attributes = useMemo<CropAttributes>(() => {
+		if (inherited && guarded in inherited) return inherited;
+		const resolve: CropAttributes = (slot, props) => {
+			const given = inherited?.(slot, props) ?? props;
+			if (slot !== "handle" && slot !== "viewport" && slot !== "selection") return given;
+			const render = (given.render ?? props.render) as RenderProp<ImageCropperState> | undefined;
+			return { ...given, render: partRenderer(render, retained) };
 		};
-		return { ...given, render: apply };
-	};
+		return Object.assign(resolve, { [guarded]: true });
+	}, [inherited, retained]);
+	return <Attributes.Provider value={attributes}>{children}</Attributes.Provider>;
 }
 
+// Layout functions can also return elements outside the SDK. Keep their
+// callable identity stable when a layout mounts a component as its frame.
+function observeRender(render: ReleaseProps["render"]) {
+	if (typeof render !== "function" || render.prototype?.isReactComponent) return;
+	const record: { output?: ReactElement } = {};
+	const apply: PartRender = (...args) => {
+		const output = render(...args);
+		if (!args[0]?.["data-slot"] && isValidElement(output)) record.output = output;
+		return output;
+	};
+	return { apply, record };
+}
+type SavedPart = { part: Part; output?: ReactElement };
+type ForwardProps = ReleaseProps & { cropPart: Part; retainCropHost: boolean };
+function ForwardedPart({ cropPart, retainCropHost: retained, ...props }: ForwardProps) {
+	const incoming = cloneElement(cropPart, props);
+	const render = incoming.props.render;
+	const observed = useMemo(() => observeRender(render), [render]);
+	const committed = useRef<SavedPart>({ part: incoming });
+	useLayoutEffect(() => {
+		if (!retained) committed.current = { part: incoming, ...observed?.record };
+	}, [incoming, observed, retained]);
+	const held = committed.current;
+	const children = retained ? releaseTree(held.part.props.children, incoming.props.children) : incoming.props.children;
+	const part = children === incoming.props.children ? incoming : clonePart(incoming, { children });
+	if (retained && held.part.type !== part.type) return releaseTree(held.part, part, true);
+	const previous = held.output;
+	if (retained && previous && typeof render === "function" && held.part.props.render !== render) {
+		const apply: PartRender = (...args) => releaseTree(previous, render(...args), true) as ReactElement;
+		return cloneElement(part, { render: apply });
+	}
+	return observed ? cloneElement(part, { render: observed.apply }) : part;
+}
+
+// A theme may supply a new provider between a viewport and its controls.
+// Reuse a protected scope and compose any closer provider with it.
+function ScopedPart(props: ForwardProps) {
+	const { cropPart, retainCropHost, ...overrides } = props;
+	// The SDK must get fresh children before it resolves a part's render.
+	const child = isGesturePart(cropPart) ? cloneElement(cropPart, overrides) : <ForwardedPart {...props} />;
+	return <ReleaseScope retained={retainCropHost}>{child}</ReleaseScope>;
+}
 function guardRender(node: ReactNode, retained: boolean): ReactNode {
 	if (Array.isArray(node)) {
 		const children = node.map((child) => guardRender(child, retained));
 		return children.every((child, index) => child === node[index]) ? node : children;
 	}
-	if (!isValidElement<ReleaseProps>(node)) return node;
-	const { children, render } = node.props;
-	if (isGesturePart(node)) {
-		const guardedRender = render == null ? (retained ? heldPart : defaultPart) : partRenderer(render, retained);
-		return cloneElement(node, { render: guardedRender });
-	}
-	const guarded = guardRender(children, retained);
-	const part = guarded === children ? node : clonePart(node, { children: guarded });
+	if (!isValidElement<ReleaseProps>(node) || node.type === ScopedPart) return node;
+	const { children } = node.props;
+	const nested = isGesturePart(node) ? children : guardRender(children, retained);
+	const part = nested === children ? node : clonePart(node, { children: nested });
 	if (isCustom(node))
-		return <ForwardedPart key={node.key ?? undefined} {...part.props} cropPart={part} retainCropHost={retained} />;
+		return <ScopedPart key={node.key ?? undefined} {...part.props} cropPart={part} retainCropHost={retained} />;
 	return part;
 }
-
 export function releaseView(held: ReactElement | undefined, root: ReactElement | null) {
 	const view = held ? releaseTree(held, root) : root;
-	return guardRender(view, !!held);
+	return <ReleaseScope retained={!!held}>{guardRender(view, !!held)}</ReleaseScope>;
 }
