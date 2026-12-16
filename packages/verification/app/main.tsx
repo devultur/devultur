@@ -132,6 +132,9 @@ function App() {
 	)
 		return <CropPhoto fixture={fixture} />;
 	if (
+		fixture === "cropImmediateCapture" ||
+		fixture === "cropImmediateBubble" ||
+		fixture === "cropImmediateDocument" ||
 		fixture === "cropRetiredHandler" ||
 		fixture === "cropKeyedHandler" ||
 		fixture === "cropAncestorEdit" ||

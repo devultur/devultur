@@ -1,4 +1,4 @@
-import { type PointerEventHandler, useState } from "react";
+import { type PointerEventHandler, useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import { ImageCropperConfirm, ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-cropper";
@@ -6,6 +6,9 @@ import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import { photo } from "./cropper";
 
 type Owner =
+	| "cropImmediateCapture"
+	| "cropImmediateBubble"
+	| "cropImmediateDocument"
 	| "cropRetiredHandler"
 	| "cropKeyedHandler"
 	| "cropAncestorEdit"
@@ -30,6 +33,22 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 	window.cropper = controller;
 	window.cropEvents = events;
 	window.cropFiles = files;
+	const stopImmediately = useCallback(
+		(event: PointerEvent) => {
+			if (!(event.target as Element).closest?.('[data-slot="image-cropper-handle"]')) return;
+			event.stopImmediatePropagation();
+			const y = event.clientX === 501 ? 41 : 44;
+			events.push("immediate");
+			setCrop({ x: 100, y, width: 800, height: 540 - y });
+		},
+		[events],
+	);
+	useEffect(() => {
+		if (fixture !== "cropImmediateDocument") return;
+		document.addEventListener("pointerup", stopImmediately);
+		return () => document.removeEventListener("pointerup", stopImmediately);
+	}, [fixture, stopImmediately]);
+	const interrupt: PointerEventHandler<HTMLElement> = (event) => stopImmediately(event.nativeEvent);
 	const retired = fixture === "cropRetiredHandler";
 	const keyed = fixture === "cropKeyedHandler";
 	const capture = keyed || retired || fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
@@ -74,8 +93,8 @@ export function CropOwner({ fixture }: { fixture: Owner }) {
 				outputFormat="png"
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
 				render={fixture === "cropCaptureSwap" && swapped ? <section /> : <div />}
-				onPointerUpCapture={capture ? handleRelease : undefined}
-				onPointerUp={rootRelease}
+				onPointerUpCapture={fixture === "cropImmediateCapture" ? interrupt : capture ? handleRelease : undefined}
+				onPointerUp={fixture === "cropImmediateBubble" ? interrupt : rootRelease}
 				onCrop={(file) => {
 					files.push(file);
 				}}

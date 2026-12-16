@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type PointerEventHandler, useState } from "react";
+import { type PointerEventHandler, useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
@@ -29,7 +29,7 @@ const nextFrame = () =>
 	act(async () => {
 		await new Promise(requestAnimationFrame);
 	});
-async function release(preview: boolean) {
+async function release(preview: boolean, afterRelease?: () => void) {
 	const image = screen.getByRole("img");
 	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
 	fireEvent.load(image);
@@ -42,7 +42,10 @@ async function release(preview: boolean) {
 	await act(settle);
 	fireEvent.pointerMove(edge, { ...pointer, clientY: 79 });
 	if (preview) await nextFrame();
-	fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
+	act(() => {
+		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
+		afterRelease?.();
+	});
 	await act(settle);
 	await nextFrame();
 }
@@ -161,4 +164,65 @@ it.each(
 	const bubble = edit === "remove" ? [] : ["bubble:44"];
 	expect(events).toEqual(["step-key:41", "capture", ...bubble, "drag:44"]);
 	expect(controller.getCrop()).toMatchObject({ y: 44, height: 496 });
+});
+
+const phases = ["capture", "bubble", "document", "control"];
+it.each(
+	phases.flatMap((phase) => [41, 44].flatMap((y) => [false, true].map((preview) => ({ phase, y, preview })))),
+)("honors the edit to y=$y after stopping $phase (preview=$preview)", async ({ phase, y, preview }) => {
+	const events: string[] = [];
+	const controller = createImageCropperController();
+	function Editor() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const handleRelease = useCallback((event: PointerEvent) => {
+			events.push("up");
+			if (phase === "control") event.stopPropagation();
+			else event.stopImmediatePropagation();
+			setCrop({ x: 100, y, width: 800, height: 540 - y });
+		}, []);
+		useEffect(() => {
+			if (phase !== "document") return;
+			document.addEventListener("pointerup", handleRelease);
+			return () => document.removeEventListener("pointerup", handleRelease);
+		}, [handleRelease]);
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCropChange={setCrop}
+				onPointerUpCapture={phase === "capture" ? (e) => handleRelease(e.nativeEvent) : undefined}
+				onPointerUp={phase === "bubble" || phase === "control" ? (e) => handleRelease(e.nativeEvent) : undefined}
+				onCropCommit={(value, details) => events.push(`${details.reason}:${value.y}`)}
+			/>
+		);
+	}
+	render(<Editor />);
+	await release(preview);
+	expect(controller.getCrop()).toMatchObject({ y, height: 540 - y });
+	expect(events).toEqual(y === 41 ? ["step-key:41", "up"] : ["step-key:41", "up", "drag:44"]);
+});
+
+it.each([true, false])("separates immediate stop from a later parent edit (preview=%s)", async (preview) => {
+	const events: string[] = [];
+	const controller = createImageCropperController();
+	let edit!: () => void;
+	function Editor() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		edit = () => setCrop({ x: 100, y: 44, width: 800, height: 496 });
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCropChange={setCrop}
+				onPointerUp={(event) => event.nativeEvent.stopImmediatePropagation()}
+				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+			/>
+		);
+	}
+	render(<Editor />);
+	await release(preview, () => edit());
+	expect(controller.getCrop()).toMatchObject({ y: 44, height: 496 });
+	expect(events).toEqual(["step-key:41", "drag:39"]);
 });
