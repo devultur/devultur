@@ -10,6 +10,10 @@ type NextInput = "mouseup" | "keyup" | "focusin" | "focusout" | "pointercancel" 
 type Interrupt = "cropImmediateCapture" | "cropImmediateBubble" | "cropImmediateDocument";
 type Boundary = "cropNativeCapture" | "cropNativeBubble" | "cropDocumentNext" | "cropAncestorNext";
 type Owner =
+	| "cropInsideForward"
+	| "cropForwardedHandler"
+	| "cropInsideFunction"
+	| "cropInsideElement"
 	| "cropMemoHandle"
 	| "cropMemoSdk"
 	| "cropFunctionHandler"
@@ -109,24 +113,28 @@ function eventBoundary(fixture: Boundary) {
 function ownerEdit(fixture: Owner) {
 	const replacesTarget = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
 	const retired =
+		fixture === "cropForwardedHandler" ||
 		fixture === "cropMemoHandle" ||
 		fixture === "cropMemoSdk" ||
 		fixture === "cropRetiredHandler" ||
 		fixture === "cropFunctionHandler";
-	const capture = replacesTarget || retired || fixture === "cropKeyedHandler";
+	const inside = fixture === "cropInsideFunction" || fixture === "cropInsideElement" || fixture === "cropInsideForward";
+	const capture = inside || replacesTarget || retired || fixture === "cropKeyedHandler";
 	return async (context: Context) => {
 		const { page, verify } = context;
 		for (const { preview, stop } of variants) {
 			const { before, after, edge } = await release(context, fixture, preview, stop ? 501 : 500);
 			const expected = capture ? (stop || retired ? ["capture"] : ["capture", "bubble"]) : ["up"];
+			const y = inside && !stop ? 45 : 44;
+			const height = 540 - y;
 			const detail = { preview, stop, after };
 			verify("release phases", detail, after.events.filter((name) => !name.includes(":")).join() === expected.join());
 			verify(
 				"owner selection",
 				detail,
-				after.crop?.y === 44 &&
-					after.crop.height === 496 &&
-					after.events.join() === [...before.events, ...expected, "drag:44:496"].join(),
+				after.crop?.y === y &&
+					after.crop.height === height &&
+					after.events.join() === [...before.events, ...expected, `drag:${y}:${height}`].join(),
 			);
 			if (replacesTarget) {
 				const changed =
@@ -135,8 +143,8 @@ function ownerEdit(fixture: Owner) {
 						: (await page.locator('section[data-slot="image-cropper"]').count()) === 1;
 				verify("owner rerender", detail, changed);
 			}
-			const output = await checkExport(context, 100, 496);
-			verify("owner first row", output, output.topLeft.join() === "0,255,0,255");
+			const output = await checkExport(context, 100, height);
+			verify("owner first row", output, output.topLeft.join() === (y === 44 ? "0,255,0,255" : "255,0,0,255"));
 		}
 	};
 }
@@ -213,7 +221,7 @@ function nextInput(input: NextInput) {
 	};
 }
 
-function stableFocus(fixture: "cropFocusHandle" | "cropFocusViewport") {
+function stableFocus(fixture: "cropFocusHandle" | "cropFocusViewport" | "cropForwardFocus") {
 	return async (context: Context) => {
 		const { page, open, verify } = context;
 		await open(fixture, 1100);
@@ -243,6 +251,12 @@ function stableFocus(fixture: "cropFocusHandle" | "cropFocusViewport") {
 }
 
 export const ownerChecks = {
+	cropInsideForward: { run: ownerEdit("cropInsideForward") },
+	cropForwardFocus: { run: stableFocus("cropForwardFocus") },
+	cropForwardedHandler: { run: ownerEdit("cropForwardedHandler") },
+	cropInsideFunction: { run: ownerEdit("cropInsideFunction") },
+	cropInsideElement: { run: ownerEdit("cropInsideElement") },
+
 	cropMemoHandle: { run: ownerEdit("cropMemoHandle") },
 	cropMemoSdk: { run: ownerEdit("cropMemoSdk") },
 	cropFocusHandle: { run: stableFocus("cropFocusHandle") },

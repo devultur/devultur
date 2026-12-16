@@ -19,8 +19,19 @@ import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { photo } from "./cropper";
 
+function ForwardedHandle(props: React.ComponentProps<typeof ImageCropperHandle>) {
+	return <ImageCropperHandle {...props} />;
+}
 const MemoHandle = memo(DevulturHandle);
 const MemoSdk = memo(ImageCropperHandle);
+const customHandles: Partial<
+	Record<OwnerFixture, React.ComponentType<React.ComponentProps<typeof ImageCropperHandle>>>
+> = {
+	cropMemoHandle: MemoHandle,
+	cropMemoSdk: MemoSdk,
+	cropForwardedHandler: ForwardedHandle,
+	cropForwardFocus: ForwardedHandle,
+};
 
 export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const [source] = useState(() => {
@@ -58,8 +69,10 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		return () => document.removeEventListener("pointerup", stopImmediately);
 	}, [fixture, stopImmediately]);
 	const interrupt: PointerEventHandler<HTMLElement> = (event) => stopImmediately(event.nativeEvent);
-	const Handle = fixture === "cropMemoHandle" ? MemoHandle : fixture === "cropMemoSdk" ? MemoSdk : ImageCropperHandle;
-	const functional = fixture === "cropFunctionHandler" || fixture === "cropMemoHandle" || fixture === "cropMemoSdk";
+	const Handle = customHandles[fixture] ?? ImageCropperHandle;
+	const functional = fixture === "cropFunctionHandler" || (fixture !== "cropForwardFocus" && !!customHandles[fixture]);
+	const inside = fixture === "cropInsideFunction" || fixture === "cropInsideElement" || fixture === "cropInsideForward";
+	const NestedHandle = fixture === "cropInsideForward" ? ForwardedHandle : ImageCropperHandle;
 	const custom = crop.y === 59 ? (props: React.ComponentProps<"div">) => <div {...props} /> : undefined;
 	const nativeCapture = fixture === "cropNativeCapture";
 	const subsequent = fixture === "cropDocumentNext" || fixture === "cropAncestorNext";
@@ -77,7 +90,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	};
 	const retired = fixture === "cropRetiredHandler" || functional;
 	const keyed = fixture === "cropKeyedHandler";
-	const capture = keyed || retired || fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
+	const capture = inside || keyed || retired || fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
 	const swapped = crop.y === 44;
 	const handleRelease: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
@@ -103,7 +116,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 					(props) => <div {...props} onPointerUp={swapped ? undefined : stale} />
 				) : keyed ? (
 					<div onPointerUp={swapped ? bubble : stale} />
-				) : fixture === "cropFocusHandle" ? (
+				) : fixture === "cropFocusHandle" || fixture === "cropForwardFocus" ? (
 					custom
 				) : undefined
 			}
@@ -116,6 +129,25 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		if (swapped) return [decoration, edge];
 		return crop.y === 39 ? edge : [edge, decoration];
 	}
+	const nestedControls = inside ? (
+		<>
+			<ImageCropperImage alt="Test photo" />
+			<NestedHandle
+				position="n"
+				onPointerUp={() => {
+					events.push("bubble");
+					setCrop({ x: 100, y: 45, width: 800, height: 495 });
+				}}
+				render={(props) => (swapped ? <section {...props} /> : <div {...props} />)}
+			/>
+		</>
+	) : null;
+	const viewportRenders: Partial<Record<OwnerFixture, React.ComponentProps<typeof ImageCropperViewport>["render"]>> = {
+		cropInsideFunction: (props) => <div {...props}>{nestedControls}</div>,
+		cropInsideForward: (props) => <div {...props}>{nestedControls}</div>,
+		cropInsideElement: <div>{nestedControls}</div>,
+		cropFocusViewport: custom,
+	};
 	const nextY = useRef<number | null>(null);
 	const stopAtRoot: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
@@ -174,12 +206,12 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				}}
 			>
 				<ImageCropperViewport
-					render={fixture === "cropFocusViewport" ? custom : undefined}
+					render={viewportRenders[fixture]}
 					onPointerUpCapture={nativeCapture ? handleEdit : undefined}
 					onPointerUp={fixture === "cropViewportEdit" ? handleRelease : undefined}
 				>
-					<ImageCropperImage alt="Test photo" />
-					{handleLayout()}
+					{!inside && <ImageCropperImage alt="Test photo" />}
+					{!inside && handleLayout()}
 				</ImageCropperViewport>
 				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
 			</ImageCropper>

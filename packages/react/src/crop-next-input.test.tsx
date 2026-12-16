@@ -199,7 +199,7 @@ it.each(
 });
 
 it.each(
-	["handle", "viewport", "selection"].flatMap((part) =>
+	["handle", "viewport", "selection", "forwarded"].flatMap((part) =>
 		["default", "element", "function"].map((start) => ({ part, start })),
 	),
 )("keeps focus on the $part when switching away from $start", async ({ part, start }) => {
@@ -207,6 +207,7 @@ it.each(
 	function Editor() {
 		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 		const custom = (props: React.ComponentProps<"div">) => <div {...props} />;
+		const Control = part === "forwarded" ? ForwardedHandle : SdkHandle;
 		const alternate = start === "element" ? <div /> : undefined;
 		const render = (crop.y === 59) !== (start === "function") ? custom : alternate;
 		return (
@@ -216,7 +217,7 @@ it.each(
 					{part === "selection" ? (
 						<ImageCropperSelection aria-label="Crop" render={render} />
 					) : (
-						<SdkHandle position="n" render={part === "handle" ? render : undefined} />
+						<Control position="n" render={part === "handle" || part === "forwarded" ? render : undefined} />
 					)}
 				</ImageCropperViewport>
 			</ImageCropper>
@@ -237,4 +238,62 @@ it.each(
 		expect(screen.getByRole("slider", { name })).toBe(control);
 		expect(document.activeElement).toBe(control);
 	}
+});
+
+const ForwardedHandle = (props: React.ComponentProps<typeof SdkHandle>) => <SdkHandle {...props} />;
+
+it.each(
+	["function", "element"].flatMap((mode) =>
+		[true, false].flatMap((forward) => [false, true].map((preview) => ({ mode, preview, forward }))),
+	),
+)("delivers pointerup to a handle inside the $mode viewport render (preview=$preview, forward=$forward)", async ({
+	mode,
+	preview,
+	forward,
+}) => {
+	const controller = createImageCropperController();
+	const events: string[] = [];
+	function Owner() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const select = (y: number) => setCrop({ x: 100, y, width: 800, height: 540 - y });
+		function handleBubble() {
+			events.push("bubble");
+			select(45);
+		}
+		const Handle = forward ? ForwardedHandle : SdkHandle;
+		const controls = (
+			<>
+				<ImageCropperImage alt="Photo" />
+				<Handle
+					position="n"
+					onPointerUp={handleBubble}
+					render={(props) => (crop.y === 44 ? <section {...props} /> : <div {...props} />)}
+				/>
+			</>
+		);
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCropChange={setCrop}
+				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+				onPointerUpCapture={() => {
+					events.push("capture");
+					flushSync(() => select(44));
+				}}
+			>
+				<ImageCropperViewport
+					render={mode === "function" ? (props) => <div {...props}>{controls}</div> : <div>{controls}</div>}
+				/>
+			</ImageCropper>
+		);
+	}
+	render(<Owner />);
+	const edge = await moveEdge(preview, events);
+	fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
+	await act(settle);
+	await nextFrame();
+	expect(events).toEqual(["step-key:41", "capture", "bubble", "drag:45"]);
+	expect(controller.getCrop()).toMatchObject({ y: 45, height: 495 });
 });

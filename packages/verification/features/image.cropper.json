@@ -98,7 +98,12 @@
 		"cropMemoHandle",
 		"cropMemoSdk",
 		"cropFocusHandle",
-		"cropFocusViewport"
+		"cropFocusViewport",
+		"cropForwardedHandler",
+		"cropInsideFunction",
+		"cropInsideElement",
+		"cropInsideForward",
+		"cropForwardFocus"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -160,7 +165,8 @@
 		"Stop native propagation both normally and immediately from the root during capture or bubbling, then edit in the remaining React handler. Separately, stop all subsequent native listeners and edit on a double-click in the same task. Retire a callback from a handle render function.",
 		"Stop pointerup immediately in the root while the ancestor only observes it. In the same task, edit from mouseup, keyup, focusin, focusout, pointercancel or contextmenu.",
 		"Update a handle attribute or add a child in capture. Read it in the handle render function. Separately, observe a stopped release at y=41 or 43, then set y=44 in the same task with and without flushSync.",
-		"Wrap each handle import in React.memo and remove its callback in capture. Switch the handle or viewport to a function returning the same div after ArrowUp and press ArrowUp again."
+		"Wrap each handle import in React.memo and remove its callback in capture. Switch the handle or viewport to a function returning the same div after ArrowUp and press ArrowUp again.",
+		"Create a handle in a viewport render function or JSX element and change its tag in capture. Remove a handler forwarded through an app component. Repeat the nested release and keyboard focus changes with a forwarded handle."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -222,7 +228,8 @@
 		"The last React handler can still adjust a native stop. A separate double-click follows drag:39 and changes only the next selection. Retired render callbacks do not run.",
 		"The drag saves y=39 before the follow-up input changes the selection to y=41 or y=44. Check the exported PNG with and without a rendered preview.",
 		"The new renderer sees the current row and child and exports from row 44. The observer saves no extra crop at y=41 and saves y=43 exactly once before the parent edit.",
-		"Memoized handles use the latest callback and save y=44. Both keys reach the same focused node, move the crop to y=59 then y=58 and export an 800×482 PNG."
+		"Memoized handles use the latest callback and save y=44. Both keys reach the same focused node, move the crop to y=59 then y=58 and export an 800×482 PNG.",
+		"The nested handle still receives the bubble callback and saves row 45. Stopping capture leaves row 44. A retired forwarded callback cannot change the PNG."
 	],
 	"checks": [
 		"cropBox",
@@ -347,7 +354,12 @@
 		"cropMemoHandle",
 		"cropMemoSdk",
 		"cropFocusHandle",
-		"cropFocusViewport"
+		"cropFocusViewport",
+		"cropForwardedHandler",
+		"cropInsideFunction",
+		"cropInsideElement",
+		"cropInsideForward",
+		"cropForwardFocus"
 	],
 	"mutations": [
 		{
@@ -1623,8 +1635,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropMemoHandle",
 			"assertion": "release phases",
-			"find": "type.$$typeof === Symbol.for(\"react.memo\")",
-			"replace": "false",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (typeof current.type === \"object\" && current.type.$$typeof===Symbol.for(\"react.memo\")) return held; if (isGesturePart(current)) return current;",
 			"round": 30
 		},
 		{
@@ -1632,8 +1644,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropMemoSdk",
 			"assertion": "release phases",
-			"find": "type.$$typeof === Symbol.for(\"react.memo\")",
-			"replace": "false",
+			"find": "if (isGesturePart(current)) return current;",
+			"replace": "if (typeof current.type === \"object\" && current.type.$$typeof===Symbol.for(\"react.memo\")) return held; if (isGesturePart(current)) return current;",
 			"round": 30
 		},
 		{
@@ -1641,8 +1653,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFocusHandle",
 			"assertion": "same focused control",
-			"find": "if (isGesturePart(node)) {",
-			"replace": "if (typeof render === \"function\" && isGesturePart(node)) {",
+			"find": "if (isGesturePart(node) || forwardsHandle(node)) {",
+			"replace": "if (typeof render === \"function\" && (isGesturePart(node) || forwardsHandle(node))) {",
 			"round": 30
 		},
 		{
@@ -1650,8 +1662,53 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFocusViewport",
 			"assertion": "same focused control",
-			"find": "if (isGesturePart(node)) {",
-			"replace": "if (typeof render === \"function\" && isGesturePart(node)) {",
+			"find": "if (isGesturePart(node) || forwardsHandle(node)) {",
+			"replace": "if (typeof render === \"function\" && (isGesturePart(node) || forwardsHandle(node))) {",
+			"round": 30
+		},
+		{
+			"id": "freeze-forwarded-render",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropForwardedHandler",
+			"assertion": "release phases",
+			"find": "if (typeof previous.render === \"function\" && typeof updated.render === \"function\") return current;",
+			"replace": "",
+			"round": 30
+		},
+		{
+			"id": "skip-render-function-descendants",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideFunction",
+			"assertion": "release phases",
+			"find": "output={guardRender(output, retained)}",
+			"replace": "output={output}",
+			"round": 30
+		},
+		{
+			"id": "skip-render-element-descendants",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideElement",
+			"assertion": "release phases",
+			"find": "output={guardRender(output, retained)}",
+			"replace": "output={output}",
+			"round": 30
+		},
+		{
+			"id": "skip-nested-forward",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropInsideForward",
+			"assertion": "release phases",
+			"find": "if (isGesturePart(node) || forwardsHandle(node)) {",
+			"replace": "if (isGesturePart(node)) {",
+			"round": 30
+		},
+		{
+			"id": "drop-forward-focus",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropForwardFocus",
+			"assertion": "same focused control",
+			"find": "if (isGesturePart(node) || forwardsHandle(node)) {",
+			"replace": "if (isGesturePart(node) || (forwardsHandle(node) && typeof render === \"function\")) {",
 			"round": 30
 		}
 	],

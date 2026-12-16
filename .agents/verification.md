@@ -144,6 +144,11 @@ only the current callback runs and that the controller, commit and first PNG row
 `cropMemoHandle` and `cropMemoSdk` repeat the retirement for memoized handles from both packages.
 `cropFocusHandle` and `cropFocusViewport` switch the render function on and off without changing the tag.
 Both ArrowUp presses must reach the same focused node and the PNG must start at y=58.
+`cropInsideFunction` and `cropInsideElement` create the handle inside the viewport render. The bubble
+callback adjusts the crop from row 44 to 45. Stopping in capture leaves row 44. Check the event order,
+controller, PNG height and first pixel. `cropForwardedHandler` retires a callback through a wrapper.
+`cropInsideForward` repeats the tag change with that wrapper inside the viewport and `cropForwardFocus`
+checks that its top edge retains keyboard focus across the render change.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

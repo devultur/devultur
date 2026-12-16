@@ -101,9 +101,15 @@ it.each(
 	expect(events).toEqual(["step-key:41", ...expected, "drag:44"]);
 });
 
-const MemoHandle = memo(ImageCropperHandle);
-const MemoSdkHandle = memo(SdkHandle);
-const handleTargets = ["handle", "custom handle", "function handle", "memo handle", "memo sdk"];
+function ForwardedHandle(props: React.ComponentProps<typeof SdkHandle>) {
+	return <SdkHandle {...props} />;
+}
+const customHandles: Record<string, React.ComponentType<React.ComponentProps<typeof SdkHandle>>> = {
+	forwarded: ForwardedHandle,
+	"memo handle": memo(ImageCropperHandle),
+	"memo sdk": memo(SdkHandle),
+};
+const handleTargets = ["forwarded", "handle", "custom handle", "function handle", "memo handle", "memo sdk"];
 const bubbleTargets = ["root", "render", "viewport", ...handleTargets, "keyed", "singleton", "expanded"];
 it.each(
 	bubbleTargets.flatMap((target) =>
@@ -122,13 +128,13 @@ it.each(
 				if (!changed) setCrop({ ...crop, y: crop.y - 1, height: crop.height + 1 });
 			};
 		}
-		const Handle = target === "memo handle" ? MemoHandle : target === "memo sdk" ? MemoSdkHandle : SdkHandle;
+		const Handle = customHandles[target] ?? SdkHandle;
 		const edge = (
 			<Handle
 				key="edge"
 				position="n"
 				render={
-					target === "function handle" || target.startsWith("memo") ? (
+					target === "forwarded" || target === "function handle" || target.startsWith("memo") ? (
 						(props) => <div {...props} onPointerUp={handler(target)} />
 					) : target === "custom handle" ? (
 						<div onPointerUp={handler("custom handle")} />
