@@ -22,6 +22,16 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropDropRender: "Remove a forwarded render function during capture and restore the default handle.",
+	cropChangeRender: "Replace a forwarded JSX render with a function supplying the new callback.",
+	cropSlotTag: "Retire a release handler while changing the handle tag in capture.",
+	cropSlotKey: "Retire a release handler while changing the handle render key in capture.",
+	cropSlotViewport: "Retire a viewport callback when switching from div to section.",
+	cropSlotForward: "Retire the release callback on a forwarded handle that changes tag.",
+	cropSlotFunction: "Retire the callback and change the tag returned by a render function.",
+	cropLayoutBubble: "Change the enclosing layout tag in capture and adjust the crop at the root in bubble.",
+	cropWrapperDefault: "Leave the handle render undefined and let the forwarding component supply a release handler.",
+	cropOmittedFocus: "Add and remove the render property while a forwarded handle has keyboard focus.",
 	cropInsideForward: "Change the tag of a forwarded handle inside a viewport render function.",
 	cropForwardFocus: "Switch a forwarded handle from the default div to a render function and back.",
 	cropForwardedHandler: "Retire the callback on a handle forwarded through an app component.",
