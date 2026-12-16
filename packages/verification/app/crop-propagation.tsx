@@ -14,6 +14,7 @@ export function CropPropagation({
 		| "cropViewportUnmountedHandle"
 		| "cropCaptureCloseWithBubble"
 		| "cropStoppedRelease"
+		| "cropOpenRelease"
 		| "cropStoppedOpen"
 		| "cropCaptureRelease"
 		| "cropUnmountedHandle"
@@ -44,6 +45,7 @@ export function CropPropagation({
 			setSource(photo(1000, 600).toDataURL("image/jpeg"));
 			return;
 		}
+		if (fixture === "cropOpenRelease") return;
 		if (fixture === "cropStoppedOpen") return event.stopPropagation();
 		if (capture || fixture === "cropStoppedRelease") event.stopPropagation();
 		if (event.clientX === 501) flushSync(() => setVisible(false));
@@ -55,6 +57,14 @@ export function CropPropagation({
 			<ImageCropper
 				src={other && crop.y < 40 ? other : source}
 				controller={controller}
+				onDoubleClick={
+					fixture === "cropStoppedOpen" || fixture === "cropOpenRelease"
+						? () => {
+								events.push("parent");
+								setCrop({ x: 100, y: 44, width: 800, height: 496 });
+							}
+						: undefined
+				}
 				crop={crop}
 				onCropChange={(next) => setCrop(both && next.y === 39 ? { ...next, y: 44, height: 496 } : next)}
 				render={<Root onPointerUp={rendered ? close : undefined} />}

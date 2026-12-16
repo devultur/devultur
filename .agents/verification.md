@@ -126,7 +126,10 @@ propagation. `cropStoppedOpen` stops the event while the editor stays mounted. T
 finish before another press, Escape or window blur, and also when the user waits. Repeat with a pen
 hover after release, a second ArrowUp and two clicks on the handle. Hover must leave y=39 intact,
 the key must commit y=38 after the drag, and only the second click should reach the parent. An immediate
-controller edit saves y=20 after the drag.
+controller edit saves y=20 after the drag. Repeat both edits with propagation enabled.
+For `cropStoppedOwner`, the parent changes the selection to y=44 on a separate double-click in the
+same task. The release must save y=39 first, with or without a rendered preview. `cropOpenOwner`
+checks that the bubbling release also saves the original y=39 when the two updates share a batch.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
 With the browser mouse, wait for the new root to decode the photo before releasing. `cropRemountedPhoto`
 saves the final selection once. `cropReplacedPhoto` loads a different photo with the same dimensions

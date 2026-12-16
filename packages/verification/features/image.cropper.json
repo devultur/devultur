@@ -73,7 +73,8 @@
 		"cropCaptureCloseWithBubble",
 		"cropStoppedOpen",
 		"cropReplacedPhoto",
-		"cropPhotoOnRelease"
+		"cropPhotoOnRelease",
+		"cropOpenRelease"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -127,7 +128,8 @@
 		"Remove the target during release with a close handler on an ancestor, custom root or viewport. Close during capture with a bubble listener present and a controlled replacement at y=44.",
 		"Stop the release without closing. Immediately press again, blur the window, press Escape or wait.",
 		"After stopping pointerup, hover a pen, press ArrowUp, set a crop through the controller, or click the released handle twice without waiting for a timer.",
-		"Use the mouse to move the handle after a key. Wait for the new root to decode the photo before releasing. Repeat with a different image of the same size. Also change photos from the release handler."
+		"Use the mouse to move the handle after a key. Wait for the new root to decode the photo before releasing. Repeat with a different image of the same size. Also change photos from the release handler.",
+		"After a stopped release, change the controlled selection from a double-click in the same task. Repeat with the previous frame already rendered. Repeat the parent, key and controller edits after a bubbling release."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -181,7 +183,8 @@
 		"Each handler receives the release exactly once. The parent and commit both keep y=44 after a capture close, or y=39 after the target changes.",
 		"The open editor and its single drag commit keep y=39 after each stopped release.",
 		"Hover leaves the drag at y=39. ArrowUp saves y=38 after drag:39. Only the second click reaches the parent. The controller saves y=20 after drag:39.",
-		"The remounted photo commits y=39 once. A new photo receives no commit from the previous drag."
+		"The remounted photo commits y=39 once. A new photo receives no commit from the previous drag.",
+		"The stopped drag saves y=39 before the parent changes the selection to y=44. A bubbling release also saves y=39. Immediate key and controller edits preserve commit order with and without propagation."
 	],
 	"checks": [
 		"cropBox",
@@ -274,7 +277,11 @@
 		"cropStoppedController",
 		"cropRemountedPhoto",
 		"cropReplacedPhoto",
-		"cropPhotoOnRelease"
+		"cropPhotoOnRelease",
+		"cropStoppedOwner",
+		"cropOpenKey",
+		"cropOpenController",
+		"cropOpenOwner"
 	],
 	"mutations": [
 		{
@@ -938,7 +945,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropFrameRelease",
 			"assertion": "frame release",
-			"find": "setPending(release);",
+			"find": "setPending(release.event);",
 			"replace": "return;",
 			"round": 19
 		},
@@ -956,8 +963,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropPendingSave",
 			"assertion": "no late commit",
-			"find": "setPending(release);",
-			"replace": "import(\"react\").then(({startTransition})=>startTransition(()=>setPending(release)));",
+			"find": "setPending(release.event);",
+			"replace": "import(\"react\").then(({startTransition})=>startTransition(()=>setPending(release.event)));",
 			"round": 20
 		},
 		{
@@ -1208,8 +1215,8 @@
 			"file": "packages/react/src/parts/image-cropper.tsx",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "...props,\n\t\t\tchildren: content,",
-			"replace": "...props,\n\t\t\tonPointerUpCapture: (event) => { props.onPointerUpCapture?.(event); props.onPointerUpCapture?.(event); },\n\t\t\tchildren: content,",
+			"find": "...releaseHandlers(props, finishOwnerRelease),",
+			"replace": "...releaseHandlers(props, finishOwnerRelease), onPointerUpCapture: (event) => { props.onPointerUpCapture?.(event); props.onPointerUpCapture?.(event); },",
 			"round": 24
 		},
 		{
@@ -1242,18 +1249,18 @@
 		{
 			"id": "skip-drag-before-key",
 			"file": "packages/react/src/parts/crop-bounds.ts",
-			"check": "cropStoppedKey",
-			"assertion": "stopped before key",
-			"find": "finishPreviousRelease();",
+			"check": "cropOpenKey",
+			"assertion": "released before key",
+			"find": "releases.finishPreviousRelease();",
 			"replace": "",
 			"round": 25
 		},
 		{
 			"id": "skip-drag-before-controller",
 			"file": "packages/react/src/parts/crop-bounds.ts",
-			"check": "cropStoppedController",
-			"assertion": "stopped before controller",
-			"find": "finishPreviousRelease();",
+			"check": "cropOpenController",
+			"assertion": "released before controller",
+			"find": "releases.finishPreviousRelease();",
 			"replace": "",
 			"round": 25
 		},
@@ -1273,6 +1280,24 @@
 			"assertion": "photo at release",
 			"find": "if (current.src !== src || !natural || !current.natural || !sameDimensions(natural, current.natural)) return;",
 			"replace": "",
+			"round": 25
+		},
+		{
+			"id": "defer-stopped-owner",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropStoppedOwner",
+			"assertion": "drag before parent edit",
+			"find": "finish(event.nativeEvent);",
+			"replace": "setTimeout(() => finish(event.nativeEvent), 0);",
+			"round": 25
+		},
+		{
+			"id": "read-later-owner-selection",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropOpenOwner",
+			"assertion": "drag before parent edit",
+			"find": "const released = selection === undefined ? current.crop : selection;",
+			"replace": "const released = current.crop;",
 			"round": 25
 		}
 	],

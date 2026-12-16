@@ -1,4 +1,4 @@
-import { type ReactElement, useLayoutEffect, useState } from "react";
+import { type PointerEventHandler, type ReactElement, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
 // UI SDK beta.25 schedules its box preview on the element's window and flushes
@@ -50,12 +50,14 @@ export function cropFrame(element: HTMLElement, interrupted: () => boolean) {
 		},
 		flush(retain: () => void) {
 			const callback = pending;
-			if (!callback) return;
 			pending = undefined;
-			view.cancelAnimationFrame(id);
+			if (callback) view.cancelAnimationFrame(id);
+			// A key may share this batch with pointerup even without another move.
 			flushSync(() => {
-				retain();
-				callback(view.performance.now());
+				if (callback) {
+					retain();
+					callback(view.performance.now());
+				}
 			});
 		},
 	};
@@ -88,4 +90,21 @@ export function useReleaseTarget(instance: object, root: ReactElement | null) {
 		};
 	}, [instance, root]);
 	return held ?? root;
+}
+
+type ReleaseProps = {
+	onPointerUp?: PointerEventHandler<HTMLElement>;
+	onPointerUpCapture?: PointerEventHandler<HTMLElement>;
+};
+export function releaseHandlers(props: ReleaseProps, finish: (event: PointerEvent) => void): ReleaseProps {
+	const wrap =
+		(handler?: PointerEventHandler<HTMLElement>): PointerEventHandler<HTMLElement> =>
+		(event) => {
+			try {
+				handler?.(event);
+			} finally {
+				if (handler || event.nativeEvent.cancelBubble) finish(event.nativeEvent);
+			}
+		};
+	return { onPointerUp: wrap(props.onPointerUp), onPointerUpCapture: wrap(props.onPointerUpCapture) };
 }

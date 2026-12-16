@@ -124,6 +124,7 @@ function App() {
 		fixture === "cropViewportUnmountedHandle" ||
 		fixture === "cropCaptureCloseWithBubble" ||
 		fixture === "cropStoppedRelease" ||
+		fixture === "cropOpenRelease" ||
 		fixture === "cropStoppedOpen" ||
 		fixture === "cropCaptureRelease" ||
 		fixture === "cropUnmountedHandle" ||

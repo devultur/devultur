@@ -130,6 +130,7 @@ export const pressToResize = async (
 		| "cropCaptureCloseWithBubble"
 		| "cropStoppedRelease"
 		| "cropPhotoOnRelease"
+		| "cropOpenRelease"
 		| "cropStoppedOpen"
 		| "cropCaptureRelease"
 		| "cropUnmountedHandle"
