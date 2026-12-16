@@ -22,6 +22,18 @@ export const soundFixtures = {
 };
 
 const ownerFixtures = {
+	cropThemeParentAdd: "Let the root adjust the crop after adding a section inside an SDK theme.",
+	cropThemeParentDrop: "Let the root adjust the crop after removing a section inside an SDK theme.",
+	cropThemeDefault: "Retire the JSX callback and restore a themed section's default handler.",
+	cropThemeBare: "Drop a bare section and restore the default release supplied by the wrapper.",
+	cropThemeTag: "Replace a section with a div when the final move is pending inside the local theme.",
+	cropThemeKey: "Change the local section key when the last frame flushes.",
+	cropThemeAdd: "Introduce an explicit section at the last movement under an inner theme.",
+	cropThemeFunction: "Change the tag returned by a handle function with a local theme.",
+	cropThemeMixed: "Replace the themed JSX with a function at the last pointer movement.",
+	cropThemeElement: "Replace a render function with JSX under the local theme.",
+	cropThemeDrop: "Restore a default div when a themed function disappears.",
+	cropThemeTyped: "Find and clone the public handle by its component type.",
 	cropSharedHandles: "Use one renderer for the top and bottom handles. Keep their names and refs distinct.",
 	cropSharedTags: "Use one renderer with different host tags for the top and bottom handles.",
 	cropInsideOwnTheme: "Drop a section override under a theme inside a forwarded handle.",

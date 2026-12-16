@@ -187,6 +187,15 @@ bubbling selects the yellow row at 45 and a stopped release keeps the green row 
 both refs in the callback and the identity of the mounted nodes. `cropInsideOwnTheme` moves the
 provider into the wrapper itself. Removing the override must keep the themed target connected
 through release. All three must commit row 45 and export the yellow source pixel.
+The inner-theme cases place the SDK provider inside the component. Change the tag, key and render
+mode at row 39, or retire the explicit section in capture to recover the wrapper default. Compare
+an already rendered move to a move flushed during release. The edge must stay connected through
+both event phases. `cropThemeTyped` customizes a direct child by its public component type. Confirm
+the accessible name and the single adjustment to row 45 against the decoded PNG.
+`cropThemeParentAdd` and `cropThemeParentDrop` place the adjustment on the root instead of the
+handle. The table in `crop-inner-theme.test.tsx` crosses both listener locations with every directed
+transition between the default, JSX div, JSX section, keyed section, function div and function section.
+Test the pending move, capture before the preview, and capture after the preview.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

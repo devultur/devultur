@@ -2,7 +2,6 @@ import {
 	type Context,
 	cloneElement,
 	createContext,
-	createElement,
 	isValidElement,
 	type PointerEventHandler,
 	type ReactElement,
@@ -173,15 +172,52 @@ function ReleaseScope({ retained, children }: { retained: boolean; children: Rea
 // callable identity stable when a layout mounts a component as its frame.
 function observeRender(render: ReleaseProps["render"]) {
 	if (typeof render !== "function" || render.prototype?.isReactComponent) return;
-	const record: { output?: ReactElement } = {};
+	const record: { output?: ReactElement<Record<string, unknown>> } = {};
 	const apply: PartRender = (...args) => {
 		const output = render(...args);
-		if (!args[0]?.["data-slot"] && isValidElement(output)) record.output = output;
+		if (isValidElement<Record<string, unknown>>(output)) record.output = output;
 		return output;
 	};
 	return { apply, record };
 }
-type SavedPart = { part: Part; output?: ReactElement };
+type SavedPart = { part: Part; output?: ReactElement<Record<string, unknown>> };
+
+// A theme inside an application component may bypass the SDK render boundary.
+// Keep JSX identity through the last preview while taking the current handlers.
+function unscopedRender(held: SavedPart, part: Part) {
+	const before = held.part.props.render;
+	const next = part.props.render;
+	// Keep the default host until pointerup reaches both the control and its ancestors.
+	if (before == null && next != null) return cloneElement(part, { render: before });
+	if (before === next || (!isValidElement(before) && !held.output?.props?.["data-slot"])) return;
+	if (isValidElement(before) && isValidElement(next)) {
+		return cloneElement(part, { render: releaseTree(before, next, true) });
+	}
+
+	const template = held.output ?? before;
+	if (!isValidElement<ReleaseProps>(template)) return;
+	// Retiring a JSX listener must let the wrapper install its own default.
+	if (next == null && isValidElement<ReleaseProps>(before) && before.props.onPointerUp) return part;
+	const apply: PartRender = (props, state) => {
+		const original = held.output ?? renderElement("div", props, template, state);
+		const updated = renderElement(
+			"div",
+			props,
+			typeof next === "function" || isValidElement(next) ? next : undefined,
+			state,
+		);
+		// A wrapper may consume onPointerUp itself to build its default renderer.
+		if (next == null && !updated.props.onPointerUp) {
+			return releaseTree(
+				original,
+				cloneElement(updated, { onPointerUp: part.props.onPointerUp }),
+				true,
+			) as ReactElement;
+		}
+		return releaseTree(original, updated, true) as ReactElement;
+	};
+	return cloneElement(part, { render: apply });
+}
 type ForwardProps = ReleaseProps & { cropPart: Part; retainCropHost: boolean };
 function ForwardedPart({ cropPart, retainCropHost: retained, ...props }: ForwardProps) {
 	const owner = useMemo(() => ({ mounted: 0 }), []);
@@ -197,19 +233,12 @@ function ForwardedPart({ cropPart, retainCropHost: retained, ...props }: Forward
 	const part = children === incoming.props.children ? incoming : clonePart(incoming, { children });
 	function child() {
 		if (retained && held.part.type !== part.type) return releaseTree(held.part, part, true);
-		const template = held.part.props.render;
-		// Only keep the previous host when a closer provider bypasses the SDK
-		// boundary. The handle itself supplies the current theme and callbacks.
-		if (
-			retained &&
-			render == null &&
-			owner.mounted === 0 &&
-			isValidElement(template) &&
-			typeof template.type === "string"
-		) {
-			return cloneElement(part, { render: createElement(template.type, { key: template.key ?? undefined }) });
+		if (retained && owner.mounted === 0) {
+			const pinned = unscopedRender(held, part);
+			if (pinned) return pinned;
 		}
-		const previous = held.output;
+		const previous =
+			held.output && (!held.output.props?.["data-slot"] || owner.mounted === 0) ? held.output : undefined;
 		if (retained && previous && typeof render === "function" && held.part.props.render !== render) {
 			const apply: PartRender = (...args) => releaseTree(previous, render(...args), true) as ReactElement;
 			return cloneElement(part, { render: apply });
@@ -227,14 +256,18 @@ function ScopedPart(props: ForwardProps) {
 	const child = isGesturePart(cropPart) ? cloneElement(cropPart, overrides) : <ForwardedPart {...props} />;
 	return <ReleaseScope retained={retainCropHost}>{child}</ReleaseScope>;
 }
-function guardRender(node: ReactNode, retained: boolean): ReactNode {
+function guardRender(node: ReactNode, retained: boolean, exposed = false): ReactNode {
 	if (Array.isArray(node)) {
-		const children = node.map((child) => guardRender(child, retained));
+		const children = node.map((child) => guardRender(child, retained, exposed));
 		return children.every((child, index) => child === node[index]) ? node : children;
 	}
 	if (!isValidElement<ReleaseProps>(node) || node.type === ScopedPart) return node;
 	const { children } = node.props;
-	const nested = isGesturePart(node) ? children : guardRender(children, retained);
+	// User layouts can select and clone direct children by their component type.
+	if (exposed && isCustom(node)) return node;
+	const nested = isGesturePart(node)
+		? children
+		: guardRender(children, retained, isCustom(node) && node.type !== PartAttributesProvider);
 	const part = nested === children ? node : clonePart(node, { children: nested });
 	if (isCustom(node))
 		return <ScopedPart key={node.key ?? undefined} {...part.props} cropPart={part} retainCropHost={retained} />;

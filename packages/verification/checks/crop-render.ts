@@ -3,6 +3,7 @@ import { settle } from "../server";
 import type { Context } from "./context";
 import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
+import { themeChecks } from "./crop-theme";
 
 const decisions = [41, 43].flatMap((y) => [true, false].map((sync) => ({ y, sync })));
 
@@ -203,6 +204,7 @@ function sharedControls(fixture: "cropSharedHandles" | "cropSharedTags" | "cropI
 	};
 }
 export const renderChecks = {
+	...themeChecks,
 	cropSharedHandles: { run: sharedControls("cropSharedHandles") },
 	cropSharedTags: { run: sharedControls("cropSharedTags") },
 	cropInsideOwnTheme: { run: sharedControls("cropInsideOwnTheme") },
