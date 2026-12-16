@@ -119,7 +119,12 @@ function App() {
 	)
 		return <CropPhoto fixture={fixture} />;
 	if (
+		fixture === "cropAncestorUnmountedHandle" ||
+		fixture === "cropRenderUnmountedHandle" ||
+		fixture === "cropViewportUnmountedHandle" ||
+		fixture === "cropCaptureCloseWithBubble" ||
 		fixture === "cropStoppedRelease" ||
+		fixture === "cropStoppedOpen" ||
 		fixture === "cropCaptureRelease" ||
 		fixture === "cropUnmountedHandle" ||
 		fixture === "cropReplacedRoot"

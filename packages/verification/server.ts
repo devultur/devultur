@@ -144,7 +144,12 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
 	if (
+		fixture === "cropAncestorUnmountedHandle" ||
+		fixture === "cropRenderUnmountedHandle" ||
+		fixture === "cropViewportUnmountedHandle" ||
+		fixture === "cropCaptureCloseWithBubble" ||
 		fixture === "cropStoppedRelease" ||
+		fixture === "cropStoppedOpen" ||
 		fixture === "cropCaptureRelease" ||
 		fixture === "cropUnmountedHandle" ||
 		fixture === "cropReplacedRoot"

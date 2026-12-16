@@ -66,7 +66,12 @@
 		"cropStoppedRelease",
 		"cropCaptureRelease",
 		"cropUnmountedHandle",
-		"cropReplacedRoot"
+		"cropReplacedRoot",
+		"cropAncestorUnmountedHandle",
+		"cropRenderUnmountedHandle",
+		"cropViewportUnmountedHandle",
+		"cropCaptureCloseWithBubble",
+		"cropStoppedOpen"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -116,7 +121,9 @@
 		"Close a controlled editor from pointerup after replacing the final proposal. Separately mount the root element after the editor's first render.",
 		"Repeat the final movement with the close handler on the surrounding container.",
 		"Edit the second press in capture and on the handle. Substitute the final movement and close from an ancestor, a rendered root or a handler installed during the drag. Repeat after an animation frame.",
-		"Stop propagation on pointerup during capture and bubbling. Remove the handle or replace the root with the last movement and close normally or synchronously."
+		"Stop propagation on pointerup during capture and bubbling. Remove the handle or replace the root with the last movement and close normally or synchronously.",
+		"Remove the target during release with a close handler on an ancestor, custom root or viewport. Close during capture with a bubble listener present and a controlled replacement at y=44.",
+		"Stop the release without closing. Immediately press again, blur the window, press Escape or wait."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -166,7 +173,9 @@
 		"The closing editor saves only the parent's selection. The delayed root commits y=55 once and exports 800×485.",
 		"Both the root and the container preserve the final accepted movement when closing.",
 		"The first commit excludes the second press's edit. The closed editor publishes only the coordinates accepted by the owner.",
-		"The root sees the release once. The committed selection and parent both stay at y=39 after teardown."
+		"The root sees the release once. The committed selection and parent both stay at y=39 after teardown.",
+		"Each handler receives the release exactly once. The parent and commit both keep y=44 after a capture close, or y=39 after the target changes.",
+		"The open editor and its single drag commit keep y=39 after each stopped release."
 	],
 	"checks": [
 		"cropBox",
@@ -244,7 +253,12 @@
 		"cropStoppedRelease",
 		"cropCaptureRelease",
 		"cropUnmountedHandle",
-		"cropReplacedRoot"
+		"cropReplacedRoot",
+		"cropAncestorUnmountedHandle",
+		"cropRenderUnmountedHandle",
+		"cropViewportUnmountedHandle",
+		"cropCaptureCloseWithBubble",
+		"cropStoppedOpen"
 	],
 	"mutations": [
 		{
@@ -863,7 +877,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropControlledRelease",
 			"assertion": "controlled release",
-			"find": "if (afterKey.current?.controlled && owner?.frame)\n\t\t\treleaseFrame(instance, instance.part(\"root\").el, event, owner.frame);",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
 			"replace": "if (afterKey.current?.controlled) { const gesture=afterKey.current; afterKey.current=null; finish({event, gesture:{...gesture,controlled:false},moves}); }",
 			"round": 17
 		},
@@ -917,7 +931,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropBatchedOwner",
 			"assertion": "batched owner",
-			"find": "if (afterKey.current?.controlled && owner?.frame)\n\t\t\treleaseFrame(instance, instance.part(\"root\").el, event, owner.frame);",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
 			"replace": "if (afterKey.current?.controlled) { const gesture=afterKey.current; afterKey.current=null; finish({event, gesture:{...gesture,controlled:false},moves}); }",
 			"round": 19
 		},
@@ -935,8 +949,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropCloseOnRelease",
 			"assertion": "saved on close",
-			"find": "unsubscribe();\n\t\t\tflush();",
-			"replace": "unsubscribe();",
+			"find": "tracking?.stop();\n\t\t\tflush();",
+			"replace": "tracking?.stop();",
 			"round": 20
 		},
 		{
@@ -962,7 +976,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropReleaseHandoff",
 			"assertion": "closed final proposal",
-			"find": "if (afterKey.current?.controlled && owner?.frame)\n\t\t\treleaseFrame(instance, instance.part(\"root\").el, event, owner.frame);",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
 			"replace": "",
 			"round": 21
 		},
@@ -1007,7 +1021,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropNextPressOverride",
 			"assertion": "owner before next press",
-			"find": "if (afterKey.current?.controlled && owner?.frame)\n\t\t\treleaseFrame(instance, instance.part(\"root\").el, event, owner.frame);",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
 			"replace": "if (afterKey.current?.controlled) { const gesture=afterKey.current; afterKey.current=null; finish({event, gesture:{...gesture,controlled:false},moves}); }",
 			"round": 22
 		},
@@ -1025,7 +1039,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropHandoffOwner",
 			"assertion": "accepted on close",
-			"find": "if (afterKey.current?.controlled && owner?.frame)\n\t\t\treleaseFrame(instance, instance.part(\"root\").el, event, owner.frame);",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
 			"replace": "",
 			"round": 22
 		},
@@ -1052,7 +1066,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropCloseFromOwner",
 			"assertion": "accepted on close",
-			"find": "if (afterKey.current?.controlled && owner?.frame)\n\t\t\treleaseFrame(instance, instance.part(\"root\").el, event, owner.frame);",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
 			"replace": "",
 			"round": 23
 		},
@@ -1067,20 +1081,20 @@
 		},
 		{
 			"id": "lose-stopped-release",
-			"file": "packages/react/src/parts/crop-frame.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropStoppedRelease",
 			"assertion": "no rollback after release",
-			"find": "if (native.cancelBubble) release.frame.finish(native);",
+			"find": "if (release && instance.get().dragging && afterKey.current?.controlled) owner?.frame?.finish(release);",
 			"replace": "",
 			"round": 23
 		},
 		{
 			"id": "lose-captured-release",
-			"file": "packages/react/src/parts/crop-frame.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropCaptureRelease",
 			"assertion": "no rollback after release",
-			"find": "if (native.cancelBubble) release.frame.finish(native);",
-			"replace": "if (!props.onPointerUpCapture && native.cancelBubble) release.frame.finish(native);",
+			"find": "if (release && instance.get().dragging && afterKey.current?.controlled) owner?.frame?.finish(release);",
+			"replace": "",
 			"round": 23
 		},
 		{
@@ -1088,8 +1102,8 @@
 			"file": "packages/react/src/parts/crop-frame.ts",
 			"check": "cropUnmountedHandle",
 			"assertion": "root release",
-			"find": "if (handlers.has(instance) && root && event.composedPath().includes(root))",
-			"replace": "if(false)",
+			"find": "return held ?? root;",
+			"replace": "return root;",
 			"round": 23
 		},
 		{
@@ -1097,9 +1111,81 @@
 			"file": "packages/react/src/parts/crop-frame.ts",
 			"check": "cropReplacedRoot",
 			"assertion": "root release",
-			"find": "if (handlers.has(instance) && root && event.composedPath().includes(root))",
-			"replace": "if(false)",
+			"find": "return held ?? root;",
+			"replace": "return root;",
 			"round": 23
+		},
+		{
+			"id": "remove-target-ancestor",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropAncestorUnmountedHandle",
+			"assertion": "root release",
+			"find": "return held ?? root;",
+			"replace": "return root;",
+			"round": 24
+		},
+		{
+			"id": "remove-target-render",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropRenderUnmountedHandle",
+			"assertion": "root release",
+			"find": "return held ?? root;",
+			"replace": "return root;",
+			"round": 24
+		},
+		{
+			"id": "remove-target-viewport",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropViewportUnmountedHandle",
+			"assertion": "root release",
+			"find": "return held ?? root;",
+			"replace": "return root;",
+			"round": 24
+		},
+		{
+			"id": "close-before-owner-frame",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropCaptureCloseWithBubble",
+			"assertion": "no rollback after release",
+			"find": "resume = releaseFrame(instance, instance.part(\"root\").el, event, frame);",
+			"replace": "",
+			"round": 24
+		},
+		{
+			"id": "skip-release-before-press",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropStoppedOpen",
+			"assertion": "stopped before press",
+			"find": "tracking?.finishReleased();\n\t\t\tconst release = waiting.current;",
+			"replace": "const release = waiting.current;",
+			"round": 24
+		},
+		{
+			"id": "skip-release-before-blur",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropStoppedOpen",
+			"assertion": "stopped before blur",
+			"find": "if (event.eventPhase === event.AT_TARGET) tracking?.finishReleased();",
+			"replace": "",
+			"round": 24
+		},
+		{
+			"id": "skip-release-before-escape",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropStoppedOpen",
+			"assertion": "stopped before Escape",
+			"find": "if (event.key === \"Escape\" && release) return finishReleased();",
+			"replace": "",
+			"round": 24
+		},
+		{
+			"id": "skip-release-before-idle",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropStoppedOpen",
+			"assertion": "stopped before idle",
+			"find": "if (owner.frame === frame) fallback = doc?.defaultView?.setTimeout(finishReleased, 0);",
+			"replace": "",
+			"round": 24
 		}
 	],
 	"limits": [
