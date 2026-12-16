@@ -17,7 +17,7 @@ import {
 } from "@devultur/react/image-cropper";
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
-import { DefaultHandle, ForwardedHandle, Layout, TopHandle } from "./crop-controls";
+import { DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
 import { photo } from "./cropper";
 
 const MemoHandle = memo(DevulturHandle);
@@ -98,7 +98,8 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		keyed ||
 		retired ||
 		fixture === "cropCaptureSwap" ||
-		fixture === "cropCaptureRemove";
+		fixture === "cropCaptureRemove" ||
+		fixture.startsWith("cropRemove");
 	const swapped = crop.y === 44;
 	const handleRelease: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
@@ -232,11 +233,15 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const rootHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: stopAtRoot,
 		cropLayoutBubble: handleBubble,
+		cropInsideDropSection: handleBubble,
+		cropInsideDropKey: handleBubble,
 		cropNativeBubble: handleStop,
 		cropImmediateBubble: interrupt,
 		cropRetiredHandler: swapped ? undefined : stale,
 		cropCaptureSwap: bubble,
 		cropCaptureRemove: bubble,
+		cropRemovePlain: bubble,
+		cropRemoveFrame: bubble,
 	};
 	const ancestorHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
 		cropNextInput: () => events.push("ancestor"),
@@ -263,14 +268,16 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 					files.push(file);
 				}}
 			>
-				<ImageCropperViewport
-					render={viewportRenders[fixture]}
-					onPointerUpCapture={nativeCapture ? handleEdit : undefined}
-					onPointerUp={fixture === "cropViewportEdit" ? handleRelease : undefined}
-				>
-					{!inside && <ImageCropperImage alt="Test photo" />}
-					{!inside && handleLayout()}
-				</ImageCropperViewport>
+				{layoutExample(fixture, swapped, stale, handleBubble) ?? (
+					<ImageCropperViewport
+						render={viewportRenders[fixture]}
+						onPointerUpCapture={nativeCapture ? handleEdit : undefined}
+						onPointerUp={fixture === "cropViewportEdit" ? handleRelease : undefined}
+					>
+						{!inside && <ImageCropperImage alt="Test photo" />}
+						{!inside && handleLayout()}
+					</ImageCropperViewport>
+				)}
 				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
 			</ImageCropper>
 		</div>

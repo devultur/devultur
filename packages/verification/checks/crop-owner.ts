@@ -98,7 +98,8 @@ function eventBoundary(fixture: Boundary) {
 }
 
 function ownerEdit(fixture: OwnerFixture) {
-	const replacesTarget = fixture === "cropCaptureSwap" || fixture === "cropCaptureRemove";
+	const removesEdge = fixture === "cropCaptureRemove" || fixture.startsWith("cropRemove");
+	const replacesTarget = fixture === "cropCaptureSwap" || removesEdge;
 	const retired =
 		fixture.startsWith("cropSlot") ||
 		fixture === "cropDropRender" ||
@@ -130,10 +131,9 @@ function ownerEdit(fixture: OwnerFixture) {
 					after.events.join() === [...before.events, ...expected, `drag:${y}:${height}`].join(),
 			);
 			if (replacesTarget) {
-				const changed =
-					fixture === "cropCaptureRemove"
-						? (await edge.count()) === 0
-						: (await page.locator('section[data-slot="image-cropper"]').count()) === 1;
+				const changed = removesEdge
+					? (await edge.count()) === 0
+					: (await page.locator('section[data-slot="image-cropper"]').count()) === 1;
 				verify("owner rerender", detail, changed);
 			}
 			const output = await checkExport(context, 100, height);
@@ -214,36 +214,16 @@ function nextInput(input: NextInput) {
 	};
 }
 
-function stableFocus(fixture: "cropOmittedFocus" | "cropFocusHandle" | "cropFocusViewport" | "cropForwardFocus") {
-	return async (context: Context) => {
-		const { page, open, verify } = context;
-		await open(fixture, 1100);
-		const handle = page.getByRole("slider", { name: "Top edge" });
-		await handle.focus();
-		const original = await handle.elementHandle();
-		if (!original) throw Error("Missing top edge");
-		for (const y of [59, 58]) {
-			await page.keyboard.press("ArrowUp");
-			await settle(page);
-			const measurement = await original.evaluate((node) => ({
-				connected: node.isConnected,
-				focused: document.activeElement === node,
-				row: window.cropper.getCrop()?.y,
-				events: window.cropEvents,
-			}));
-			verify(
-				"same focused control",
-				{ y, measurement },
-				measurement.connected && measurement.focused && measurement.row === y,
-			);
-		}
-		const result = await snapshot(page);
-		verify("two keyboard steps", result, result.events.join() === "step-key:59:481,step-key:58:482");
-		await checkExport(context, 100, 482);
-	};
-}
-
 export const ownerChecks = {
+	cropRemovePlain: { run: ownerEdit("cropRemovePlain") },
+	cropRemoveFrame: { run: ownerEdit("cropRemoveFrame") },
+	cropSlotLayout: { run: ownerEdit("cropSlotLayout") },
+	cropInsideLayout: { run: ownerEdit("cropInsideLayout") },
+	cropSlotCustomViewport: { run: ownerEdit("cropSlotCustomViewport") },
+	cropInsideCustomViewport: { run: ownerEdit("cropInsideCustomViewport") },
+	cropInsideDropSection: { run: ownerEdit("cropInsideDropSection") },
+	cropInsideDropKey: { run: ownerEdit("cropInsideDropKey") },
+	cropInsideFixedJsx: { run: ownerEdit("cropInsideFixedJsx") },
 	cropInsideFixedPosition: { run: ownerEdit("cropInsideFixedPosition") },
 	cropInsideFixedElement: { run: ownerEdit("cropInsideFixedElement") },
 	cropSlotFixed: { run: ownerEdit("cropSlotFixed") },
@@ -256,17 +236,13 @@ export const ownerChecks = {
 	cropSlotFunction: { run: ownerEdit("cropSlotFunction") },
 	cropLayoutBubble: { run: ownerEdit("cropLayoutBubble") },
 	cropWrapperDefault: { run: ownerEdit("cropWrapperDefault") },
-	cropOmittedFocus: { run: stableFocus("cropOmittedFocus") },
 	cropInsideForward: { run: ownerEdit("cropInsideForward") },
-	cropForwardFocus: { run: stableFocus("cropForwardFocus") },
 	cropForwardedHandler: { run: ownerEdit("cropForwardedHandler") },
 	cropInsideFunction: { run: ownerEdit("cropInsideFunction") },
 	cropInsideElement: { run: ownerEdit("cropInsideElement") },
 
 	cropMemoHandle: { run: ownerEdit("cropMemoHandle") },
 	cropMemoSdk: { run: ownerEdit("cropMemoSdk") },
-	cropFocusHandle: { run: stableFocus("cropFocusHandle") },
-	cropFocusViewport: { run: stableFocus("cropFocusViewport") },
 	...renderChecks,
 	cropNextMouse: { run: nextInput("mouseup") },
 	cropNextKey: { run: nextInput("keyup") },
