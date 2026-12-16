@@ -3,9 +3,12 @@ import { type ComponentProps, cloneElement, type ReactElement, useState } from "
 import { flushSync } from "react-dom";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { cropImage } from "@ui-sdk/core/image";
+import { imageCropper } from "@ui-sdk/core/image-cropper";
 import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
+import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { release } from "./crop-test-release";
 import { createImageCropperController, ImageCropper } from "./index";
 import { ImageCropperConfirm, ImageCropperImage, ImageCropperViewport } from "./parts/image-cropper";
 
@@ -19,43 +22,6 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 });
-const pointer = {
-	pointerId: 1,
-	pointerType: "mouse",
-	isPrimary: true,
-	button: 0,
-	buttons: 1,
-	clientX: 500,
-	clientY: 100,
-};
-const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-async function release(preview: boolean, enter = false) {
-	const image = screen.getByRole("img");
-	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
-	fireEvent.load(image);
-	await act(settle);
-	const initial = screen.getByRole("slider");
-	fireEvent.pointerDown(initial, pointer);
-	fireEvent.pointerMove(initial, { ...pointer, clientY: 82 });
-	await nextFrame();
-	fireEvent.keyDown(initial, { key: "ArrowUp" });
-	await act(settle);
-	fireEvent.pointerMove(initial, { ...pointer, clientY: 79 });
-	if (preview) await nextFrame();
-	if (enter) {
-		expect(initial.tagName).toBe("DIV");
-		fireEvent.pointerEnter(initial, { ...pointer, clientY: 79 });
-	}
-	const edge = screen.getByRole("slider");
-	if (enter) expect(edge.tagName).toBe("SECTION");
-	act(() => {
-		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
-	});
-	await act(settle);
-	await nextFrame();
-	return edge;
-}
-
 type HandleProps = ComponentProps<typeof SdkHandle>;
 function Forwarded(props: HandleProps) {
 	return <SdkHandle {...props} />;
@@ -173,7 +139,15 @@ function HoverHandle({ render }: Pick<HandleProps, "render">) {
 		/>
 	);
 }
-it.each([true, false])("retains a locally replaced handle on release (preview=%s)", async (preview) => {
+function Div(props: ComponentProps<"div">) {
+	return <div {...props} />;
+}
+function Section(props: ComponentProps<"section">) {
+	return <section {...props} />;
+}
+it.each(
+	[true, false].flatMap((custom) => [true, false].map((preview) => ({ custom, preview }))),
+)("retains a locally replaced handle (preview=$preview custom=$custom)", async ({ preview, custom }) => {
 	const controller = createImageCropperController();
 	const events: string[] = [];
 	function Owner() {
@@ -197,7 +171,7 @@ it.each([true, false])("retains a locally replaced handle on release (preview=%s
 					<ImageCropperImage alt="Photo" />
 					<HoverHandle
 						render={(props) => {
-							const Tag = props["data-entered"] === "yes" ? "section" : "div";
+							const Tag = props["data-entered"] === "yes" ? (custom ? Section : "section") : custom ? Div : "div";
 							return (
 								<Tag
 									{...props}
@@ -233,4 +207,71 @@ it("keeps a custom layout's returned element available to clone", async () => {
 		</ImageCropper>,
 	);
 	expect(screen.getByTestId("panel").className).toBe("from-layout");
+});
+
+function DefaultViewport({ render = <section />, ...props }: ComponentProps<typeof ImageCropperViewport>) {
+	return <ImageCropperViewport {...props} render={render} />;
+}
+it.each(
+	["viewport", "handle", "themed"].flatMap((slot) =>
+		[false, true].flatMap((add) => [false, true].map((preview) => ({ slot, add, preview }))),
+	),
+)("keeps the correct $slot section (add=$add, preview=$preview)", async ({ slot, add, preview }) => {
+	const controller = createImageCropperController();
+	const events: string[] = [];
+	function Owner() {
+		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
+		const explicit = (crop.y === 44) === add;
+		function select(y: number) {
+			setCrop({ ...crop, y, height: 540 - y });
+		}
+		function handleBubble() {
+			events.push("bubble");
+			select(45);
+		}
+		const view = slot !== "handle";
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCropChange={setCrop}
+				onPointerUpCapture={() => {
+					events.push("capture");
+					flushSync(() => select(44));
+				}}
+				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
+			>
+				<DefaultViewport render={view && explicit ? <section /> : undefined}>
+					<ImageCropperImage alt="Photo" />
+					{slot === "themed" ? (
+						<PartAttributesProvider
+							primitive={imageCropper}
+							attributes={(name, props) => ({ ...props, "data-theme": name })}
+						>
+							<SdkHandle
+								position="n"
+								onPointerUp={handleBubble}
+								render={(props) => (crop.y === 44 || crop.y === 45 ? <section {...props} /> : <div {...props} />)}
+							/>
+						</PartAttributesProvider>
+					) : view ? (
+						<SdkHandle position="n" onPointerUp={handleBubble} />
+					) : (
+						<DefaultHandle
+							position="n"
+							onBubble={handleBubble}
+							render={explicit ? <section onPointerUp={handleBubble} /> : undefined}
+						/>
+					)}
+				</DefaultViewport>
+			</ImageCropper>
+		);
+	}
+	render(<Owner />);
+	const target = await release(preview);
+	expect(events).toEqual(["step-key:41", "capture", "bubble", "drag:45"]);
+	expect(target.isConnected).toBe(slot !== "themed");
+	if (slot === "themed") expect(screen.getByRole("slider").getAttribute("data-theme")).toBe("handle");
+	expect(controller.getCrop()).toMatchObject({ y: 45, height: 495 });
 });

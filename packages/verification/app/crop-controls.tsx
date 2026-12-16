@@ -48,6 +48,15 @@ function SectionHandle({
 }: React.ComponentProps<typeof ImageCropperHandle> & { onBubble: Action }) {
 	return <ImageCropperHandle {...props} render={render} />;
 }
+function SectionViewport({ render = <section />, ...props }: React.ComponentProps<typeof ImageCropperViewport>) {
+	return <ImageCropperViewport {...props} render={render} />;
+}
+function Div(props: React.ComponentProps<"div">) {
+	return <div {...props} />;
+}
+function Section(props: React.ComponentProps<"section">) {
+	return <section {...props} />;
+}
 function HoverHandle({ render }: Pick<React.ComponentProps<typeof ImageCropperHandle>, "render">) {
 	const [entered, setEntered] = useState(false);
 	return (
@@ -69,11 +78,21 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 	const photo = <ImageCropperImage alt="Test photo" />;
 	function example() {
 		switch (fixture) {
+			case "cropInsideAddSection":
+				return (
+					<SectionHandle
+						position="n"
+						onBubble={stale}
+						render={changed ? <section onPointerUp={bubble} /> : undefined}
+					/>
+				);
+			case "cropInsideLocalComponent":
 			case "cropInsideLocal":
 				return (
 					<HoverHandle
 						render={(props) => {
-							const Tag = props["data-entered"] === "yes" ? "section" : "div";
+							const custom = fixture === "cropInsideLocalComponent";
+							const Tag = props["data-entered"] === "yes" ? (custom ? Section : "section") : custom ? Div : "div";
 							return <Tag {...props} onPointerUp={bubble} />;
 						}}
 					/>
@@ -108,6 +127,19 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 						onBubble={bubble}
 						render={changed ? undefined : (props) => <section {...props} onPointerUp={stale} />}
 					/>
+				);
+			case "cropInsideThemedSwap":
+				return (
+					<PartAttributesProvider
+						primitive={imageCropper}
+						attributes={(slot, props) => ({ ...props, "data-theme": slot })}
+					>
+						<ImageCropperHandle
+							position="n"
+							onPointerUp={bubble}
+							render={(props) => (changed ? <section {...props} /> : <div {...props} />)}
+						/>
+					</PartAttributesProvider>
 				);
 			case "cropInsideThemedHandle":
 				return (
@@ -151,6 +183,15 @@ export function layoutExample(fixture: OwnerFixture, changed: boolean, stale: Ac
 				{edge}
 			</Viewport>
 		);
+	if (fixture === "cropInsideAddViewport" || fixture === "cropInsideDropViewport") {
+		const explicit = changed === (fixture === "cropInsideAddViewport");
+		return (
+			<SectionViewport render={explicit ? <section /> : undefined}>
+				{photo}
+				<ImageCropperHandle position="n" onPointerUp={bubble} />
+			</SectionViewport>
+		);
+	}
 	if (fixture.endsWith("Pair")) {
 		const swap = fixture === "cropInsideFixedPair" || fixture === "cropSlotForwardPair";
 		const Tag = swap && changed ? "section" : "div";
