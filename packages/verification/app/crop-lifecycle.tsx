@@ -1,4 +1,4 @@
-import { startTransition, useState } from "react";
+import { type ComponentPropsWithRef, startTransition, useState } from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import {
@@ -18,9 +18,13 @@ type GestureFixture =
 	| "cropHandleAncestorParallel"
 	| "cropSmallerOrigin"
 	| "cropRejectOnce"
+	| "cropHandoffOwner"
+	| "cropDelayedRoot"
+	| "cropBatchedOwner"
 	| "cropDuringRelease"
 	| "cropControlledRestore"
 	| "cropCloseOnRelease"
+	| "cropOuterClose"
 	| "cropPendingSave"
 	| "cropReleaseControlled"
 	| "cropRelease"
@@ -31,8 +35,16 @@ type GestureFixture =
 	| "cropSdkHandle"
 	| "cropSdkSelection";
 
+function DelayedRoot({ enabled, ...props }: ComponentPropsWithRef<"div"> & { enabled: boolean }) {
+	return enabled ? <div {...props} /> : null;
+}
+
 export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
-	const duringRelease = fixture === "cropDuringRelease";
+	const delayed = fixture === "cropDelayedRoot";
+	const closing = fixture === "cropHandoffOwner";
+	const outerClose = fixture === "cropOuterClose";
+	const [enabled, setEnabled] = useState(false);
+	const duringRelease = fixture === "cropDuringRelease" || fixture === "cropBatchedOwner";
 	const pendingSave = fixture === "cropPendingSave" || fixture === "cropCloseOnRelease";
 	const [save] = useState(() => {
 		let resolve!: () => void;
@@ -42,7 +54,13 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 		return { promise, resolve };
 	});
 	const controlled =
-		pendingSave || duringRelease || fixture === "cropReleaseControlled" || fixture === "cropControlledRestore";
+		outerClose ||
+		delayed ||
+		closing ||
+		pendingSave ||
+		duringRelease ||
+		fixture === "cropReleaseControlled" ||
+		fixture === "cropControlledRestore";
 	const release = controlled || fixture === "cropRelease";
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	const [controller] = useState(createImageCropperController);
@@ -101,84 +119,102 @@ export function GestureLifecycle({ fixture }: { fixture: GestureFixture }) {
 					</button>
 				</>
 			)}
-			<ImageCropper
-				aria-label="Photo"
-				controller={controller}
-				src={source}
-				crop={controlled ? crop : undefined}
-				aspectRatio={smaller ? 5 / 3 : undefined}
-				outputFormat="png"
-				render={
-					renderViewport
-						? ({ children, ...props }) => (
+			{delayed && (
+				<button type="button" onClick={() => setEnabled(true)}>
+					Mount editor
+				</button>
+			)}
+			<div onPointerUp={outerClose ? () => setMounted(false) : undefined}>
+				<ImageCropper
+					aria-label="Photo"
+					controller={controller}
+					src={source}
+					crop={controlled ? crop : undefined}
+					aspectRatio={smaller ? 5 / 3 : undefined}
+					outputFormat="png"
+					render={
+						delayed ? (
+							<DelayedRoot enabled={enabled} />
+						) : renderViewport ? (
+							({ children, ...props }) => (
 								<div {...props}>
 									{viewport}
 									{children}
 								</div>
 							)
-						: undefined
-				}
-				onPointerUp={(event) => {
-					if (pendingSave && event.pointerId === 2) events.push(`up:${event.pointerType}:${event.pointerId}`);
-					if (fixture === "cropCloseOnRelease") {
-						if (event.clientX === 501) flushSync(() => setMounted(false));
-						else setMounted(false);
-						return;
+						) : undefined
 					}
-					if (!duringRelease || event.clientY !== 77) return;
-					flushSync(() => setCrop({ ...crop, y: 44, height: 496 }));
-					events.push("owner-up");
-				}}
-				onCropChange={(crop, details) => {
-					if (duringRelease && (crop.y === 29 || crop.y === 31)) {
-						if (crop.y === 29) details.cancel();
-						setCrop({ ...crop, y: 44, height: 496 });
-						events.push(details.canceled ? "cancelled" : "replaced");
-						return;
+					onPointerUp={
+						closing || fixture === "cropCloseOnRelease" || fixture === "cropDuringRelease"
+							? (event) => {
+									if (pendingSave && event.pointerId === 2) events.push(`up:${event.pointerType}:${event.pointerId}`);
+									if (closing || fixture === "cropCloseOnRelease") {
+										if (event.clientX === 501) flushSync(() => setMounted(false));
+										else setMounted(false);
+										return;
+									}
+									if (!duringRelease || event.clientY !== 77) return;
+									flushSync(() => setCrop({ ...crop, y: 44, height: 496 }));
+									events.push("owner-up");
+								}
+							: undefined
 					}
-					if (duringRelease && crop.y === 32) {
-						setCrop({ ...crop, y: 41, height: 499 });
-						events.push("reset");
-						return;
-					}
-					if (duringRelease && crop.y === 30) {
-						details.cancel();
-						flushSync(() => setCrop({ ...crop, y: 41, height: 499 }));
-						events.push("owner-change");
-						return;
-					}
-					if (fixture === "cropControlledRestore" && crop.y === 30) {
-						details.cancel();
-						setCrop({ ...crop, y: 41, height: 499 });
-						events.push("restored");
-						return;
-					}
-					if (controlled) setCrop(crop);
-					if (fixture === "cropRejectOnce" && details.reason === "drag" && crop.x === 40) {
-						if (!events.includes("reject")) details.cancel();
-						events.push("reject");
-					}
-					if (details.reason === "image-load" && events.length) details.cancel();
-				}}
-				onCropCommit={(crop, details) => {
-					if (pendingSave && details.reason === "step-key")
-						startTransition(async () => {
-							await save.promise;
-							events.push("saved");
-						});
-					if (!window.savedCrop || (editOnPress && details.reason === "imperative"))
-						window.savedCrop = replacement ? crop : Object.freeze(crop);
-					events.push(release ? `${details.reason}:${crop.y}:${crop.height}` : `commit:${crop.x}`);
-					if (fixture === "cropRelease" && details.reason === "drag") events.push(`source:${details.source}`);
-				}}
-				onCrop={(file) => {
-					files.push(file);
-					events.push("export");
-				}}
-			>
-				{!renderViewport && viewport}
-				<ImageCropperConfirm>Confirm</ImageCropperConfirm>
-			</ImageCropper>
+					onCropChange={(crop, details) => {
+						if (closing && (crop.y === 39 || crop.y === 38)) {
+							const y = crop.y === 39 ? 41 : 44;
+							setCrop({ ...crop, y, height: 540 - y });
+							return;
+						}
+						if (duringRelease && (crop.y === 29 || crop.y === 31)) {
+							if (crop.y === 29) details.cancel();
+							setCrop({ ...crop, y: 44, height: 496 });
+							events.push(details.canceled ? "cancelled" : "replaced");
+							return;
+						}
+						if (duringRelease && crop.y === 32) {
+							setCrop({ ...crop, y: 41, height: 499 });
+							events.push("reset");
+							return;
+						}
+						if (duringRelease && crop.y === 30) {
+							details.cancel();
+							flushSync(() => setCrop({ ...crop, y: 41, height: 499 }));
+							events.push("owner-change");
+							return;
+						}
+						if (fixture === "cropControlledRestore" && crop.y === 30) {
+							details.cancel();
+							setCrop({ ...crop, y: 41, height: 499 });
+							events.push("restored");
+							return;
+						}
+						if (controlled) setCrop(crop);
+						if (fixture === "cropRejectOnce" && details.reason === "drag" && crop.x === 40) {
+							if (!events.includes("reject")) details.cancel();
+							events.push("reject");
+						}
+						if (details.reason === "image-load" && events.length) details.cancel();
+					}}
+					onCropCommit={(crop, details) => {
+						if (pendingSave && details.reason === "step-key")
+							startTransition(async () => {
+								await save.promise;
+								events.push("saved");
+							});
+						if (!window.savedCrop || (editOnPress && details.reason === "imperative"))
+							window.savedCrop = replacement ? crop : Object.freeze(crop);
+						events.push(release ? `${details.reason}:${crop.y}:${crop.height}` : `commit:${crop.x}`);
+						if (fixture === "cropRelease" && details.reason === "drag") events.push(`source:${details.source}`);
+					}}
+					onCrop={(file) => {
+						files.push(file);
+						events.push("export");
+					}}
+				>
+					{!renderViewport && viewport}
+					<ImageCropperConfirm>Confirm</ImageCropperConfirm>
+				</ImageCropper>
+			</div>
 		</>
 	);
 }

@@ -101,7 +101,7 @@ async function duringRelease(context: Context) {
 async function batchedOwner(context: Context) {
 	const { page, verify } = context;
 	for (const clientY of [69, 71]) {
-		const top = await pressToResize(context, "cropDuringRelease");
+		const top = await pressToResize(context, "cropBatchedOwner");
 		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
 		await settle(page);
 		const preview = await snapshot(page);
@@ -201,9 +201,12 @@ async function nextGesture(context: Context) {
 
 async function releaseHandoff(context: Context) {
 	const { page, verify } = context;
-	for (const end of ["close", "press", "Escape", "blur"]) {
+	for (const end of ["close", "outer", "press", "Escape", "blur"]) {
 		for (const clientY of [79, 81]) {
-			const top = await pressToResize(context, end === "close" ? "cropCloseOnRelease" : "cropPendingSave");
+			const top = await pressToResize(
+				context,
+				end === "close" ? "cropCloseOnRelease" : end === "outer" ? "cropOuterClose" : "cropPendingSave",
+			);
 			if (end !== "press") await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
 			await settle(page);
 			const before = await snapshot(page);
@@ -217,7 +220,7 @@ async function releaseHandoff(context: Context) {
 					const input = { ...pointer, bubbles: true };
 					node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY }));
 					node.dispatchEvent(new PointerEvent("pointerup", { ...input, clientY, buttons: 0 }));
-					if (end === "close") return;
+					if (end === "close" || end === "outer") return;
 					node.dispatchEvent(new PointerEvent("pointerdown", input));
 					if (end === "press") {
 						node.dispatchEvent(new PointerEvent("pointercancel", { ...input, buttons: 0 }));
@@ -234,7 +237,7 @@ async function releaseHandoff(context: Context) {
 			await settle(page);
 			const expected = clientY === 79 ? [...before.events, "drag:39:501"] : before.events;
 			const y = clientY - 40;
-			if (end === "close") {
+			if (end === "close" || end === "outer") {
 				const parent = await page.getByText("Unmounted").getAttribute("data-crop-y");
 				const events = await page.evaluate(() => window.cropEvents);
 				verify("closed final proposal", { parent, events }, parent === String(y) && events.join() === expected.join());

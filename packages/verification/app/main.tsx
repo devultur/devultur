@@ -125,8 +125,12 @@ function App() {
 		fixture === "cropHandleAncestorParallel" ||
 		fixture === "cropSmallerOrigin" ||
 		fixture === "cropRejectOnce" ||
+		fixture === "cropHandoffOwner" ||
+		fixture === "cropBatchedOwner" ||
+		fixture === "cropDelayedRoot" ||
 		fixture === "cropDuringRelease" ||
 		fixture === "cropControlledRestore" ||
+		fixture === "cropOuterClose" ||
 		fixture === "cropCloseOnRelease" ||
 		fixture === "cropPendingSave" ||
 		fixture === "cropReleaseControlled" ||

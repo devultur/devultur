@@ -122,13 +122,21 @@ export const pressToResize = async (
 	{ page, open }: Context,
 	fixture:
 		| "cropCloseOnRelease"
+		| "cropOuterClose"
 		| "cropPendingSave"
+		| "cropHandoffOwner"
+		| "cropDelayedRoot"
+		| "cropBatchedOwner"
 		| "cropDuringRelease"
 		| "cropReleaseControlled"
 		| "cropControlledRestore"
 		| "cropRelease",
 ) => {
 	await open(fixture, 1100);
+	if (fixture === "cropDelayedRoot") {
+		await page.getByRole("button", { name: "Mount editor" }).click();
+		await page.waitForFunction(() => window.cropper.getCrop() !== null);
+	}
 	await nativeScale(page, 1000);
 	const top = page.getByRole("slider", { name: "Top edge" });
 	await top.dispatchEvent("pointerdown", down);
@@ -208,7 +216,7 @@ async function releaseSource(context: Context) {
 async function nextPress(context: Context, override: boolean) {
 	const { page, verify } = context;
 	for (const end of override ? ["reset", "replace"] : ["Escape", "blur", "pointercancel"]) {
-		const top = await pressToResize(context, override ? "cropDuringRelease" : "cropReleaseControlled");
+		const top = await pressToResize(context, override ? "cropBatchedOwner" : "cropReleaseControlled");
 		await top.dispatchEvent("pointermove", { ...down, clientY: 95 });
 		await settle(page);
 		const before = await snapshot(page);

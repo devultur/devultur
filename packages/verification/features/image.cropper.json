@@ -7,7 +7,8 @@
 		"packages/convex/src/locales/es.ts",
 		"packages/react/src/parts/crop-bounds.ts",
 		"packages/react/src/parts/crop-handle.tsx",
-		"packages/react/src/parts/crop-gesture.ts"
+		"packages/react/src/parts/crop-gesture.ts",
+		"packages/react/src/parts/crop-frame.ts"
 	],
 	"fixtures": [
 		"cropBox",
@@ -52,7 +53,11 @@
 		"cropControlledRestore",
 		"cropDuringRelease",
 		"cropPendingSave",
-		"cropCloseOnRelease"
+		"cropCloseOnRelease",
+		"cropHandoffOwner",
+		"cropDelayedRoot",
+		"cropBatchedOwner",
+		"cropOuterClose"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -98,7 +103,9 @@
 		"Close the editor in pointerup, including a synchronous unmount. In a separate gesture release, press again and cancel before the next render.",
 		"Move to y=39 or return to y=41 and release before React renders. Close the editor or immediately cancel a second press, including Escape and window blur.",
 		"Start a mouse resize, edit with ArrowUp and then dismiss the editor with a primary touch or pen.",
-		"Press again in the release batch after the owner replaces a proposal. Separately, let the new press render, move the handle and cancel it by Escape, window blur or pointercancel."
+		"Press again in the release batch after the owner replaces a proposal. Separately, let the new press render, move the handle and cancel it by Escape, window blur or pointercancel.",
+		"Close a controlled editor from pointerup after replacing the final proposal. Separately mount the root element after the editor's first render.",
+		"Repeat the final movement with the close handler on the surrounding container."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -144,7 +151,9 @@
 		"The first release commits y=55 exactly once. Cancelling the second press leaves that selection and exports 800×485.",
 		"The parent and the decoded PNG agree with the final proposal. Only y=39 produces another commit, and the second gesture saves nothing.",
 		"The second device cannot commit the mouse preview. The owner returns to y=60 after teardown.",
-		"Only the accepted selection is saved. Cancelling the rendered second drag restores y=39 and exports the 800×501 region."
+		"Only the accepted selection is saved. Cancelling the rendered second drag restores y=39 and exports the 800×501 region.",
+		"The closing editor saves only the parent's selection. The delayed root commits y=55 once and exports 800×485.",
+		"Both the root and the container preserve the final accepted movement when closing."
 	],
 	"checks": [
 		"cropBox",
@@ -213,7 +222,9 @@
 		"cropReleaseHandoff",
 		"cropOtherPointer",
 		"cropNextPressOverride",
-		"cropNextPressOrigin"
+		"cropNextPressOrigin",
+		"cropHandoffOwner",
+		"cropDelayedRoot"
 	],
 	"mutations": [
 		{
@@ -868,7 +879,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropDuringRelease",
 			"assertion": "owner during release",
-			"find": "if (owns(event)) release = event;",
+			"find": "release = event;",
 			"replace": "if (afterKey.current?.controlled) { const gesture=afterKey.current; afterKey.current=null; finish({instance,event,gesture:{...gesture,controlled:false},moves}); }",
 			"round": 19
 		},
@@ -913,8 +924,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropNextGesture",
 			"assertion": "saved before next gesture",
-			"find": "pressFeature(instance, pointer, finishBeforePress)",
-			"replace": "pressFeature(instance, pointer, () => { waiting.current = null; })",
+			"find": "pressFeature(instance, pointer, finishBeforePress, mayClose)",
+			"replace": "pressFeature(instance, pointer, () => { waiting.current = null; }, mayClose)",
 			"round": 20
 		},
 		{
@@ -940,8 +951,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropReleaseHandoff",
 			"assertion": "handoff press",
-			"find": "pressFeature(instance, pointer, finishBeforePress)",
-			"replace": "pressFeature(instance, pointer, () => flush(true))",
+			"find": "pressFeature(instance, pointer, finishBeforePress, mayClose)",
+			"replace": "pressFeature(instance, pointer, () => flush(true), mayClose)",
 			"round": 21
 		},
 		{
@@ -967,8 +978,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropOtherPointer",
 			"assertion": "foreign release",
-			"find": "if (owns(event)) release = event;",
-			"replace": "if (pointer.current.get(event.pointerType)?.pointerId === event.pointerId) release = event;",
+			"find": "if (!owns(event)) return;",
+			"replace": "if (pointer.current.get(event.pointerType)?.pointerId !== event.pointerId) return;",
 			"round": 21
 		},
 		{
@@ -976,8 +987,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropNextPressOverride",
 			"assertion": "owner before next press",
-			"find": "pressFeature(instance, pointer, finishBeforePress)",
-			"replace": "pressFeature(instance, pointer, flush)",
+			"find": "pressFeature(instance, pointer, finishBeforePress, mayClose)",
+			"replace": "pressFeature(instance, pointer, flush, mayClose)",
 			"round": 22
 		},
 		{
@@ -985,8 +996,26 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropNextPressOrigin",
 			"assertion": "next press origin",
-			"find": "pressFeature(instance, pointer, finishBeforePress)",
-			"replace": "pressFeature(instance, pointer, flush)",
+			"find": "pressFeature(instance, pointer, finishBeforePress, mayClose)",
+			"replace": "pressFeature(instance, pointer, flush, mayClose)",
+			"round": 22
+		},
+		{
+			"id": "commit-unrendered-owner-proposal",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropHandoffOwner",
+			"assertion": "accepted on close",
+			"find": "if (afterKey.current?.controlled) owner?.flushFrame?.();",
+			"replace": "",
+			"round": 22
+		},
+		{
+			"id": "only-watch-initial-root",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropDelayedRoot",
+			"assertion": "delayed root release",
+			"find": "watch.current?.(doc);",
+			"replace": "",
 			"round": 22
 		}
 	],

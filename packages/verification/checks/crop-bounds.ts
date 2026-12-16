@@ -6,6 +6,7 @@ import { controlledChecks } from "./crop-controlled";
 import { cropDrag } from "./crop-drag";
 import { cropCustomHandles, cropRounded, cropShort, cropTouch, movedHandles } from "./crop-handles";
 import { gestureChecks } from "./crop-lifecycle";
+import { rootChecks } from "./crop-root";
 
 const confirm = '[data-slot="image-cropper-confirm"]';
 const turns = {
@@ -264,6 +265,7 @@ function minimumEdge(side: "Left" | "Right", pinned = false) {
 export const cropBoundsChecks = {
 	...commitChecks,
 	...controlledChecks,
+	...rootChecks,
 	...gestureChecks,
 	cropRejectOrigin: { run: boundaryRelease("cropRejectOrigin") },
 	cropDirectBoundary: { run: boundaryRelease("cropSaved") },

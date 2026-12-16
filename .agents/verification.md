@@ -117,7 +117,9 @@ and tests cancellation via Escape and window blur. Check the parent selection on
 exported PNG after another press. `cropOtherPointer` closes the editor by touch or pen while the
 mouse is still dragging. The second device must never commit the mouse selection.
 `cropNextPressOverride` covers a replacement in the same batch as the next press. `cropNextPressOrigin`
-lets that second press render before moving and cancelling. Both compare the saved coordinates with the PNG. Completing the save must never commit a later controlled selection. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
+lets that second press render before moving and cancelling. Both compare the saved coordinates with the PNG.
+`cropHandoffOwner` keeps the parent's decision visible after the editor closes on release.
+`cropDelayedRoot` attaches the viewport after mount and compares its first released crop with the PNG. Completing the save must never commit a later controlled selection. `cropLatestEdit` checks that releasing after a zoom, a rotation or a
 controller edit does not save that edit a second time. `cropReleaseSource` compares a synthetic release
 with browser mouse input after the same keyboard edit.
 The movement checks also move the entire selection away and back on each axis. The return through the smaller image's
