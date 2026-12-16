@@ -5,6 +5,7 @@ import { checkExport, snapshot } from "./crop-lifecycle";
 
 const variants = [true, false].flatMap((preview) => [false, true].map((stop) => ({ preview, stop })));
 
+type NextInput = "mouseup" | "keyup" | "focusin" | "focusout" | "pointercancel" | "contextmenu";
 type Interrupt = "cropImmediateCapture" | "cropImmediateBubble" | "cropImmediateDocument";
 type Boundary = "cropNativeCapture" | "cropNativeBubble" | "cropDocumentNext" | "cropAncestorNext";
 type Owner =
@@ -18,10 +19,10 @@ type Owner =
 	| "cropCaptureRemove";
 async function release(
 	context: Context,
-	fixture: Owner | Interrupt | Boundary,
+	fixture: Owner | Interrupt | Boundary | "cropNextInput",
 	preview: boolean,
 	clientX: number,
-	action: "release" | "immediate" | "doubleClick" = "release",
+	action: "release" | "immediate" | "doubleClick" | NextInput = "release",
 ) {
 	const { page, verify } = context;
 	const edge = await pressToResize(context, fixture);
@@ -39,6 +40,8 @@ async function release(
 			node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0, altKey: action === "immediate" }));
 			const state = { events: window.cropEvents.slice(), y: window.cropper.getCrop()?.y };
 			if (action === "doubleClick") node.dispatchEvent(new MouseEvent("dblclick", input));
+			if (action !== "release" && action !== "immediate" && action !== "doubleClick")
+				node.dispatchEvent(new Event(action, { bubbles: true }));
 			return state;
 		},
 		{ preview, action, input: { ...down, clientX, clientY: 79, bubbles: true } },
@@ -186,7 +189,31 @@ async function closeFromOwner(context: Context) {
 		await ownerAtClose(context, fixture);
 }
 
+function nextInput(input: NextInput) {
+	return async (context: Context) => {
+		for (const { preview, stop: restore } of variants) {
+			const { before, after } = await release(context, "cropNextInput", preview, restore ? 501 : 500, input);
+			const y = restore ? 41 : 44;
+			const expected = [...before.events, "ancestor", "drag:39:501", "edit"];
+			context.verify(
+				`release before ${input}`,
+				{ preview, y, after },
+				after.events.join() === expected.join() && after.crop?.y === y && after.crop.height === 540 - y,
+			);
+			const output = await checkExport(context, 100, 540 - y);
+			context.verify("next input row", output, output.topLeft.join() === (restore ? "255,0,0,255" : "0,255,0,255"));
+		}
+	};
+}
+
 export const ownerChecks = {
+	cropNextMouse: { run: nextInput("mouseup") },
+	cropNextKey: { run: nextInput("keyup") },
+	cropNextFocus: { run: nextInput("focusin") },
+	cropNextBlur: { run: nextInput("focusout") },
+	cropNextCancel: { run: nextInput("pointercancel") },
+	cropNextMenu: { run: nextInput("contextmenu") },
+
 	cropNativeCapture: { run: eventBoundary("cropNativeCapture") },
 	cropNativeBubble: { run: eventBoundary("cropNativeBubble") },
 	cropDocumentNext: { run: eventBoundary("cropDocumentNext") },

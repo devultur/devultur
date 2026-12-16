@@ -190,6 +190,24 @@ export function releaseHandlers(props: Pick<ReleaseProps, "onPointerUp" | "onPoi
 	return { onPointerUp: withRelease(props.onPointerUp), onPointerUpCapture: withRelease(props.onPointerUpCapture) };
 }
 
+// A stopped release can be followed by a compatibility mouse event, a
+// focus change or another independent input before React renders. Use the
+// document's event handlers plus events without an on* property.
+function followingEvents(doc: EventTarget) {
+	const events = new Set([
+		"focusin",
+		"focusout",
+		"compositionstart",
+		"compositionupdate",
+		"compositionend",
+		"textInput",
+	]);
+	for (const name in doc) {
+		if (name.startsWith("on")) events.add(name.slice(2));
+	}
+	return events;
+}
+
 // React delegates events to its container. A consumer can stop propagation
 // there from any part or ancestor. Observe the end of this release after the
 // already registered handlers, including capture stops, without altering them.
@@ -209,11 +227,11 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 	observers.set(event, snapshot);
 	// An immediate stop can skip the trailing listener. Don't let a second
 	// input join that pending render and replace the earlier selection.
-	const inputs = ["click", "dblclick", "keydown", "wheel", "input", "change"];
+	const inputs = followingEvents(doc);
 	const handleInput = () => {
 		if (!event.eventPhase) beforeInput();
 	};
-	for (const type of inputs) doc.addEventListener(type, handleInput, true);
+	for (const type of inputs) doc.addEventListener(type, handleInput, { capture: true, passive: true });
 	const detach = () => {
 		restore?.();
 		observers.delete(event);

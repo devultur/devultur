@@ -150,6 +150,9 @@ y=41 adds no drag commit, replacing it with y=44 adds exactly one, and both PNGs
 decides the selection. `cropDocumentNext` and `cropAncestorNext` edit from an independent double-click
 in the same task. The drag must save y=39 before the new edit. `cropFunctionHandler` removes a handle
 callback from a render function during capture.
+`cropNextInput` stops the native event immediately while the React ancestor only observes the release.
+Send mouseup, keyup, focusin, focusout, pointercancel or contextmenu in the same task. Each case must
+save y=39 once, before the separate edit. Verify the new selection and PNG at both y=41 and y=44.
 `cropUnmountedHandle` and `cropReplacedRoot` change the event target on the last frame.
 With the browser mouse, wait for the new root to decode the photo before releasing. `cropRemountedPhoto`
 saves the final selection once. `cropReplacedPhoto` loads a different photo with the same dimensions
