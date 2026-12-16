@@ -5,7 +5,7 @@ import { release, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { chromium, firefox, webkit } from "playwright";
-import { createServer } from "vite";
+import { createServer, type ViteDevServer } from "vite";
 import type { Fixture } from "./fixtures";
 import { type Mutation, mutationPlugin } from "./mutation";
 import { directory, type Engine, root } from "./workspace";
@@ -64,6 +64,15 @@ export async function freePort() {
 		probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
 	});
 }
+export async function closeServer(server: ViteDevServer) {
+	try {
+		await server.close();
+	} finally {
+		// Vite's resolver can retain closed environments across mutation runs.
+		for (const environment of Object.values(server.environments)) environment.moduleGraph.invalidateAll();
+	}
+}
+
 export async function serve(mutation?: Mutation) {
 	if (!(await freePort())) throw Error(`Port ${port} is already in use`);
 	const cacheDir = mkdtempSync(join(tmpdir(), "media-cache-"));
@@ -119,7 +128,7 @@ export async function serve(mutation?: Mutation) {
 	});
 	async function close() {
 		try {
-			await server.close();
+			await closeServer(server);
 		} finally {
 			rmSync(cacheDir, { force: true, recursive: true });
 		}
