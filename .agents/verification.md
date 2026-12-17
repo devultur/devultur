@@ -4,7 +4,11 @@ Use Node 24 or later and the workspace lockfile. From the repository root run `p
 
 ## Required step for every review round
 
-Run this command after the fixes are committed and the checkout is clean. Use the target branch for the base and the candidate branch for the head. For a PR that already includes the toolkit, the head defaults to `HEAD`.
+Run one full campaign per clean candidate alongside both independent reviews and CI. Use the same commit and base for all three. A review of the fixes can use the campaign already running on that commit. A new round number alone does not require another run.
+
+If a confirmed finding requires changing the candidate, stop the campaign and let both reviews finish. Record the interrupted stage and any available evidence. Report the combined verdict, including the severity, impact and planned fix for each distinct finding. After committing the fixes, start the next campaign and both reviews together. Only a complete pass and clean reviews on that candidate close the round.
+
+Run the following command from the clean checkout. Use the target branch for the base and the candidate branch for the head. For a PR that already includes the toolkit, the head defaults to `HEAD`.
 
 ```sh
 pnpm --silent verify:media round --number 28 --base <PR-base> --head <reviewed-ref> --json
@@ -13,7 +17,7 @@ pnpm --silent verify:media evidence --run <returned-run-id> --markdown
 
 The command records both commits when a stacked branch supplies the verifier. Update the verification branch onto the reviewed commit first. If the candidate already includes the toolkit, its entire tracked tree must match the verification checkout. Otherwise the runner compares all packages except the toolkit. The plan uses the actual PR diff. A dirty checkout blocks verification, including untracked files hidden by Git status settings. Moving or deleting either ref invalidates the result and keeps the measurements. Pass an optional `--seed` to replay the second seed. The fixed seed is 42.
 
-Each round runs doctor for each engine, audits the maps and records the plan. A clean preflight starts the deep browser suite across Chromium, Firefox and WebKit, the reach oracles and all mutation challenges. The runner shares the original measurements between the checks and their challenges. It verifies coverage against the catalog and saves JSON and Markdown under `.scratch/verification/runs/` using the same run ID. Progress goes to stderr. Use the explicit run ID even when the command exits nonzero.
+Each round runs doctor for each engine, audits the maps and records the plan. A clean preflight starts the deep browser suite across Chromium, Firefox and WebKit, the reach oracles and all mutation challenges. The runner shares the original measurements between the checks and their challenges. It verifies coverage against the catalog and saves JSON and Markdown under `.scratch/verification/runs/` using the same run ID. Progress goes to stderr. Use the explicit run ID even when the command exits nonzero. If an interruption prevents the runner from producing an ID, record the commit and last reported stage.
 
 Include the Markdown in the PR along with both reviews and CI. Resolve failures and surviving mutations before continuing. Record blocked checks and rerun on a compatible host. Never reuse evidence from an earlier commit or report partial coverage as a pass.
 
@@ -303,6 +307,19 @@ and from the enclosing group through separate containers. Add a sibling to a sin
 move an edge between two live groups, and resolve a cloning layout nested under another layout.
 Exercise controller-supplied reasons and aspect ratio changes. Follow a pending wheel input with
 a pinch that continues past the wheel pause. Alternate the slider and wheel in both orders.
+Change the source inside the proposal callback, including a round trip during an uncontrolled
+controller write. Keep a pending zoom through a rejected edit and through the release of stationary
+contacts. Test a replacement issued by a cancelled outer command in an effect and a click. A
+translation and a flip in one click must both save row 43. Read the first pixel from the opposite
+edge of the source when checking the flipped PNG.
+Issue commands labelled drag or pinch while a pointer is down. The label cannot trigger a rollback
+or an extra save. Swap A to B and back to A in the release handler, including a synchronous
+reload. A fresh load of the original URL invalidates the earlier gesture. Check translations
+labelled as image loads and keyboard events forwarded from a handle. Nest a listening parent outside a cloning layout and a layout with individual edge
+containers. Check the order of both callbacks, the stopped variant and the first yellow pixel.
+For session fixtures the blue channel combines a photo marker and a 256-pixel tile index.
+Decode the source coordinates from all three color channels. Shift x or y by 256 within the
+source image and check that the PNG assertion detects the offset at the original dimensions.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

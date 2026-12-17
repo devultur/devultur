@@ -2,7 +2,7 @@
 import { cloneElement, type ReactElement } from "react";
 import { cleanup } from "@testing-library/react";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
-import { afterEach, beforeEach, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { checkRelease, phases, Theme } from "./crop-test-owners";
 
 beforeEach(() => {
@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
-type Handle = ReactElement<{ onPointerUp?: () => void; position?: string }>;
+type Handle = ReactElement<{ onPointerUp?: (event: React.PointerEvent) => void; position?: string }>;
 function CloneGroup({ children, adjust }: { children: Handle[]; adjust: () => void }) {
 	return <div>{children.map((child) => cloneElement(child, { key: child.props.position, onPointerUp: adjust }))}</div>;
 }
@@ -92,5 +92,93 @@ it.each(
 				)}
 			</Theme>
 		);
+	});
+});
+it.each(
+	["plain", "clone", "stop", "containers"].flatMap((shape) => phases.map((phase) => ({ shape, phase }))),
+)("delivers $shape outside nested group in $phase", async ({ phase, shape }) => {
+	let inner = 0;
+	function Outer({ children, adjust }: { children: ReactElement; adjust: () => void }) {
+		return <article onPointerUp={adjust}>{children}</article>;
+	}
+	function Inner({ children, adjust }: { children: Handle[]; adjust: (event: React.PointerEvent) => void }) {
+		return (
+			<section>
+				{children.map((child) =>
+					shape === "containers" ? (
+						<div key={child.props.position}>{child}</div>
+					) : shape === "plain" ? (
+						child
+					) : (
+						cloneElement(child, { onPointerUp: adjust })
+					),
+				)}
+			</section>
+		);
+	}
+	await checkRelease(phase, (changed, bubble, stale) => {
+		const top = <SdkHandle key="n" position="n" />;
+		const west = <SdkHandle key="w" position="w" />;
+		function onInner(event: React.PointerEvent) {
+			inner++;
+			if (shape === "stop") {
+				event.stopPropagation();
+				bubble();
+			}
+		}
+		return (
+			<Theme>
+				<SdkHandle position="s" />
+				{changed ? (
+					<Outer adjust={shape === "stop" ? stale : bubble}>
+						<Inner adjust={onInner}>
+							{top}
+							{west}
+						</Inner>
+					</Outer>
+				) : (
+					<>
+						{top}
+						{west}
+					</>
+				)}
+			</Theme>
+		);
+	});
+	expect(inner).toBe(shape === "clone" || shape === "stop" ? 1 : 0);
+});
+it.each(
+	["single", "nested", "beside"].flatMap((shape) => phases.map((phase) => ({ shape, phase }))),
+)("new native edge container $shape $phase", async ({ shape, phase }) => {
+	function Outside({ children, adjust }: { children: ReactElement; adjust: () => void }) {
+		return <article onPointerUp={adjust}>{children}</article>;
+	}
+	await checkRelease(phase, (changed, bubble) => {
+		const top = <SdkHandle key="top" position="n" />;
+		const west = <SdkHandle position="w" />;
+		const body =
+			shape === "nested" ? (
+				<Outside adjust={bubble}>
+					<Shell>
+						<div>
+							{top}
+							{west}
+						</div>
+					</Shell>
+				</Outside>
+			) : (
+				<div>
+					<aside onPointerUp={bubble}>{top}</aside>
+					{west}
+				</div>
+			);
+		if (shape === "beside")
+			return (
+				<Theme>
+					<SdkHandle position="s" />
+					{changed ? body : top}
+				</Theme>
+			);
+		return <Theme>{changed ? body : top}</Theme>;
 	});
 });

@@ -15,7 +15,7 @@ import {
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import { releaseHandlers } from "./crop-frame";
 import { isCustom, observeLayouts } from "./crop-observe";
-import { groupListener, joinsGroup, siblingGroups } from "./crop-release-group";
+import { GroupParents, groupListener, joinsGroup, siblingGroups } from "./crop-release-group";
 import {
 	type Delivery,
 	groupPath,
@@ -203,6 +203,7 @@ function withHandlers(node: ReactNode, delivery: Delivery, resolve: boolean): Re
 function LayoutOutput({ value }: { value: ReactNode }) {
 	const retained = useContext(Releasing);
 	const resolve = useContext(Resolve);
+	const parents = useContext(GroupParents);
 	const parent = useContext(Deliver);
 	const removed = useContext(Retired);
 	// A retired wrapper may clone its child or synthesize a listener. Only
@@ -213,8 +214,11 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
 	if (resolve?.member) {
-		const member = groupListener(output, resolve.member, ScopedPart);
-		if (member) return withHandlers(member, resolve, true);
+		const member = groupListener(output, resolve.member, ScopedPart, parents);
+		if (member)
+			return (
+				<GroupParents.Provider value={member.parents}>{withHandlers(member.node, resolve, true)}</GroupParents.Provider>
+			);
 	}
 	if (resolve?.replacement) resolve.replacement = renderedSlot(output, ScopedPart)?.wrappers ?? [];
 	if (resolve) return withHandlers(output, resolve, true);

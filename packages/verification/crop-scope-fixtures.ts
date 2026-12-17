@@ -1,4 +1,12 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace: "Add a new edge inside a listening native container.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryExteriorCloneReplace:
+		"Deliver a cloned edge callback and its outer listener.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryExteriorContainerReplace:
+		"Bubble through nested groups and separate edge containers.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryExteriorStopReplace:
+		"Stop before the outer listener when a cloned handler stops propagation.",
+
 	cropThemeResolvedHostScopeHandlePublicBoundaryCreateReplace: "Add a new shared group around a single edge.",
 	cropThemeResolvedHostScopeHandlePublicBoundaryMigrateReplace:
 		"Move one edge between existing groups with independent listeners.",
@@ -151,6 +159,11 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryExteriorCloneReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryExteriorContainerReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryExteriorStopReplace",
+
 	"cropThemeResolvedHostScopeHandlePublicBoundaryCreateReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundaryMigrateReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundaryShellReplace",
@@ -205,7 +218,7 @@ export const layoutChecks = [
 ] as const;
 
 export function handleCount(fixture: string) {
-	if (fixture.includes("BoundaryCreate")) return 1;
+	if (fixture.includes("BoundaryCreate") || fixture.includes("BoundaryAside")) return 1;
 	if (fixture.includes("BoundaryMigrate")) return 5;
 	if (fixture.includes("BoundarySolo")) return 2;
 	if (fixture.includes("BoundaryLocal")) return 4;
