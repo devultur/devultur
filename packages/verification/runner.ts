@@ -9,12 +9,14 @@ import { movementChecks } from "./checks/movement";
 import { playerChecks } from "./checks/player";
 import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
+import { seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
 import { cleanup } from "./cleanup";
 import type { Mutation } from "./mutation";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
 import { type Engine, message, type Profile, type Result } from "./workspace";
 export const checks: Record<string, Check> = {
+	seekOwner: { run: seekOwner, media: true, touch: true },
 	immediateSeek: { run: immediateSeek, media: true, touch: true },
 	stoppedSeek: { run: stoppedSeek, media: true },
 	...captionChecks,
