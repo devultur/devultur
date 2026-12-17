@@ -1,0 +1,104 @@
+import {
+	type ComponentProps,
+	cloneElement,
+	Fragment,
+	type PointerEventHandler,
+	type ReactElement,
+	type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+import type { ImageCropperProps } from "@devultur/react";
+import type { OwnerFixture } from "../fixtures";
+
+type Action = PointerEventHandler<HTMLElement>;
+type Child = ReactElement<{ onPointerUp?: Action }>;
+function Shell({ children, fixture, action }: { children: Child; fixture: OwnerFixture; action: Action }) {
+	if (fixture.includes("Nested"))
+		return (
+			<section onPointerUp={action}>
+				<aside>{children}</aside>
+			</section>
+		);
+	if (fixture.includes("Group"))
+		return (
+			<section onPointerUp={action}>
+				<Fragment key="new">{children}</Fragment>
+			</section>
+		);
+	if (fixture.includes("Own")) return <aside onPointerUp={action}>{children}</aside>;
+	if (fixture.includes("Clone")) return cloneElement(children, { onPointerUp: action });
+	return cloneElement(children, {
+		onPointerUp: (event) => {
+			children.props.onPointerUp?.(event);
+			action(event);
+		},
+	});
+}
+function Plain({ children }: { children: ReactNode }) {
+	return <section>{children}</section>;
+}
+
+export function Depth({
+	fixture,
+	changed,
+	bubble,
+	stale,
+	...props
+}: ComponentProps<"section"> & { fixture: OwnerFixture; changed: boolean; bubble: Action; stale: Action }) {
+	if (fixture.includes("Retire")) {
+		const child = <section {...props} onPointerUp={changed ? bubble : undefined} />;
+		if (!changed)
+			return (
+				<Shell fixture={fixture} action={stale}>
+					{child}
+				</Shell>
+			);
+		return fixture.includes("Swap") ? <Plain>{child}</Plain> : child;
+	}
+	const control = <section {...props} />;
+	if (fixture.includes("Adopt")) {
+		return changed ? (
+			<Shell fixture={fixture} action={bubble}>
+				{control}
+			</Shell>
+		) : (
+			<Plain>{control}</Plain>
+		);
+	}
+	const deeper = fixture.includes("Drop") ? !changed : changed;
+	function nested() {
+		if (!deeper) return control;
+		if (fixture.includes("Group")) return <Fragment key="group">{control}</Fragment>;
+		if (fixture.includes("Same")) return <div onPointerUp={stale}>{control}</div>;
+		return <aside>{control}</aside>;
+	}
+	const outer = (
+		<div key={fixture.includes("Same") ? undefined : "outer"} onPointerUp={changed ? bubble : stale}>
+			{nested()}
+		</div>
+	);
+	if (!fixture.includes("Reorder")) return outer;
+	const sibling = <div key="decoration" onPointerUp={stale} />;
+	return changed ? (
+		<>
+			{sibling}
+			{outer}
+		</>
+	) : (
+		<>
+			{outer}
+			{sibling}
+		</>
+	);
+}
+
+type SetCrop = (crop: { x: number; y: number; width: number; height: number }) => void;
+export function ownerChange(fixture: OwnerFixture, setCrop: SetCrop): NonNullable<ImageCropperProps["onCropChange"]> {
+	if (fixture !== "cropAcceptedStep" && fixture !== "cropAcceptedDrag") return setCrop;
+	return (next, details) => {
+		const accepted = { ...next, y: 44, height: 496 };
+		if (fixture === "cropAcceptedStep" && details.reason === "step-key") flushSync(() => setCrop(accepted));
+		else if (fixture === "cropAcceptedDrag" && details.reason === "drag") setCrop(accepted);
+		else setCrop(next);
+	};
+}

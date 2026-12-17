@@ -1,6 +1,7 @@
 import type { OwnerFixture } from "../fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
+import { acceptedDrag, acceptedStep } from "./crop-accepted";
 import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
 
@@ -112,6 +113,40 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedHostScopeViewportDepthAdoptNested: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportDepthAdoptNested"),
+	},
+	cropThemeResolvedHostScopeSelectionDepthAdoptGroup: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionDepthAdoptGroup"),
+	},
+	cropAcceptedStep: { run: acceptedStep },
+	cropAcceptedDrag: { run: acceptedDrag },
+	cropThemeResolvedHostScopeRootDepthInsert: { run: themedRelease("cropThemeResolvedHostScopeRootDepthInsert") },
+	cropThemeResolvedHostScopeViewportDepthDrop: { run: themedRelease("cropThemeResolvedHostScopeViewportDepthDrop") },
+	cropThemeResolvedHostScopeSelectionDepthGroupInsert: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionDepthGroupInsert"),
+	},
+	cropThemeResolvedHostScopeHandleDepthSameInsert: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleDepthSameInsert"),
+	},
+	cropThemeResolvedHostScopeRootDepthReorderDrop: {
+		run: themedRelease("cropThemeResolvedHostScopeRootDepthReorderDrop"),
+	},
+	cropThemeResolvedHostScopeHandleDepthRetireOwn: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleDepthRetireOwn"),
+	},
+	cropThemeResolvedHostScopeViewportDepthRetireClone: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportDepthRetireClone"),
+	},
+	cropThemeResolvedHostScopeSelectionDepthRetireComposeSwap: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionDepthRetireComposeSwap"),
+	},
+	cropThemeResolvedHostScopeRootDepthAdoptClone: {
+		run: themedRelease("cropThemeResolvedHostScopeRootDepthAdoptClone"),
+	},
+	cropThemeResolvedHostScopeHandleDepthAdoptOwn: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleDepthAdoptOwn"),
+	},
 	cropThemeResolvedHostScopeHandleStableEqualDropAdd: {
 		run: themedRelease("cropThemeResolvedHostScopeHandleStableEqualDropAdd"),
 	},

@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+
+import { useState } from "react";
+import { flushSync } from "react-dom";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cropImage } from "@ui-sdk/core/image";
+import { settle } from "@ui-sdk/core/testing";
+import { afterEach, expect, it, vi } from "vitest";
+import { createImageCropperController, ImageCropper, type ImageCropperProps } from "./index";
+
+vi.mock("@ui-sdk/core/image", () => ({ cropImage: vi.fn(async () => new File(["crop"], "photo.png")) }));
+
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+	vi.clearAllMocks();
+});
+
+const pointer = {
+	pointerId: 1,
+	pointerType: "mouse",
+	isPrimary: true,
+	button: 0,
+	buttons: 1,
+	clientX: 500,
+	clientY: 100,
+};
+
+async function move(clientY: number, pointerType = "mouse") {
+	fireEvent.pointerMove(document, { ...pointer, clientY, pointerType });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+}
+
+const corrections = ["step-key", "drag", "imperative"] as const;
+it.each(
+	corrections.flatMap((reason) =>
+		(reason === "step-key" ? [null, 81, 84, 95] : [null]).map((clientY) => ({ reason, clientY })),
+	),
+)("uses the owner's rendered $reason selection at $clientY", async ({ reason, clientY }) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const controller = createImageCropperController();
+	const commits: string[] = [];
+	function Editor() {
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		return (
+			<ImageCropper
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCrop={vi.fn()}
+				onCropChange={(value, details) => {
+					if (details.reason !== reason) return setCrop(value);
+					const accepted = { ...value, y: 44, height: 496 };
+					if (reason === "drag") return setCrop(accepted);
+					flushSync(() => setCrop(accepted));
+				}}
+				onCropCommit={(value, details) => commits.push(`${details.reason}:${value.y}`)}
+			/>
+		);
+	}
+	render(<Editor />);
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	commits.length = 0;
+	if (reason === "imperative") {
+		act(() => {
+			controller.setCrop({ x: 100, y: 41, width: 800, height: 499 });
+		});
+	} else {
+		const top = screen.getByRole("slider", { name: "Top edge" });
+		fireEvent.pointerDown(top, pointer);
+		await move(82);
+		if (reason === "step-key") fireEvent.keyDown(top, { key: "ArrowUp" });
+		await act(settle);
+		expect(controller.getCrop()).toMatchObject({ y: 44, height: 496 });
+		if (clientY !== null) await move(clientY);
+		fireEvent.pointerUp(document, { ...pointer, clientY: clientY ?? 82, buttons: 0 });
+	}
+	await act(settle);
+	const y = clientY === null ? 44 : clientY - 40;
+	const expected = [`${reason}:44`];
+	if (y !== 44) expected.push(`drag:${y}`);
+	expect(commits).toEqual(expected);
+	expect(controller.getCrop()).toMatchObject({ y, height: 540 - y });
+	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith(
+		"/photo.png",
+		expect.objectContaining({ y, height: 540 - y }),
+		expect.anything(),
+	);
+});

@@ -230,6 +230,12 @@ or provider, or includes decorative siblings. A wrapper and its child can share 
 sibling both with and without keys. A decorative overlay can use the cropper prefix, and a
 forwarding component can add or drop a container. Check the slot and handle remain unique and
 connected, and count the release callbacks. The wrapper must never receive the slot's handler. Select only an unambiguous cropper slot and preserve the original path during dispatch.
+Keep an outer callback when inserting or dropping an inner container, including reordered
+branches and repeated tags. Test removed components that supply their own handler, clone the
+control or compose a listener. Check that only the current adjustment reaches the export.
+The controlled owner corrects a key proposal to row 44 before the SDK commits. A release there
+must not save twice. Moving back to the original proposal at 41 must save the real move.
+Also check a rendered correction at 44 before ordinary pointer release, including the green PNG pixel.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

@@ -1,4 +1,21 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeViewportDepthAdoptNested:
+		"Add an inner container during replacement while keeping the outer viewport callback.",
+	cropThemeResolvedHostScopeSelectionDepthAdoptGroup:
+		"Replace a layout with a grouped selection and preserve the outer handler.",
+	cropAcceptedStep: "Accept an adjusted keyboard crop during a drag.",
+	cropAcceptedDrag: "Accept an adjusted pointer crop before release.",
+	cropThemeResolvedHostScopeRootDepthInsert: "Insert a level below a keyed root callback.",
+	cropThemeResolvedHostScopeViewportDepthDrop: "Remove a level below the viewport callback.",
+	cropThemeResolvedHostScopeSelectionDepthGroupInsert: "Insert a fragment under the active selection wrapper.",
+	cropThemeResolvedHostScopeHandleDepthSameInsert: "Insert another div below an unkeyed handle wrapper.",
+	cropThemeResolvedHostScopeRootDepthReorderDrop: "Remove a level as the root wrapper changes sibling position.",
+	cropThemeResolvedHostScopeHandleDepthRetireOwn: "Remove a wrapper that creates its own release handler.",
+	cropThemeResolvedHostScopeViewportDepthRetireClone: "Drop a wrapper that clones the viewport with its old handler.",
+	cropThemeResolvedHostScopeSelectionDepthRetireComposeSwap:
+		"Replace a wrapper that composes an additional release handler.",
+	cropThemeResolvedHostScopeRootDepthAdoptClone: "Switch to a layout that installs its adjustment on a cloned root.",
+	cropThemeResolvedHostScopeHandleDepthAdoptOwn: "Resolve the live replacement handler on an existing container.",
 	cropThemeResolvedHostScopeHandleStableEqualDropAdd:
 		"Remove a section wrapping an identical section and run the new handle callback once.",
 	cropThemeResolvedHostScopeRootStableEqualDropReplace:

@@ -6,6 +6,7 @@ import {
 	ImageCropperViewport,
 } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
+import { Depth } from "./crop-depth";
 
 type Action = PointerEventHandler<HTMLElement>;
 type Props = ComponentProps<"section"> & { adjust?: Action };
@@ -136,6 +137,7 @@ function adjustment(fixture: OwnerFixture, changed: boolean, bubble: Action, sta
 	return fixture.endsWith("Add") ? undefined : stale;
 }
 function template(fixture: OwnerFixture, changed: boolean, bubble: Action, stale: Action) {
+	if (fixture.includes("Depth")) return <Depth fixture={fixture} changed={changed} bubble={bubble} stale={stale} />;
 	const adjust = updatesChild(fixture) ? undefined : adjustment(fixture, changed, bubble, stale);
 	if (fixture.includes("Stable")) return <Stable stale={stale} fixture={fixture} changed={changed} adjust={adjust} />;
 	if (fixture.includes("Incoming")) return changed ? <Wrapped adjust={adjust} /> : <Direct adjust={adjust} />;

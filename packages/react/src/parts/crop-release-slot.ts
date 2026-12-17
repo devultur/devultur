@@ -3,6 +3,7 @@ import { cloneElement, isValidElement, type PointerEventHandler, type ReactEleme
 export type ReleaseProps = {
 	part?: Part;
 	delivery?: Delivery;
+	retired?: boolean;
 	"data-slot"?: string;
 	children?: ReactNode;
 	onPointerUp?: PointerEventHandler;
@@ -10,12 +11,12 @@ export type ReleaseProps = {
 };
 
 export type Part = ReactElement<ReleaseProps>;
-export type Delivery = { props: ReleaseProps };
+export type Delivery = { props: ReleaseProps; replacement?: Part[] };
 type Slot = {
 	name: string;
 	host: Part;
 	wrappers: Part[];
-	replace: (host: ReactNode, wrappers: Part[]) => ReactNode;
+	replace: (host: ReactNode, wrappers: (Part | undefined)[]) => ReactNode;
 };
 
 // Keep the mounted sibling order. Callback matching follows the branch
@@ -52,8 +53,23 @@ function wrapperProps(held: Part, current: Part | undefined) {
 	return cloneElement(held, { onPointerUp: undefined, onPointerUpCapture: undefined });
 }
 
-// Match only ancestors of the same slot, from the host outwards. A wrapper
-// may have the same tag and key as the host itself or as a decorative sibling.
+// The mounted outer parent survives edits farther down the path. Match
+// its key and type before looking for inner wrappers of the same type.
+function matchWrappers(before: Part[], after: Part[]) {
+	const matches: (Part | undefined)[] = Array(before.length);
+	let limit = after.length;
+	for (let index = before.length - 1; index >= 0; index--) {
+		const held = before[index]!;
+		for (let candidate = limit - 1; candidate >= 0; candidate--) {
+			const next = after[candidate]!;
+			if (held.type !== next.type || held.key !== next.key) continue;
+			matches[index] = next;
+			limit = candidate;
+			break;
+		}
+	}
+	return matches;
+}
 export function renderedSlot(node: ReactNode, scope: Part["type"]): Slot | undefined {
 	if (Array.isArray(node)) return siblingSlot(node, scope);
 	if (!isValidElement<ReleaseProps>(node)) return;
@@ -73,7 +89,7 @@ export function renderedSlot(node: ReactNode, scope: Part["type"]): Slot | undef
 			const next = Array.isArray(children)
 				? cloneElement(wrapper, {}, ...children)
 				: cloneElement(wrapper, { children });
-			return node === part ? next : cloneElement(node, { part: next });
+			return node === part ? next : cloneElement(node, { part: next, retired: !wrappers[depth] });
 		},
 	};
 }
@@ -88,5 +104,44 @@ export function wrappedSlot(
 	const after = renderedSlot(current, scope);
 	if (!before || !after || before.name !== after.name) return;
 	if (before.host === held && after.host === current) return;
-	return before.replace(merge(before.host, after.host, true), after.wrappers);
+	return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));
+}
+
+// Resolve an incoming layout through React when it can change handlers
+// internally (for example, by cloning the control).
+export function needsLayout(before: Slot, after: Slot) {
+	const paired = matchWrappers(before.wrappers, after.wrappers);
+	return after.wrappers.some(
+		(wrapper) =>
+			!paired.includes(wrapper) &&
+			(typeof wrapper.type === "function" ||
+				(typeof wrapper.type === "object" &&
+					("type" in wrapper.type || "render" in wrapper.type || "_init" in wrapper.type))),
+	);
+}
+
+// A replacement can attach a handler to the container it renders. Keep
+// dispatch on the mounted element so React still supplies currentTarget.
+export function replacementPath(node: ReactNode, delivery: Delivery, scope: Part["type"]) {
+	const path = renderedSlot(node, scope);
+	if (!path || path.name !== delivery.props["data-slot"]) return node;
+	const mounted = path.wrappers.filter((part) => typeof part.type === "string");
+	function incomingProps(part: Part) {
+		const incoming = delivery.replacement?.filter((item) => typeof item.type === "string") ?? [];
+		const matches = matchWrappers(mounted, incoming);
+		const match = matches[mounted.indexOf(part)];
+		if (match) return match.props;
+		// When both components replace their outer container, the mounted
+		// container remains the event target until the end of dispatch.
+		const outer = incoming.at(-1);
+		if (part === mounted.at(-1) && outer && !matches.includes(outer)) return outer.props;
+	}
+	const wrappers = path.wrappers.map((part) => {
+		if (typeof part.type !== "string") return part;
+		return cloneElement(part, {
+			onPointerUpCapture: (event) => incomingProps(part)?.onPointerUpCapture?.(event),
+			onPointerUp: (event) => incomingProps(part)?.onPointerUp?.(event),
+		});
+	});
+	return path.replace(path.host, wrappers);
 }
