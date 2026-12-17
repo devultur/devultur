@@ -116,8 +116,8 @@ async function uploadInParts(url: string, file: File, options?: UploadFileOption
 }
 
 /**
- * Uploads a file to an upload URL with progress, as a cancelable promise. **Cross-cutting** engine — used by
- * `useUpload` and `useMediaUpload` across every binding. Against the devultur worker, large files go in
+ * Uploads a file to an upload URL with progress, as a cancelable promise. **Cross-cutting** engine — every
+ * framework adapter's upload hooks and components use it. Against the devultur worker, large files go in
  * parts (the worker limits the body per request); everything else, including R2's pre-signed URLs, goes in a single PUT.
  * Rejects with `UploadHttpError` (status), a network `Error`, or an `AbortError` if canceled.
  */

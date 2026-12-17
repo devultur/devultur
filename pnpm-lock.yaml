@@ -107,11 +107,27 @@ importers:
         specifier: ^5.8.0
         version: 5.9.3
 
+  packages/primitives:
+    dependencies:
+      '@devultur/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      tsup:
+        specifier: ^8.0.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.15)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+
   packages/react:
     dependencies:
       '@devultur/core':
         specifier: workspace:*
         version: link:../core
+      '@devultur/primitives':
+        specifier: workspace:*
+        version: link:../primitives
       hls.js:
         specifier: ^1.6.0
         version: 1.6.16

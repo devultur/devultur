@@ -24,6 +24,7 @@ and your React app.
 | [`@devultur/self-host`](packages/self-host) | The media Worker (Hono on Cloudflare Workers): uploads, delivery, transcode, captions, image transforms | AGPL-3.0-only |
 | [`@devultur/core`](packages/core) | Config, types, storage path conventions, media references, the Worker client | MIT |
 | [`@devultur/server`](packages/server) | Server SDK: `createMediaRouter`, presigned URLs, signed delivery, webhook handlers | MIT |
+| [`@devultur/primitives`](packages/primitives) | The media UI without a framework: what every adapter (`@devultur/react` today) builds on | MIT |
 | [`@devultur/react`](packages/react) | React components and hooks: video player, uploads, captions, progress | MIT |
 | [`@devultur/convex`](packages/convex) | [Convex](https://convex.dev) component, validators and React bindings | MIT |
 
@@ -152,5 +153,5 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); co
 
 ## License
 
-The SDKs (`core`, `server`, `react`, `convex`) are MIT. The media Worker (`self-host`) is AGPL-3.0-only. See
-[LICENSE](LICENSE).
+The SDKs (`core`, `server`, `primitives`, `react`, `convex`) are MIT. The media Worker (`self-host`) is
+AGPL-3.0-only. See [LICENSE](LICENSE).

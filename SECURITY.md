@@ -18,7 +18,7 @@ Security fixes land on the latest released version of each package. Please upgra
 
 - `@devultur/self-host`: the media Worker (authentication, delivery gate, tokens, signed links, webhooks,
   encryption at rest).
-- `@devultur/core`, `@devultur/server`, `@devultur/react`, `@devultur/convex`: the SDKs.
+- `@devultur/core`, `@devultur/server`, `@devultur/primitives`, `@devultur/react`, `@devultur/convex`: the SDKs.
 - `infra/transcode`: the transcode image and the reference HTTP runner.
 
 Misconfigurations of your own deployment (for example `createWorker({ auth: "custom" })` without a middleware that

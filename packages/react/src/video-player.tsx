@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
+import { resolveVideoPlayerLabels } from "@devultur/primitives";
 import { CaptionOverlay } from "./caption-overlay";
 import { DefaultControls } from "./controls";
 import type { VideoPlayerProps, VideoPlayerRef, VideoPlayerRenderProps } from "./types";
 import { useStoryboard } from "./use-storyboard";
 import { useVideoPlayer } from "./use-video-player";
-import { resolveVideoPlayerLabels } from "./video-player-labels";
 
 const SEEK_STEP = 10;
 const VOLUME_STEP = 0.1;

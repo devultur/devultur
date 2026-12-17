@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
+import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "@devultur/primitives";
 import type { VideoPlayerRenderProps } from "../types";
-import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
 import { useClickOutside } from "./use-click-outside";
 
 interface QualityButtonProps {

@@ -1,9 +1,9 @@
 "use client";
 
 import React from "react";
+import { formatCueTime, type VttCue } from "@devultur/primitives";
 import type { CaptionTrack } from "./types";
 import { useVttFetch } from "./use-vtt-fetch";
-import { formatCueTime, type VttCue } from "./vtt-parser";
 
 const SCROLL_IDLE_TIMEOUT_MS = 3000;
 

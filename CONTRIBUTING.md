@@ -22,7 +22,7 @@ Before you push, run `pnpm lint`, `pnpm typecheck` and `pnpm test`. CI runs the 
   `fix(self-host): reject expired download links`. Types: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`,
   `perf`.
 - **Changesets**: a change to a published package needs one. Run `pnpm changeset`, pick the bump and commit the
-  file. The five published packages share one version.
+  file. The published packages share one version.
 - Add or update tests with every behavior change.
 
 ## Contributor License Agreement

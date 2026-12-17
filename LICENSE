@@ -6,6 +6,7 @@ package.
 MIT License
   packages/core       (@devultur/core)
   packages/server     (@devultur/server)
+  packages/primitives (@devultur/primitives)
   packages/react      (@devultur/react)
   packages/convex     (@devultur/convex)
   packages/config     (shared TypeScript config, not published)

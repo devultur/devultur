@@ -1,6 +1,6 @@
 /**
- * Every string `<VideoPlayer>` and its default controls show or announce. Pass any subset as `labels` on
- * `<VideoPlayer>` (or on a control used on its own); the rest keep the English defaults.
+ * Every string a video player and its controls show or announce. A player takes any subset as its `labels`; the rest
+ * keep the English defaults.
  */
 export interface VideoPlayerLabels {
 	/** Accessible name of the player. */
