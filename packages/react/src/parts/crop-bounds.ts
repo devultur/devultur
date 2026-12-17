@@ -95,7 +95,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if (dragging && options.crop && start?.cancelled && start.pointerId === event?.pointerId) return details.cancel();
 			if (start && start.pointerId === event?.pointerId && dragging) dragStart.current = start.crop;
 			const restoring = crop === dragStart.current || crop === start?.crop;
-			if (natural && !restoring) fitProposal(crop, natural, options);
+			const zooming = issuing.current || details.reason === "zoom-key" || details.reason === "zoom-input";
+			if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);
 			// The SDK measures drag offsets from pointer-down. When an edge
 			// returns to its starting size, rounding must preserve that anchor.
 			const anchor = dragStart.current;
@@ -135,19 +136,16 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			const prior = proposal.current;
-			const pendingPan =
-				!issuing.current &&
-				dragging === "pan" &&
-				(details.reason === "drag" || details.reason === "pinch") &&
-				(prior?.reason === "wheel" || prior?.reason === "zoom-input");
+			const controlledPan =
+				!issuing.current && dragging === "pan" && (details.reason === "drag" || details.reason === "pinch");
 			const apply = () => {
 				onCropChange?.(crop, details);
 			};
-			if (options.crop && (pendingPan || (!issuing.current && details.event && isCommand(details.reason))))
+			if (options.crop && (controlledPan || (!issuing.current && details.event && isCommand(details.reason))))
 				flushSync(apply);
 			else apply();
 			const accepted = handle.instance.get().crop;
-			if (pendingPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();
+			if (controlledPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();
 			const replaced = currentPhoto.current !== photo;
 			if (replaced) details.cancel();
 			// Source initialization has its own acceptance record. In the uncontrolled
@@ -281,7 +279,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	const issuing = useCommandTracking(instance, proposal, handleCommit, pointer);
+	const issuing = useCommandTracking(instance, proposal, handleCommit, pointer, cancelledSource?.src);
 	const deferCommand = useControllerCompletion(
 		instance,
 		proposal,

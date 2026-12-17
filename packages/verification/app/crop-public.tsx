@@ -82,7 +82,15 @@ export function PublicControls({
 						? undefined
 						: stale;
 	if (fixture.includes("PublicBoundarySoloRenderEdge"))
-		return <RenderedEdge changed={changed} bubble={bubble} custom={fixture.includes("Custom")} />;
+		return (
+			<RenderedEdge
+				changed={changed}
+				bubble={bubble}
+				custom={fixture.includes("Custom")}
+				individual={fixture.includes("Individual")}
+				provided={fixture.includes("Provided")}
+			/>
+		);
 	if (fixture.includes("PublicBoundary"))
 		return <BoundaryGroup fixture={fixture} changed={changed} bubble={bubble} stale={stale} />;
 	const multiple = fixture.includes("Multiple") && !fixture.includes("MultipleGroup");

@@ -1,4 +1,16 @@
 export const sessionFixtures = {
+	cropSessionAcceptRetainWheelPanBefore: "Reject a pan before accepting wheel input.",
+	cropSessionAcceptRetainSliderPinchBeforeCancel: "Reject a pinch before zoom and cancel the contact.",
+	cropSessionAcceptRetainWheelTwice: "Decline two translations after accepting wheel input.",
+	cropSessionAcceptRetainSliderTwice: "Decline consecutive edits with pending slider input.",
+	cropSessionOrderFreeBoxReenterUndoRatio: "Reenter a rejected box source through a null source.",
+	cropSessionOrderFreeFrameReenterUndoRatio: "Reenter a rejected frame source through a null source.",
+
+	cropSessionAcceptBoxLimitRepeatRight:
+		"Keep both the source origin and the number of saves fixed after four more zoom requests.",
+	cropSessionAcceptBoxLimitRepeatSquareApiRight:
+		"Keep both the source origin and the number of saves fixed after four more zoom requests.",
+
 	cropSessionOrderFreeBoxRemountUndoRatio: "Remount a declined box and change its aspect ratio.",
 	cropSessionOrderFreeFrameLargerRemountUndoRatio:
 		"Remount a declined frame on a larger image before changing its ratio.",
