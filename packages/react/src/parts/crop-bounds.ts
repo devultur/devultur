@@ -65,7 +65,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		recordLoad(image, cancelled && !replaced);
 		return !replaced;
 	}
-	const handle = useCropPrimitive({
+	const { handle, writing } = useCropPrimitive({
 		...options,
 		disabled: options.disabled || (!options.crop && cancelledSource?.empty && cancelledSource.src === options.src),
 		onCropChange(crop, details) {
@@ -96,7 +96,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if (start && start.pointerId === event?.pointerId && dragging) dragStart.current = start.crop;
 			const restoring = crop === dragStart.current || crop === start?.crop;
 			const zooming = issuing.current || details.reason === "zoom-key" || details.reason === "zoom-input";
-			if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);
+			if (natural && !restoring)
+				fitProposal(crop, natural, options, zooming ? (writing.current?.from ?? previous) : null);
 			// The SDK measures drag offsets from pointer-down. When an edge
 			// returns to its starting size, rounding must preserve that anchor.
 			const anchor = dragStart.current;
@@ -284,7 +285,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		instance,
 		proposal,
 		(crop, details) => handleCommit(crop, details, true),
-		photo,
+		{ photo, writing, controlled: options.crop },
 	);
 	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const readSelection = () => instance.get().crop !== null;

@@ -186,26 +186,44 @@ export function useControllerCompletion(
 	instance: Instance,
 	proposal: RefObject<ProposedEdit | null>,
 	commit: Commit,
-	photo: CommandPhoto,
+	{
+		photo,
+		writing,
+		controlled,
+	}: { photo: CommandPhoto; writing: RefObject<{ from?: Crop } | null>; controlled: ImageCropperOptions["crop"] },
 ) {
 	const [pending, setPending] = useState<CommandCommit[]>([]);
 	useLayoutEffect(() => {
 		const last = pending.at(-1);
 		if (!last) return;
-		setPending([]);
-		const { edit, details } = last;
+		// An earlier sibling may enqueue its next step in the same layout phase.
+		setPending((entries) => entries.filter((entry) => !pending.includes(entry)));
+		const { edit } = last;
 		const { src, crop } = instance.get();
-		if (proposal.current !== edit) return;
-		proposal.current =
-			edit.photo === photo && crop && sameCrop(crop, edit.previous) ? (edit.pendingZoom ?? null) : null;
-		if (edit.photo !== photo || src !== photo.src || !crop) return;
-		if (sameCrop(crop, edit.next)) {
-			for (const prior of pending.slice(0, -1)) {
-				if (prior.edit.photo === photo) commit(prior.edit.next, prior.details);
+		if (!crop || (proposal.current !== edit && !sameCrop(crop, edit.next))) return;
+		if (proposal.current === edit)
+			proposal.current = edit.photo === photo && sameCrop(crop, edit.previous) ? (edit.pendingZoom ?? null) : null;
+		if (edit.photo !== photo || src !== photo.src || crop === edit.previous) return;
+		// A synchronous owner render inside the next command can flush its
+		// predecessor before the SDK has delivered the new commit.
+		if (writing.current?.from === edit.next) {
+			for (const entry of pending) {
+				if (entry.edit.photo === photo) commit(entry.edit.next, entry.details);
 			}
-		} else if (sameCrop(crop, edit.previous)) return;
+			return;
+		}
+		if (sameCrop(crop, edit.previous) && controlled !== edit.next) return;
+		const match = pending.reduce(
+			(previous, entry, index) => (entry.edit.photo === photo && sameCrop(crop, entry.edit.next) ? index : previous),
+			-1,
+		);
+		const accepted = match < 0 ? pending.length - 1 : match;
+		for (const prior of pending.slice(0, accepted)) {
+			if (prior.edit.photo === photo) commit(prior.edit.next, prior.details);
+		}
+		const { details } = pending[accepted]!;
 		commit(crop, details);
-	}, [pending, instance, proposal, commit, photo]);
+	}, [pending, instance, proposal, commit, photo, writing, controlled]);
 	return (entry: CommandCommit) => setPending((previous) => [...previous, entry]);
 }
 

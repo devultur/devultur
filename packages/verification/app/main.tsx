@@ -107,6 +107,7 @@ const layouts: Partial<Record<Fixture, ReactNode>> = {
 	),
 };
 
+import { StepBatch } from "./step-batch";
 import { StepOrder } from "./step-order";
 
 function App() {
@@ -206,6 +207,7 @@ function App() {
 	if (fixture === "cropAlternative") return <AlternativeSelection />;
 	if (fixture === "cropCancelled") return <CancelSelection />;
 	if (fixture === "cropUpload") return <UploadPhoto />;
+	if (fixture === "stepBatch") return <StepBatch />;
 	if (fixture === "stepBox" || fixture === "stepFrame")
 		return <StepOrder mode={fixture === "stepBox" ? "box" : "frame"} />;
 	if (fixture === "uploads") return <Uploads />;

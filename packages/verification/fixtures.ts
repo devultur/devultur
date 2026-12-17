@@ -159,6 +159,7 @@ const ownerFixtures = {
 } as const;
 
 export const fixtures = {
+	stepBatch: "Compare controlled commands, accepted steps and effect order.",
 	stepBox: "Move and flip a controlled box.",
 	stepFrame: "Move and flip a controlled frame.",
 	...sessionFixtures,

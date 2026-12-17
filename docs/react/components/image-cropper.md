@@ -53,6 +53,11 @@ while holding a finger still, lifting that finger also preserves the zoom. Cance
 edit leaves the accepted zoom pending until its normal commit. This also applies when the
 owner declines the edit by passing the previous selection back as a new object.
 
+Consecutive controller calls in the same turn build on the last requested crop. A return value of
+`true` means the change was requested. The owner can still reject it. Use `details.cancel()` to
+reject a step immediately so the next call skips it. To use a crop adjusted by the parent as the basis
+for the next step, issue that step after the adjusted crop renders.
+
 For a controlled command issued from a React effect, wait for the owner to render the new
 selection before relying on the commit. The owner can still adjust or reject the proposal.
 If the editor closes on release, make sure it renders the updated `crop` before closing. A parent
