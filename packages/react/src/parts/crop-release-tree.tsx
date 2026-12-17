@@ -19,6 +19,7 @@ import {
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import {
 	type Delivery,
+	matchSiblings,
 	needsLayout,
 	type Part,
 	type ReleaseProps,
@@ -30,10 +31,9 @@ export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as c
 // Match keyed siblings by identity even if a parent moves them during capture.
 // The actual order stays fixed until the release has finished propagating.
 function releaseChildren(held: ReactNode[], current: ReactNode[]) {
-	const keyed = new Map<string, ReactElement>();
-	for (const child of current) if (isValidElement(child) && child.key !== null) keyed.set(child.key, child);
+	const findSibling = matchSiblings(current, ScopedPart);
 	const next = held.map((child, index) => {
-		const match = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
+		const match = findSibling(child);
 		return releaseTree(child, match ?? current[index]);
 	});
 	return next.every((child, index) => child === held[index]) ? held : next;
@@ -43,10 +43,8 @@ function releaseChildren(held: ReactNode[], current: ReactNode[]) {
 // current handlers on matching parts, including a part's custom render element.
 function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false): ReactNode {
 	if (held === current) return held;
-	if (isRenderSlot) {
-		const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree);
-		if (wrapped !== undefined) return wrapped;
-	}
+	const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree);
+	if (wrapped !== undefined) return wrapped;
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
 	if (Array.isArray(current)) return releaseChildren([held], current)[0];
 	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
@@ -93,7 +91,6 @@ const Releasing = /* @__PURE__ */ createContext<Promise<void> | undefined>(undef
 // A different render component can add, combine or remove handlers inside
 // its own render. Resolve those handlers through React without mounting a
 // second DOM target or moving the event away from its original path.
-
 const Retired = /* @__PURE__ */ createContext<Part | null>(null);
 const Deliver = /* @__PURE__ */ createContext<Delivery | null>(null);
 const Resolve = /* @__PURE__ */ createContext<Delivery | null>(null);

@@ -1,6 +1,13 @@
 import { cloneElement, isValidElement, type PointerEventHandler, type ReactElement, type ReactNode } from "react";
+import {
+	ImageCropperSelection,
+	ImageCropperViewport,
+	ImageCropperHandle as SdkHandle,
+} from "@ui-sdk/react/image-cropper";
+import { ImageCropperHandle } from "./crop-handle";
 
 export type ReleaseProps = {
+	position?: string;
 	part?: Part;
 	delivery?: Delivery;
 	retired?: boolean;
@@ -13,7 +20,7 @@ export type ReleaseProps = {
 export type Part = ReactElement<ReleaseProps>;
 export type Delivery = { props: ReleaseProps; replacement?: Part[] };
 type Slot = {
-	name: string;
+	name: string | object;
 	host: Part;
 	wrappers: Part[];
 	replace: (host: ReactNode, wrappers: (Part | undefined)[]) => ReactNode;
@@ -37,6 +44,56 @@ function siblingSlot(nodes: ReactNode[], scope: Part["type"]): Slot | undefined 
 		};
 	}
 	return found;
+}
+
+// A user layout can surround the public part before the SDK creates its
+// host. Use the part's role there and the SDK slot inside its renderer.
+function publicSlot(part: Part) {
+	let type: unknown = part.type;
+	while (
+		type &&
+		typeof type === "object" &&
+		"$$typeof" in type &&
+		type.$$typeof === Symbol.for("react.memo") &&
+		"type" in type
+	)
+		type = type.type;
+	if (type === ImageCropperHandle || type === SdkHandle) return `public-handle-${part.props.position}`;
+	if (type === ImageCropperViewport) return "public-viewport";
+	if (type === ImageCropperSelection) return "public-selection";
+	// Custom leaf components are opaque until React renders them. A unique
+	// component type can identify a branch without executing that component.
+	if (
+		part.props.children == null &&
+		(typeof type === "function" || (type && typeof type === "object" && "render" in type))
+	)
+		return type;
+}
+function position(slot: Slot, scope: Part["type"]) {
+	const { host } = slot;
+	return (host.type === scope ? host.props.part : host)?.props.position;
+}
+
+// An unkeyed handle can move with its wrapper. Only match a unique role
+// and position, keeping a consumer's explicit key as the first choice.
+export function matchSiblings(current: ReactNode[], scope: Part["type"]) {
+	const keyed = new Map<string, Part>();
+	const roles = new Map<Slot["name"], Map<string | undefined, ReactNode>>();
+	for (const child of current) {
+		if (isValidElement<ReleaseProps>(child) && child.key !== null) keyed.set(child.key, child);
+		const slot = renderedSlot(child, scope);
+		if (!slot) continue;
+		const positions = roles.get(slot.name) ?? new Map<string | undefined, ReactNode>();
+		const edge = position(slot, scope);
+		positions.set(edge, positions.has(edge) ? undefined : child);
+		roles.set(slot.name, positions);
+	}
+	return (child: ReactNode) => {
+		const explicit = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
+		if (explicit) return explicit;
+		const slot = renderedSlot(child, scope);
+		return slot && roles.get(slot.name)?.get(position(slot, scope));
+	};
 }
 
 function isControl(name: unknown): name is string {
@@ -77,6 +134,8 @@ export function renderedSlot(node: ReactNode, scope: Part["type"]): Slot | undef
 	if (!part) return;
 	const name = part.props["data-slot"];
 	if (isControl(name)) return { name, host: node, wrappers: [], replace: (value) => value };
+	const role = publicSlot(part);
+	if (role) return { name: role, host: node, wrappers: [], replace: (value) => value };
 	const slot = renderedSlot(part.props.children, scope);
 	if (!slot) return;
 	const depth = slot.wrappers.length;
@@ -104,7 +163,16 @@ export function wrappedSlot(
 	const after = renderedSlot(current, scope);
 	if (!before || !after || before.name !== after.name) return;
 	if (before.host === held && after.host === current) return;
-	return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));
+	const isPublic = typeof before.name !== "string" || before.name.startsWith("public-");
+	// Direct public siblings are already reconciled by their keys and positions.
+	if (isPublic && !before.wrappers.length && !after.wrappers.length) return;
+	// Public components still have to render their current children. Their own
+	// LayoutOutput retains the DOM target after the SDK has resolved the props.
+	const host =
+		isPublic && before.host.type === after.host.type && before.host.key === after.host.key
+			? after.host
+			: merge(before.host, after.host, true);
+	return before.replace(host, matchWrappers(before.wrappers, after.wrappers));
 }
 
 // Resolve an incoming layout through React when it can change handlers

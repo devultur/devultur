@@ -236,6 +236,11 @@ control or compose a listener. Check that only the current adjustment reaches th
 The controlled owner corrects a key proposal to row 44 before the SDK commits. A release there
 must not save twice. Moving back to the original proposal at 41 must save the real move.
 Also check a rendered correction at 44 before ordinary pointer release, including the green PNG pixel.
+Without a keyboard step, snap the box to row 30 and pan the frame to row 70. Verify the visible
+crop before release, the final commit and the magenta or white pixel in the exported file.
+Reorder public controls outside their render prop. Repeat with a decoration, a second handle
+and a change of depth. Require one callback for the top edge and none for the decoration.
+An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

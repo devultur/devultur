@@ -40,10 +40,11 @@ different one with `controller.setCrop`, the accepted alternative can be confirm
 the new photo, returning a handle to its starting point or cancelling a drag restores the last accepted
 selection on the new photo.
 
-If your editor closes on pointer release, apply any adjustment to the final selection in `onCropChange`.
-For example, snap the proposed coordinates to your grid before you set `crop`. A parent state change
-batched with removing the editor never reaches the cropper as a prop. In that case, `onCropCommit`
-receives the last selection the editor saw.
+To snap a selection to a grid, adjust the coordinates in `onCropChange` and pass them back as `crop`.
+In box and frame modes, `onCropCommit` uses the adjustment once the editor has received it.
+If the editor closes on release, make sure it renders the updated `crop` before closing. A parent
+state change batched with unmounting never reaches the editor. In that case, the callback can
+only report the last selection the editor saw.
 
 `minWidth` limits the crop in source pixels. If the image cannot supply that width, confirming calls
 `onReject("too_small")`. This also applies after a quarter turn or when a controlled crop extends past the
