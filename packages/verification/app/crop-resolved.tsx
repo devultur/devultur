@@ -261,7 +261,7 @@ export function ResolvedControls({
 	const photo = <ImageCropperImage alt="Photo" />;
 	return (
 		<div onPointerDownCapture={(event) => setPending(event.clientX === 502)}>
-			{fixture === "cropThemeResolvedHostViewport" ? (
+			{fixture === "cropThemeResolvedHostViewport" || fixture.includes("ScopeViewport") ? (
 				control()
 			) : fixture === "cropThemeResolvedViewport" ? (
 				<Theme>

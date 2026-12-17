@@ -31,7 +31,7 @@ export async function release(preview: boolean, enter = false) {
 	}
 	const edge = screen.getByRole("slider", { name: /Top edge|Custom top edge/i });
 	if (enter) expect(edge.tagName).toBe("SECTION");
-	act(() => {
+	await act(async () => {
 		fireEvent.pointerUp(edge, { ...pointer, clientY: 79, buttons: 0 });
 	});
 	await act(settle);

@@ -32,7 +32,7 @@ export async function checkRelease(
 	control: (changed: boolean, bubble: () => void, stale: () => void) => ReactNode,
 	owner: "parent" | "handle" = "handle",
 	persist = false,
-	root?: (changed: boolean) => ReactElement,
+	root?: (changed: boolean, bubble: () => void, stale: () => void) => ReactElement,
 ) {
 	const preview = phase === "preview";
 	const pending = phase === "pending";
@@ -49,7 +49,7 @@ export async function checkRelease(
 		return (
 			<ImageCropper
 				src="/photo.png"
-				render={root?.(changed)}
+				render={root?.(changed, bubble, () => events.push("old"))}
 				controller={controller}
 				crop={crop}
 				onCropChange={setCrop}

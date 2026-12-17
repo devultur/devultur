@@ -16,6 +16,7 @@ import {
 } from "@ui-sdk/react/image-cropper";
 import { mergeProps } from "@ui-sdk/react/primitive";
 import type { OwnerFixture } from "../fixtures";
+import { ScopeChange } from "./crop-scope";
 
 const Context = createContext("top");
 function Previous(props: ComponentProps<"div">) {
@@ -93,6 +94,8 @@ export function HostChange({
 	bubble: Action;
 	stale: Action;
 }) {
+	if (fixture.startsWith("cropThemeResolvedHostScope"))
+		return <ScopeChange fixture={fixture} changed={changed} bubble={bubble} stale={stale} />;
 	if (fixture.startsWith("cropThemeResolvedHostRoot")) {
 		const initial = fixture.endsWith("Add") ? undefined : stale;
 		const current = fixture.endsWith("Remove") ? undefined : bubble;
