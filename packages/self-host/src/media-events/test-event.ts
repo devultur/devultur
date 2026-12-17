@@ -7,7 +7,7 @@ import { getPluginHooks } from "../plugin-hooks";
 import type { WorkerApp } from "../types";
 import { type DeliveryRecord, deliverOnce, deliveryReporter, logUndeliverable } from "./delivery";
 import { webhookTargetFor } from "./emit";
-import { unsafeUrlReason, webhookTargetOfScope, withSigningSecrets } from "./target";
+import { lookupWebhookTarget, unsafeUrlReason, withSigningSecrets } from "./target";
 
 export interface SendTestWebhookOptions {
 	/** The webhook to test, by its scope (the plugins' `resolveWebhookTarget` resolve it). Default: the request's. */
@@ -29,12 +29,13 @@ export async function sendTestWebhook(
 	const target =
 		options.scope === undefined
 			? webhookTargetFor(context)
-			: await webhookTargetOfScope(env, options.scope, hooks.resolveWebhookTarget);
+			: await lookupWebhookTarget(env, options.scope, hooks.resolveWebhookTarget);
 	if (!target) return null;
 	const event = createWebhookEvent(WEBHOOK_TEST_EVENT, {});
 	const report = deliveryReporter(env, hooks.onWebhookDelivery);
-	const signing = await withSigningSecrets(env, target, hooks.resolveWebhookTarget);
-	if (!signing) return logUndeliverable(env, event, target, "no secret resolves for its scope", report);
+	const signing =
+		options.scope === undefined ? await withSigningSecrets(env, target, hooks.resolveWebhookTarget) : target;
+	if (!signing?.secrets.length) return logUndeliverable(env, event, target, "no secret resolves for its scope", report);
 	const unsafe = unsafeUrlReason(signing.url, signing.allowUnsafeUrl);
 	if (unsafe) return logUndeliverable(env, event, signing, unsafe, report);
 	return deliverOnce(env, event, signing, report);

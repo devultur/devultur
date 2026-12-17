@@ -144,4 +144,28 @@ describe("sendTestWebhook", () => {
 		expect(await unknown.json()).toBeNull();
 		expect(reported).toEqual([{ type: "webhook.test", status: "delivered" }]);
 	});
+	it.each([
+		{ secret: undefined },
+		{ secret: "" },
+		{ secret: [] },
+	])("records a named target with no signing secret ($secret)", async ({ secret }) => {
+		const records: DeliveryRecord[] = [];
+		const resolveWebhookTarget = vi.fn(() => ({ url: APP_URL, secret }));
+		const plugin: WorkerPlugin = {
+			...scopeTestRoute(),
+			resolveWebhookTarget,
+			onWebhookDelivery: (_env, { record }) => {
+				records.push(record);
+			},
+		};
+		const fixture = lockedFixture({ plugins: [plugin] });
+		const response = await fixture.send("/internal/webhook-test?scope=app:1", { method: "POST" });
+		await fixture.settle();
+		const record = (await response.json()) as DeliveryRecord;
+		expect(resolveWebhookTarget).toHaveBeenCalledTimes(1);
+		expect(received).toHaveLength(0);
+		expect(record).toMatchObject({ scope: "app:1", status: "undeliverable", attempts: 0 });
+		expect(records).toEqual([record]);
+		expect(JSON.parse(fixture.kv.get(`webhook-delivery:${record.eventId}`) ?? "null")).toEqual(record);
+	});
 });

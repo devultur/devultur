@@ -105,6 +105,20 @@ export function webhookTargetOf(config: WorkerConfig | undefined, env: WebhookEn
 	return toWebhookTarget(config?.webhooks ?? fromEnv(env));
 }
 
+/** Keep a named endpoint with no signing secret so a test can report why it was not sent. */
+export async function lookupWebhookTarget(
+	env: WorkerEnv,
+	scope: string,
+	resolvers: readonly WebhookTargetResolver[],
+): Promise<WebhookTarget | null> {
+	if (scope === ENV_WEBHOOK_SCOPE) return toWebhookTarget(fromEnv(env));
+	for (const resolve of resolvers) {
+		const config = await resolve(env, scope);
+		if (config) return toWebhookTarget({ ...config, scope });
+	}
+	return null;
+}
+
 /**
  * The webhook of `scope`, resolved now: `env` from the vars, any other one from the first resolver that knows it
  * (`staticConfig` knows its `config.webhooks`; a plugin of yours, the scopes it sets). Null when none does, or when it
@@ -115,12 +129,8 @@ export async function webhookTargetOfScope(
 	scope: string,
 	resolvers: readonly WebhookTargetResolver[],
 ): Promise<WebhookTarget | null> {
-	if (scope === ENV_WEBHOOK_SCOPE) return toWebhookTarget(fromEnv(env));
-	for (const resolve of resolvers) {
-		const config = await resolve(env, scope);
-		if (config) return toWebhookTarget({ ...config, scope }, { requireSecrets: true });
-	}
-	return null;
+	const target = await lookupWebhookTarget(env, scope, resolvers);
+	return target?.secrets.length ? target : null;
 }
 
 /**
