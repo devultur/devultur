@@ -61,4 +61,37 @@ export async function stoppedSeek({ page, open, verify }: Context) {
 		times,
 		times.duration > 0 && near(times.actual, expected, 0.5) && near(times.controller, expected, 0.5),
 	);
+
+	const lingering = await page
+		.locator('[data-slot="video-player-seek"] [data-slot="slider-thumb"]')
+		.first()
+		.evaluate((el) => el.hasAttribute("data-dragging"));
+	await page.evaluate(() => {
+		const control = document.querySelector('[data-slot="video-player-seek"] [data-slot="slider-control"]')!;
+		const track = control.getBoundingClientRect();
+		for (const type of ["pointerdown", "pointerup"]) {
+			control.dispatchEvent(
+				new PointerEvent(type, {
+					pointerId: 44,
+					pointerType: "pen",
+					isPrimary: true,
+					button: 0,
+					buttons: type === "pointerup" ? 0 : 1,
+					bubbles: true,
+					clientX: track.left + track.width / 2,
+					clientY: track.top + track.height / 2,
+				}),
+			);
+		}
+	});
+	await settle(page);
+	const next = await page.evaluate(() => ({
+		video: document.querySelector("video")!.currentTime,
+		controller: window.player.getState()!.currentTime,
+	}));
+	verify(
+		"next pointer",
+		{ lingering, next },
+		!lingering && near(next.video, times.duration / 2, 0.5) && near(next.controller, times.duration / 2, 0.5),
+	);
 }
