@@ -21,3 +21,44 @@ export async function seekAtThreeQuarters({ page, engine, verify }: Context, fix
 		times.duration > 0 && near(times.video, expected, 0.5) && near(times.controller, expected, 0.5),
 	);
 }
+
+// A thumb press has no initial value change. End in the same task as the
+// first move, before the slider's scheduled sample can run.
+export async function stoppedSeek({ page, open, verify }: Context) {
+	await open("split", 352);
+	await page.evaluate(() => {
+		const root = document.querySelector('[data-slot="video-player"]')!;
+		const seek = root.querySelector('[data-slot="video-player-seek"]')!;
+		const thumb = seek.querySelector('[data-slot="slider-thumb"]')!;
+		const track = seek.querySelector('[data-slot="slider-control"]')!.getBoundingClientRect();
+		const start = thumb.getBoundingClientRect();
+		root.addEventListener("pointerup", (event) => event.stopPropagation(), { once: true });
+		for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+			const clientX = type === "pointerdown" ? start.left + start.width / 2 : track.left + track.width * 0.75;
+			thumb.dispatchEvent(
+				new PointerEvent(type, {
+					pointerId: 42,
+					pointerType: "mouse",
+					isPrimary: true,
+					button: 0,
+					buttons: type === "pointerup" ? 0 : 1,
+					bubbles: true,
+					clientX,
+					clientY: track.top + track.height / 2,
+				}),
+			);
+		}
+	});
+	await settle(page);
+	await settle(page);
+	const times = await page.evaluate(() => {
+		const video = document.querySelector("video")!;
+		return { duration: video.duration, actual: video.currentTime, controller: window.player.getState()!.currentTime };
+	});
+	const expected = times.duration * 0.75;
+	verify(
+		"stopped seek",
+		times,
+		times.duration > 0 && near(times.actual, expected, 0.5) && near(times.controller, expected, 0.5),
+	);
+}

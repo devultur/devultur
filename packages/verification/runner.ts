@@ -8,12 +8,14 @@ import { lifecycleChecks } from "./checks/lifecycle";
 import { movementChecks } from "./checks/movement";
 import { playerChecks } from "./checks/player";
 import { reachChecks } from "./checks/reach";
+import { stoppedSeek } from "./checks/seek";
 import { soundChecks } from "./checks/sound";
 import { cleanup } from "./cleanup";
 import type { Mutation } from "./mutation";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
 import { type Engine, message, type Profile, type Result } from "./workspace";
 export const checks: Record<string, Check> = {
+	stoppedSeek: { run: stoppedSeek, media: true },
 	...captionChecks,
 	...reachChecks,
 	...soundChecks,
