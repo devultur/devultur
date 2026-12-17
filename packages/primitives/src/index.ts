@@ -23,6 +23,8 @@ export { parseStoryboardVtt, type StoryboardCue, storyboardCueAt, withStoryboard
 export { formatTime } from "./time";
 export type { CaptionTrack, QualityLevel, VideoPlayerError } from "./types";
 export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
+export { type AttachedMetrics, attachPlaybackMetrics, type PlaybackMetricsOptions } from "./video-player/metrics";
+export { type LoadedStoryboard, type LoadStoryboardOptions, loadStoryboard } from "./video-player/storyboard-loader";
 export {
 	createVideoPlayerController,
 	IDLE_TIMEOUT_MS,
@@ -33,6 +35,7 @@ export {
 	type VideoPlayerController,
 	type VideoPlayerOptions,
 	type VideoPlayerQualityMenuState,
+	type VideoPlayerSeekPreviewState,
 	type VideoPlayerSpeedMenuState,
 	type VideoPlayerState,
 	VOLUME_STEP,

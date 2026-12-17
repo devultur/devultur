@@ -30,15 +30,18 @@ vi.mock("hls.js", () => {
 		currentLevel = 0;
 		autoLevelEnabled = true;
 		isDestroyed = false;
-		private handlers = new Map<string, Handler>();
+		private handlers = new Map<string, Set<Handler>>();
 		constructor() {
 			engines.push(this);
 		}
 		on(event: string, handler: Handler) {
-			this.handlers.set(event, handler);
+			this.handlers.set(event, (this.handlers.get(event) ?? new Set()).add(handler));
+		}
+		off(event: string, handler: Handler) {
+			this.handlers.get(event)?.delete(handler);
 		}
 		emit(event: string, data: unknown = {}) {
-			this.handlers.get(event)?.(event, data);
+			for (const handler of this.handlers.get(event) ?? []) handler(event, data);
 		}
 		loadSource() {}
 		attachMedia() {}
@@ -551,6 +554,56 @@ describe("video player sources", () => {
 		});
 
 		expect(video.currentTime).toBe(42);
+	});
+});
+
+describe("video player metrics across sources", () => {
+	it("sends the last beacon of an hls.js view that ends on a new source as hls.js's, with its own media", async () => {
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+			requests.push(String(init?.body ?? ""));
+			return new Response(null, { status: 204 });
+		});
+		Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: () => false });
+		const view = await renderPlayer({});
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			for (const type of ["play", "playing"]) video.dispatchEvent(new Event(type));
+		});
+
+		view.rerender(
+			<VideoPlayer src={OTHER_PLAYLIST}>
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		vi.unstubAllGlobals();
+
+		const beacons = requests.map((body) => JSON.parse(body) as { key: string; engine: string });
+		expect(beacons[0]).toMatchObject({ key: "video/a/hls/playlist.m3u8", engine: "hls.js" });
+	});
+
+	it("measures a file that replaces an HLS playlist as the element's own playback, not hls.js's", async () => {
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+			requests.push(String(init?.body ?? ""));
+			return new Response(null, { status: 204 });
+		});
+		Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: () => false });
+		const view = await renderPlayer({});
+
+		view.rerender(
+			<VideoPlayer src="https://cdn.example.com/v1/media/video/c/clip.mp4">
+				<VideoPlayerVideo />
+			</VideoPlayer>,
+		);
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			for (const type of ["play", "playing", "ended"]) video.dispatchEvent(new Event(type));
+		});
+		vi.unstubAllGlobals();
+
+		const beacons = requests.map((body) => JSON.parse(body) as { key: string; engine: string });
+		expect(beacons.at(-1)).toMatchObject({ key: "video/c/clip.mp4", engine: "progressive" });
 	});
 });
 

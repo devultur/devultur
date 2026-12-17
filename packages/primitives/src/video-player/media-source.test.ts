@@ -27,15 +27,18 @@ vi.mock("hls.js", () => {
 		currentLevel = 0;
 		autoLevelEnabled = true;
 		isDestroyed = false;
-		private handlers = new Map<string, Handler>();
+		private handlers = new Map<string, Set<Handler>>();
 		constructor(public config: FakeEngine["config"]) {
 			engines.push(this);
 		}
 		on(event: string, handler: Handler) {
-			this.handlers.set(event, handler);
+			this.handlers.set(event, (this.handlers.get(event) ?? new Set()).add(handler));
+		}
+		off(event: string, handler: Handler) {
+			this.handlers.get(event)?.delete(handler);
 		}
 		emit(event: string, data: unknown = {}) {
-			this.handlers.get(event)?.(event, data);
+			for (const handler of this.handlers.get(event) ?? []) handler(event, data);
 		}
 		loadSource() {}
 		attachMedia() {}

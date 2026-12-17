@@ -5,11 +5,11 @@ behavior lives in `@devultur/primitives` (the `videoPlayer` primitive, built on
 [ui-sdk](https://github.com/vercel-labs/ui)), so keyboard, focus and screen reader support come with it, and an
 agent can drive it.
 
-Not in the parts yet: storyboard previews and playback metrics. The all-in-one `VideoPlayer` from
-`@devultur/react` keeps them meanwhile (see the [video player guide](video-player.md)), along with what composing
-parts leaves to you: a big play button over the video (a `VideoPlayerPlay` of your own placed there), the previous
-caption kept on screen under the current one, and `aspectRatio` (size the root with CSS). Both exist side by side:
-import the parts from the `/video-player` entry.
+The parts have the features of the all-in-one `VideoPlayer` from `@devultur/react` (see the
+[video player guide](video-player.md)), save what composing parts leaves to you: `aspectRatio` (size the root with
+CSS, like `aspect-ratio: 16 / 9`), a function as `children` (put your own elements among the parts), a big play
+button over the video (a `VideoPlayerPlay` of your own placed there), and the previous caption kept on screen under
+the current one. Both exist side by side: import the parts from the `/video-player` entry.
 
 ## Put It Together
 
@@ -35,9 +35,9 @@ const captions = [
   { locale: "en", label: "English", src: "https://media.example.com/lesson-1/en.vtt" },
 ];
 
-function Lesson({ playlist, token }: { playlist: string; token?: string }) {
+function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?: string; token?: string }) {
   return (
-    <VideoPlayer src={playlist} token={token} captions={captions} defaultCaption="es">
+    <VideoPlayer src={playlist} token={token} storyboard={storyboard} captions={captions} defaultCaption="es">
       <VideoPlayerVideo />
       <VideoPlayerCaption />
       <VideoPlayerControls>
@@ -57,11 +57,11 @@ function Lesson({ playlist, token }: { playlist: string; token?: string }) {
 ```
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
-`captions`, `defaultCaption`, `playbackRates`, `labels`, `onError`, `onEnded` and `onProgress`, as in the all-in-one
-player, and a `controller` (see Drive It From Outside). Each button is named for screen readers from `labels`
-("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's button is named after the
-menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or a
-captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
+`captions`, `defaultCaption`, `playbackRates`, `storyboard`, `metrics`, `labels`, `onError`, `onEnded` and
+`onProgress`, as in the all-in-one player, and a `controller` (see Drive It From Outside). Each button is named for
+screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's
+button is named after the menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice
+("1.5x", "Auto"), or a captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
@@ -73,7 +73,8 @@ captions icon; for an icon of your own, give the menu part your own menu (see St
 | `VideoPlayerMute` | `button` | `video-player-mute` | `data-muted`, also at volume 0 |
 | `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
-| `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`); a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
+| `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) and the storyboard preview; a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
+| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
 | `VideoPlayerQualityMenu` | `div` around a menu of the HLS renditions and Auto; rendered with two renditions or more | `video-player-quality-menu` | |
 | `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
@@ -95,6 +96,19 @@ An error shows as `data-error` on the root, in the state's `error` and through `
 source is stopped, even if what it had buffered plays on; a lesser one clears once frames play again. Nothing
 announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
 root's state.
+
+With a `storyboard` (`buildStoryboardUrl` from `@devultur/core`), the seek bar previews the frame under the
+pointer. The player writes the frame and its place on the preview as CSS variables (`--dvltr-preview-image`,
+`--dvltr-preview-position`, `--dvltr-preview-width`, `--dvltr-preview-height`, and `--dvltr-preview-x` along the
+bar), and the stylesheet draws it. Like the captions, a storyboard on the video's own origin gets the `token` and
+`sessionSecret`, and one elsewhere gets neither. With a `sessionSecret`, the sprite sheets on the storyboard's own
+origin load with it and show as blobs, freed when the storyboard changes or the player goes away. A new `token` loads
+the storyboard again behind the frames showing, which stay until the new ones are in.
+
+Playback metrics (startup time, rebuffering, errors, bitrate, watch time) go to the delivery host in small batched
+beacons when the source is a Devultur delivery URL: no cookies and no personal data, a random id per view. A view
+lasts as long as the media does: a new token, in the URL or not, keeps it. `metrics={false}` turns them off. What a
+beacon carries, and when, is in the [video player guide](video-player.md#playback-metrics).
 
 A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
 own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.
@@ -190,10 +204,11 @@ From the lightest touch to the most control:
    </VideoPlayer>
    ```
 
-4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerVolume`, `VideoPlayerTime`,
-   `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with their state
-   (`currentTime`, `duration`, `buffered`, `text`, `rates`, `captions`…). Call the controller (below) from it, like
-   a speed menu with an icon of your own:
+4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerSeekPreview`, `VideoPlayerVolume`,
+   `VideoPlayerTime`, `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with
+   their state (`currentTime`, `duration`, `buffered`, `frame`, `text`, `rates`, `captions`…). Seek content of your
+   own leaves the storyboard preview out: render `<VideoPlayerSeekPreview />` in it, which the stylesheet places
+   over the seek bar. Call the controller (below) from it, like a speed menu with an icon of your own:
 
    ```tsx
    import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
@@ -234,7 +249,9 @@ const [player] = useState(() => createVideoPlayerController());
 
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
-them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`.
+them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
+the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`, and no `state` (the parts
+hand theirs to a function as `children` or `className`).
 
 ## Let an Agent Use It
 

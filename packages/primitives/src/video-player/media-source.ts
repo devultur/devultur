@@ -70,9 +70,10 @@ export function attachSource(video: HTMLVideoElement, options: MediaSourceOption
 	};
 	const detach = () => {
 		isDetached = true;
+		// Who follows the engine lets go of it first: destroying it is no playback of theirs.
+		options.onEngine?.(null);
 		hls?.destroy();
 		hls = null;
-		options.onEngine?.(null);
 		if (!isPlayingNatively) return;
 		// Lets go of the file, so a player whose source goes away stops showing and buffering it.
 		video.removeAttribute("src");
