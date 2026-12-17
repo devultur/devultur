@@ -18,6 +18,7 @@ import {
 	type ImageCropperState,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
+import { useControlledCommits } from "./controlled-crop";
 import { useCropPrimitive } from "./crop-steps";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
@@ -108,7 +109,7 @@ function ImageCropper({
 		<CroppingScope
 			source={shown?.source ?? null}
 			getCrop={cropper.getCrop}
-			isReady={!!state.crop && !state.loading && !state.error && blocked !== shown?.url}
+			isReady={!!state.crop && !state.loading && !state.error && (!!crop || blocked !== shown?.url)}
 			isDisabled={state.disabled}
 			minWidth={minWidth}
 			shape={shape}
@@ -116,7 +117,7 @@ function ImageCropper({
 			{typeof children === "function" ? children(state) : children}
 		</CroppingScope>
 	);
-	const { handle } = useCropPrimitive({
+	const { handle, writing } = useCropPrimitive({
 		src: shown?.url,
 		controller: cropper,
 		minWidth,
@@ -135,6 +136,7 @@ function ImageCropper({
 		onCropCommit(next, details) {
 			const { natural, src } = handle.instance.get();
 			if (!natural || src !== shown?.url) return;
+			if (crop && writing.current) return enqueue({ next, details, previous: writing.current.previous, source: src });
 			// Core skips the proposal when two different photos share a rectangle.
 			if (!crop && details.reason === "image-load" && requested.current !== natural) {
 				requested.current = natural;
@@ -167,6 +169,13 @@ function ImageCropper({
 		minHeight,
 		disabled,
 		debug,
+	});
+	const enqueue = useControlledCommits(handle.instance, writing, crop, onCropCommit);
+	React.useLayoutEffect(() => {
+		const { src, cropFor, natural } = handle.instance.get();
+		if (!natural && cropFor !== undefined && cropFor === rejected.current && src !== cropFor) {
+			handle.instance.part("root").store.set({ cropFor: undefined });
+		}
 	});
 	return usePart(handle, "root", {}, { ...props, children: content }, "div");
 }

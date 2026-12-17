@@ -1,16 +1,22 @@
 {
 	"id": "image.steps",
-	"sources": ["packages/react/src/parts/crop-steps.ts", "packages/react/src/parts/image-cropper.tsx"],
+	"sources": [
+		"packages/react/src/parts/crop-steps.ts",
+		"packages/react/src/parts/image-cropper.tsx",
+		"packages/react/src/parts/controlled-crop.ts"
+	],
 	"fixtures": ["stepBox", "stepFrame"],
 	"checks": ["stepBox", "stepFrame"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Move a controlled selection to row 43 and flip it in one click. Encode the result.",
-		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback."
+		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback.",
+		"Correct the second command to row 35 in a synchronous owner render and encode both modes."
 	],
 	"observations": [
 		"Two successful writes keep row 43. The left corner of the 800 by 480 PNG is blue after the flip and yellow before it.",
-		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit."
+		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit.",
+		"Selection, controller and both notifications agree with the two steps. The final PNG begins at the green marker."
 	],
 	"limits": ["Synthetic photo and consecutive controller writes."],
 	"manual": ["Try a camera photo with orientation metadata."],
@@ -38,6 +44,22 @@
 			"assertion": "nested replacement",
 			"find": "prior?.crop\n",
 			"replace": "prior?.crop && !outer\n"
+		},
+		{
+			"id": "raw-correction-stepbox",
+			"check": "stepBox",
+			"assertion": "accepted correction",
+			"file": "packages/react/src/parts/controlled-crop.ts",
+			"find": "commit(accepted, entries[end]!.details);",
+			"replace": "commit(last.next, entries[end]!.details);"
+		},
+		{
+			"id": "raw-correction-stepframe",
+			"check": "stepFrame",
+			"assertion": "accepted correction",
+			"file": "packages/react/src/parts/controlled-crop.ts",
+			"find": "commit(accepted, entries[end]!.details);",
+			"replace": "commit(last.next, entries[end]!.details);"
 		}
 	]
 }

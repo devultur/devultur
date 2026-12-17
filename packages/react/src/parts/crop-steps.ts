@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useInsertionEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
 
 type Instance = ReturnType<typeof imageCropper>;
 type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
-type Step = { crop?: Crop; from?: Crop };
+type Step = { crop?: Crop; from?: Crop; previous?: Crop | null };
 
 // Core beta.25 reads the rendered crop for every command in a controlled batch.
 // Only the next synchronous command may use an unrendered proposal. Reads,
@@ -25,8 +25,15 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 	const handle = usePrimitive(imageCropper, input);
 	const { instance } = handle;
 	const current = useRef(input);
-	useLayoutEffect(() => {
+	// A preceding sibling may issue a command from its layout effect before
+	// the SDK has received these props. Expose the new owner selection to
+	// that command only. The SDK takes over in its own layout effect.
+	useInsertionEffect(() => {
 		current.current = input;
+		const next = input.crop && instance.preview({ ...input, id: instance.id });
+		pending.current = next?.crop ? { crop: next.crop } : null;
+	});
+	useLayoutEffect(() => {
 		pending.current = null;
 	});
 
@@ -41,7 +48,7 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 						if (!owner.crop) return original(...args);
 						const prior = pending.current;
 						const outer = writing.current;
-						const step: Step = { from: prior?.crop };
+						const step: Step = { from: prior?.crop, previous: instance.get().crop };
 						writing.current = step;
 						try {
 							const accepted = prior?.crop

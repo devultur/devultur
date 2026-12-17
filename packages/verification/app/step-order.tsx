@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
 	createImageCropperController,
 	ImageCropper,
@@ -19,6 +20,8 @@ function photo() {
 	context.fillRect(100, 43, 400, 1);
 	context.fillStyle = "#01aaff";
 	context.fillRect(500, 43, 400, 1);
+	context.fillStyle = "#00bb66";
+	context.fillRect(800, 35, 100, 1);
 	return canvas.toDataURL();
 }
 
@@ -28,6 +31,19 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 	const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
 	const [events, setEvents] = useState<string[]>([]);
 	const redirect = useRef(false);
+	const correct = useRef(false);
+	const [observed, setObserved] = useState("");
+	function correctFlip() {
+		setPixel("");
+		correct.current = true;
+		const move = controller.setCrop({ x: 100, y: 39, width: 800, height: 480 });
+		const flip = controller.flip();
+		setResult([move, flip].join());
+	}
+	function readSelection() {
+		const stored = controller.getCrop();
+		setObserved([stored?.y, stored?.flipX].join());
+	}
 	const [result, setResult] = useState("");
 	const [pixel, setPixel] = useState("");
 	function substitute() {
@@ -59,6 +75,12 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			<button type="button" onClick={substitute}>
 				Substitute
 			</button>
+			<button type="button" onClick={correctFlip}>
+				Correct
+			</button>
+			<button type="button" onClick={readSelection}>
+				Read selection
+			</button>
 			<ImageCropper
 				src={source}
 				controller={controller}
@@ -71,6 +93,7 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 						controller.flip("vertical");
 						return;
 					}
+					if (correct.current && next.flipX) return flushSync(() => setCrop({ ...next, y: 35 }));
 					setCrop(next);
 				}}
 				onCropCommit={(next) => setEvents((prior) => [...prior, [next.y, next.flipX].join(":")])}
@@ -83,6 +106,7 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 				</ImageCropperConfirm>
 			</ImageCropper>
 			<output
+				data-observed={observed}
 				data-result={result}
 				data-crop={[crop?.y, crop?.flipX].join()}
 				data-vertical={String(crop?.flipY)}
