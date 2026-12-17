@@ -296,6 +296,7 @@ describe("single-use download links", () => {
 			onLockAudit: [],
 			onMediaEvent: [],
 			resolveWebhookTarget: [],
+			onWebhookDelivery: [],
 			beforeLinkRedeem: [
 				async (_context, link) => {
 					seen.push(link);

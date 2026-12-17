@@ -51,6 +51,7 @@ export {
 	WEBHOOK_DELIVERY_PREFIX,
 	WEBHOOK_RETRY_DELAYS_SECONDS,
 	type WebhookConsumerOptions,
+	type WebhookDelivery,
 	type WebhookMessage,
 } from "./media-events/delivery";
 export { MAX_DIRECT_DELIVERIES, sendMediaEvents } from "./media-events/emit";
@@ -94,6 +95,7 @@ export type {
 	LockChangeRequest,
 	OnLockAuditHook,
 	OnMediaEventHook,
+	OnWebhookDeliveryHook,
 } from "./plugin-hooks";
 export {
 	type CredentialPolicyOptions,

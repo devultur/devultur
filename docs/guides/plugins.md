@@ -47,6 +47,7 @@ interface WorkerPlugin {
   onLockAudit?: (context: Context, record: LockAuditRecord) => void | Promise<void>;
   onMediaEvent?: (context: Context, event: WebhookEvent) => void | Promise<void>;
   resolveWebhookTarget?: (env: WorkerEnv, scope: string) => WebhookConfig | null | Promise<WebhookConfig | null>;
+  onWebhookDelivery?: (env: WorkerEnv, delivery: { event: WebhookEvent; record: DeliveryRecord }) => void | Promise<void>;
 }
 ```
 
@@ -186,6 +187,9 @@ your own). See [Media webhooks](webhooks.md#delivering-events-your-own-way).
 **`resolveWebhookTarget`** resolves a `config.webhooks.scope` your plugin sets to its URL and current secrets, when a
 queued event or a transcode's callback is delivered: only the scope is ever stored. See
 [Secrets are never stored](webhooks.md#secrets-are-never-stored).
+
+**`onWebhookDelivery`** gets each record the delivery log writes, with its event: to keep a delivery history in your
+own store, or to alert. See [Delivery log](webhooks.md#delivery-log).
 
 ## After the route
 

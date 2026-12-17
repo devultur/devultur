@@ -8,6 +8,7 @@
 // KV or a log.
 import { signWebhook, type WebhookEvent } from "@devultur/core";
 import type { WorkerPlugin } from "../plugin";
+import type { OnWebhookDeliveryHook } from "../plugin-hooks";
 import type { WorkerEnv } from "../types";
 import { unsafeUrlReason, type WebhookTarget, type WebhookTargetResolver, webhookTargetOfScope } from "./target";
 
@@ -77,7 +78,35 @@ interface LogEntry {
 	url?: string;
 }
 
-async function logDelivery(env: DeliveryEnv, message: WebhookMessage, entry: LogEntry): Promise<void> {
+/** A record the delivery log wrote, with its event: what `onWebhookDelivery` hooks receive. */
+export interface WebhookDelivery {
+	event: WebhookEvent;
+	record: DeliveryRecord;
+}
+
+/** Hands each record the log writes to the plugins' `onWebhookDelivery` hooks. */
+export type DeliveryReporter = (delivery: WebhookDelivery) => Promise<void>;
+
+/** The reporter of `hooks` bound to `env`, or undefined without hooks. A failing hook is logged, never thrown. */
+export function deliveryReporter(
+	env: WorkerEnv,
+	hooks: readonly OnWebhookDeliveryHook[],
+): DeliveryReporter | undefined {
+	if (hooks.length === 0) return undefined;
+	return async (delivery) => {
+		const runs = hooks.map((hook) => Promise.resolve().then(() => hook(env, delivery)));
+		for (const result of await Promise.allSettled(runs)) {
+			if (result.status === "rejected") console.error("[media-webhook] onWebhookDelivery hook failed:", result.reason);
+		}
+	};
+}
+
+async function logDelivery(
+	env: DeliveryEnv,
+	message: WebhookMessage,
+	entry: LogEntry,
+	report?: DeliveryReporter,
+): Promise<void> {
 	const { result } = entry;
 	const record: DeliveryRecord = {
 		eventId: message.event.id,
@@ -97,6 +126,7 @@ async function logDelivery(env: DeliveryEnv, message: WebhookMessage, entry: Log
 	} catch (error) {
 		console.error("[media-webhook] delivery log write failed:", error);
 	}
+	await report?.({ event: message.event, record });
 }
 
 /** The delivery record of an event, while the log keeps it. */
@@ -105,14 +135,16 @@ export async function readDeliveryRecord(kv: KVNamespace, eventId: string): Prom
 }
 
 /** One attempt to an already resolved target, without retries (no queue): logged as `delivered` or `failed`. */
-export async function deliverOnce(env: DeliveryEnv, event: WebhookEvent, target: WebhookTarget): Promise<boolean> {
+export async function deliverOnce(
+	env: DeliveryEnv,
+	event: WebhookEvent,
+	target: WebhookTarget,
+	report?: DeliveryReporter,
+): Promise<boolean> {
 	const result = await postSigned(event, target);
 	if (!result.ok) console.error(`[media-webhook] ${event.id} to ${target.url} failed: ${result.error}`);
-	await logDelivery(
-		env,
-		{ event, scope: target.scope },
-		{ attempts: 1, status: result.ok ? "delivered" : "failed", result, url: target.url },
-	);
+	const status = result.ok ? "delivered" : "failed";
+	await logDelivery(env, { event, scope: target.scope }, { attempts: 1, status, result, url: target.url }, report);
 	return result.ok;
 }
 
@@ -122,16 +154,23 @@ export async function logUndeliverable(
 	event: WebhookEvent,
 	target: WebhookTarget,
 	reason: string,
+	report?: DeliveryReporter,
 ): Promise<void> {
 	const result: AttemptResult = { ok: false, error: reason };
 	const entry: LogEntry = { attempts: 0, status: "undeliverable", result, url: target.url };
-	await logDelivery(env, { event, scope: target.scope }, entry);
+	await logDelivery(env, { event, scope: target.scope }, entry, report);
 }
 
 /** An event past the direct-delivery cap: never attempted, recorded as `dropped`. */
-export async function logDropped(env: DeliveryEnv, event: WebhookEvent, target: WebhookTarget): Promise<void> {
+export async function logDropped(
+	env: DeliveryEnv,
+	event: WebhookEvent,
+	target: WebhookTarget,
+	report?: DeliveryReporter,
+): Promise<void> {
 	const result: AttemptResult = { ok: false, error: "over the direct-delivery cap: bind WEBHOOK_QUEUE" };
-	await logDelivery(env, { event, scope: target.scope }, { attempts: 0, status: "dropped", result, url: target.url });
+	const entry: LogEntry = { attempts: 0, status: "dropped", result, url: target.url };
+	await logDelivery(env, { event, scope: target.scope }, entry, report);
 }
 
 /** Seconds before the retry that follows attempt number `attempt` (1-based). */
@@ -142,24 +181,26 @@ export function retryDelaySeconds(attempt: number): number {
 
 type ScopeLookup = (scope: string) => Promise<WebhookTarget | null>;
 
-async function handleMessage(env: DeliveryEnv, message: Message<WebhookMessage>, lookup: ScopeLookup): Promise<void> {
+async function handleMessage(
+	env: DeliveryEnv,
+	message: Message<WebhookMessage>,
+	lookup: ScopeLookup,
+	report?: DeliveryReporter,
+): Promise<void> {
 	const attempt = message.attempts;
 	const { event, scope } = message.body;
 	const target = await lookup(scope);
 	const unsafe = target ? unsafeUrlReason(target.url, target.allowUnsafeUrl) : "no webhook for its scope";
 	if (!target || unsafe) {
 		console.error(`[media-webhook] ${event.id} (scope ${scope}) dropped: ${unsafe}`);
-		await logDelivery(env, message.body, {
-			attempts: attempt,
-			status: "undeliverable",
-			result: { ok: false, error: unsafe ?? "" },
-		});
+		const entry: LogEntry = { attempts: attempt, status: "undeliverable", result: { ok: false, error: unsafe ?? "" } };
+		await logDelivery(env, message.body, entry, report);
 		message.ack();
 		return;
 	}
 	const result = await postSigned(event, target);
 	const logged = (status: DeliveryStatus) =>
-		logDelivery(env, message.body, { attempts: attempt, status, result, url: target.url });
+		logDelivery(env, message.body, { attempts: attempt, status, result, url: target.url }, report);
 	if (result.ok) {
 		await logged("delivered");
 		message.ack();
@@ -182,7 +223,10 @@ async function handleMessage(env: DeliveryEnv, message: Message<WebhookMessage>,
 }
 
 export interface WebhookConsumerOptions {
-	/** The Worker's plugins: their `resolveWebhookTarget` (and `staticConfig`'s) resolve the scopes of the messages. */
+	/**
+	 * The Worker's plugins: their `resolveWebhookTarget` (and `staticConfig`'s) resolve the scopes of the messages, and
+	 * their `onWebhookDelivery` hooks get each attempt's record.
+	 */
 	plugins?: readonly WorkerPlugin[];
 }
 
@@ -193,9 +237,11 @@ export interface WebhookConsumerOptions {
  * message whose scope no longer resolves is dropped (`undeliverable` in the delivery log).
  */
 export function createWebhookConsumer(options: WebhookConsumerOptions = {}) {
-	const resolvers: WebhookTargetResolver[] = (options.plugins ?? []).flatMap((plugin) =>
+	const plugins = options.plugins ?? [];
+	const resolvers: WebhookTargetResolver[] = plugins.flatMap((plugin) =>
 		plugin.resolveWebhookTarget ? [plugin.resolveWebhookTarget] : [],
 	);
+	const reportHooks = plugins.flatMap((plugin) => (plugin.onWebhookDelivery ? [plugin.onWebhookDelivery] : []));
 	return async (batch: MessageBatch<WebhookMessage>, env: WorkerEnv): Promise<void> => {
 		// Resolved once per batch and scope: every message of the batch signs with the secrets in force now.
 		const targets = new Map<string, Promise<WebhookTarget | null>>();
@@ -204,7 +250,8 @@ export function createWebhookConsumer(options: WebhookConsumerOptions = {}) {
 			targets.set(scope, cached);
 			return cached;
 		};
-		await Promise.all(batch.messages.map((message) => handleMessage(env, message, lookup)));
+		const report = deliveryReporter(env, reportHooks);
+		await Promise.all(batch.messages.map((message) => handleMessage(env, message, lookup, report)));
 	};
 }
 
