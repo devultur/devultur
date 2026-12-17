@@ -1,4 +1,14 @@
 export const sessionFixtures = {
+	cropSessionOrderBoxBatchSequence: "Update a label and run two commands in a real click.",
+	cropSessionOrderFrameBatchWheelEvent: "Run both commands in a continuous event after an owner render.",
+	cropSessionOrderBoxBatchCapture: "Translate and flip during the capture phase of release.",
+	cropSessionOrderBoxBatchUp: "Translate and flip on box release.",
+	cropSessionOrderFrameBatchCapture: "Translate and flip in frame capture.",
+	cropSessionOrderFrameBatchUp: "Translate and flip on frame release.",
+	cropSessionOrderShadowBoxBatchSequence: "Run two commands after a label change under a shadow root.",
+	cropSessionOrderShadowFrameBatchWheelEvent: "Re-render during an input event inside a shadow root.",
+	cropSessionOrderBoxBatchStopFlip: "Cancel a flip after accepting a translation.",
+
 	cropSessionAcceptRetainWheelPanBefore: "Reject a pan before accepting wheel input.",
 	cropSessionAcceptRetainSliderPinchBeforeCancel: "Reject a pinch before zoom and cancel the contact.",
 	cropSessionAcceptRetainWheelTwice: "Decline two translations after accepting wheel input.",

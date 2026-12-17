@@ -34,6 +34,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 	const [sources] = useState(() => [marked(31), marked(67, fixture.includes("Larger") ? 1200 : 1000)] as const);
 	const [revision, remount] = useState(0);
 	const [second, setSecond] = useState(false);
+	const [label, setLabel] = useState("A");
 	const [gap, setGap] = useState(false);
 	const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
 	const [events] = useState<string[]>([]);
@@ -62,12 +63,14 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 		image.dispatchEvent(new Event("load"));
 	}
 	function pair() {
-		controller.setCrop({ ...initial, y: 43 });
-		controller.flip();
+		if (fixture.includes("Batch")) flushSync(() => setLabel("B"));
+		const moved = controller.setCrop({ ...initial, y: 43 });
+		const flipped = controller.flip();
+		if (fixture.includes("Batch")) events.push(`result:${moved}:${flipped}`);
 	}
 	function apply() {
 		if (fixture.includes("Sync")) return flushSync(() => setReady(true));
-		if (fixture.endsWith("Sequence")) {
+		if (fixture.endsWith("Sequence") || fixture.endsWith("StopFlip")) {
 			pair();
 			return;
 		}
@@ -106,7 +109,9 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 				src={gap ? null : sources[second ? 1 : 0]}
 				maxZoom={fixture.includes("Limit") ? (fixture.includes("Square") ? 10 : 3) : undefined}
 				controller={controller}
-				onPointerUpCapture={fixture.includes("Reload") ? reload : undefined}
+				aria-label={label}
+				onPointerUp={fixture.endsWith("BatchUp") ? pair : undefined}
+				onPointerUpCapture={fixture.endsWith("BatchCapture") ? pair : fixture.includes("Reload") ? reload : undefined}
 				mode={box ? "box" : "frame"}
 				aspectRatio={ready && fixture.endsWith("Ratio") ? 1 : undefined}
 				crop={free || empty ? undefined : crop}
@@ -116,6 +121,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 					files.push(file);
 				}}
 				onCropChange={(next, details) => {
+					if (fixture.endsWith("StopFlip") && next.flipX) return details.cancel();
 					if (empty && details.reason === "image-load") {
 						events.push("cancel");
 						return details.cancel();
@@ -165,6 +171,10 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 					setCrop(next);
 				}}
 				onCropCommit={(next, details) => {
+					if (fixture.includes("Batch")) {
+						events.push([details.reason, next.x, next.y, next.width, next.height, next.flipX].join(":"));
+						return;
+					}
 					if (
 						(fixture.endsWith("Arrow") || fixture.endsWith("Flip")) &&
 						details.reason !== "wheel" &&

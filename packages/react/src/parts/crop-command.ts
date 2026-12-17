@@ -1,5 +1,4 @@
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sourceOf } from "@ui-sdk/core";
 import type {
 	ImageCropperCropChangeDetails,
@@ -64,62 +63,6 @@ export function isCommand(reason: Reason) {
 }
 type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
-// Events originating in a shadow tree can be absent from window.event.
-// Observe the owning tree in capture so a sibling can issue commands too.
-const commandInputs = [
-	"click",
-	"dblclick",
-	"contextmenu",
-	"keydown",
-	"keyup",
-	"keypress",
-	"beforeinput",
-	"input",
-	"change",
-	"submit",
-	"pointerdown",
-	"pointermove",
-	"pointerup",
-	"pointercancel",
-	"pointerover",
-	"pointerout",
-	"mousedown",
-	"mousemove",
-	"mouseup",
-	"touchstart",
-	"touchmove",
-	"touchend",
-	"wheel",
-	"scroll",
-	"focusin",
-	"focusout",
-	"focus",
-	"blur",
-	"drag",
-	"dragover",
-	"drop",
-];
-function useCommandEvent(instance: Instance) {
-	const shadowEvent = useRef<WeakRef<Event> | undefined>(undefined);
-	useLayoutEffect(() => {
-		const root = instance.part("root").el?.getRootNode();
-		if (root?.nodeType !== 11 || !("host" in root)) return;
-		const capture = (event: Event) => {
-			// A native event may run microtasks between capture and the owner.
-			// Read the active dispatch without keeping its target alive afterwards.
-			shadowEvent.current = new WeakRef(event);
-		};
-		for (const type of commandInputs) root.addEventListener(type, capture, true);
-		return () => {
-			for (const type of commandInputs) root.removeEventListener(type, capture, true);
-		};
-	}, [instance]);
-	return useCallback(() => {
-		const captured = shadowEvent.current?.deref();
-		return captured?.eventPhase ? captured : instance.part("root").el?.ownerDocument.defaultView?.event;
-	}, [instance]);
-}
-
 // beta.25 omits commit when the raw final proposal equals the press.
 // End the series even then, using the actual controlled selection.
 export function useCommandTracking(
@@ -137,14 +80,8 @@ export function useCommandTracking(
 			instance.part("root").store.set({ cropFor: undefined });
 	});
 	const latest = useRef(commit);
-	const commandEvent = useCommandEvent(instance);
+
 	const issuing = useRef(false);
-	const ownerEvent = useRef<Event | undefined>(undefined);
-	// React can run effects before the native handler returns. In that case
-	// let the owner render the correction through the regular layout effect.
-	useLayoutEffect(() => {
-		if (!issuing.current) ownerEvent.current = commandEvent();
-	});
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	useLayoutEffect(() => {
 		latest.current = commit;
@@ -166,12 +103,9 @@ export function useCommandTracking(
 				// scope, including nested commands, rather than classifying by the label.
 				function track<Args extends unknown[]>(write: (...args: Args) => boolean) {
 					return (...args: Args) => {
-						const event = commandEvent();
 						const previous = issuing.current;
 						issuing.current = true;
 						try {
-							if (!previous && event?.eventPhase && ownerEvent.current !== event)
-								return flushSync(() => write(...args));
 							return write(...args);
 						} finally {
 							issuing.current = previous;
@@ -218,7 +152,7 @@ export function useCommandTracking(
 				};
 			},
 		};
-	}, [instance, proposal, commandEvent]);
+	}, [instance, proposal]);
 	useLayoutEffect(() => {
 		instance.use(feature);
 		// beta.25 has one shared commit slot for pointer and zoom. A source
@@ -244,27 +178,35 @@ export function useCommandTracking(
 	return issuing;
 }
 
-// Effects cannot use flushSync. Reconcile their controller command with
-// the next committed owner render and reject stale or unchanged proposals.
+type CommandCommit = { edit: ProposedEdit; details: ImageCropperCropCommitDetails };
+
+// The SDK runs every command and cancellation synchronously. React can
+// render the resulting controlled selection once for several commands.
 export function useControllerCompletion(
 	instance: Instance,
 	proposal: RefObject<ProposedEdit | null>,
 	commit: Commit,
 	photo: CommandPhoto,
 ) {
-	const [pending, setPending] = useState<{ edit: ProposedEdit; details: ImageCropperCropCommitDetails }>();
+	const [pending, setPending] = useState<CommandCommit[]>([]);
 	useLayoutEffect(() => {
-		if (!pending) return;
-		setPending(undefined);
-		const { edit, details } = pending;
+		const last = pending.at(-1);
+		if (!last) return;
+		setPending([]);
+		const { edit, details } = last;
 		const { src, crop } = instance.get();
 		if (proposal.current !== edit) return;
 		proposal.current =
 			edit.photo === photo && crop && sameCrop(crop, edit.previous) ? (edit.pendingZoom ?? null) : null;
-		if (edit.photo !== photo || src !== photo.src || !crop || sameCrop(crop, edit.previous)) return;
+		if (edit.photo !== photo || src !== photo.src || !crop) return;
+		if (sameCrop(crop, edit.next)) {
+			for (const prior of pending.slice(0, -1)) {
+				if (prior.edit.photo === photo) commit(prior.edit.next, prior.details);
+			}
+		} else if (sameCrop(crop, edit.previous)) return;
 		commit(crop, details);
 	}, [pending, instance, proposal, commit, photo]);
-	return setPending;
+	return (entry: CommandCommit) => setPending((previous) => [...previous, entry]);
 }
 
 export function proposeCrop(

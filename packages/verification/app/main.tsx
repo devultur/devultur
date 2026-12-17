@@ -206,6 +206,8 @@ function App() {
 	if (fixture === "cropAlternative") return <AlternativeSelection />;
 	if (fixture === "cropCancelled") return <CancelSelection />;
 	if (fixture === "cropUpload") return <UploadPhoto />;
+	if (fixture === "stepBox" || fixture === "stepFrame")
+		return <StepOrder mode={fixture === "stepBox" ? "box" : "frame"} />;
 	if (fixture === "uploads") return <Uploads />;
 	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;
 	if (fixture === "trackLifecycle") return <TrackLifecycle source={source} />;
