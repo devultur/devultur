@@ -28,4 +28,21 @@ export async function stepOrder({ open, page, verify }: Context, fixture: "stepB
 			nested.vertical === "true" &&
 			nested.events === "43:false,43:true,40:false,80:false",
 	);
+
+	await page.getByRole("button", { name: "Correct", exact: true }).click();
+	await settle(page);
+	await page.getByRole("button", { name: "Read selection" }).click();
+	const corrected = await output.evaluate((node) => ({ ...node.dataset }));
+	verify(
+		"accepted correction",
+		corrected,
+		corrected.result === "true,true" &&
+			corrected.observed === "35,true" &&
+			corrected.crop === "35,true" &&
+			corrected.events === "43:false,43:true,40:false,80:false,39:false,35:true",
+	);
+	await page.getByRole("button", { name: "Encode" }).click();
+	await page.waitForFunction(() => Boolean(document.querySelector("output")?.textContent));
+	const pixel = await output.textContent();
+	verify("accepted correction row", pixel, pixel === "800,480,0,187,102,255");
 }
