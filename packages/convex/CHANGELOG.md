@@ -1,5 +1,34 @@
 # @devultur/convex
 
+## 1.8.0
+
+### Minor Changes
+
+- [#93](https://github.com/devultur/devultur/pull/93) [`ccc7f82`](https://github.com/devultur/devultur/commit/ccc7f82f56a09ed5a109f52dc781c1c0910e4869) Thanks [@demarchenac](https://github.com/demarchenac)! - An upload zone as parts: `@devultur/react/upload-zone` (`UploadZone`, `UploadZoneDropzone`, `UploadZoneTrigger`,
+  `UploadZoneList`, `UploadZoneItem`, `UploadZoneItemProgress`, `UploadZoneItemCancel`, `UploadZoneItemRetry`,
+  `UploadZoneItemRemove`)
+  on the new `uploadZone` primitive. ui-sdk's file input takes the files (picker, drops, pastes, `accept`, size and count
+  checks, announcements); the zone uploads them a few at a time with `getUploadUrl`, shows each one's progress, and
+  cancels, retries with a fresh URL, or removes one. An agent sees every upload and can cancel, retry or remove it.
+  `@devultur/convex/locales/es` and `es-formal` export Spanish `uploadZoneLabels` and `transcriptLabels`. The
+  all-in-one `UploadZone` is unchanged.
+
+- [#84](https://github.com/devultur/devultur/pull/84) [`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66) Thanks [@demarchenac](https://github.com/demarchenac)! - A `webhook.test` event to check a webhook endpoint. `sendTestWebhook(context, { scope? })` from `@devultur/self-host`
+  sends one right away (never queued, whatever `events` the webhook lists) and returns its delivery record, also handed to
+  `onWebhookDelivery`. `isWebhookTestEvent` and `WEBHOOK_TEST_EVENT` come from `@devultur/core`; `handleWebhook` and the
+  Convex component acknowledge the event and apply nothing.
+
+### Patch Changes
+
+- [#62](https://github.com/devultur/devultur/pull/62) [`db010e3`](https://github.com/devultur/devultur/commit/db010e325e0b86de4a52868efbbd3478e0c7358a) Thanks [@demarchenac](https://github.com/demarchenac)! - Move `useDevultur`, `useDevulturApi` and `useDevulturProgress`, with their error messages and
+  `DevulturCapabilityError`, out of the contexts' chunk. An app that imports only `useCanDeliver` or
+  `useDevulturOptional` from `@devultur/convex/react/hooks` and lazy-loads `@devultur/convex/react` now loads about
+  0.14 kB gzip of Devultur code first, down from 0.42 kB. The public API, the error types and their messages are
+  unchanged.
+- Updated dependencies [[`f41ab33`](https://github.com/devultur/devultur/commit/f41ab33a40c2bf4a9cde83c5c01d6f962a5eb042), [`24670b1`](https://github.com/devultur/devultur/commit/24670b113ae90a13c7f8580089411b90c1aff80d), [`ccc7f82`](https://github.com/devultur/devultur/commit/ccc7f82f56a09ed5a109f52dc781c1c0910e4869), [`9cefeaf`](https://github.com/devultur/devultur/commit/9cefeaf7f8bfda3c0fb2ef5113f5117d2d2338d3), [`1ef683f`](https://github.com/devultur/devultur/commit/1ef683f479da7e9cfe8b2ed0c9bc5d0b7b7c8169), [`8ca7dca`](https://github.com/devultur/devultur/commit/8ca7dca4caf2429983d9517ca3925f05e7ea2550), [`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66)]:
+  - @devultur/react@1.8.0
+  - @devultur/core@1.8.0
+
 ## 1.7.0
 
 ### Minor Changes
