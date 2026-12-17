@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
+import { type BakeOutputFormat, bakeCroppedImage } from "@devultur/primitives";
 import Cropper, { type Area, type Point } from "react-easy-crop";
-import { type BakeOutputFormat, bakeCroppedImage } from "./bake-image";
 
 export interface ImageCropperRenderProps {
 	zoom: number;

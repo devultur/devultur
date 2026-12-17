@@ -28,9 +28,11 @@ describe("buildScript — L4 HLS AES-128 encryption", () => {
 
 	it("downloads the raw with the DOWNLOAD_TOKEN (not the upload credential): the gate requires a viewer token for private media", () => {
 		const script = buildScript(options);
-		expect(script).toContain(
-			'curl -sS -o /tmp/input "$WORKER_URL/v1/media/$INPUT_KEY" -H "Authorization: Bearer $DOWNLOAD_TOKEN"',
-		);
+		expect(script).toContain('SOURCE_URL="$WORKER_URL/v1/media/$INPUT_KEY"');
+		expect(script).toContain('curl -sS -o /tmp/input "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN"');
+		// Streamed, the token travels as a header, never in the URL (ffmpeg prints the URL on errors).
+		expect(script).toContain('-headers "Authorization: Bearer $DOWNLOAD_TOKEN"');
+		expect(script).not.toContain("token=$DOWNLOAD_TOKEN");
 		// The upload credential is still used for segment UPLOADS (not for the input download).
 		expect(script).toContain('curl -sS -X PUT "$WORKER_URL/v1/upload/');
 	});
@@ -104,6 +106,11 @@ describe("buildScript — transcode.failed emission", () => {
 		const script = buildScript(options);
 		const completionLine = script.split("\n").find((line) => line.includes("transcode.complete"));
 		expect(completionLine).toContain("--fail --retry 5");
+	});
+
+	it("retries transcode.failed (terminal event too) and treats a non-2xx as a failure", () => {
+		const failureLine = script.split("\n").find((line) => line.includes("transcode.failed"));
+		expect(failureLine).toContain("--fail --retry 5");
 	});
 });
 

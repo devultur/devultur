@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isServiceToken, verifyViewerToken } from "../helpers";
 import { createWorker } from "../index";
 import { WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
-import type { TranscodeContainerNamespace } from "../transcode/cloudflare";
+import type { ContainerLaunchRequest, TranscodeContainerNamespace } from "../transcode/cloudflare";
 
 // POST /v1/transcode launches on the chosen runner, and GET /:jobId responds with the state the script's
 // webhooks write (not the state of the provider's machine).
@@ -10,7 +10,7 @@ const RAW_KEY = "public/video/vid1/raw/clip.mp4";
 
 function setup(options: { launchError?: Error } = {}) {
 	const kv = new Map<string, string>();
-	const launches: Array<{ env: Record<string, string>; instance: string }> = [];
+	const launches: ContainerLaunchRequest[] = [];
 	const namespace: TranscodeContainerNamespace = {
 		idFromName: (name) => name as unknown as DurableObjectId,
 		get: () => ({

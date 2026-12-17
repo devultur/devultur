@@ -1,8 +1,9 @@
 // `uploadLargeFile`: uploads a file from disk (several GB, from CI) to `asset/{prefix}{name}` in parallel parts, with
 // the file's sha256 computed in streaming (bounded memory) and declared to the worker, and each part verified against
-// its own. Node ≥ 20 (uses `fs.openAsBlob`: the file is read in parts, not whole). Node modules are imported
-// inside the function so `@devultur/server` keeps loading in edge runtimes.
+// its own. Node ≥ 20 (the file is read in parts, not whole: file-blob.ts). Node modules are imported inside the
+// function so `@devultur/server` keeps loading in edge runtimes.
 import { type AssetUploadResult, createWorkerClient, type Visibility } from "@devultur/core";
+import { openFileBlob } from "./file-blob";
 
 export interface UploadLargeFileOptions {
 	/** Prefix inside `asset/` (`exports/inst-1/`). */
@@ -51,12 +52,11 @@ export async function uploadLargeFile(
 	filePath: string,
 	options: UploadLargeFileOptions,
 ): Promise<LargeFileUploadResult> {
-	const { openAsBlob } = await import("node:fs");
 	const { basename } = await import("node:path");
 	const credential = resolveCredential(options.credential);
 	const prefix = options.prefix.endsWith("/") ? options.prefix : `${options.prefix}/`;
 	const sha256 = options.sha256 ?? (await sha256OfFile(filePath));
-	const file = await openAsBlob(filePath, { type: options.contentType ?? "application/octet-stream" });
+	const file = await openFileBlob(filePath, options.contentType ?? "application/octet-stream");
 
 	const client = createWorkerClient(credential, options.baseUrl);
 	const result = await client.uploads.uploadAsset(file, {

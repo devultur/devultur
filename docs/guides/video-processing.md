@@ -66,6 +66,12 @@ export const handleMediaWebhook = createWebhookHandler(media, {
 ```
 
 A wrong or missing bearer gets `401` and no callback runs. Use `onEvent` to receive every event, including progress.
+
+When the job has a webhook (`MEDIA_WEBHOOK_SECRET`, or `config.webhooks` for its scope), each callback is also signed
+with that webhook's secret, with the same headers as its [media events](webhooks.md#verifying-a-webhook).
+`createWebhookHandler` checks only the bearer; to verify the signature, use
+`authenticateWebhook(rawBody, { headers, secret, signingSecret })` from `@devultur/core`. Once your receiver verifies
+it, an auth plugin can set `webhookCredential: ""` so the callbacks carry no bearer at all.
 With Convex, `@devultur/convex` serves this route once your app mounts the component with an `httpPrefix`
 (`app.use(devultur, { httpPrefix: "/devultur/", ... })`), at `https://<deployment>.convex.site/devultur/webhook`.
 Without `httpPrefix` Convex doesn't expose the route and every transcode times out. See

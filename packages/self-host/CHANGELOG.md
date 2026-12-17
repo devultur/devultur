@@ -1,5 +1,53 @@
 # @devultur/self-host
 
+## 1.7.0
+
+### Minor Changes
+
+- [#79](https://github.com/devultur/devultur/pull/79) [`ef3ad79`](https://github.com/devultur/devultur/commit/ef3ad792edb450de23bab91a2d4084fc4d02108e) Thanks [@demarchenac](https://github.com/demarchenac)! - `CF_TRANSCODE_INSTANCE` takes a custom instance size besides the predefined types, as JSON with Cloudflare's field names: `{"vcpu":4,"memoryMib":4096,"diskMb":20000}`. Memory is billed while the container is up, and `standard-4` provisions 12 GiB when a 4K ladder peaks at about 2.6 GiB, so 4 vCPU with 4 GiB costs less for the same speed. An invalid value answers `500` instead of launching.
+
+- [#77](https://github.com/devultur/devultur/pull/77) [`e0c8397`](https://github.com/devultur/devultur/commit/e0c8397c37d87175ff1f363c663c25f18581468e) Thanks [@demarchenac](https://github.com/demarchenac)! - Sign a job's `callbackUrl` requests with the job's webhook secret.
+
+  When a transcode or captions job has a webhook (`config.webhooks` for its scope, or `MEDIA_WEBHOOK_SECRET`), each
+  event sent to its `callbackUrl` carries the Standard Webhooks headers, signed with the secrets of that webhook as they
+  are when the event is sent. The bearer doesn't change (`webhookCredential`, else `runnerCredential`): a plugin that sets
+  `webhookCredential: ""` leaves the signature as the callback's only credential. Without a webhook, callbacks are sent
+  as before.
+
+- [#74](https://github.com/devultur/devultur/pull/74) [`ea0ee8b`](https://github.com/devultur/devultur/commit/ea0ee8bc0a42fa57a24ce1c97420a8c4d69cce2c) Thanks [@demarchenac](https://github.com/demarchenac)! - The transcode runner works on small disks. When the source doesn't fit twice in the free space of `/tmp`, ffmpeg reads it from the worker over HTTP (Range requests, the download token in a header, reconnects on network errors) instead of downloading it first. HLS segments are uploaded and deleted while the encode runs (`-hls_flags temp_file`, so a segment on disk is always complete) instead of all at the end, and the master playlist takes the bandwidth of those segments from the sizes recorded at upload. A runner with a 20 GB disk can now transcode sources larger than its disk. `TRANSCODE_STREAM_ABOVE_BYTES` (optional Worker var) streams every source above that size.
+
+- [#64](https://github.com/devultur/devultur/pull/64) [`614f7db`](https://github.com/devultur/devultur/commit/614f7db82e3d797b9273ea7ba1c80123186df566) Thanks [@demarchenac](https://github.com/demarchenac)! - Send signed media lifecycle webhooks.
+
+  - `media.deleted` from `DELETE /v1/media/videos/:id`, `DELETE /v1/media/:key` and a download grant's
+    `DELETE /v1/grant/file` when something was deleted (none when a lock refuses it), and `media.changed` for lock and
+    hold changes, overwritten originals (`replaced`) and originals deleted after a transcode or by key
+    (`original-deleted`). A grant's delete says `reason: "grant"` and the grant's public id in `grantId` (never its
+    secret); a delete with an API key says `reason: "api"`.
+  - Configured with `config.webhooks` (`url`, `secret`, `events`), per scope through the request state, or the
+    `MEDIA_WEBHOOK_URL` / `MEDIA_WEBHOOK_SECRET` variables. Signed with Standard Webhooks headers; several secrets
+    during a rotation. Only `https` URLs on public hosts, unless `allowUnsafeUrl` is set for local development.
+  - With a `WEBHOOK_QUEUE` binding and the `createWebhookConsumer({ plugins })` (or `deliverWebhooks`) consumer,
+    failures are retried after 30 s, 2 min, 10 min, 1 h and then 6 h, up to 8 attempts, then sent to the dead-letter
+    queue. Without one, a single attempt after the response, at most 10 per request. A request's events are handed off
+    once, after the route. Each attempt is logged in `MEDIA_KV` at `webhook-delivery:{id}` for 7 days.
+  - Queued events and transcode jobs store only the webhook's `scope`; each attempt resolves its URL and current secrets
+    (from the variables, `staticConfig`, or a plugin's `resolveWebhookTarget`), so no secret is stored and a rotation
+    applies to queued events. A `config.webhooks` set per request needs its own `scope` (`updateRequestState` throws
+    without one); only `staticConfig` defaults it to `config`.
+  - `onMediaEvent` plugin hook: when a plugin provides it, it gets the events and the built-in delivery is skipped.
+  - `deletePrefixRespectingLocks` takes `onDeleted`; `mediaDeletedEvents` and `sendMediaEvents` turn its report into
+    one `media.deleted` per media and send them.
+  - Transcode and captions events can also go to the webhook, opted in through `events`.
+
+- [#78](https://github.com/devultur/devultur/pull/78) [`b125aa6`](https://github.com/devultur/devultur/commit/b125aa69b956341738e6d6ce3e02cb1c4190cafe) Thanks [@demarchenac](https://github.com/demarchenac)! - Renditions and MP4s are encoded with the x264 `faster` preset instead of `fast`. On a 5-minute 1080p live-action source this took about 25% less CPU, and the output came out about 8% smaller at the same CRF with nearly the same quality (SSIM 0.9874 against 0.9880). Every runner gets the saving.
+
+### Patch Changes
+
+- [#75](https://github.com/devultur/devultur/pull/75) [`6685e43`](https://github.com/devultur/devultur/commit/6685e433daaae2259cb29d9dd0723cecfa377fe0) Thanks [@demarchenac](https://github.com/demarchenac)! - The `cloudflare` transcode runner no longer loses jobs longer than a minute or two. The runtime evicted the idle `TranscodeContainer` Durable Object, and the container with it, mid-encode and without any event, so the video stayed `transcoding`. An alarm now keeps the object awake, a minute at a time, until the container exits.
+
+- Updated dependencies [[`0ac0b0c`](https://github.com/devultur/devultur/commit/0ac0b0c13bb07848392f5494fbb6b5af2f710960)]:
+  - @devultur/core@1.7.0
+
 ## 1.6.1
 
 ### Patch Changes

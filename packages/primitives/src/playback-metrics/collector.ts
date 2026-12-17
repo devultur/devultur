@@ -1,5 +1,5 @@
 // Quality-of-experience collector for one view. Pure: every handler takes the timestamp (ms) as an argument,
-// so tests drive it with fake media events and fake clocks. The hook wires it to a <video> and hls.js.
+// so tests drive it with fake media events and fake clocks. A player wires it to a <video> and hls.js.
 //
 // Each `flush` returns the DELTAS since the previous flush (or null when there is nothing new). Deltas let a
 // receiver store one row per beacon and rebuild per-view totals with plain SUMs.

@@ -24,6 +24,7 @@ and your React app.
 | [`@devultur/self-host`](packages/self-host) | The media Worker (Hono on Cloudflare Workers): uploads, delivery, transcode, captions, image transforms | AGPL-3.0-only |
 | [`@devultur/core`](packages/core) | Config, types, storage path conventions, media references, the Worker client | MIT |
 | [`@devultur/server`](packages/server) | Server SDK: `createMediaRouter`, presigned URLs, signed delivery, webhook handlers | MIT |
+| [`@devultur/primitives`](packages/primitives) | The media UI without a framework: what every adapter (`@devultur/react` today) builds on | MIT |
 | [`@devultur/react`](packages/react) | React components and hooks: video player, uploads, captions, progress | MIT |
 | [`@devultur/convex`](packages/convex) | [Convex](https://convex.dev) component, validators and React bindings | MIT |
 
@@ -129,9 +130,11 @@ The guides in [`docs/`](docs) cover the Worker and the SDKs:
 
 - [Self-host the media Worker](docs/guides/self-host.md) · [Plugins](docs/guides/plugins.md)
 - [Uploads](docs/guides/uploads.md) · [Media references & delivery](docs/guides/media-references.md)
-- [Video processing](docs/guides/video-processing.md) · [Video player](docs/guides/video-player.md)
+- [Video processing](docs/guides/video-processing.md) · [Video player](docs/guides/video-player.md) ·
+  [Video player parts](docs/guides/video-player-parts.md)
 - [Progress tracking](docs/guides/progress-tracking.md) · [Security](docs/guides/security.md)
-- [Retention and holds](docs/guides/object-lock.md) · [Framework examples](docs/guides/framework-examples.md)
+- [Retention and holds](docs/guides/object-lock.md) · [Media webhooks](docs/guides/webhooks.md)
+- [Framework examples](docs/guides/framework-examples.md)
 - [React components and hooks](docs/react)
 
 ## Development
@@ -151,5 +154,5 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); co
 
 ## License
 
-The SDKs (`core`, `server`, `react`, `convex`) are MIT. The media Worker (`self-host`) is AGPL-3.0-only. See
-[LICENSE](LICENSE).
+The SDKs (`core`, `server`, `primitives`, `react`, `convex`) are MIT. The media Worker (`self-host`) is
+AGPL-3.0-only. See [LICENSE](LICENSE).

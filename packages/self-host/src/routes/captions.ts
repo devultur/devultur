@@ -18,6 +18,7 @@ import {
 	storageKey,
 } from "../helpers";
 import { isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
+import { emitProcessingEvent, signingTargetFor } from "../media-events/emit";
 import { captionConflictResponse, prepareCaptionWrites } from "../object-lock/caption-writes";
 import { getRequestState } from "../request-state";
 import type {
@@ -230,6 +231,8 @@ captions.post("/", async (context) => {
 
 	const filename = body.key.split("/").pop() ?? "audio.mp4";
 	const webhookData = await resolveCaptionsWebhook(context, videoId, body.callbackUrl);
+	// Signed with the request's webhook, the one its `captions.*` events go to.
+	const signingTarget = await signingTargetFor(context);
 
 	// If the raw is encrypted at rest (L4), reading it straight from R2 gives CIPHERTEXT → Groq would transcribe garbage.
 	// We decrypt it here (same pattern as delivery) before transcribing. Transcode doesn't suffer this
@@ -327,7 +330,9 @@ captions.post("/", async (context) => {
 			expirationTtl: KV_JOB_TTL_SECONDS,
 		});
 
-		await forwardToClientWebhook({ event: "captions.complete", videoId, locales: completedLocales }, webhookData);
+		const completed: MediaEvent = { event: "captions.complete", videoId, locales: completedLocales };
+		await forwardToClientWebhook(completed, webhookData, signingTarget);
+		await emitProcessingEvent(context, completed);
 
 		return context.json({
 			transcriptId: jobId,
@@ -347,16 +352,15 @@ captions.post("/", async (context) => {
 		// log: the response (with `code`) and the webhook (with `reason`/`retriable`) carry a generic message.
 		logCaptionsError(`job failed for ${videoId}`, err);
 		const failure = toCaptionsFailure(err);
-		await forwardToClientWebhook(
-			{
-				event: "captions.failed",
-				videoId,
-				error: failure.error,
-				reason: failure.reason,
-				retriable: failure.retriable,
-			} satisfies MediaEvent,
-			webhookData,
-		);
+		const failed: MediaEvent = {
+			event: "captions.failed",
+			videoId,
+			error: failure.error,
+			reason: failure.reason,
+			retriable: failure.retriable,
+		};
+		await forwardToClientWebhook(failed, webhookData, signingTarget);
+		await emitProcessingEvent(context, failed);
 		const conflict = captionConflictResponse(context, err);
 		return conflict ?? context.json({ error: failure.error, code: failure.code }, failure.status);
 	}

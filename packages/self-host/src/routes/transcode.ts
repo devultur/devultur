@@ -24,6 +24,7 @@ import {
 	storageKey,
 } from "../helpers";
 import { isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
+import { webhookTargetOf } from "../media-events/target";
 import { assertRetranscodable } from "../object-lock/overwrite";
 import { cappedExpiry, decideCredential, withPluginClaims } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
@@ -195,11 +196,13 @@ transcode.post("/", async (context) => {
 		encrypt: shouldEncrypt,
 	});
 
-	// Echoed by the runner on every callback: which job, whose request and where its video is, with nothing stored.
+	// Echoed by the runner on every callback: which job, whose request, where its video is and which webhook gets its
+	// events, with nothing stored.
 	const { ticket: jobTicket } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
 		videoId,
 		...(scope.context ? { context: scope.context } : {}),
 		location: { root: scope.storagePrefix, folder: video.folder },
+		webhookScope: webhookTargetOf(scope.config, context.env)?.scope ?? null,
 	});
 
 	const runner = createRunner(context.env);
@@ -234,6 +237,8 @@ transcode.post("/", async (context) => {
 			// Measurement: the script reports `encodeSeconds` and this vCPU count in `transcode.complete`.
 			TRANSCODE_CPUS: String(runner.cpus),
 			TRANSCODE_RUNNER: runner.name,
+			// Optional: stream every source above this size (the script validates it; empty = only when the disk is short).
+			STREAM_ABOVE_BYTES: context.env.TRANSCODE_STREAM_ABOVE_BYTES?.trim() ?? "",
 		},
 	});
 	if (!launch.ok) {

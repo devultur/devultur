@@ -2,6 +2,7 @@
 // highest rung; the thumbnail (640 px, same as always) is derived from the poster. Both outside /tmp/output (not HLS).
 import type { PosterAt } from "@devultur/core";
 import { cropFilter } from "../transcode-ladder";
+import { INPUT_ARGS } from "./input-script";
 import type { TranscodePlan } from "./plan";
 
 // `auto` = min(5 s, 10% of duration): a 3 s clip no longer falls outside the video (black/empty poster).
@@ -26,7 +27,7 @@ function posterFilter(plan: TranscodePlan): string {
 
 export function posterScript(plan: TranscodePlan): string {
 	const grabPoster = (seek: string) =>
-		`ffmpeg -nostdin -v error -y ${seek}-i /tmp/input -frames:v 1 -vf "${posterFilter(plan)}" -q:v 2 -update 1 /tmp/poster.jpg`;
+		`ffmpeg -nostdin -v error -y ${seek}${INPUT_ARGS} -frames:v 1 -vf "${posterFilter(plan)}" -q:v 2 -update 1 /tmp/poster.jpg`;
 	return [
 		posterSeekScript(plan.posterAt),
 		'if [ "$POSTER_SHORT" -le 0 ] 2>/dev/null; then POSTER_SHORT=720; fi',
@@ -42,7 +43,7 @@ export function posterScript(plan: TranscodePlan): string {
 export function hasAudioScript(plan: TranscodePlan): string {
 	if (plan.stripAudio) return "HAS_AUDIO=false";
 	return [
-		"AUDIO_STREAM=$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 /tmp/input | head -1)",
+		`AUDIO_STREAM=$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 ${INPUT_ARGS} | head -1)`,
 		'if [ -n "$AUDIO_STREAM" ]; then HAS_AUDIO=true; else HAS_AUDIO=false; fi',
 	].join("\n");
 }

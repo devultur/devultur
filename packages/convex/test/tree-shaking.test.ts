@@ -97,10 +97,19 @@ describe("tree-shaking @devultur/convex/react", () => {
 		expect(gzipBytes).toBeLessThan(20_000);
 	});
 
-	it.each(["convex", "react"])("@devultur/%s declares itself free of side effects", async (name) => {
+	// Only a stylesheet may count as a side effect: an app imports it for its rules alone, and a bundler that thought it
+	// side-effect free would drop the import.
+	it.each([
+		"convex",
+		"react",
+		"primitives",
+	])("@devultur/%s declares its JavaScript free of side effects", async (name) => {
 		const manifest = JSON.parse(await readFile(join(packagesDir, name, "package.json"), "utf8"));
+		const sideEffects: unknown = manifest.sideEffects;
 
-		expect(manifest.sideEffects).toBe(false);
+		expect(sideEffects === false || (Array.isArray(sideEffects) && sideEffects.every((glob) => glob === "*.css"))).toBe(
+			true,
+		);
 	});
 
 	it("keeps the picker's parts when the picker is used", async () => {
@@ -109,6 +118,19 @@ describe("tree-shaking @devultur/convex/react", () => {
 		expect(code).toContain("function MediaPickerUpload");
 		expect(code).toContain("function MediaPickerLibrary");
 		expect(code).toMatch(/function usePaginatedQuery\b/);
+	});
+});
+
+describe("tree-shaking @devultur/react", () => {
+	// The parts' primitive lives in @devultur/primitives next to helpers the all-in-one player imports (`formatTime`…):
+	// an app that never renders the parts must not carry ui-sdk.
+	it("leaves ui-sdk out of an app that only renders the all-in-one <VideoPlayer>", async () => {
+		const { code, inputs } = await bundleApp(
+			'import { VideoPlayer } from "@devultur/react"; console.log(VideoPlayer);',
+		);
+
+		expect(code).toMatch(/function VideoPlayer\b/);
+		expect(inputs.filter((input) => input.includes("@ui-sdk"))).toEqual([]);
 	});
 });
 

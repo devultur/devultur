@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
+import { resolveVideoPlayerLabels } from "@devultur/primitives";
 import { CaptionOverlay } from "./caption-overlay";
 import { DefaultControls } from "./controls";
 import type { VideoPlayerProps, VideoPlayerRef, VideoPlayerRenderProps } from "./types";
 import { useStoryboard } from "./use-storyboard";
 import { useVideoPlayer } from "./use-video-player";
-import { resolveVideoPlayerLabels } from "./video-player-labels";
 
 const SEEK_STEP = 10;
 const VOLUME_STEP = 0.1;
@@ -47,7 +47,7 @@ export function VideoPlayer({
 		onError,
 		metrics,
 	});
-	const storyboardCues = useStoryboard({ src: storyboard, token, sessionSecret });
+	const storyboardCues = useStoryboard({ src: storyboard, token, sessionSecret, videoSrc: src });
 	const hasSetDefaultCaption = React.useRef(false);
 	const [controlsVisible, setControlsVisible] = React.useState(true);
 	const text = React.useMemo(() => resolveVideoPlayerLabels(labels), [labels]);

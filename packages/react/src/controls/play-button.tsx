@@ -1,8 +1,8 @@
 "use client";
 
 import type React from "react";
+import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "@devultur/primitives";
 import type { VideoPlayerRenderProps } from "../types";
-import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
 import { IconPause, IconPlay } from "./icons";
 
 interface PlayButtonProps {

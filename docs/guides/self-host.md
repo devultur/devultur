@@ -157,12 +157,15 @@ wrangler secret put TRANSCODE_WEBHOOK_SECRET    # openssl rand -base64 32
   `Authorization: Bearer <WORKER_AUTH_SECRET>`. Without the secret, those routes answer
   `503 worker_auth_secret_missing`. With a missing or wrong bearer, they answer `401`. The transcode
   runner also uploads its renditions with this secret, and a job's `callbackUrl` receives it as its bearer (the
-  Convex component checks it against `DEVULTUR_SECRET`).
+  Convex component checks it against `DEVULTUR_SECRET`), signed too when a webhook is configured (see
+  [Video processing](video-processing.md#receiving-the-webhook)).
 - **`TRANSCODE_WEBHOOK_SECRET`** signs the transcode callbacks (see [Transcode runners](#transcode-runners)).
   Without it, the Worker answers `503` to every callback, so no transcode ever completes: the first video upload
   would stay in progress for good. Set it even if you don't plan to transcode.
 
-For captions, also set `GROQ_API_KEY` (transcription) and `MISTRAL_API_KEY` (translation) as secrets. Secrets are
+For captions, also set `GROQ_API_KEY` (transcription) and `MISTRAL_API_KEY` (translation) as secrets. To tell your
+backend when media is deleted or changed, set `MEDIA_WEBHOOK_SECRET` and `MEDIA_WEBHOOK_URL`, and optionally bind a
+`WEBHOOK_QUEUE` for retries (see [Media webhooks](webhooks.md)). Secrets are
 per environment: with [environments](#per-environment-config), add `--env <name>` to each `wrangler secret put`.
 
 #### 6. Deploy
@@ -384,6 +387,7 @@ export default createWorker({
 | `transcode.maxResolution` | Highest rung of the HLS ladder (`720p`, `1080p`, `4k`) |
 | `transcode.deleteOriginalOnSuccess` | Delete the original once a transcode completes. It's never deleted after a failure, nor while it's [locked](object-lock.md#transcoding-a-locked-video). |
 | `transcode.outputBaseUrl` | Base of the output URLs in your webhook. Unset: the origin of the transcode request. |
+| `webhooks` | Where media events (deleted, lock or hold changed, replaced, original deleted) go, signed: `url`, `secret`, `events`. Unset: `MEDIA_WEBHOOK_URL` and `MEDIA_WEBHOOK_SECRET`, or none. See [Media webhooks](webhooks.md). |
 
 A plugin can narrow these rules per request, for example to give each of your apps its own storage prefix,
 upload rules and credentials. [Plugins](plugins.md) covers the request state, the hooks before a credential is
@@ -393,7 +397,7 @@ issued or a download link is redeemed, and three example plugins: JWT auth, a us
 
 The self-host media Worker doesn't run FFmpeg itself. It generates a shell script for each
 video and hands it to a **runner**. The runner starts that script inside the transcode image
-(`infra/transcode/Dockerfile`, Alpine + FFmpeg + curl). The script downloads the raw video from
+(`infra/transcode/Dockerfile`, Alpine + FFmpeg + curl). The script reads the raw video from
 your Worker, encodes the HLS ladder, uploads the renditions back, and reports progress through
 signed webhooks to `/v1/webhooks/transcode`. Every runner uses the same script, and job status
 always comes from those webhooks, never from the provider.
@@ -449,6 +453,19 @@ the transcode image. Wrangler builds and pushes the image on `wrangler deploy`.
    ```
 
 3. Run `wrangler deploy` with a recent Wrangler (4.150 accepts `scheduling_policy = "durable_object"`, `images` and `exports`; 4.103 rejects them).
+
+Memory is billed for the whole time the container is up, whether FFmpeg uses it or not, and `standard-4`
+provisions 12 GiB. The encode peaked at about 0.4 GiB for a 720p ladder, 0.9 GiB for 1080p and 2.6 GiB for 4K.
+So a custom size with the same 4 vCPU and less memory costs less for the same speed. Give it as JSON, with
+Cloudflare's field names:
+
+```toml
+[vars]
+CF_TRANSCODE_INSTANCE = '{"vcpu":4,"memoryMib":4096,"diskMb":20000}'
+```
+
+The Worker answers `500` to a transcode when the value is neither a predefined type nor a size within Cloudflare's
+limits (1/16 to 4 vCPU, 256 MiB to 12 GiB, 2 to 20 GB of disk).
 
 > [!WARNING]
 > The instance disk has to hold the raw upload plus every rendition. On `standard-4` that's
@@ -509,6 +526,21 @@ on the Worker, plus `wrangler secret put TRANSCODE_RUNNER_SECRET`. Optionally se
 > [!CAUTION]
 > The job `env` carries the runner's upload credential and the callback secret. Only expose the
 > runner over HTTPS, for example behind Caddy or a Cloudflare Tunnel.
+
+### Disk
+
+The script downloads the raw video to the runner's disk when it fits there twice. Otherwise FFmpeg reads it from your
+Worker over HTTP (Range requests, with the download token in a header). Each HLS segment is uploaded and deleted as
+soon as it's complete, so the disk holds a few segments per rendition, not the whole ladder. A runner with a 20 GB
+disk (Cloudflare's `standard-4`) can transcode sources larger than its disk.
+
+To stream every source above a size, for example to keep disk use low or to test streaming, set
+`TRANSCODE_STREAM_ABOVE_BYTES` on the Worker:
+
+```toml
+[vars]
+TRANSCODE_STREAM_ABOVE_BYTES = "1073741824"   # stream sources over 1 GiB
+```
 
 ### Measuring encode cost
 

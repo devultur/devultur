@@ -1,6 +1,8 @@
 // Formal Spanish («usted») for everything `@devultur/convex/locales/es` exports, under the same names. It is derived
 // from `es`: only the strings that address the reader are overridden, so the rest can't drift between the two.
 import type { VideoPlayerLabels } from "@devultur/react";
+import type { TranscriptLabels } from "@devultur/react/transcript";
+import type { UploadZoneLabels } from "@devultur/react/upload-zone";
 import type { AttachmentLabels } from "../attachment-labels";
 import type { DevulturErrorLabels } from "../error-labels";
 import { describeDevulturError, labelText } from "../error-labels";
@@ -63,3 +65,11 @@ export const mediaPickerLabels: MediaPickerLabels = {
 
 // No string of the player addresses the viewer.
 export const videoPlayerLabels: VideoPlayerLabels = es.videoPlayerLabels;
+
+export const transcriptLabels: TranscriptLabels = es.transcriptLabels;
+
+export const uploadZoneLabels: UploadZoneLabels = {
+	...es.uploadZoneLabels,
+	dropzone: "Suelte archivos aquí, o",
+	browse: "Elija archivos",
+};

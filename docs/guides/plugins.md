@@ -45,6 +45,9 @@ interface WorkerPlugin {
   authorizeGrant?: (context: Context, request: GrantAccessRequest) => Response | null | Promise<Response | null>;
   authorizeLockChange?: (context: Context, request: LockChangeRequest) => LockChangeDecision | Promise<LockChangeDecision>;
   onLockAudit?: (context: Context, record: LockAuditRecord) => void | Promise<void>;
+  onMediaEvent?: (context: Context, event: WebhookEvent) => void | Promise<void>;
+  resolveWebhookTarget?: (env: WorkerEnv, scope: string) => WebhookConfig | null | Promise<WebhookConfig | null>;
+  onWebhookDelivery?: (env: WorkerEnv, delivery: { event: WebhookEvent; record: DeliveryRecord }) => void | Promise<void>;
 }
 ```
 
@@ -72,7 +75,7 @@ A plugin tells the routes about the current request with `updateRequestState(con
 | `access.trustedRead` | Serve private media without a viewer token. Only set it for a credential sent in `Authorization`, never for a `?token=` query. |
 | `access.uploadGrant` | The credential is an upload token: `POST /v1/upload` stays inside its prefix |
 | `runnerCredential` | Bearer the transcode runner uploads its outputs with (`workerSecretAuth()` sets the Worker secret) |
-| `webhookCredential` | Bearer sent to a job's `callbackUrl`. Unset: `runnerCredential`; `""`: none. |
+| `webhookCredential` | Bearer sent to a job's `callbackUrl`. Unset: `runnerCredential`; `""`: none. With a webhook configured the callback is also signed, so `""` leaves the signature as its only credential. |
 | `context` | Plugin context: see below |
 
 ### Plugin context
@@ -180,6 +183,17 @@ const auditToD1: WorkerPlugin = {
 };
 ```
 
+**`onMediaEvent`** gets every media event (`media.deleted`, `media.changed`) after the response. While any plugin has
+one, the Worker's own signed webhook isn't sent: deliver them your own way (a queue, a database, a webhook of
+your own). See [Media webhooks](webhooks.md#delivering-events-your-own-way).
+
+**`resolveWebhookTarget`** resolves a `config.webhooks.scope` your plugin sets to its URL and current secrets, when a
+queued event or a transcode's callback is delivered: only the scope is ever stored. See
+[Secrets are never stored](webhooks.md#secrets-are-never-stored).
+
+**`onWebhookDelivery`** gets each record the delivery log writes, with its event: to keep a delivery history in your
+own store, or to alert. See [Delivery log](webhooks.md#delivery-log).
+
 ## After the route
 
 - `getRouteResult(context)` tells a middleware that runs after `await next()` what the route did: `redeemedLink`
@@ -199,7 +213,8 @@ A plugin route (or a scheduled handler next to the Worker) that deletes from `ME
 routes' lock checks. Delete a prefix with `deletePrefixRespectingLocks` instead, and read one object's lock with
 `readObjectLock`: they keep retained files, their keys and their lock records, and stay within a subrequest bound
 (see [Deleting a prefix from your own code](object-lock.md#deleting-a-prefix-from-your-own-code)). The storage
-prefix of the request is `getRequestState(context).storagePrefix`.
+prefix of the request is `getRequestState(context).storagePrefix`. Its `onDeleted` option reports what it deleted, to
+send `media.deleted` events (see [Media webhooks](webhooks.md#deleting-a-prefix-from-your-own-code)).
 
 ## Example plugins
 

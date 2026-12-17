@@ -8,6 +8,7 @@
 //   SB_INTERVAL    seconds between storyboard thumbnails (if the plan asks for it)
 import { cropFilter, mp4Args, mp4FileName, type Rendition, renditionArgs } from "../transcode-ladder";
 import type { MaxResolution } from "../types";
+import { INPUT_ARGS } from "./input-script";
 import { legacyPlan, type PlannedVariant, type TranscodePlan } from "./plan";
 import { storyboardOutputScript } from "./storyboard-script";
 
@@ -42,7 +43,7 @@ function variantShortSide(variant: PlannedVariant): string[] {
 	if (!variant.crop) return ["V_SHORT=$SRC_SHORT"];
 	const probe = `/tmp/probe/crop-${variant.name}.jpg`;
 	return [
-		`ffmpeg -nostdin -v error -y -i /tmp/input -frames:v 1 -vf "${cropFilter(variant.crop)}" -update 1 ${probe}`,
+		`ffmpeg -nostdin -v error -y ${INPUT_ARGS} -frames:v 1 -vf "${cropFilter(variant.crop)}" -update 1 ${probe}`,
 		...shortSideScript("CROP", FRAME_DIMS(probe)),
 		"V_SHORT=$CROP_SHORT",
 	];
@@ -147,7 +148,7 @@ export function planSetupScript(plan: TranscodePlan, hlsKeyOption: string, keys:
 	if (plan.variants.length === 0) throw new Error("planSetupScript: plan has no outputs");
 	return [
 		// `width,height` of the video stream. The short side doesn't change with rotation (phone metadata).
-		...shortSideScript("SRC", FRAME_DIMS("/tmp/input")),
+		...shortSideScript("SRC", FRAME_DIMS(INPUT_ARGS)),
 		'FF_OUTPUTS=""',
 		'RENDITIONS=""',
 		'TOP_RES=""',

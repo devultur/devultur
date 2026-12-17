@@ -14,9 +14,9 @@
 
 [vars]
 TRANSCODE_RUNNER = "cloudflare"
-# Optional: lite | basic | standard-1 … standard-4 (default standard-4 = 4 vCPU, 12 GiB, 20 GB disk).
-# The raw file plus the renditions have to fit on the instance's disk.
-# CF_TRANSCODE_INSTANCE = "standard-4"
+# Optional: lite | basic | standard-1 … standard-4 (default standard-4 = 4 vCPU, 12 GiB, 20 GB disk), or a custom
+# size as JSON. Memory is billed while the container is up; 4 GiB covers a 4K ladder (about 2.6 GiB at its peak).
+# CF_TRANSCODE_INSTANCE = '{"vcpu":4,"memoryMib":4096,"diskMb":20000}'
 
 # `durable_object` policy: the image and size are chosen in `ctx.container.start()`, one container per video.
 [[containers]]

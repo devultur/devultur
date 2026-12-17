@@ -1,5 +1,14 @@
 # @devultur/server
 
+## 1.7.0
+
+### Patch Changes
+
+- [#76](https://github.com/devultur/devultur/pull/76) [`cb56fed`](https://github.com/devultur/devultur/commit/cb56fed749e93293610e2129c9de63ce949a1b16) Thanks [@demarchenac](https://github.com/demarchenac)! - `uploadLargeFile` uploads files over 4 GiB whole. `fs.openAsBlob` reports their size modulo 4 GiB (Node 20 to 26), so a 4.5 GB file went up as 217 MB and the upload still succeeded, with the full file's sha256 declared. Past 4 GiB each part is now read from disk at its offset.
+
+- Updated dependencies [[`0ac0b0c`](https://github.com/devultur/devultur/commit/0ac0b0c13bb07848392f5494fbb6b5af2f710960)]:
+  - @devultur/core@1.7.0
+
 ## 1.6.1
 
 ### Patch Changes

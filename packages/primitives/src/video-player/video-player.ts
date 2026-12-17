@@ -1,0 +1,268 @@
+// The video player as a primitive: its state mirrors the <video> element, its api drives it, and each slot is a part
+// an adapter renders (React today). Seek, volume and the menus are containers: an adapter puts its framework's slider
+// or menu inside, bound to this state and api, so their keyboard, drag and ARIA come from ui-sdk.
+import { createController, definePrimitive } from "@ui-sdk/core";
+import { type StoryboardCue, storyboardCueAt } from "../storyboard";
+import { formatTime } from "../time";
+import type { CaptionTrack, QualityLevel } from "../types";
+import type { VideoPlayerLabels } from "../video-player-labels";
+import type { VttCue } from "../vtt-parser";
+import { createVideoPlayerApi, isSilent, type VideoPlayerApi } from "./api";
+import { cueAt, plainCueText } from "./captions";
+import { initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+
+export type { VideoPlayerApi } from "./api";
+export { IDLE_TIMEOUT_MS } from "./idle";
+export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
+export { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
+
+/**
+ * The player's api, as a controller holds it: `getState` and `cuesFor` are undefined until the player is on the page,
+ * and once it leaves.
+ */
+export type VideoPlayerController = Omit<VideoPlayerApi, "internal" | "getState" | "cuesFor"> & {
+	getState: () => VideoPlayerState | undefined;
+	cuesFor: (locale: string) => Promise<VttCue[]> | undefined;
+};
+
+/** A handle to drive a player from outside its parts. Pass it as the root's `controller`. */
+export function createVideoPlayerController(): VideoPlayerController {
+	return createController<VideoPlayerController>();
+}
+
+const flag = (isOn: boolean) => (isOn ? "" : undefined);
+const ignore = () => {};
+
+type Labels = { labels: VideoPlayerLabels };
+export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
+export type VideoPlayerSpeedMenuState = Labels & { rates: number[]; playbackRate: number };
+export type VideoPlayerCaptionsMenuState = Labels & { captions: CaptionTrack[]; caption: string | null };
+export type VideoPlayerSeekPreviewState = {
+	/** The time under the pointer, in seconds. */
+	time: number;
+	/** Where it is along the seek bar, 0–1. */
+	fraction: number;
+	/** Its frame in the storyboard's sprite sheet. */
+	frame: StoryboardCue | null;
+};
+
+const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => {
+	const time = state.preview ?? 0;
+	const fraction = Number.isFinite(state.duration) && state.duration > 0 ? time / state.duration : 0;
+	return { time, fraction, frame: state.preview === null ? null : storyboardCueAt(state.storyboard, time) };
+};
+
+// The preview's frame and place, as CSS variables: every adapter's markup gets them, and styles.css draws the frame.
+function writePreview(el: HTMLElement, { fraction, frame }: VideoPlayerSeekPreviewState) {
+	el.style.setProperty("--dvltr-preview-x", `${fraction * 100}%`);
+	if (!frame) return;
+	el.style.setProperty("--dvltr-preview-image", `url(${JSON.stringify(frame.url)})`);
+	el.style.setProperty("--dvltr-preview-position", `${-frame.x}px ${-frame.y}px`);
+	el.style.setProperty("--dvltr-preview-width", `${frame.width}px`);
+	el.style.setProperty("--dvltr-preview-height", `${frame.height}px`);
+}
+
+const activeCueText = (state: VideoPlayerState) => {
+	if (!state.caption) return null;
+	const cue = cueAt(state.cues, state.currentTime);
+	return cue ? plainCueText(cue.text) : null;
+};
+
+// Pure: an app that imports something else from this package, like `formatTime`, leaves the primitive out.
+export const videoPlayer = /* @__PURE__ */ definePrimitive({
+	name: "video-player",
+	options: {
+		src: "string",
+		token: "string",
+		sessionSecret: "string",
+		initialTime: "number",
+		progressInterval: "number",
+		captions: "value",
+		defaultCaption: "string",
+		playbackRates: "value",
+		storyboard: "string",
+		metrics: "boolean",
+		labels: "value",
+		controller: "value",
+		onError: "callback",
+		onEnded: "callback",
+		onProgress: "callback",
+	},
+	// The state an agent's snapshot shows (the bridge reads `controlled`; no option controls these).
+	controlled: [
+		"playing",
+		"currentTime",
+		"duration",
+		"volume",
+		"muted",
+		"playbackRate",
+		"quality",
+		"caption",
+		"fullscreen",
+	],
+	state: (options: VideoPlayerOptions) => initialState(options),
+	live: ["currentTime", "buffered", "preview"],
+	api: (context): VideoPlayerApi => createVideoPlayerApi(context),
+	slots: (slot) => ({
+		root: slot<object, VideoPlayerState>({
+			role: "group",
+			state: (state) => state,
+			attrs: (state) => ({
+				"aria-label": state.labels.player,
+				// Focusable, so its keyboard shortcuts work once it's clicked or tabbed to.
+				tabindex: "0",
+				"data-playing": flag(state.playing),
+				"data-paused": flag(!state.playing),
+				"data-idle": flag(state.idle),
+				"data-muted": flag(isSilent(state)),
+				"data-captions": flag(state.caption !== null),
+				"data-fullscreen": flag(state.fullscreen),
+				"data-error": flag(state.error !== null),
+			}),
+			on: {
+				keydown: (event, { api }) => api.internal.handleKey(event),
+				pointermove: (_event, { api }) => api.internal.wake(),
+				pointerdown: (_event, { api }) => api.internal.wake(),
+				// A finger lifting off the screen leaves too, after every tap: only a mouse or a pen moving away hides
+				// the controls at once; on touch they hide after the timeout.
+				pointerleave: (event, { api }) => {
+					if (event.pointerType !== "touch") api.internal.sleep();
+				},
+				focusin: (_event, { api }) => api.internal.wake(),
+			},
+			bind: (el, { api }) => api.internal.attachRoot(el),
+		}),
+		video: slot({
+			on: { click: (_event, { api }) => api.togglePlay() },
+			bind: (el, { api }) => {
+				// Plays inline on iOS instead of going fullscreen. Set here: each framework spells the attribute its
+				// own way (React's `playsInline`), the DOM takes this one everywhere.
+				el.setAttribute("playsinline", "");
+				return api.internal.attachVideo(el as HTMLVideoElement);
+			},
+		}),
+		caption: slot<{ text?: boolean }, { text: string }>({
+			// `text` writes the cue into the element, for adapters that don't render the state themselves.
+			props: { text: "boolean" },
+			// A cue that clears the screen (only `&nbsp;`) shows nothing, not an empty box.
+			present: (state) => Boolean(activeCueText(state)?.trim()),
+			state: (state) => ({ text: activeCueText(state) ?? "" }),
+			bind: (el, { props, store }) => {
+				if (!props.text) return;
+				const write = () => {
+					const text = activeCueText(store.get()) ?? "";
+					if (el.textContent !== text) el.textContent = text;
+				};
+				write();
+				return store.subscribe(write);
+			},
+		}),
+		controls: slot({
+			role: "group",
+			attrs: (state) => ({ "aria-label": state.labels.controls, "data-idle": flag(state.idle) }),
+		}),
+		play: slot<object, { playing: boolean }>({
+			role: "button",
+			focus: "native",
+			press: ({ api }) => api.togglePlay(),
+			state: (state) => ({ playing: state.playing }),
+			attrs: (state) => ({
+				type: "button",
+				"aria-label": state.playing ? state.labels.pause : state.labels.play,
+				"data-playing": flag(state.playing),
+			}),
+		}),
+		mute: slot<object, { muted: boolean }>({
+			role: "button",
+			focus: "native",
+			press: ({ api }) => api.toggleMuted(),
+			state: (state) => ({ muted: isSilent(state) }),
+			attrs: (state) => ({
+				type: "button",
+				"aria-label": isSilent(state) ? state.labels.unmute : state.labels.mute,
+				"data-muted": flag(isSilent(state)),
+			}),
+		}),
+		fullscreen: slot<object, { fullscreen: boolean }>({
+			role: "button",
+			focus: "native",
+			// A request the browser refuses (no user gesture, a policy) leaves the state as it was.
+			press: ({ api }) => api.toggleFullscreen()?.catch(ignore),
+			state: (state) => ({ fullscreen: state.fullscreen }),
+			attrs: (state) => ({
+				type: "button",
+				"aria-label": state.fullscreen ? state.labels.exitFullscreen : state.labels.fullscreen,
+				"data-fullscreen": flag(state.fullscreen),
+			}),
+		}),
+		time: slot<object, { currentTime: number; duration: number }>({
+			state: (state) => ({ currentTime: state.currentTime, duration: state.duration }),
+		}),
+		seek: slot<object, { currentTime: number; duration: number; buffered: number; label: string }>({
+			on: {
+				pointermove: (event, { api, el, store }) => {
+					// Nothing to preview: no layout read on every move.
+					if (store.get().storyboard.length === 0) return;
+					const bar = el?.getBoundingClientRect();
+					if (!bar || bar.width <= 0) return;
+					api.internal.preview(Math.min(1, Math.max(0, (event.clientX - bar.left) / bar.width)));
+				},
+				pointerleave: (_event, { api }) => api.internal.preview(null),
+			},
+			state: (state) => ({
+				currentTime: state.currentTime,
+				duration: state.duration,
+				buffered: state.buffered,
+				label: state.labels.seek,
+			}),
+		}),
+		"seek-preview": slot<{ text?: boolean }, VideoPlayerSeekPreviewState>({
+			// `text` writes the time into the element, for adapters that don't render the state themselves.
+			props: { text: "boolean" },
+			present: (state) => seekPreviewOf(state).frame !== null,
+			state: seekPreviewOf,
+			attrs: () => ({ "aria-hidden": "true" }),
+			bind: (el, { props, store }) => {
+				const write = () => {
+					const state = store.get();
+					// The pointer just left: the element goes away as it is, without a last "0:00".
+					if (state.preview === null) return;
+					const preview = seekPreviewOf(state);
+					writePreview(el, preview);
+					const text = formatTime(preview.time);
+					// Only a new time touches the DOM: a pointer moving within the same second writes nothing.
+					if (props.text && el.textContent !== text) el.textContent = text;
+				};
+				write();
+				return store.subscribe(write);
+			},
+		}),
+		volume: slot<object, { volume: number; muted: boolean; label: string }>({
+			state: (state) => ({ volume: state.volume, muted: state.muted, label: state.labels.volume }),
+		}),
+		"quality-menu": slot<object, VideoPlayerQualityMenuState>({
+			present: (state) => state.qualities.length > 1,
+			state: (state) => ({ qualities: state.qualities, quality: state.quality, labels: state.labels }),
+		}),
+		"speed-menu": slot<object, VideoPlayerSpeedMenuState>({
+			state: (state) => ({ rates: state.rates, playbackRate: state.playbackRate, labels: state.labels }),
+		}),
+		"captions-menu": slot<object, VideoPlayerCaptionsMenuState>({
+			present: (state) => state.captions.length > 0,
+			state: (state) => ({ captions: state.captions, caption: state.caption, labels: state.labels }),
+		}),
+	}),
+	agent: {
+		actions: [
+			"play",
+			"pause",
+			"seek",
+			"setVolume",
+			"setMuted",
+			"setPlaybackRate",
+			"setQuality",
+			"setCaptions",
+			"setFullscreen",
+		],
+	},
+});
