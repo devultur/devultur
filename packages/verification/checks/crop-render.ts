@@ -9,12 +9,15 @@ const decisions = [41, 43].flatMap((y) => [true, false].map((sync) => ({ y, sync
 
 function renderCheck(fixture: RenderFixture) {
 	const reading = fixture.startsWith("cropRead");
+	const releases = fixture === "cropReadCapture" || fixture === "cropReadHandle" ? [true, false] : [true];
 	const cases = [true, false].flatMap((preview) =>
-		(reading ? decisions : [{ y: 44, sync: true }]).map((decision) => ({ ...decision, preview })),
+		(reading ? decisions : [{ y: 44, sync: true }]).flatMap((decision) =>
+			releases.map((immediate) => ({ ...decision, preview, immediate })),
+		),
 	);
 	return async (context: Context) => {
 		const { page, verify } = context;
-		for (const { preview, sync, y } of cases) {
+		for (const { preview, sync, y, immediate } of cases) {
 			const top = await pressToResize(context, fixture);
 			const before = await snapshot(page);
 			verify("keyboard origin", before, before.events.join() === "step-key:41:499" && before.crop?.y === 41);
@@ -32,7 +35,12 @@ function renderCheck(fixture: RenderFixture) {
 					if (reading) window.editAfterRelease(sync);
 					return atRelease;
 				},
-				{ input: { ...down, clientX: y === 41 ? 501 : 500, clientY: 79, bubbles: true }, preview, sync, reading },
+				{
+					input: { ...down, altKey: !immediate, clientX: y === 41 ? 501 : 500, clientY: 79, bubbles: true },
+					preview,
+					sync,
+					reading,
+				},
 			);
 			await settle(page);
 			const after = await snapshot(page);
@@ -41,7 +49,7 @@ function renderCheck(fixture: RenderFixture) {
 				: ["row:44", "drag:44:496"];
 			verify(
 				reading ? "read without edit" : "current render inputs",
-				{ preview, sync, y, accepted, after },
+				{ preview, sync, y, immediate, accepted, after },
 				accepted === y &&
 					after.events.join() === [...before.events, ...expected].join() &&
 					after.crop?.y === 44 &&

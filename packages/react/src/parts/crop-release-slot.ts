@@ -98,10 +98,11 @@ function rolesIn(node: ReactNode, scope: Part["type"]): Slot[] {
 	return rolesIn(candidate.props.children, scope);
 }
 export function matchSiblings(current: ReactNode[], scope: Part["type"]) {
-	const keyed = new Map<string, Part>();
+	const keyed = new Map<string, Part | undefined>();
 	const roles = new Map<Slot["name"], Map<string | undefined, ReactNode>>();
 	for (const child of current) {
-		if (isValidElement<ReleaseProps>(child) && child.key !== null) keyed.set(child.key, child);
+		if (isValidElement<ReleaseProps>(child) && child.key !== null)
+			keyed.set(child.key, keyed.has(child.key) ? undefined : child);
 		for (const slot of rolesIn(child, scope)) {
 			const positions = roles.get(slot.name) ?? new Map<string | undefined, ReactNode>();
 			const edge = position(slot, scope);
@@ -140,7 +141,7 @@ function wrapperProps(held: Part, current: Part | undefined) {
 
 // The mounted outer parent survives edits farther down the path. Match
 // its key and type before looking for inner wrappers of the same type.
-function matchWrappers(before: Part[], after: Part[]) {
+export function matchWrappers(before: Part[], after: Part[]) {
 	const matches: (Part | undefined)[] = Array(before.length);
 	let limit = after.length;
 	for (let index = before.length - 1; index >= 0; index--) {
@@ -192,11 +193,7 @@ export function groupPath(node: ReactNode, scope: Part["type"]): GroupPath | und
 		const groups = node.map((child) => groupPath(child, scope));
 		const index = groups.findIndex(Boolean);
 		const nested = groups[index];
-		const separate = node.some(
-			(child, i) =>
-				i !== index &&
-				rolesIn(child, scope).some((slot) => typeof slot.name === "string" || position(slot, scope) !== undefined),
-		);
+		const separate = node.some((child, i) => i !== index && rolesIn(child, scope).length > 0);
 		if (nested && !separate && groups.filter(Boolean).length === 1) {
 			return {
 				...nested,
@@ -241,6 +238,7 @@ export function wrappedSlot(
 	if (!before || !after || !isControl(before.name)) {
 		const group = mergeGroup(held, current, scope, merge);
 		if (group !== undefined) return group;
+		if (Array.isArray(held) && Array.isArray(current) && groupPath(held, scope) && groupPath(current, scope)) return;
 	}
 	if (!before || !after) return;
 	if (before.name !== after.name) return;

@@ -19,5 +19,7 @@ export function markedPhoto() {
 		context.fillStyle = color;
 		context.fillRect(100, row, 1, 1);
 	}
+	context.fillStyle = "#0180ff";
+	context.fillRect(234, 123, 1, 1);
 	return canvas.toDataURL();
 }

@@ -41,18 +41,45 @@ export function pressFeature(
 			internal.viewportPointerdown = (event, element) => {
 				const { mode, dragging } = instance.get();
 				if (mode !== "frame") return viewportPointerdown(event, element);
-				// The SDK owns a multi-contact session until the final pointer lifts,
-				// even if the first finger leaves before a pinch move is emitted.
+				// Keep the first press as the origin but transfer release ownership
+				// when the remaining contact continues the pan.
 				if (dragging === "pan") {
-					for (const contact of pointer.current.values()) contact.pinch = true;
+					const active = Array.from(pointer.current.values()).at(-1);
+					if (active?.contacts && (event.pointerType !== "mouse" || event.button === 0))
+						active.contacts.set(event.pointerId, event.pointerType);
 					return viewportPointerdown(event, element);
 				}
 				capture(event);
 				const start = pointer.current.get(event.pointerType);
 				if (!start || start.pointerId !== event.pointerId) return viewportPointerdown(event, element);
+				start.contacts = new Map([[event.pointerId, event.pointerType]]);
 				start.frame = cropFrame(element, () => isControlled.current, true);
 				viewportPointerdown(event, start.frame?.element ?? element);
 			};
 		},
 	};
+}
+
+export function markPinch(starts: Map<string, PointerStart>) {
+	for (const start of starts.values()) {
+		if (!start.contacts) continue;
+		start.scaled = true;
+		start.moved = true;
+	}
+}
+export function transferContact(
+	event: PointerEvent,
+	owner: PointerStart | undefined,
+	starts: Map<string, PointerStart>,
+) {
+	const contacts = owner?.contacts;
+	if (!owner || !contacts || contacts.get(event.pointerId) !== event.pointerType || contacts.size < 2) return false;
+	contacts.delete(event.pointerId);
+	if (owner.pointerId === event.pointerId && starts.get(event.pointerType) === owner) {
+		const [id, type] = contacts.entries().next().value!;
+		owner.pointerId = id;
+		starts.set(type, owner);
+	}
+	owner.frame?.finish(event);
+	return true;
 }

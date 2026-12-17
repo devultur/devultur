@@ -1,4 +1,17 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicSharedKeysReplace: "Reuse a control key in two different groups.",
+	cropThemeResolvedHostScopeHandlePublicNestedDivReplace: "Clone a control below a stable container with a sibling.",
+	cropThemeResolvedHostScopeHandlePublicNestedFragmentReplace: "Clone a control below a stable fragment.",
+	cropThemeResolvedHostScopeHandlePublicNestedGroupReplace:
+		"Clone a control below a stable container beside a nested pair.",
+	cropThemeResolvedHostScopeHandlePublicClusterUpdateReplace:
+		"Replace a listener on a grouped pair next to a third handle.",
+	cropThemeResolvedHostScopeHandlePublicClusterRemoveReplace: "Remove a group and use the new top listener.",
+	cropThemeResolvedHostScopeHandlePublicClusterInsertAdd: "Insert a group with a new release handler.",
+	cropThemeResolvedHostScopeHandlePublicClusterFixedReplace: "Retain an internally positioned sibling of a group.",
+	cropThemeResolvedHostScopeHandlePublicClusterCloneReplace: "Insert a cloning layout beside a group.",
+	cropThemeResolvedHostScopeHandlePublicClusterLayoutReplace:
+		"Change a shared listener inside a stable cloning layout.",
 	cropThemeResolvedHostScopeHandlePublicStaticReplace: "Replace the outer handler alongside a static pair of handles.",
 	cropThemeResolvedHostScopeHandlePublicStaticIconAdd: "Add the outer handler next to a handle grouped with an icon.",
 	cropThemeResolvedHostScopeHandlePublicComposeAdjacentSelectionReplace:
@@ -113,6 +126,16 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicSharedKeysReplace",
+	"cropThemeResolvedHostScopeHandlePublicNestedDivReplace",
+	"cropThemeResolvedHostScopeHandlePublicNestedFragmentReplace",
+	"cropThemeResolvedHostScopeHandlePublicNestedGroupReplace",
+	"cropThemeResolvedHostScopeHandlePublicClusterUpdateReplace",
+	"cropThemeResolvedHostScopeHandlePublicClusterRemoveReplace",
+	"cropThemeResolvedHostScopeHandlePublicClusterInsertAdd",
+	"cropThemeResolvedHostScopeHandlePublicClusterFixedReplace",
+	"cropThemeResolvedHostScopeHandlePublicClusterCloneReplace",
+	"cropThemeResolvedHostScopeHandlePublicClusterLayoutReplace",
 	"cropThemeResolvedHostScopeHandlePublicStaticReplace",
 	"cropThemeResolvedHostScopeHandlePublicStaticIconAdd",
 	"cropThemeResolvedHostScopeHandlePublicComposeAdjacentSelectionReplace",
@@ -143,6 +166,9 @@ export const layoutChecks = [
 ] as const;
 
 export function handleCount(fixture: string) {
+	if (fixture.includes("PublicSharedKeys")) return 4;
+	if (fixture.includes("PublicNested")) return fixture.includes("NestedGroup") ? 3 : 2;
+	if (fixture.includes("PublicCluster")) return 3;
 	if (fixture.includes("PublicStatic")) return fixture.includes("Icon") ? 2 : 3;
 	if (fixture.includes("PublicSplit") || fixture.includes("PublicJoin")) return 3;
 	if (fixture.includes("PublicMultiple") || fixture.includes("AdjacentEdge")) return 2;

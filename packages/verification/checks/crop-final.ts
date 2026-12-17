@@ -22,7 +22,9 @@ async function command(fixture: FinalFixture, page: Context["page"]) {
 		await page.getByText(fixture.endsWith("Rotate") ? "Rotate" : "Flip", { exact: true }).click();
 	if (fixture.endsWith("Zoom"))
 		await page.getByLabel("Zoom").evaluate((el) => {
-			(el as HTMLInputElement).value = "1.8";
+			// Use the native setter so React observes the input rather than
+			// treating the requested value as already synchronized.
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "1.8");
 			el.dispatchEvent(new Event("input", { bubbles: true }));
 			el.dispatchEvent(new Event("change", { bubbles: true }));
 		});
@@ -62,27 +64,48 @@ const outcomes: Record<FinalFixture, { clientY: number; row: number; command?: s
 };
 async function lastContact(context: Context) {
 	const { page, open, verify } = context;
-	await open("cropFinalFrameContacts", 1100);
-	await nativeScale(page, 1000);
-	const viewport = page.locator('[data-slot="image-cropper-viewport"]');
-	const first = { ...down, pointerType: "touch" };
-	const second = { ...first, pointerId: 2, isPrimary: false, clientX: 545 };
-	await viewport.dispatchEvent("pointerdown", first);
-	await viewport.dispatchEvent("pointerdown", second);
-	await viewport.dispatchEvent("pointerup", { ...first, buttons: 0 });
-	const before = await snapshot(page);
-	await viewport.dispatchEvent("pointermove", { ...second, clientY: 79 });
-	await page.waitForFunction(() => window.cropper.getCrop()?.y === 77);
-	await viewport.dispatchEvent("pointerup", { ...second, clientY: 79, buttons: 0 });
-	await settle(page);
-	const after = await snapshot(page);
-	verify(
-		"last contact commits once",
-		{ before, after },
-		before.events.length === 0 && after.events.join() === "drag:77:480" && after.crop?.y === 77,
-	);
-	const file = await checkExport(context, 100);
-	verify("contact pixel", file, file.topLeft.join() === "255,136,0,255");
+	for (const stop of [false, true]) {
+		await open("cropFinalFrameContacts", 1100);
+		await nativeScale(page, 1000);
+		const viewport = page.locator('[data-slot="image-cropper-viewport"]');
+		const first = { ...down, pointerType: "touch" };
+		const second = { ...first, pointerId: 2, isPrimary: false, clientX: 545 };
+		await viewport.dispatchEvent("pointerdown", first);
+		await viewport.dispatchEvent("pointerdown", second);
+		await viewport.dispatchEvent("pointerup", { ...first, buttons: 0 });
+		const before = await snapshot(page);
+		await viewport.dispatchEvent("pointermove", { ...second, clientY: 79 });
+		await page.waitForFunction(() => window.cropper.getCrop()?.y === 77);
+		await viewport.dispatchEvent("pointerup", { ...second, clientY: 79, buttons: 0, altKey: stop });
+		await settle(page);
+		const after = await snapshot(page);
+		const active = await viewport.getAttribute("data-dragging");
+		verify(
+			"last contact commits once",
+			{ before, after, stop, active },
+			active === null &&
+				before.events.length === 0 &&
+				after.events.join() === "pointer:2,drag:77:480" &&
+				after.crop?.y === 77,
+		);
+		const file = await checkExport(context, 100);
+		verify("contact pixel", file, file.topLeft.join() === "255,136,0,255");
+	}
+}
+async function checkZoomFile({ page, verify }: Context) {
+	await page.getByRole("button", { name: "Confirm" }).click();
+	await page.waitForFunction(() => window.cropFiles.length > 0);
+	const png = await page.evaluate(async () => {
+		const image = await createImageBitmap(window.cropFiles[0]);
+		try {
+			const ctx = document.createElement("canvas").getContext("2d")!;
+			ctx.drawImage(image, 0, 0);
+			return { width: image.width, height: image.height, corner: [...ctx.getImageData(0, 0, 1, 1).data] };
+		} finally {
+			image.close();
+		}
+	});
+	verify("slider PNG", png, png.width === 532 && png.height === 333 && png.corner.join() === "1,128,255,255");
 }
 function finalCheck(fixture: FinalFixture) {
 	if (fixture === "cropFinalFrameContacts") return lastContact;
@@ -106,6 +129,16 @@ function finalCheck(fixture: FinalFixture) {
 			else await page.waitForFunction(() => window.cropper.getCrop()?.y !== 60);
 			await command(fixture, page);
 			const before = await snapshot(page);
+			if (fixture === "cropFinalBoxZoom")
+				verify(
+					"slider geometry",
+					before,
+					before.crop?.x === 234 &&
+						before.crop.y === 123 &&
+						before.crop.width === 532 &&
+						before.crop.height === 333 &&
+						before.events.join() === "zoom-input:123:333",
+				);
 			verify(
 				"only accepted commands",
 				before,
@@ -122,6 +155,7 @@ function finalCheck(fixture: FinalFixture) {
 					{ before, idle },
 					idle.events.join() === before.events.join() && idle.crop?.y === before.crop?.y,
 				);
+				if (fixture === "cropFinalBoxZoom") await checkZoomFile(context);
 				continue;
 			}
 			await target.evaluate(

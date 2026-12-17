@@ -1,9 +1,12 @@
 import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
 import { type ImageCropperCropCommitDetails, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
+import { isTransform, type ProposedEdit, proposedEdit } from "./crop-command";
 import { bounds, type Crop, fitsPhoto, type Size, sameCrop, sameDimensions, sameTransform } from "./crop-geometry";
 import { isHandleResize, type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
+import { markPinch } from "./crop-press";
 
 // UI SDK beta.25 can expand a turn or aspect change past the new image bounds when
 // a minimum is impossible. Fit the freshly proposed rectangle before the SDK passes
@@ -86,9 +89,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
 	const gesture = useCropGesture();
-	const committed = useRef<Crop | null>(null);
-	const proposal = useRef<{ next: Crop; previous: Crop | null } | null>(null);
-	const { dragStart, pointer, lastMoves } = gesture;
+
+	const proposal = useRef<ProposedEdit | null>(null);
+	const { dragStart, pointer, lastMoves, committed } = gesture;
 	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
 		let cancelled = false;
 		onCropChange?.(
@@ -179,23 +182,33 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				const blockedKey = resizing && details.reason === "step-key";
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
-			onCropChange?.(crop, details);
-			if (options.crop && !details.canceled) proposal.current = { next: crop, previous };
+			const apply = () => {
+				onCropChange?.(crop, details);
+			};
+			if (options.crop && isTransform(details.reason, previous, crop)) flushSync(apply);
+			else apply();
+			if (options.crop && !details.canceled)
+				proposal.current = proposedEdit(proposal.current, previous, crop, details.reason);
+			if (details.reason === "pinch" && !details.canceled) markPinch(pointer.current);
 			if (start && dragging && !details.canceled) start.moved = true;
 			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
 		onCropCommit(next, details) {
 			if (
-				details.reason === "drag" &&
+				(details.reason === "drag" || details.reason === "pinch") &&
 				details.event &&
-				pointer.current.get(details.event.pointerType)?.released === details.event
+				Array.from(pointer.current.values()).some((contact) => contact.released === details.event)
 			)
 				return;
 			const current = handle.instance.get().crop;
 			const edit = proposal.current;
 			// A synchronous command can render a correction before the SDK commits.
-			const accepted = options.crop && current && edit?.next === next && current !== edit.previous;
+			const series = details.reason === "wheel" || details.reason === "zoom-input";
+			const zoom = series || isTransform(details.reason, edit?.previous, next);
+			if (series) proposal.current = null;
+			const accepted = options.crop && current && edit?.next === next && (zoom || current !== edit.previous);
+			if (accepted && zoom && sameCrop(current, edit.origin)) return;
 			handleCommit(accepted ? current : next, details);
 		},
 	});
