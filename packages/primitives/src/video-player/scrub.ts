@@ -8,7 +8,7 @@ import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 type Store = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>["store"];
 /** What moves the bar: a pointer dragging or pressing the track (with its id), or a held key. */
 export type ScrubGesture = { input: "pointer"; pointerId?: number } | { input: "key"; key?: string };
-type Gesture = { how: ScrubGesture; isCanceled: boolean; stopListening: () => void };
+type Gesture = { release?: () => void; how: ScrubGesture; isCanceled: boolean; stopListening: () => void };
 
 // Whether a move goes on with the live gesture: a key with a held key, or with a drag, which ends (or Escape puts
 // back) where its pointer says; a pointer with its own pointer.
@@ -51,6 +51,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		clearTimeout(endTimer);
 		endTimer = setTimeout(() => {
 			const ended = finish();
+			ended?.release?.();
 			const { scrub } = store.get();
 			if (!ended || scrub === null) return;
 			if (!ended.isCanceled) seek(scrub);
@@ -116,11 +117,12 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 
 	return {
 		// A press on the thumb can start and finish before the slider sends a value.
-		beginPointer(pointerId: number) {
+		beginPointer(pointerId: number, release: () => void) {
 			const doc = documentOf();
 			if (!doc || gesture?.how.input === "pointer") return;
 			if (gesture) finish();
 			gesture = start(doc, { input: "pointer", pointerId });
+			gesture.release = release;
 		},
 		/** The seek bar is moved to `seconds`. */
 		to: (seconds: number, how: ScrubGesture) => {

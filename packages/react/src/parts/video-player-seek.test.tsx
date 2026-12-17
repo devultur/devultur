@@ -80,7 +80,7 @@ const time = () => document.querySelector("[data-slot='video-player-time']")?.te
 const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)));
 
 it.each(["mouse", "touch", "pen"])("ends a %s seek even when an ancestor stops release", async (pointerType) => {
-	const { video, control, playTo } = await renderSeekBar();
+	const { video, control, playTo, thumb, seek } = await renderSeekBar();
 	const event = { ...pointer(50), isPrimary: true, pointerType };
 	const parent = control.closest("[data-slot=video-player]")!;
 	parent.addEventListener("pointerup", (release) => release.stopPropagation(), { once: true });
@@ -88,6 +88,8 @@ it.each(["mouse", "touch", "pen"])("ends a %s seek even when an ancestor stops r
 	await act(async () => fireEvent.pointerUp(control, { ...event, buttons: 0 }));
 	await pause();
 	expect(video.currentTime).toBe(60);
+	expect(thumb.hasAttribute("data-dragging")).toBe(false);
+	fireEvent.keyDown(seek, { key: "Escape" });
 	await playTo(22);
 	expect(time()).toBe("0:22 / 2:00");
 });
@@ -108,6 +110,14 @@ it.each(
 		await settle();
 	});
 	expect(video.currentTime).toBe(84);
+	expect(thumb.hasAttribute("data-dragging")).toBe(false);
+	const second = { ...pointer(30, 2), isPrimary: true, pointerType: pointerType === "touch" ? "pen" : "touch" };
+	await act(async () => {
+		fireEvent.pointerDown(control, second);
+		fireEvent.pointerUp(control, { ...second, buttons: 0 });
+		await settle();
+	});
+	expect(video.currentTime).toBe(36);
 	await playTo(22);
 	expect(time()).toBe("0:22 / 2:00");
 });

@@ -1,5 +1,5 @@
 "use client";
-
+import { useLayoutEffect, useState } from "react";
 // The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Put the parts together and style
 // them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
 // Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
@@ -143,12 +143,20 @@ function scrubGesture(input: ScrubGesture["input"], event: Event | undefined): S
  */
 function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSeekState>) {
 	const api = usePlayerApi("VideoPlayerSeek");
+	// The SDK listens for pointerup on document. A stopped release may
+	// leave it dragging after the player commits. Making the slider read-only
+	// for one layout releases its pointer session without losing thumb focus.
+	const [recovering, setRecovering] = useState(false);
+	useLayoutEffect(() => {
+		if (recovering) setRecovering(false);
+	}, [recovering]);
 	const content =
 		children ??
 		(({ currentTime, scrub, duration, buffered, label }: VideoPlayerSeekState) => (
 			<>
 				<Slider
 					value={Math.min(scrub ?? currentTime, duration)}
+					readOnly={recovering}
 					min={0}
 					max={duration > 0 ? duration : 1}
 					step={1}
@@ -163,8 +171,11 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 				>
 					<SliderControl
 						onPointerDownCapture={(event) => {
-							if (duration > 0 && event.button === 0 && event.isPrimary !== false)
-								api.internal.beginScrub(event.pointerId);
+							if (!(duration > 0) || event.button !== 0 || event.isPrimary === false) return;
+							const control = event.currentTarget;
+							api.internal.beginScrub(event.pointerId, () => {
+								if (control.querySelector("[data-slot=slider-thumb][data-dragging]")) setRecovering(true);
+							});
 						}}
 					>
 						<SliderTrack>
