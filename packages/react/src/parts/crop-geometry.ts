@@ -1,5 +1,5 @@
-import type { ImageCrop, ImageCropperOptions } from "@ui-sdk/core/image-cropper";
-
+import type { ImageCrop, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
+import type { PointerStart } from "./crop-gesture";
 export type Size = { width: number; height: number };
 export type Crop = Required<ImageCrop>;
 
@@ -63,4 +63,36 @@ export function fitProposal(crop: Crop, natural: Size, options: ImageCropperOpti
 	crop.height = newHeight;
 	crop.x = Math.max(0, Math.min(crop.x, width - crop.width));
 	crop.y = Math.max(0, Math.min(crop.y, height - crop.height));
+}
+
+type CropperState = ReturnType<ReturnType<typeof imageCropper>["get"]>;
+export function atStart(
+	starts: ReadonlyMap<string, PointerStart>,
+	event: PointerEvent | undefined,
+	state: CropperState,
+) {
+	if (!event) return false;
+	const start = starts.get(event.pointerType);
+	if (!start || start.pointerId !== event.pointerId) return false;
+	const { natural, box, crop } = state;
+	const edge = state.dragging ?? start.edge;
+	if (!natural || !box || !crop) return false;
+	// The SDK can skip the final pointer move when two proposals round to
+	// the same rectangle. Snap in source pixels before that comparison.
+	const { width, height } = bounds(natural, crop.rotation);
+	const scale = Math.min(box.width / width, box.height / height);
+	const sameX = Math.round(Math.abs(event.clientX - start.clientX) / scale) === 0;
+	const sameY = Math.round(Math.abs(event.clientY - start.clientY) / scale) === 0;
+	if (edge === "n" || edge === "s") return sameY;
+	if (edge === "w" || edge === "e") return sameX;
+	return sameX && sameY;
+}
+
+// The cancelled replacement can be narrower than the previous selection.
+// In that case several pointer positions, including the origin, map to the
+// same constrained box and the SDK only reports the first one.
+export function atMoveLimit(anchor: Crop, crop: Crop, natural: Size, options: ImageCropperOptions) {
+	const fitted = { ...anchor };
+	fitProposal(fitted, natural, options);
+	return sameDimensions(fitted, crop) && fitted.x === crop.x && fitted.y === crop.y;
 }

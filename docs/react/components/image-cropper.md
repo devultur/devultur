@@ -45,7 +45,9 @@ In box and frame modes, `onCropCommit` uses the adjustment once the editor has r
 Returning a zoom slider or wheel gesture to its starting selection skips the save. A different
 selection accepted by the editor at the end of the gesture is saved once. Changing the photo
 discards a pending save from the old photo, even if you return to its URL. Starting a pan or pinch
-finishes a pending zoom first, so cancelling the new gesture preserves that zoom.
+finishes a pending zoom first, so cancelling the new gesture preserves that zoom. If you zoom
+while holding a finger still, lifting that finger also preserves the zoom. Cancelling a separate
+edit leaves the accepted zoom pending until its normal commit.
 
 For a controlled command issued from a React effect, wait for the owner to render the new
 selection before relying on the commit. The owner can still adjust or reject the proposal.

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
 import type { ImageCrop, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
@@ -33,14 +33,14 @@ export type PointerStart = Pick<PointerEvent, "clientX" | "clientY"> & {
 	scaled?: boolean;
 };
 
-export function useCropGesture() {
+export function useCropGesture(currentPhoto: RefObject<{ src: string | undefined }>) {
 	const dragStart = useRef<Required<ImageCrop> | null>(null);
 	const photo = useRef<{ src: string | undefined } | undefined>(undefined);
 	const pointer = useRef(new Map<string, PointerStart>());
 	const lastMoves = useRef(new Map<string, PointerEvent>());
 	const afterKey = useRef<InterruptedDrag | null>(null);
 	const committed = useRef<Required<ImageCrop> | null>(null);
-	return { dragStart, pointer, lastMoves, afterKey, committed, photo };
+	return { dragStart, pointer, lastMoves, afterKey, committed, photo, currentPhoto };
 }
 
 function cancelDrag(starts: Map<string, PointerStart>) {
@@ -51,13 +51,14 @@ function cancelDrag(starts: Map<string, PointerStart>) {
 // the final move. Retain it until the commit for this gesture.
 function trackMoves(
 	instance: Instance,
-	{ lastMoves, pointer, afterKey, committed }: ReturnType<typeof useCropGesture>,
+	{ lastMoves, pointer, afterKey, committed, currentPhoto }: ReturnType<typeof useCropGesture>,
 	owner: PointerStart | undefined,
 	finish: (release: Release) => void,
 	controlled: boolean,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
-	const { src, natural } = instance.get();
+	const { natural } = instance.get();
+	const pressPhoto = currentPhoto.current;
 	const moves = new Map<string, PointerEvent>();
 	lastMoves.current = moves;
 	let release: PointerEvent | undefined;
@@ -115,7 +116,8 @@ function trackMoves(
 					finish(event, commit, selection) {
 						if (committed.current !== saved) return;
 						const state = instance.get();
-						if (state.src !== src || !natural || !state.natural || !sameDimensions(natural, state.natural)) return;
+						if (currentPhoto.current !== pressPhoto) return;
+						if (!natural || !state.natural || !sameDimensions(natural, state.natural)) return;
 						const current = selection === undefined ? state.crop : selection;
 						if (!owner.moved || !origin || !current || sameCrop(origin, current)) return;
 						commit(current, { reason: owner.scaled ? "pinch" : "drag", event, source: sourceOf(event) });
@@ -136,7 +138,7 @@ export function useDragTracking(
 	onCommit: Commit,
 	controlled: boolean,
 ) {
-	const { dragStart, pointer, lastMoves, afterKey, committed, photo } = gesture;
+	const { dragStart, pointer, lastMoves, afterKey, committed, photo, currentPhoto } = gesture;
 	const latest = useRef(onCommit);
 	const isControlled = useRef(controlled);
 	const [pending, setPending] = useState<PointerEvent>();
@@ -257,7 +259,7 @@ export function useDragTracking(
 				const owner = dragging === "pan" ? Array.from(pointer.current.values()).at(-1) : moving;
 				tracking = trackMoves(
 					instance,
-					{ dragStart, pointer, lastMoves, afterKey, committed, photo },
+					{ dragStart, pointer, lastMoves, afterKey, committed, photo, currentPhoto },
 					owner,
 					finishRelease,
 					isControlled.current,
@@ -287,7 +289,7 @@ export function useDragTracking(
 			// React detaches before the SDK rolls back an unfinished drag.
 			// Keep the plain crop snapshots alive for that final callback.
 		};
-	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, committed, photo, flush]);
+	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, committed, photo, currentPhoto, flush]);
 	return () => {
 		const release = waiting.current;
 		if (release && !release.event.eventPhase) flush();

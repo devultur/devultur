@@ -19,6 +19,9 @@ function Theme({ children }: { children: ReactElement }) {
 		</PartAttributesProvider>
 	);
 }
+function Exterior({ children, adjust }: { children: ReactElement; adjust: Action }) {
+	return <article onPointerUp={adjust}>{children}</article>;
+}
 function Shell({ children }: { children: ReactElement }) {
 	return <aside>{children}</aside>;
 }
@@ -43,6 +46,56 @@ export function BoundaryGroup({
 	);
 	const south = <Edge key="edge" position="s" onPointerUp={stale} />;
 	const west = <Edge key="west" position="w" />;
+	if (fixture.includes("BoundaryAside"))
+		return (
+			<Theme>
+				{changed ? (
+					<div>
+						<aside onPointerUp={bubble}>{north}</aside>
+						{west}
+					</div>
+				) : (
+					north
+				)}
+			</Theme>
+		);
+	if (fixture.includes("BoundaryExterior")) {
+		if (!changed)
+			return (
+				<>
+					{south}
+					{north}
+					{west}
+				</>
+			);
+		const stop = fixture.includes("Stop");
+		const inner: Action = (event) => {
+			const live =
+				event.currentTarget.isConnected && document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 3;
+			window.cropEvents.push(live ? "inner" : "disconnected");
+			if (stop) {
+				event.stopPropagation();
+				bubble(event);
+			}
+		};
+		const content = fixture.includes("Container") ? (
+			<Wrap adjust={inner}>
+				<aside>{north}</aside>
+				<aside>{west}</aside>
+			</Wrap>
+		) : (
+			<Clone adjust={inner}>
+				{north}
+				{west}
+			</Clone>
+		);
+		return (
+			<>
+				{south}
+				<Exterior adjust={stop ? stale : bubble}>{content}</Exterior>
+			</>
+		);
+	}
 	if (fixture.includes("BoundaryCreate"))
 		return (
 			<Theme>

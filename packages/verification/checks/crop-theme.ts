@@ -76,15 +76,19 @@ function themedRelease(fixture: OwnerFixture) {
 			const isHostChange =
 				fixture.startsWith("cropThemeResolvedHostRoot") || fixture.startsWith("cropThemeResolvedHostScope");
 			const removed = isHostChange && fixture.endsWith("Remove");
-			const expected = fixture.includes("PublicCompose")
-				? "step-key:41:499,capture,child,bubble,drag:45:495"
-				: removed
-					? "step-key:41:499,capture,drag:44:496"
-					: "step-key:41:499,capture,bubble,drag:45:495";
+			const expected = fixture.includes("BoundaryExterior")
+				? "step-key:41:499,capture,inner,bubble,drag:45:495"
+				: fixture.includes("PublicCompose")
+					? "step-key:41:499,capture,child,bubble,drag:45:495"
+					: removed
+						? "step-key:41:499,capture,drag:44:496"
+						: "step-key:41:499,capture,bubble,drag:45:495";
 			verify(
 				"themed release",
 				{ phase, path, after },
-				path.join() === "true,true" && after.events.join() === expected && after.crop?.y === (removed ? 44 : 45),
+				path.join() === (fixture.includes("BoundaryExteriorStop") ? "true" : "true,true") &&
+					after.events.join() === expected &&
+					after.crop?.y === (removed ? 44 : 45),
 			);
 			if (!isHostChange && fixture.startsWith("cropThemeResolvedHost") && fixture !== "cropThemeResolvedHostMeasure") {
 				const stats = await page

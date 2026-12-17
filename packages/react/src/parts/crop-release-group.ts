@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, type ReactNode } from "react";
+import { cloneElement, createContext, isValidElement, type ReactNode } from "react";
 import { isCustom } from "./crop-observe";
 import {
 	groupPath,
@@ -48,7 +48,22 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 		});
 	}
 	const findBranch = matchSiblings(nodes, scope);
-	const findSibling = matchSiblings(expand(nodes), scope);
+	const match = matchSiblings(expand(nodes), scope);
+	function findSibling(child: ReactNode) {
+		const next = match(child);
+		if (!next || candidates.has(next)) return next;
+		const path = renderedSlot(next, scope);
+		if (!path?.wrappers.length) return next;
+		// A newly inserted per-edge container is absent from the native event path.
+		const prior = renderedSlot(child, scope);
+		if (!prior || prior.name !== path.name) return next;
+		const matched = matchWrappers(prior.wrappers, path.wrappers);
+		const added = path.wrappers.filter(
+			(w) => !matched.includes(w) && typeof w.type === "string" && w.props.onPointerUp,
+		);
+		if (!added.length) return next;
+		return path.replace(inheritGroup(path.host, added, scope), path.wrappers);
+	}
 	function reconcile(
 		child: ReactNode,
 		merge: (before: ReactNode[], after: ReactNode[], covered: Part[]) => ReactNode[],
@@ -91,15 +106,18 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 
 // Resolve only the requested edge from the layout's output. Other siblings
 // may use the same React key in a different group.
-export function groupListener(output: ReactNode, source: ReactNode, scope: Part["type"]) {
+export const GroupParents = /* @__PURE__ */ createContext<Part[]>([]);
+export function groupListener(output: ReactNode, source: ReactNode, scope: Part["type"], parents: Part[]) {
 	const group = groupPath(output, scope);
 	if (!group) return;
 	// Let React resolve a nested layout before selecting its member.
-	if (group.wrappers.some(isCustom)) return output;
+	let index = group.wrappers.length - 1;
+	while (index >= 0 && !isCustom(group.wrappers[index]!)) index--;
+	if (index >= 0) return { node: output, parents: [...group.wrappers.slice(index + 1), ...parents] };
 	const child = matchSiblings(group.children, scope)(source);
 	const path = renderedSlot(child, scope);
 	if (!path) return;
 	// Resolve the selected member through the SDK so its render props and
 	// default listeners participate, even under a per-edge container.
-	return inheritGroup(path.host, [...path.wrappers, ...group.wrappers], scope);
+	return { node: inheritGroup(path.host, [...path.wrappers, ...group.wrappers, ...parents], scope), parents: [] };
 }

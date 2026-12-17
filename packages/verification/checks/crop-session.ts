@@ -4,6 +4,7 @@ import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
 import { down } from "./crop-commit";
 import { snapshot } from "./crop-lifecycle";
+import { checkOrder } from "./crop-order";
 
 const viewport = '[data-slot="image-cropper-viewport"]';
 async function exportFrame({ page, verify }: Context, tag: number) {
@@ -20,13 +21,21 @@ async function exportFrame({ page, verify }: Context, tag: number) {
 			png.close();
 		}
 	});
+	// Decode a full source coordinate instead of comparing the two low bytes.
+	const [red, green, blue, alpha] = file.first;
+	const tile = blue! - tag;
+	const origin = { x: red! + 256 * (tile % 4), y: green! + 256 * Math.floor(tile / 4) };
 	verify(
 		"session export",
-		{ crop, file, tag },
+		{ crop, file, tag, origin },
 		!!crop &&
 			file.width === crop.width &&
 			file.height === crop.height &&
-			file.first.join() === [crop.x % 256, crop.y % 256, tag, 255].join(),
+			alpha === 255 &&
+			tile >= 0 &&
+			tile < 12 &&
+			origin.x === (crop.flipX ? 999 - crop.x : crop.x) &&
+			origin.y === crop.y,
 	);
 }
 async function zoomSequence(context: Context, fixture: SessionFixture) {
@@ -195,6 +204,7 @@ function session(fixture: SessionFixture) {
 	return async (context: Context) => {
 		await context.open(fixture, 1100);
 		await nativeScale(context.page, 1000);
+		if (fixture.includes("Order")) return exportFrame(context, await checkOrder(context, fixture));
 		if (fixture.includes("Reason")) return customReason(context, fixture);
 		if (/Slider|Wheel/.test(fixture)) return zoomSequence(context, fixture);
 		return command(context, fixture);

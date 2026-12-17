@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
 import type {
 	ImageCropperCropChangeDetails,
@@ -7,8 +8,19 @@ import type {
 	imageCropper,
 } from "@ui-sdk/core/image-cropper";
 import { type Crop, sameCrop } from "./crop-geometry";
+import type { PointerStart } from "./crop-gesture";
 
 export type CommandPhoto = { src: string | undefined };
+export function useCommandPhoto(src: CommandPhoto["src"]) {
+	// A URL can become active again after the owner switched photos.
+	const photo = useMemo(() => ({ src }), [src]);
+
+	const currentPhoto = useRef(photo);
+	useLayoutEffect(() => {
+		currentPhoto.current = photo;
+	}, [photo]);
+	return { photo, currentPhoto };
+}
 type Reason = ImageCropperCropCommitDetails["reason"];
 export type ProposedEdit = {
 	previous: Crop | null;
@@ -17,6 +29,7 @@ export type ProposedEdit = {
 	reason: Reason;
 	photo: CommandPhoto;
 	event?: Event;
+	deferred?: boolean;
 };
 // The slider and wheel coalesce several changes. Keep their first accepted
 // rectangle so a return to it will not trigger a redundant save.
@@ -49,7 +62,12 @@ type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
 // beta.25 omits commit when the raw final proposal equals the press.
 // End the series even then, using the actual controlled selection.
-export function useCommandTracking(instance: Instance, proposal: RefObject<ProposedEdit | null>, commit: Commit) {
+export function useCommandTracking(
+	instance: Instance,
+	proposal: RefObject<ProposedEdit | null>,
+	commit: Commit,
+	pointer: RefObject<Map<string, PointerStart>>,
+) {
 	const latest = useRef(commit);
 	const issuing = useRef(false);
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -73,6 +91,14 @@ export function useCommandTracking(instance: Instance, proposal: RefObject<Propo
 				// scope, including nested commands, rather than classifying by the label.
 				function track<Args extends unknown[]>(write: (...args: Args) => boolean) {
 					return (...args: Args) => {
+						// A second command in the same DOM event reads the crop accepted
+						// for the first one. A nested command still belongs to its caller.
+						if (
+							!issuing.current &&
+							proposal.current?.deferred &&
+							instance.part("root").el?.ownerDocument.defaultView?.event?.eventPhase
+						)
+							flushSync(() => {});
 						const previous = issuing.current;
 						issuing.current = true;
 						try {
@@ -130,7 +156,9 @@ export function useCommandTracking(instance: Instance, proposal: RefObject<Propo
 		let previous = instance.get();
 		const unsubscribe = instance.subscribe(() => {
 			const current = instance.get();
-			const ended = previous.dragging && !current.dragging;
+			// A stationary contact never took ownership of a zoom.
+			const contact = Array.from(pointer.current.values()).at(-1);
+			const ended = previous.dragging && !current.dragging && contact?.moved;
 			if (previous.src !== current.src || ended) {
 				clearTimeout(timer.current);
 				const reason = proposal.current?.reason;
@@ -142,7 +170,7 @@ export function useCommandTracking(instance: Instance, proposal: RefObject<Propo
 			unsubscribe();
 			clearTimeout(timer.current);
 		};
-	}, [instance, feature, proposal]);
+	}, [instance, feature, proposal, pointer]);
 	return issuing;
 }
 
@@ -165,5 +193,8 @@ export function useControllerCompletion(
 		if (edit.photo !== photo || src !== photo.src || !crop || sameCrop(crop, edit.previous)) return;
 		commit(crop, details);
 	}, [pending, instance, proposal, commit, photo]);
-	return setPending;
+	return (pending: { edit: ProposedEdit; details: ImageCropperCropCommitDetails }) => {
+		pending.edit.deferred = true;
+		setPending(pending);
+	};
 }
