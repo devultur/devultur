@@ -2982,8 +2982,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedHostRootToComponentReplace",
 			"assertion": "themed release",
-			"find": "if (held.type === ScopedPart && held.props.part?.type === current.type) return cloneElement(held, { part: current });",
-			"replace": "if (held.type === ScopedPart && held.props.part?.type === current.type) return held;",
+			"find": "const children = releaseTree(previous.children, updated.children);",
+			"replace": "const children = previous[\"data-slot\"] === \"image-cropper\" && typeof held.type === \"string\" && current.type === ScopedPart ? previous.children : releaseTree(previous.children, updated.children);",
 			"round": 38
 		},
 		{
@@ -2991,8 +2991,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedHostRootToNativeRemove",
 			"assertion": "themed release",
-			"find": "if (current.type === ScopedPart && current.props.part?.type === held.type) return current.props.part;",
-			"replace": "if (current.type === ScopedPart && current.props.part?.type === held.type) return held;",
+			"find": "const children = releaseTree(previous.children, updated.children);",
+			"replace": "const children = previous[\"data-slot\"] === \"image-cropper\" && held.type === ScopedPart && typeof current.type === \"string\" ? previous.children : releaseTree(previous.children, updated.children);",
 			"round": 38
 		},
 		{
