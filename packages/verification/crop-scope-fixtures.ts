@@ -1,4 +1,22 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandleStableEqualDropAdd:
+		"Remove a section wrapping an identical section and run the new handle callback once.",
+	cropThemeResolvedHostScopeRootStableEqualDropReplace:
+		"Drop the identical root wrapper without copying the root onto its ancestor.",
+	cropThemeResolvedHostScopeSelectionStableReorderKeyedReplace:
+		"Move the keyed selection wrapper away from its old index and retire its callback.",
+	cropThemeResolvedHostScopeViewportStableReorderPlainAdd:
+		"Move an unkeyed viewport wrapper without calling a decorative sibling.",
+	cropThemeResolvedHostScopeRootStableOverlayTagRemove:
+		"Switch root tag inside an overlay while retiring the root callback.",
+	cropThemeResolvedHostScopeHandleStableOverlaySiblingKeyAdd:
+		"Change the handle key next to an overlay with a cropper data-slot.",
+	cropThemeResolvedHostScopeSelectionStableShellDropReplace:
+		"Remove a forwarding layout and replace the selection handler.",
+	cropThemeResolvedHostScopeViewportStableShellInsertAdd:
+		"Install a handler through a new forwarding layout around the viewport.",
+	cropThemeResolvedHostScopeViewportStableShellInsertRemove:
+		"Wrap the viewport in a forwarding layout as its previous handler retires.",
 	cropThemeResolvedHostScopeRootHtmlAdd: "Add the root callback while leaving a nested HTML host.",
 	cropThemeResolvedHostScopeSelectionHtmlReplace: "Change the selection callback while leaving an HTML wrapper.",
 	cropThemeResolvedHostScopeViewportHtmlRemove: "Retire the viewport callback below two HTML containers.",

@@ -226,8 +226,10 @@ The scope fixtures nest a host inside HTML containers in both directions. They a
 outer and inner components together under a fragment or provider. Only the matching slot can
 supply its handler. Check connection and uniqueness during the release and inspect the first PNG pixel.
 Repeat with a stable renderer that changes its host tag or key, adds or removes a fragment
-or provider, or includes decorative siblings. The wrapper itself must never receive the slot's
-handler. Select only an unambiguous cropper slot and preserve the original path during dispatch.
+or provider, or includes decorative siblings. A wrapper and its child can share a tag and key. Reorder the wrapper and an unrelated
+sibling both with and without keys. A decorative overlay can use the cropper prefix, and a
+forwarding component can add or drop a container. Check the slot and handle remain unique and
+connected, and count the release callbacks. The wrapper must never receive the slot's handler. Select only an unambiguous cropper slot and preserve the original path during dispatch.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

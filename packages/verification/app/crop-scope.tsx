@@ -1,4 +1,4 @@
-import { type ComponentProps, createContext, Fragment, type PointerEventHandler } from "react";
+import { type ComponentProps, createContext, Fragment, type PointerEventHandler, type ReactNode } from "react";
 import {
 	ImageCropperHandle,
 	ImageCropperImage,
@@ -61,15 +61,19 @@ function Provider(props: Props) {
 		</Context.Provider>
 	);
 }
+function Shell({ children }: { children: ReactNode }) {
+	return <div>{children}</div>;
+}
 function Stable({
+	stale,
 	fixture,
 	changed,
 	adjust,
 	onPointerUp,
 	...props
-}: Props & { fixture: OwnerFixture; changed: boolean }) {
+}: Props & { fixture: OwnerFixture; changed: boolean; stale: Action }) {
 	const Tag = changed && fixture.includes("Tag") ? "article" : "section";
-	const key = fixture.includes("Key") ? String(changed) : "host";
+	const key = fixture.includes("Key") && !fixture.includes("Reorder") ? String(changed) : "host";
 	const control = (
 		<Tag
 			{...props}
@@ -81,6 +85,36 @@ function Stable({
 		/>
 	);
 	if ((fixture.includes("Insert") && !changed) || (fixture.includes("Drop") && changed)) return control;
+	if (fixture.includes("StableEqual")) return <section key="host">{control}</section>;
+	if (fixture.includes("StableShell")) return <Shell>{control}</Shell>;
+	if (fixture.includes("StableReorder")) {
+		const keyed = fixture.includes("Keyed");
+		const wrapper = (
+			<div key={keyed ? "control" : undefined} onPointerUp={changed ? undefined : stale}>
+				{control}
+			</div>
+		);
+		const decoration = <div key={keyed ? "decoration" : undefined} onPointerUp={stale} />;
+		return changed ? (
+			<>
+				{decoration}
+				{wrapper}
+			</>
+		) : (
+			<>
+				{wrapper}
+				{decoration}
+			</>
+		);
+	}
+	if (fixture.includes("OverlaySibling"))
+		return (
+			<>
+				<div data-slot="image-cropper-overlay" />
+				{control}
+			</>
+		);
+	if (fixture.includes("Overlay")) return <div data-slot="image-cropper-overlay">{control}</div>;
 	if (fixture.includes("Provider")) return <Context.Provider value>{control}</Context.Provider>;
 	if (fixture.includes("Decorated")) return <div data-slot="decoration">{control}</div>;
 	if (fixture.includes("Adjacent"))
@@ -103,7 +137,7 @@ function adjustment(fixture: OwnerFixture, changed: boolean, bubble: Action, sta
 }
 function template(fixture: OwnerFixture, changed: boolean, bubble: Action, stale: Action) {
 	const adjust = updatesChild(fixture) ? undefined : adjustment(fixture, changed, bubble, stale);
-	if (fixture.includes("Stable")) return <Stable fixture={fixture} changed={changed} adjust={adjust} />;
+	if (fixture.includes("Stable")) return <Stable stale={stale} fixture={fixture} changed={changed} adjust={adjust} />;
 	if (fixture.includes("Incoming")) return changed ? <Wrapped adjust={adjust} /> : <Direct adjust={adjust} />;
 	if (changed) return <Direct adjust={adjust} />;
 	if (fixture.includes("Fragment")) return <Group />;
