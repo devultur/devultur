@@ -42,7 +42,8 @@
 		"Grow a neighboring note, adjust its margin and remove it mid-transition",
 		"Stop transition propagation, start animations and inject a stylesheet",
 		"Stop pointerup at the document on the wider split player.",
-		"Move a pressed thumb and stop release at the player root in the same frame."
+		"Move a pressed thumb and stop release at the player root in the same frame.",
+		"Follow a stopped mouse release with a pen press halfway along the track."
 	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
@@ -53,7 +54,8 @@
 		"A 75% seek reaches both the controller and video within half a slider step",
 		"Registration order does not change the reach",
 		"The media element and controller both reach the requested time.",
-		"The final pointer sample reaches the video and its controller."
+		"The final pointer sample reaches the video and its controller.",
+		"The thumb leaves its dragging state and a pen can seek immediately."
 	],
 	"checks": [
 		"geometry",
@@ -349,6 +351,14 @@
 			"assertion": "stopped seek",
 			"find": "gesture = start(doc, { input: \"pointer\", pointerId });",
 			"replace": "return;"
+		},
+		{
+			"id": "strand-slider",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"check": "stoppedSeek",
+			"assertion": "next pointer",
+			"find": "ended?.release?.();",
+			"replace": ""
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],
