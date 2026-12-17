@@ -2,7 +2,7 @@
 "@devultur/self-host": patch
 ---
 
-Every token signed before the claim rename stops working: viewer tokens, upload tokens and job tickets. The Worker no
+Reissue tokens that depend on legacy claim names. A job ticket carrying only the old `ctx` field for its plugin context is rejected by `verifyJobTicket`. The Worker no
 longer reads their claim names (`pid`, `ppx`, `pfx`, `vis`, `mxb`, `mxf`, `fttl`, `ctx`, `scopes`) as the current
 ones (`aud`, `res`, `visibility`, `max_bytes`, `max_files`, `file_ttl`, `context`, `scope`). `verifyViewerToken`, a
 public export, now refuses a token that carries `pid`, `ppx` or `scopes`, so it is never served without the storage

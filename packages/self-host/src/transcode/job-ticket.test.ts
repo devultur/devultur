@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { describe, expect, it } from "vitest";
-import { verifyViewerToken } from "../helpers";
+import { signViewerToken, verifyViewerToken } from "../helpers";
 import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
 import { updateRequestState, type WebhookConfig } from "../request-state";
 import { getRouteResult, type RouteResult } from "../route-result";
@@ -156,4 +156,13 @@ describe("job ticket through the Worker", () => {
 		await send("/v1/webhooks/transcode", { method: "POST", body: complete });
 		expect(facts.at(-1)?.transcodeJob).toBeUndefined();
 	});
+});
+
+it("rejects a legacy job ticket instead of silently dropping its plugin context", async () => {
+	const now = Math.floor(Date.now() / 1000);
+	const ticket = await signViewerToken(
+		{ typ: "transcode-job", sub: "vid1", jti: "job", iat: now, exp: now + 60, ctx: { owner: "a" } },
+		`${SECRET}:transcode-job-ticket`,
+	);
+	expect(await verifyJobTicket(SECRET, ticket, "vid1")).toBeNull();
 });
