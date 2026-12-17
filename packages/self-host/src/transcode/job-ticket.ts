@@ -61,6 +61,8 @@ export async function verifyJobTicket(
 ): Promise<TranscodeJob | null> {
 	const claims = await verifyViewerToken(ticket, ticketKey(secret));
 	if (claims?.typ !== JOB_TICKET_TYPE || claims.sub !== videoId) return null;
+	// A ticket issued with the old context field must not become a job without an owner.
+	if ("ctx" in claims && !isRecord(claims.context)) return null;
 	if (typeof claims.jti !== "string" || typeof claims.iat !== "number") return null;
 	return {
 		runId: claims.jti,
