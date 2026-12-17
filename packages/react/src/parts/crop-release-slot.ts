@@ -1,26 +1,36 @@
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, type PointerEventHandler, type ReactElement, type ReactNode } from "react";
 
-type ElementWithChildren = ReactElement<{ children?: ReactNode }>;
+export type ReleaseProps = {
+	part?: Part;
+	delivery?: Delivery;
+	"data-slot"?: string;
+	children?: ReactNode;
+	onPointerUp?: PointerEventHandler;
+	onPointerUpCapture?: PointerEventHandler;
+};
+
+export type Part = ReactElement<ReleaseProps>;
+export type Delivery = { props: ReleaseProps };
 type Slot = {
 	name: string;
-	host: ElementWithChildren;
-	replace: (value: ReactNode, current: ReactNode) => ReactNode;
+	host: Part;
+	wrappers: Part[];
+	replace: (host: ReactNode, wrappers: Part[]) => ReactNode;
 };
-type ReadSlot = (element: ElementWithChildren) => string | undefined;
 
-// Only an unambiguous slot can be matched across different wrappers. When
-// several controls share a layout the ordinary keyed reconciliation applies.
-function siblingSlot(nodes: ReactNode[], read: ReadSlot): Slot | undefined {
+// Keep the mounted sibling order. Callback matching follows the branch
+// containing the control, even if that branch moved in the new render.
+function siblingSlot(nodes: ReactNode[], scope: Part["type"]): Slot | undefined {
 	let found: Slot | undefined;
 	for (const [index, child] of nodes.entries()) {
-		const slot = renderedSlot(child, read);
+		const slot = renderedSlot(child, scope);
 		if (!slot) continue;
 		if (found) return;
 		found = {
 			...slot,
-			replace(value, current) {
+			replace(value, wrappers) {
 				const result = nodes.slice();
-				result[index] = slot.replace(value, Array.isArray(current) ? current[index] : undefined);
+				result[index] = slot.replace(value, wrappers);
 				return result;
 			},
 		};
@@ -28,25 +38,42 @@ function siblingSlot(nodes: ReactNode[], read: ReadSlot): Slot | undefined {
 	return found;
 }
 
-// Keep the committed path to the control for the duration of pointerup.
-// Its props and event handlers come from the latest render.
-export function renderedSlot(node: ReactNode, read: ReadSlot): Slot | undefined {
-	if (Array.isArray(node)) return siblingSlot(node, read);
-	if (!isValidElement<{ children?: ReactNode }>(node)) return;
-	const name = read(node);
-	if (name === "image-cropper" || name?.startsWith("image-cropper-"))
-		return { name, host: node, replace: (value) => value };
-	const slot = renderedSlot(node.props.children, read);
+function isControl(name: unknown): name is string {
+	return (
+		name === "image-cropper" ||
+		name === "image-cropper-viewport" ||
+		name === "image-cropper-selection" ||
+		name === "image-cropper-handle"
+	);
+}
+function wrapperProps(held: Part, current: Part | undefined) {
+	if (current?.type === held.type && current.key === held.key) return current;
+	if (!held.props.onPointerUp && !held.props.onPointerUpCapture) return held;
+	return cloneElement(held, { onPointerUp: undefined, onPointerUpCapture: undefined });
+}
+
+// Match only ancestors of the same slot, from the host outwards. A wrapper
+// may have the same tag and key as the host itself or as a decorative sibling.
+export function renderedSlot(node: ReactNode, scope: Part["type"]): Slot | undefined {
+	if (Array.isArray(node)) return siblingSlot(node, scope);
+	if (!isValidElement<ReleaseProps>(node)) return;
+	const part = node.type === scope ? node.props.part : node;
+	if (!part) return;
+	const name = part.props["data-slot"];
+	if (isControl(name)) return { name, host: node, wrappers: [], replace: (value) => value };
+	const slot = renderedSlot(part.props.children, scope);
 	if (!slot) return;
+	const depth = slot.wrappers.length;
 	return {
 		...slot,
-		replace(value, current) {
-			const wrapper =
-				isValidElement<{ children?: ReactNode }>(current) && current.type === node.type && current.key === node.key
-					? current
-					: node;
-			const children = slot.replace(value, wrapper.props.children);
-			return Array.isArray(children) ? cloneElement(wrapper, {}, ...children) : cloneElement(wrapper, { children });
+		wrappers: [...slot.wrappers, part],
+		replace(value, wrappers) {
+			const wrapper = wrapperProps(part, wrappers[depth]);
+			const children = slot.replace(value, wrappers);
+			const next = Array.isArray(children)
+				? cloneElement(wrapper, {}, ...children)
+				: cloneElement(wrapper, { children });
+			return node === part ? next : cloneElement(node, { part: next });
 		},
 	};
 }
@@ -54,12 +81,12 @@ export function renderedSlot(node: ReactNode, read: ReadSlot): Slot | undefined 
 export function wrappedSlot(
 	held: ReactNode,
 	current: ReactNode,
-	read: ReadSlot,
+	scope: Part["type"],
 	merge: (held: ReactNode, current: ReactNode, isRenderSlot: boolean) => ReactNode,
 ) {
-	const before = renderedSlot(held, read);
-	const after = renderedSlot(current, read);
+	const before = renderedSlot(held, scope);
+	const after = renderedSlot(current, scope);
 	if (!before || !after || before.name !== after.name) return;
 	if (before.host === held && after.host === current) return;
-	return before.replace(merge(before.host, after.host, true), current);
+	return before.replace(merge(before.host, after.host, true), after.wrappers);
 }

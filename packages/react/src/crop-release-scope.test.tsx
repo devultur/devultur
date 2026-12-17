@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { type ComponentProps, createContext, Fragment } from "react";
+import { type ComponentProps, createContext, Fragment, type ReactNode } from "react";
 import { cleanup } from "@testing-library/react";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
-import { afterEach, beforeEach, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { checkRelease, phases, Theme } from "./crop-test-owners";
 import { ImageCropperHandle, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
 
@@ -129,7 +129,20 @@ it.each(cases)("resolves $edit in $shape around $location at $phase", async ({
 	);
 });
 
+function Shell({ children }: { children: ReactNode }) {
+	return <div>{children}</div>;
+}
 const transitions = [
+	"remove-equal",
+	"add-equal",
+	"reorder-keyed",
+	"reorder-plain",
+	"overlay-tag",
+	"overlay-sibling-key",
+	"remove-custom",
+	"add-custom",
+	"nested-custom-key",
+	"component-sibling-tag",
 	"fragment-tag",
 	"provider-tag",
 	"html-tag",
@@ -150,12 +163,13 @@ const transitions = [
 ] as const;
 type Transition = (typeof transitions)[number];
 function Stable({
+	onDecoration,
 	transition,
 	changed,
 	adjust,
 	onPointerUp,
 	...props
-}: Props & { transition: Transition; changed: boolean }) {
+}: Props & { transition: Transition; changed: boolean; onDecoration: () => void }) {
 	const Tag = changed && transition.endsWith("-tag") ? "article" : "section";
 	const key = transition.endsWith("-key") ? String(changed) : "host";
 	const control = (
@@ -169,6 +183,45 @@ function Stable({
 		/>
 	);
 	if ((transition.startsWith("add-") && !changed) || (transition.startsWith("remove-") && changed)) return control;
+	if (transition.endsWith("equal")) return <section key="host">{control}</section>;
+	if (transition.startsWith("reorder")) {
+		const keyed = transition === "reorder-keyed";
+		const group = (
+			<div key={keyed ? "group" : undefined} onPointerUp={changed ? undefined : () => adjust?.()}>
+				{control}
+			</div>
+		);
+		const sibling = <div key={keyed ? "sibling" : undefined} onPointerUp={onDecoration} />;
+		return changed ? (
+			<>
+				{sibling}
+				{group}
+			</>
+		) : (
+			<>
+				{group}
+				{sibling}
+			</>
+		);
+	}
+	if (transition === "overlay-tag") return <div data-slot="image-cropper-overlay">{control}</div>;
+	if (transition === "overlay-sibling-key")
+		return (
+			<>
+				<div data-slot="image-cropper-overlay" />
+				{control}
+			</>
+		);
+	if (transition === "component-sibling-tag")
+		return (
+			<>
+				<Shell>
+					<span />
+				</Shell>
+				<Shell>{control}</Shell>
+			</>
+		);
+	if (transition.includes("custom")) return <Shell>{control}</Shell>;
 	if (transition.includes("adjacent"))
 		return (
 			<>
@@ -201,10 +254,18 @@ it.each(stableCases)("tracks $edit through $transition on $location at $phase", 
 	phase,
 	edit,
 }) => {
+	const onDecoration = vi.fn();
 	function host(changed: boolean, bubble: () => void, stale: () => void) {
 		const initial = edit === "add" ? undefined : stale;
 		const active = edit === "remove" ? undefined : bubble;
-		return <Stable transition={transition} changed={changed} adjust={changed ? active : initial} />;
+		return (
+			<Stable
+				onDecoration={onDecoration}
+				transition={transition}
+				changed={changed}
+				adjust={changed ? active : initial}
+			/>
+		);
 	}
 	await checkRelease(
 		phase,
@@ -230,4 +291,5 @@ it.each(stableCases)("tracks $edit through $transition on $location at $phase", 
 		false,
 		location === "root" ? host : undefined,
 	);
+	expect(onDecoration).not.toHaveBeenCalled();
 });

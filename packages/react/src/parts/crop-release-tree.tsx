@@ -7,7 +7,6 @@ import {
 	forwardRef,
 	isValidElement,
 	memo,
-	type PointerEventHandler,
 	type ReactElement,
 	type ReactNode,
 	Suspense,
@@ -18,17 +17,8 @@ import {
 	useRef,
 } from "react";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
-import { renderedSlot, wrappedSlot } from "./crop-release-slot";
+import { type Delivery, type Part, type ReleaseProps, renderedSlot, wrappedSlot } from "./crop-release-slot";
 export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
-type ReleaseProps = {
-	part?: Part;
-	delivery?: Delivery;
-	"data-slot"?: string;
-	children?: ReactNode;
-	onPointerUp?: PointerEventHandler;
-	onPointerUpCapture?: PointerEventHandler;
-};
-
 // Match keyed siblings by identity even if a parent moves them during capture.
 // The actual order stays fixed until the release has finished propagating.
 function releaseChildren(held: ReactNode[], current: ReactNode[]) {
@@ -41,17 +31,12 @@ function releaseChildren(held: ReactNode[], current: ReactNode[]) {
 	return next.every((child, index) => child === held[index]) ? held : next;
 }
 
-function slotName(node: Part) {
-	const name = (node.type === ScopedPart ? node.props.part : node)?.props["data-slot"];
-	return typeof name === "string" ? name : undefined;
-}
-
 // Keep the target and its ancestors mounted, but let React dispatch to the
 // current handlers on matching parts, including a part's custom render element.
 function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false): ReactNode {
 	if (held === current) return held;
 	if (isRenderSlot) {
-		const wrapped = wrappedSlot(held, current, slotName, releaseTree);
+		const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree);
 		if (wrapped !== undefined) return wrapped;
 	}
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
@@ -100,13 +85,13 @@ const Releasing = /* @__PURE__ */ createContext<Promise<void> | undefined>(undef
 // A different render component can add, combine or remove handlers inside
 // its own render. Resolve those handlers through React without mounting a
 // second DOM target or moving the event away from its original path.
-type Delivery = { props: ReleaseProps };
+
 const Deliver = /* @__PURE__ */ createContext<Delivery | null>(null);
 const Resolve = /* @__PURE__ */ createContext<Delivery | null>(null);
 
 function handlerChange(before: ReactNode, after: ReactNode) {
-	const held: Part | undefined = renderedSlot(before, slotName)?.host;
-	const current: Part | undefined = renderedSlot(after, slotName)?.host;
+	const held: Part | undefined = renderedSlot(before, ScopedPart)?.host;
+	const current: Part | undefined = renderedSlot(after, ScopedPart)?.host;
 	if (!held || !current) return;
 	const previous = held.type === ScopedPart ? held.props.part : held;
 	const incoming = current.type === ScopedPart ? current.props.part : current;
@@ -162,7 +147,7 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	function view() {
 		return retained ? releaseTree(committed.current, output, true) : output;
 	}
-	const replacement = change && renderedSlot(output, slotName)?.host.type === ScopedPart;
+	const replacement = change && renderedSlot(output, ScopedPart)?.host.type === ScopedPart;
 	return (
 		<>
 			{delivery ? withHandlers(target, delivery, false) : target}
@@ -178,7 +163,6 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	);
 }
 
-type Part = ReactElement<ReleaseProps>;
 function isCustom(node: Part) {
 	const type = node.type as unknown;
 	return (

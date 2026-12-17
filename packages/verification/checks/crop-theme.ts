@@ -34,30 +34,24 @@ function themedRelease(fixture: OwnerFixture) {
 				before.crop?.y === (preview ? 39 : 41) && before.events.join() === "step-key:41:499",
 			);
 			const path = await edge.evaluate(
-				(node, { input, preview, checkUnique }) => {
+				(node, { input, preview, checkUnique, slot }) => {
 					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
 					const phases: boolean[] = [];
 					const release = new AbortController();
-					document.addEventListener(
-						"pointerup",
-						() => {
-							phases.push(
-								node.isConnected &&
-									(!checkUnique || document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 1),
-							);
-						},
-						{ signal: release.signal, capture: true },
-					);
-					document.addEventListener(
-						"pointerup",
-						() => {
-							phases.push(
-								node.isConnected &&
-									(!checkUnique || document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 1),
-							);
-						},
-						{ signal: release.signal },
-					);
+					for (const capture of [true, false]) {
+						document.addEventListener(
+							"pointerup",
+							() => {
+								const control = node.closest(`[data-slot="${slot}"]`);
+								const unique =
+									control &&
+									document.querySelectorAll(`[data-slot="${slot}"]`).length === 1 &&
+									document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 1;
+								phases.push(node.isConnected && (!checkUnique || Boolean(unique)));
+							},
+							{ signal: release.signal, capture },
+						);
+					}
 					try {
 						node.dispatchEvent(new PointerEvent("pointerup", { ...input, buttons: 0 }));
 					} finally {
@@ -69,6 +63,13 @@ function themedRelease(fixture: OwnerFixture) {
 					input: { ...pointer, clientY: 79, bubbles: true },
 					preview,
 					checkUnique: fixture.startsWith("cropThemeResolvedHostScope"),
+					slot: fixture.includes("ScopeRoot")
+						? "image-cropper"
+						: fixture.includes("ScopeViewport")
+							? "image-cropper-viewport"
+							: fixture.includes("ScopeSelection")
+								? "image-cropper-selection"
+								: "image-cropper-handle",
 				},
 			);
 			await settle(page);
@@ -111,6 +112,33 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedHostScopeHandleStableEqualDropAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleStableEqualDropAdd"),
+	},
+	cropThemeResolvedHostScopeRootStableEqualDropReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeRootStableEqualDropReplace"),
+	},
+	cropThemeResolvedHostScopeSelectionStableReorderKeyedReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionStableReorderKeyedReplace"),
+	},
+	cropThemeResolvedHostScopeViewportStableReorderPlainAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportStableReorderPlainAdd"),
+	},
+	cropThemeResolvedHostScopeRootStableOverlayTagRemove: {
+		run: themedRelease("cropThemeResolvedHostScopeRootStableOverlayTagRemove"),
+	},
+	cropThemeResolvedHostScopeHandleStableOverlaySiblingKeyAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleStableOverlaySiblingKeyAdd"),
+	},
+	cropThemeResolvedHostScopeSelectionStableShellDropReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionStableShellDropReplace"),
+	},
+	cropThemeResolvedHostScopeViewportStableShellInsertAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportStableShellInsertAdd"),
+	},
+	cropThemeResolvedHostScopeViewportStableShellInsertRemove: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportStableShellInsertRemove"),
+	},
 	cropThemeResolvedHostRootTagRemove: { run: themedRelease("cropThemeResolvedHostRootTagRemove") },
 	cropThemeResolvedHostRootKeyReplace: { run: themedRelease("cropThemeResolvedHostRootKeyReplace") },
 	cropThemeResolvedHostRootComponentKeyAdd: { run: themedRelease("cropThemeResolvedHostRootComponentKeyAdd") },
