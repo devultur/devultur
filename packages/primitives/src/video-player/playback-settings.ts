@@ -78,23 +78,27 @@ export function createPlaybackSettings(context: Context) {
 		const changed = differences(element, store.get());
 		if (changed.length === 0) return;
 		const details = { reason: "media" as const, event };
+		const rejected = new Set<Setting>();
 		isTakingElementChange = true;
 		try {
-			for (const setting of changed) change(setting, element[setting], details);
+			for (const setting of changed) {
+				if (!change(setting, element[setting], details)) rejected.add(setting);
+			}
 		} finally {
 			isTakingElementChange = false;
 		}
 		const options = context.options();
 		const left = differences(element, store.get());
-		apply(left.filter((setting) => options[setting] === undefined));
-		if (!left.some((setting) => options[setting] !== undefined)) return;
+		// Only an accepted controlled proposal needs time for the owner to render.
+		apply(left.filter((setting) => rejected.has(setting) || options[setting] === undefined));
+		if (!left.some((setting) => !rejected.has(setting) && options[setting] !== undefined)) return;
 		clearTimeout(settleTimer);
 		settleTimer = setTimeout(() => apply(), SETTLE_MS);
 	};
 
 	const setMuted = (muted: boolean, options?: VideoPlayerChangeOptions) => {
 		const details = detailsOf(options);
-		change("muted", muted, details);
+		if (muted !== store.get().muted && !change("muted", muted, details)) return;
 		// Unmuting at volume 0 would stay silent: the last audible volume comes back.
 		if (!muted && store.get().volume === 0) change("volume", audibleVolume, details);
 	};
@@ -108,7 +112,7 @@ export function createPlaybackSettings(context: Context) {
 		setVolume: (volume: number, options?: VideoPlayerChangeOptions) => {
 			const level = clampVolume(volume);
 			const details = detailsOf(options);
-			change("volume", level, details);
+			if (level !== store.get().volume && !change("volume", level, details)) return;
 			// Turning the volume up unmutes, as on a phone.
 			if (level > 0 && store.get().muted) change("muted", false, details);
 		},

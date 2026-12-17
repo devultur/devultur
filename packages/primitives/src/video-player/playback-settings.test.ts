@@ -187,3 +187,27 @@ describe("playback settings", () => {
 		}
 	});
 });
+
+it("restores a canceled controlled mute immediately", () => {
+	const { view, video } = mountPlayer({ muted: true, onMutedChange: (_, details) => details.cancel() });
+	try {
+		video.muted = false;
+		video.dispatchEvent(new Event("volumechange"));
+		expect([video.muted, view.state.muted]).toEqual([true, true]);
+	} finally {
+		view.unmount();
+	}
+});
+it("leaves a muted player muted after a canceled volume request", () => {
+	const { view, video } = mountPlayer({
+		defaultMuted: true,
+		defaultVolume: 0.5,
+		onVolumeChange: (_, details) => details.cancel(),
+	});
+	try {
+		view.api.setVolume(0.75);
+		expect([video.volume, video.muted]).toEqual([0.5, true]);
+	} finally {
+		view.unmount();
+	}
+});

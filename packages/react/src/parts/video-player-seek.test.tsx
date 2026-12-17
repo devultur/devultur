@@ -79,6 +79,19 @@ async function renderSeekBar({ duration = 120, at = 10 } = {}) {
 const time = () => document.querySelector("[data-slot='video-player-time']")?.textContent;
 const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)));
 
+it.each(["mouse", "touch", "pen"])("ends a %s seek even when an ancestor stops release", async (pointerType) => {
+	const { video, control, playTo } = await renderSeekBar();
+	const event = { ...pointer(50), isPrimary: true, pointerType };
+	const parent = control.closest("[data-slot=video-player]")!;
+	parent.addEventListener("pointerup", (release) => release.stopPropagation(), { once: true });
+	await act(async () => fireEvent.pointerDown(control, event));
+	await act(async () => fireEvent.pointerUp(control, { ...event, buttons: 0 }));
+	await pause();
+	expect(video.currentTime).toBe(60);
+	await playTo(22);
+	expect(time()).toBe("0:22 / 2:00");
+});
+
 describe("the seek bar's drag", () => {
 	it("shows where it's dragged on the bar and in the time, and seeks there once it's let go", async () => {
 		const { video, control, seek } = await renderSeekBar();

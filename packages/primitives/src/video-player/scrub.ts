@@ -59,12 +59,11 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 	};
 
 	const start = (doc: Document, how: ScrubGesture): Gesture => {
-		// On the window. A pointer's end on the way up, after the document: a gesture the slider's own handler starts on
-		// the document, with the move it flushes on the final pointerup, still hears that pointerup. A key's end on the
-		// way down, before an ancestor of the player can stop its keyup (the slider still handles it first, as `end`
-		// waits a task).
+		// Capture survives a parent stopping propagation. Also listen on the
+		// way back for a gesture started by the slider's last move on release.
+		// Both paths schedule the same deferred end after the slider settles.
 		const ends: EventTarget = doc.defaultView ?? doc;
-		const isCapture = how.input === "key";
+		const phases = how.input === "pointer" ? [true, false] : [true];
 		const handleEnd = (event: Event) => {
 			if (isEnd(event, how)) end();
 		};
@@ -75,14 +74,18 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			end();
 		};
 		if (how.input === "pointer") doc.addEventListener("keydown", handleEscape, true);
-		for (const type of ENDS[how.input]) ends.addEventListener(type, handleEnd, isCapture);
+		for (const type of ENDS[how.input]) {
+			for (const capture of phases) ends.addEventListener(type, handleEnd, capture);
+		}
 		doc.defaultView?.addEventListener("blur", end);
 		return {
 			how,
 			isCanceled: false,
 			stopListening: () => {
 				doc.removeEventListener("keydown", handleEscape, true);
-				for (const type of ENDS[how.input]) ends.removeEventListener(type, handleEnd, isCapture);
+				for (const type of ENDS[how.input]) {
+					for (const capture of phases) ends.removeEventListener(type, handleEnd, capture);
+				}
 				doc.defaultView?.removeEventListener("blur", end);
 			},
 		};
