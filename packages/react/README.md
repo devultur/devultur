@@ -57,7 +57,10 @@ also shipped with the package as `node_modules/@devultur/react/docs/guides/video
 `@devultur/react/video-player` is the player as parts you compose and style yourself (`VideoPlayer`,
 `VideoPlayerVideo`, `VideoPlayerPlay`, `VideoPlayerSeek`…), with a default look in `@devultur/react/styles.css` that
 you theme with `--dvltr-*` variables. `@devultur/react/transcript` lists its captions as lines that follow it and
-seek it. `@devultur/react/agent` lets an agent read and drive both. See the
+seek it. `@devultur/react/upload-zone` uploads the files someone picks, drops or pastes, with progress, cancel and
+retry ([upload zone parts guide](https://github.com/devultur/devultur/blob/main/docs/guides/upload-zone-parts.md), also
+shipped as `node_modules/@devultur/react/docs/guides/upload-zone-parts.md`). `@devultur/react/agent` lets an agent read
+and drive them all. See the
 [video player parts guide](https://github.com/devultur/devultur/blob/main/docs/guides/video-player-parts.md), also
 shipped as `node_modules/@devultur/react/docs/guides/video-player-parts.md`.
 
