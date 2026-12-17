@@ -1859,8 +1859,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropKeyedHandler",
 			"assertion": "release phases",
-			"find": "if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
-			"replace": "if(incoming.props.position)return held;if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
+			"find": "held.key === current.key\n\t)\n\t\treturn current;",
+			"replace": "held.key === current.key\n\t)\n\t\treturn isValidElement(current.props.part.props.render) ? held : current;",
 			"round": 27
 		},
 		{
@@ -1940,8 +1940,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFunctionHandler",
 			"assertion": "release phases",
-			"find": "if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
-			"replace": "if(incoming.props.position)return held;if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
+			"find": "held.key === current.key\n\t)\n\t\treturn current;",
+			"replace": "held.key === current.key\n\t)\n\t\treturn typeof current.props.part.props.render === \"function\" ? held : current;",
 			"round": 28
 		},
 		{
@@ -2012,8 +2012,8 @@
 			"check": "cropRenderRow",
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"assertion": "current render inputs",
-			"find": "if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
-			"replace": "if(incoming.props.position)return cloneElement(current,{part:cloneElement(incoming,{\"data-row\":mounted.props[\"data-row\"]})});if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
+			"find": "held.key === current.key\n\t)\n\t\treturn current;",
+			"replace": "held.key === current.key\n\t)\n\t\treturn current.props.part.props.position ? cloneElement(current, { part: cloneElement(current.props.part, { \"data-row\": held.props.part.props[\"data-row\"] }) }) : current;",
 			"round": 29
 		},
 		{
@@ -2021,8 +2021,8 @@
 			"check": "cropRenderChild",
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"assertion": "current render inputs",
-			"find": "if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
-			"replace": "if(incoming.props.position)return held;if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
+			"find": "held.key === current.key\n\t)\n\t\treturn current;",
+			"replace": "held.key === current.key\n\t)\n\t\treturn current.props.part.props.position && current.props.part.props.children !== held.props.part.props.children ? held : current;",
 			"round": 29
 		},
 		{
@@ -2039,8 +2039,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropMemoHandle",
 			"assertion": "release phases",
-			"find": "if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
-			"replace": "if(incoming.type.$$typeof===Symbol.for(\"react.memo\"))return held;if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
+			"find": "held.key === current.key\n\t)\n\t\treturn current;",
+			"replace": "held.key === current.key\n\t)\n\t\treturn current.props.part.type.$$typeof === Symbol.for(\"react.memo\") ? held : current;",
 			"round": 30
 		},
 		{
@@ -2048,8 +2048,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropMemoSdk",
 			"assertion": "release phases",
-			"find": "if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
-			"replace": "if(incoming.type.$$typeof===Symbol.for(\"react.memo\"))return held;if (mounted !== held && incoming !== current && mounted.type === incoming.type) {",
+			"find": "held.key === current.key\n\t)\n\t\treturn current;",
+			"replace": "held.key === current.key\n\t)\n\t\treturn current.props.part.type.$$typeof === Symbol.for(\"react.memo\") ? held : current;",
 			"round": 30
 		},
 		{
@@ -3227,8 +3227,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd",
 			"assertion": "themed release",
-			"find": "if (isControl(name))",
-			"replace": "if(name)",
+			"find": "export function isControl(name: unknown): name is string {",
+			"replace": "export function isControl(name: unknown): name is string { if (typeof name === \"string\") return true;",
 			"round": 39
 		},
 		{
@@ -3272,8 +3272,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeRootStableOverlayTagRemove",
 			"assertion": "themed release",
-			"find": "if (isControl(name))",
-			"replace": "if(typeof name===\"string\" && name.startsWith(\"image-cropper\"))",
+			"find": "export function isControl(name: unknown): name is string {",
+			"replace": "export function isControl(name: unknown): name is string { if (typeof name === \"string\" && name.startsWith(\"image-cropper\")) return true;",
 			"round": 40
 		},
 		{
@@ -3281,8 +3281,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeHandleStableOverlaySiblingKeyAdd",
 			"assertion": "themed release",
-			"find": "if (isControl(name))",
-			"replace": "if(typeof name===\"string\" && name.startsWith(\"image-cropper\"))",
+			"find": "export function isControl(name: unknown): name is string {",
+			"replace": "export function isControl(name: unknown): name is string { if (typeof name === \"string\" && name.startsWith(\"image-cropper\")) return true;",
 			"round": 40
 		},
 		{
