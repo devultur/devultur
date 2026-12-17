@@ -1,8 +1,8 @@
 // Job ticket: a token the Worker signs when it launches a transcode and the runner echoes on every callback (header
 // `X-Devultur-Job`). It names the job the callback belongs to: the video, a run id unique per launch, the launch time
-// and the plugin context of the request that launched it. The shared callback secret only proves "a runner of this
-// Worker"; the ticket proves "this job", so a layer mounted on the Worker can act on the callback without keeping
-// anything per job.
+// and the plugin context of the request that launched it, where its video lives and the scope of its webhook. The
+// shared callback secret only proves "a runner of this Worker"; the ticket proves "this job", so a layer mounted on the
+// Worker can act on the callback without keeping anything per job.
 //
 // Signed with a key derived from `DELIVERY_SIGN_SECRET` (domain-separated): a ticket is never a valid viewer token, and
 // the runner (it holds the callback secret, not the signing key) can neither forge nor alter one.
@@ -31,7 +31,7 @@ export interface JobLocation {
 /** Signs the ticket of a new run of `videoId`. */
 export async function signJobTicket(
 	secret: string,
-	job: { videoId: string; context?: PluginContext; location?: JobLocation },
+	job: { videoId: string; context?: PluginContext; location?: JobLocation; webhookScope?: string | null },
 	nowMs = Date.now(),
 ): Promise<{ ticket: string; runId: string }> {
 	const runId = generateId();
@@ -45,6 +45,8 @@ export async function signJobTicket(
 			exp: issuedAt + JOB_TICKET_TTL_SECONDS,
 			...(job.context ? { context: job.context } : {}),
 			...(job.location ? { loc: { root: job.location.root, folder: job.location.folder } } : {}),
+			// `""`: launched without a webhook. Absent: a ticket signed before the claim existed.
+			...(job.webhookScope !== undefined ? { wh: job.webhookScope ?? "" } : {}),
 		},
 		ticketKey(secret),
 	);
@@ -81,4 +83,18 @@ export async function verifyJobLocation(
 	if (claims?.typ !== JOB_TICKET_TYPE || claims.sub !== videoId || !isRecord(claims.loc)) return null;
 	const { root, folder } = claims.loc;
 	return typeof root === "string" && typeof folder === "string" ? { root, folder } : null;
+}
+
+/**
+ * The scope of the webhook of the request that launched the job, from a verified ticket: a string, null when it was
+ * launched without one, or undefined when the ticket is missing, doesn't verify or predates the claim.
+ */
+export async function verifyJobWebhookScope(
+	secret: string,
+	ticket: string | undefined,
+	videoId: string,
+): Promise<string | null | undefined> {
+	const claims = await verifyViewerToken(ticket, ticketKey(secret));
+	if (claims?.typ !== JOB_TICKET_TYPE || claims.sub !== videoId || typeof claims.wh !== "string") return undefined;
+	return claims.wh || null;
 }

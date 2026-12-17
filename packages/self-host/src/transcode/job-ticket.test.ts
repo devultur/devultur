@@ -2,10 +2,10 @@ import type { MiddlewareHandler } from "hono";
 import { describe, expect, it } from "vitest";
 import { verifyViewerToken } from "../helpers";
 import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
-import { updateRequestState } from "../request-state";
+import { updateRequestState, type WebhookConfig } from "../request-state";
 import { getRouteResult, type RouteResult } from "../route-result";
 import type { TranscodeContainerNamespace } from "./cloudflare";
-import { JOB_TICKET_HEADER, signJobTicket, verifyJobTicket } from "./job-ticket";
+import { JOB_TICKET_HEADER, signJobTicket, verifyJobTicket, verifyJobWebhookScope } from "./job-ticket";
 import { buildScript } from "./script";
 
 const SECRET = "delivery";
@@ -24,6 +24,18 @@ describe("job ticket", () => {
 		});
 		const again = await signJobTicket(SECRET, { videoId: "vid1" }, nowMs);
 		expect(again.runId).not.toBe(runId);
+	});
+
+	it("carries the launch's webhook scope: a scope, none, or nothing on a ticket signed before the claim", async () => {
+		const withScope = await signJobTicket(SECRET, { videoId: "vid1", webhookScope: "project:1:live" });
+		const without = await signJobTicket(SECRET, { videoId: "vid1", webhookScope: null });
+		const older = await signJobTicket(SECRET, { videoId: "vid1" });
+
+		expect(await verifyJobWebhookScope(SECRET, withScope.ticket, "vid1")).toBe("project:1:live");
+		expect(await verifyJobWebhookScope(SECRET, without.ticket, "vid1")).toBeNull();
+		expect(await verifyJobWebhookScope(SECRET, older.ticket, "vid1")).toBeUndefined();
+		expect(await verifyJobWebhookScope(SECRET, withScope.ticket, "vid2")).toBeUndefined();
+		expect(await verifyJobWebhookScope("another-secret", withScope.ticket, "vid1")).toBeUndefined();
 	});
 
 	it("rejects a missing, altered, foreign-key or other-video ticket", async () => {
@@ -65,7 +77,7 @@ describe("job ticket", () => {
 });
 
 describe("job ticket through the Worker", () => {
-	function setup() {
+	function setup(options: { webhooks?: WebhookConfig } = {}) {
 		const launches: Array<{ env: Record<string, string> }> = [];
 		const facts: RouteResult[] = [];
 		const namespace: TranscodeContainerNamespace = {
@@ -99,14 +111,17 @@ describe("job ticket through the Worker", () => {
 			},
 		};
 		const stampAndCapture: MiddlewareHandler = async (context, next) => {
-			updateRequestState(context, { context: { owner: "acme" } });
+			updateRequestState(context, {
+				context: { owner: "acme" },
+				...(options.webhooks ? { config: { webhooks: options.webhooks } } : {}),
+			});
 			await next();
 			facts.push(getRouteResult(context));
 		};
 		const app = workerWithMiddleware(stampAndCapture);
 		const send = (path: string, init?: RequestInit) =>
 			app.request(`https://media.example${path}`, withWorkerAuth(init), env as never, { waitUntil() {} } as never);
-		return { send, launches, facts };
+		return { send, launches, facts, kv };
 	}
 
 	it("hands the runner a ticket with the plugin context, and publishes the job of a completion that echoes it", async () => {
@@ -123,6 +138,16 @@ describe("job ticket through the Worker", () => {
 		});
 		expect(res.status).toBe(200);
 		expect(facts.at(-1)?.transcodeJob).toMatchObject({ videoId: "vid1", context: { owner: "acme" } });
+	});
+
+	it("signs the launching request's webhook scope into the ticket and keeps no record of it per video", async () => {
+		const webhooks = { scope: "acme-hooks", url: "https://hooks.example.com/media", secret: "whsec_c2NvcGU=" };
+		const { send, launches, kv } = setup({ webhooks });
+
+		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
+
+		expect(await verifyJobWebhookScope(SECRET, launches[0]?.env.JOB_TICKET, "vid1")).toBe("acme-hooks");
+		expect([...kv.keys()].filter((key) => key.startsWith("webhook-target:"))).toEqual([]);
 	});
 
 	it("publishes no job for a callback without a ticket (a runner launched before it existed)", async () => {

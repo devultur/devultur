@@ -1,6 +1,7 @@
 import { createWebhookEvent, verifyWebhookSignature } from "@devultur/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { staticConfig } from "../plugins";
+import { signJobTicket, verifyJobWebhookScope } from "../transcode/job-ticket";
 import type { WorkerEnv } from "../types";
 import {
 	createWebhookConsumer,
@@ -10,7 +11,6 @@ import {
 	type WebhookMessage,
 } from "./delivery";
 import { MAX_DIRECT_DELIVERIES, sendMediaEvents } from "./emit";
-import { rememberJobTarget } from "./job-target";
 import { toWebhookTarget, unsafeUrlReason, WebhookScopeMissingError, webhookTargetOf } from "./target";
 
 const URL = "https://hooks.example.com/media";
@@ -215,7 +215,7 @@ describe("the queue consumer", () => {
 });
 
 describe("secrets at rest", () => {
-	it("are in no queue message, DLQ message, KV value or log line", async () => {
+	it("are in no queue message, DLQ message, KV value, job ticket or log line", async () => {
 		status = 500;
 		const queue = { sendBatch: vi.fn(async (_messages: unknown) => {}) };
 		const dlq = { send: vi.fn(async (_message: unknown) => {}) };
@@ -227,9 +227,14 @@ describe("secrets at rest", () => {
 
 		await sendMediaEvents(env, [event]);
 		await deliverWebhooks(batchOf(queueMessage(MAX_WEBHOOK_ATTEMPTS)), env);
-		await rememberJobTarget(env.MEDIA_KV, "vid1", webhookTargetOf(undefined, env));
+		const signingSecret = "delivery-sign-secret";
+		const { ticket } = await signJobTicket(signingSecret, {
+			videoId: "vid1",
+			webhookScope: webhookTargetOf(undefined, env)?.scope ?? null,
+		});
 
 		const stored = JSON.stringify([
+			ticket,
 			queue.sendBatch.mock.calls,
 			dlq.send.mock.calls,
 			[...kv.values.values()],
@@ -237,7 +242,7 @@ describe("secrets at rest", () => {
 		]);
 		expect(dlq.send).toHaveBeenCalled();
 		expect(stored).not.toContain(SECRET);
-		expect(kv.values.get("webhook-target:vid1")).toBe(JSON.stringify({ scope: "env" }));
+		expect(await verifyJobWebhookScope(signingSecret, ticket, "vid1")).toBe("env");
 	});
 });
 

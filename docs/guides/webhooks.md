@@ -174,7 +174,7 @@ export default createWorker({
 
 | `webhooks` field | What it does |
 | --- | --- |
-| `scope` | Names this webhook in queued events and transcode jobs, which store only the scope (default `config`; `env` is the variables). See [Secrets are never stored](#secrets-are-never-stored). |
+| `scope` | Names this webhook in queued events and transcode job tickets, which carry only the scope (default `config`; `env` is the variables). See [Secrets are never stored](#secrets-are-never-stored). |
 | `url` | Where events go. It must be `https` on a public host: `http`, `localhost`, private, link-local, loopback and other special-purpose addresses (IPv4 and IPv6, including NAT64, 6to4 and IPv4-mapped forms) are refused, as are hostnames that spell a dotted IPv4 (`10.0.0.1.nip.io`). The event is logged and dropped. Redirects aren't followed. |
 | `secret` | Signing secret, or several during a rotation. |
 | `events` | Types sent. Default `media.deleted` and `media.changed`. |
@@ -189,7 +189,8 @@ even though the runner's callbacks carry no scope.
 
 ### Secrets are never stored
 
-Queued events and transcode jobs keep only the target's `scope`. Each delivery attempt resolves the scope again, to
+Queued events keep only the target's `scope`, and a transcode job carries it signed in its job ticket, which the runner
+echoes on every callback. Each delivery attempt resolves the scope again, to
 its URL and the secrets in force then: a rotated or revoked secret takes effect for events already queued, and no
 secret is written to a queue, KV or a log. `env` resolves from the variables; `staticConfig` (from `defaultPlugins`)
 resolves its own `webhooks`; a plugin that sets `config.webhooks` per request must give each one a `scope` of its own
@@ -212,7 +213,9 @@ const appWebhooks: WorkerPlugin = {
 };
 ```
 
-A scope that no longer resolves when its event is delivered drops the event (`undeliverable` in the delivery log).
+A scope that no longer resolves when its event is delivered drops the event (`undeliverable` in the delivery log). So
+a `resolveWebhookTarget` that can't reach its store (a timeout, a failed fetch) should throw, not return null: a thrown
+error leaves the queued events unacknowledged, and the queue retries them.
 
 ### Retries with a queue
 
