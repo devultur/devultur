@@ -1,27 +1,13 @@
 "use client";
 
-import React from "react";
 // The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Put the parts together and style
-// them by `data-slot` and their state attributes (`data-playing`, `data-muted`, …), or with `className` and `render`.
-// Seek and volume are ui-sdk sliders bound to the player, so dragging, arrow keys and screen readers work out of the
-// box.
-import {
-	formatTime,
-	type VideoPlayerApi,
-	type VideoPlayerOptions,
-	type VideoPlayerState,
-	videoPlayer,
-} from "@devultur/primitives";
+// them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
+// Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
+// screen readers work out of the box.
+import { formatTime, type VideoPlayerOptions, type VideoPlayerState, videoPlayer } from "@devultur/primitives";
 import { createParts, type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
-
-const PlayerApi = React.createContext<VideoPlayerApi | null>(null);
-
-function usePlayerApi(part: string): VideoPlayerApi {
-	const api = React.useContext(PlayerApi);
-	if (!api) throw new Error(`<${part}> goes inside <VideoPlayer>.`);
-	return api;
-}
+import { PlayerApi, usePlayerApi } from "./player-context";
 
 // The player's options win over the <div>'s props of the same name (`onProgress`, `onError` are media events there).
 type VideoPlayerProps = VideoPlayerOptions & Omit<PartProps<"div", VideoPlayerState>, keyof VideoPlayerOptions>;
@@ -33,6 +19,9 @@ function VideoPlayer({
 	sessionSecret,
 	initialTime,
 	progressInterval,
+	captions,
+	defaultCaption,
+	playbackRates,
 	labels,
 	controller,
 	onError,
@@ -46,6 +35,9 @@ function VideoPlayer({
 		sessionSecret,
 		initialTime,
 		progressInterval,
+		captions,
+		defaultCaption,
+		playbackRates,
 		labels,
 		controller,
 		onError,
@@ -69,6 +61,12 @@ const {
 	mute: "button",
 	fullscreen: "button",
 });
+
+/** The cue showing now, as plain text; rendered only while one is. `children` as a function of `{ text }` replaces it. */
+function VideoPlayerCaption({ children, ...props }: PartProps<"div", { text: string }>) {
+	const content = children ?? (({ text }: { text: string }) => text);
+	return usePart(videoPlayer, "caption", {}, { ...props, children: content }, "div");
+}
 
 type TimeState = { currentTime: number; duration: number };
 
@@ -138,13 +136,16 @@ function VideoPlayerVolume({ children, ...props }: PartProps<"div", VolumeState>
 
 export {
 	createVideoPlayerController,
+	IDLE_TIMEOUT_MS,
 	VIDEO_PLAYBACK_RATES,
 	type VideoPlayerController,
 	type VideoPlayerOptions,
 	type VideoPlayerState,
 } from "@devultur/primitives";
+export { VideoPlayerCaptionsMenu, VideoPlayerQualityMenu, VideoPlayerSpeedMenu } from "./video-player-menus";
 export {
 	VideoPlayer,
+	VideoPlayerCaption,
 	VideoPlayerControls,
 	VideoPlayerFullscreen,
 	VideoPlayerMute,

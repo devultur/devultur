@@ -3,13 +3,19 @@
 // Extensions). And the root's callbacks, typed as the player's, not the <div>'s.
 
 import type { VideoPlayerError, VideoPlayerState } from "@devultur/primitives";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo, VideoPlayerVolume } from "./video-player";
+import {
+	createVideoPlayerController,
+	VideoPlayer,
+	VideoPlayerQualityMenu,
+	VideoPlayerVideo,
+	VideoPlayerVolume,
+} from "./video-player";
 
 type Handler = (event: string, data: unknown) => void;
-type FakeEngine = { emit: (event: string, data?: unknown) => void; isDestroyed: boolean };
+type FakeEngine = { emit: (event: string, data?: unknown) => void; isDestroyed: boolean; currentLevel: number };
 
 const { engines } = vi.hoisted(() => ({ engines: [] as FakeEngine[] }));
 
@@ -50,6 +56,8 @@ const UNAUTHORIZED = { fatal: true, details: "manifestLoadError", response: { co
 beforeEach(() => {
 	engines.length = 0;
 	HTMLMediaElement.prototype.load = () => {};
+	// jsdom has no scrolling: menus scroll their highlighted item into view.
+	Element.prototype.scrollIntoView = () => {};
 });
 
 afterEach(cleanup);
@@ -62,6 +70,7 @@ async function renderPlayer(props: Partial<React.ComponentProps<typeof VideoPlay
 		<VideoPlayer src={PLAYLIST} {...props}>
 			<VideoPlayerVideo />
 			<VideoPlayerVolume />
+			<VideoPlayerQualityMenu />
 		</VideoPlayer>,
 	);
 	const isPlaylist = (props.src ?? PLAYLIST).endsWith(".m3u8");
@@ -542,6 +551,30 @@ describe("video player sources", () => {
 		});
 
 		expect(video.currentTime).toBe(42);
+	});
+});
+
+describe("video player quality menu", () => {
+	it("offers the playlist's renditions and Auto once it's parsed, and plays the one picked", async () => {
+		await renderPlayer({});
+		expect(screen.queryByRole("button", { name: /^Video quality/ })).toBeNull();
+
+		act(() => latestEngine().emit("hlsManifestParsed"));
+		const button = () => screen.getByRole("button", { name: /^Video quality: / });
+		expect(button().getAttribute("aria-label")).toBe("Video quality: Auto");
+
+		await act(async () => {
+			fireEvent.click(button());
+			await settle();
+		});
+		await act(async () => {
+			// jsdom has no popover API: it takes the open popup for hidden.
+			fireEvent.click(screen.getByRole("menuitemradio", { name: "720p", hidden: true }));
+			await settle();
+		});
+
+		expect(latestEngine().currentLevel).toBe(1);
+		expect(button().getAttribute("aria-label")).toBe("Video quality: 720p");
 	});
 });
 

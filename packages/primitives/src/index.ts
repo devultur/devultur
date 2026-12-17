@@ -25,11 +25,17 @@ export type { CaptionTrack, QualityLevel, VideoPlayerError } from "./types";
 export { type UploadFileOptions, UploadHttpError, type UploadProgress, uploadFileWithProgress } from "./upload-file";
 export {
 	createVideoPlayerController,
+	IDLE_TIMEOUT_MS,
+	SEEK_STEP_SECONDS,
 	VIDEO_PLAYBACK_RATES,
 	type VideoPlayerApi,
+	type VideoPlayerCaptionsMenuState,
 	type VideoPlayerController,
 	type VideoPlayerOptions,
+	type VideoPlayerQualityMenuState,
+	type VideoPlayerSpeedMenuState,
 	type VideoPlayerState,
+	VOLUME_STEP,
 	videoPlayer,
 } from "./video-player/video-player";
 export { defaultVideoPlayerLabels, resolveVideoPlayerLabels, type VideoPlayerLabels } from "./video-player-labels";

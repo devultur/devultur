@@ -5,35 +5,50 @@ behavior lives in `@devultur/primitives` (the `videoPlayer` primitive, built on
 [ui-sdk](https://github.com/vercel-labs/ui)), so keyboard, focus and screen reader support come with it, and an
 agent can drive it.
 
-Not in the parts yet: captions, the quality and speed menus, storyboard previews and playback metrics. The
-all-in-one `VideoPlayer` from `@devultur/react` keeps all of them meanwhile (see the
-[video player guide](video-player.md)). Both exist side by side: import the parts from the `/video-player` entry.
+Not in the parts yet: storyboard previews and playback metrics. The all-in-one `VideoPlayer` from
+`@devultur/react` keeps them meanwhile (see the [video player guide](video-player.md)), along with what composing
+parts leaves to you: a big play button over the video (a `VideoPlayerPlay` of your own placed there), the previous
+caption kept on screen under the current one, and `aspectRatio` (size the root with CSS). Both exist side by side:
+import the parts from the `/video-player` entry.
 
 ## Put It Together
 
 ```tsx
 import {
   VideoPlayer,
+  VideoPlayerCaption,
+  VideoPlayerCaptionsMenu,
   VideoPlayerControls,
   VideoPlayerFullscreen,
   VideoPlayerMute,
   VideoPlayerPlay,
+  VideoPlayerQualityMenu,
   VideoPlayerSeek,
+  VideoPlayerSpeedMenu,
   VideoPlayerTime,
   VideoPlayerVideo,
   VideoPlayerVolume,
 } from "@devultur/react/video-player";
 
+const captions = [
+  { locale: "es", label: "Español", src: "https://media.example.com/lesson-1/es.vtt" },
+  { locale: "en", label: "English", src: "https://media.example.com/lesson-1/en.vtt" },
+];
+
 function Lesson({ playlist, token }: { playlist: string; token?: string }) {
   return (
-    <VideoPlayer src={playlist} token={token}>
+    <VideoPlayer src={playlist} token={token} captions={captions} defaultCaption="es">
       <VideoPlayerVideo />
+      <VideoPlayerCaption />
       <VideoPlayerControls>
         <VideoPlayerSeek />
         <VideoPlayerPlay>{({ playing }) => (playing ? <PauseIcon /> : <PlayIcon />)}</VideoPlayerPlay>
         <VideoPlayerTime />
         <VideoPlayerMute>{({ muted }) => (muted ? <MutedIcon /> : <VolumeIcon />)}</VideoPlayerMute>
         <VideoPlayerVolume />
+        <VideoPlayerQualityMenu />
+        <VideoPlayerSpeedMenu />
+        <VideoPlayerCaptionsMenu />
         <VideoPlayerFullscreen>{({ fullscreen }) => (fullscreen ? <ShrinkIcon /> : <ExpandIcon />)}</VideoPlayerFullscreen>
       </VideoPlayerControls>
     </VideoPlayer>
@@ -42,24 +57,32 @@ function Lesson({ playlist, token }: { playlist: string; token?: string }) {
 ```
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
-`labels`, `controller`, `onError`, `onEnded` and `onProgress`, as in the all-in-one player. Each button is named for
-screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone.
+`captions`, `defaultCaption`, `playbackRates`, `labels`, `onError`, `onEnded` and `onProgress`, as in the all-in-one
+player, and a `controller` (see Drive It From Outside). Each button is named for screen readers from `labels`
+("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's button is named after the
+menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice ("1.5x", "Auto"), or a
+captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
-| `VideoPlayer` | `div`, a named group; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-muted`, `data-fullscreen`, `data-error` |
-| `VideoPlayerVideo` | `video` | `video-player-video` | |
-| `VideoPlayerControls` | `div`, a named group | `video-player-controls` | |
+| `VideoPlayer` | `div`, a named group that takes focus; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-idle`, `data-muted`, `data-captions`, `data-fullscreen`, `data-error` |
+| `VideoPlayerVideo` | `video`; a click plays or pauses | `video-player-video` | |
+| `VideoPlayerCaption` | `div` with the cue showing, as plain text; rendered only while one is | `video-player-caption` | |
+| `VideoPlayerControls` | `div`, a named group | `video-player-controls` | `data-idle` |
 | `VideoPlayerPlay` | `button` | `video-player-play` | `data-playing` |
 | `VideoPlayerMute` | `button` | `video-player-mute` | `data-muted`, also at volume 0 |
 | `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
 | `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`); a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
+| `VideoPlayerQualityMenu` | `div` around a menu of the HLS renditions and Auto; rendered with two renditions or more | `video-player-quality-menu` | |
+| `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
+| `VideoPlayerCaptionsMenu` | `div` around a menu of the `captions` and Off; rendered when there are any | `video-player-captions-menu` | |
 
 Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second on the seek bar; Page Up and Page
 Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". At volume 0 the mute button reads as
-muted, and unmuting brings back the last volume the viewer heard.
+muted, and unmuting brings back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead
+and Escape work in them, and their popups open over the page, fullscreen included.
 
 A new `src` starts clean: its time, length, renditions, choice of one and error don't carry over from the last, and
 `initialTime` applies to it. A new `token` or `sessionSecret` applies from the next request, hls.js's own retries
@@ -72,6 +95,34 @@ An error shows as `data-error` on the root, in the state's `error` and through `
 source is stopped, even if what it had buffered plays on; a lesser one clears once frames play again. Nothing
 announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
 root's state.
+
+A caption file (WebVTT) loads the first time its track is chosen, once per player and URL; a track on the source's
+own origin gets the `token` as `?token=` (and the `sessionSecret`) for private media, a track elsewhere gets neither.
+A new `token` keeps the files already loaded. `defaultCaption` shows as soon as its track is offered, even when the
+tracks arrive after the player. If a file fails to load, captions turn off, and choosing the track again tries once
+more.
+
+While a video plays, the controls hide 3 seconds after the pointer last moved, and at once when a mouse leaves the
+player (`data-idle` on the root and the controls); moving it, a tap, a key or focus brings them back. They stay while
+a menu is open or the keyboard is in them.
+
+### Keyboard
+
+Once the player has focus (a click on it or Tab), these keys work anywhere inside it:
+
+| Key | Does |
+| --- | --- |
+| Space, K | Play or pause |
+| ← → | Back or forward 10 seconds |
+| ↑ ↓ | Volume up or down 10% |
+| M | Mute or unmute |
+| C | Show or hide captions |
+| F | Fullscreen |
+
+A key that belongs to the focused control stays with it: a slider's arrows, Home, End, Page Up and Page Down, every
+key in a menu or a text field, and Space or Enter on a button. Every other key is the player's, so M still mutes
+after a drag on the seek bar left the focus there. Keys with Ctrl, Alt or ⌘, and keys while an input method composes
+text, are left to the browser.
 
 ## Style It
 
@@ -97,25 +148,39 @@ From the lightest touch to the most control:
 
    | Variable | Default | What it sets |
    | --- | --- | --- |
-   | `--dvltr-accent` | white | Played part of the seek bar, slider thumbs |
-   | `--dvltr-track`, `--dvltr-buffered` | translucent white | The sliders' track, the buffered range |
-   | `--dvltr-player-background`, `--dvltr-player-foreground` | black, white | Behind the video, text and icons |
-   | `--dvltr-player-scrim` | dark gradient | Behind the controls |
+   | `--dvltr-accent` | white | Played part of the seek bar, the checked menu item's dot |
+   | `--dvltr-thumb` | the accent | Slider thumbs |
+   | `--dvltr-track-bg`, `--dvltr-buffered` | translucent white | The sliders' track, the buffered range |
+   | `--dvltr-player-background`, `--dvltr-text` | black, white | Behind the video, text and icons |
+   | `--dvltr-bar-bg` | dark gradient | Behind the controls |
+   | `--dvltr-menu-bg` | dark gray | The menus' popups |
    | `--dvltr-radius` | `var(--ui-radius, 0.625rem)` | The player's corners |
    | `--dvltr-focus-ring` | white | Focus outlines |
-   | `--dvltr-font` | `var(--ui-font-sans, system-ui)` | Text |
-   | `--dvltr-control-size`, `--dvltr-track-height`, `--dvltr-thumb-size`, `--dvltr-gap` | | Sizes |
+   | `--dvltr-font`, `--dvltr-font-size` | `var(--ui-font-sans, system-ui)`, `0.875rem` | Text |
+   | `--dvltr-caption-size` | `1.125rem` | Captions |
+   | `--dvltr-btn-size`, `--dvltr-track-height`, `--dvltr-thumb-size`, `--dvltr-gap` | | Sizes |
+
+   The ones the all-in-one player also has (`--dvltr-accent`, `--dvltr-text`, `--dvltr-bar-bg`, `--dvltr-menu-bg`,
+   `--dvltr-track-bg`, `--dvltr-buffered`, `--dvltr-thumb`, `--dvltr-track-height`, `--dvltr-font-size`,
+   `--dvltr-btn-size`) mean the same in both. The all-in-one player sets its defaults on its own controls
+   (`[data-dvltr-controls]`), so a theme for both goes on both selectors. `--dvltr-caption-size` sizes both players'
+   captions too, but the all-in-one player's captions sit outside its controls: for both, set it on an ancestor of
+   the players, like `:root`.
 
    ```css
+   [data-dvltr-controls],
    [data-slot="video-player"] {
      --dvltr-accent: #d97706;
-     --dvltr-radius: 0;
    }
    ```
 
 2. **Rules.** Select a part by its `data-slot` and its state, like
    `[data-slot="video-player"][data-paused] [data-slot="video-player-controls"]`. Inside seek and volume, the
-   slider's own parts are `slider-control`, `slider-track`, `slider-indicator` and `slider-thumb`.
+   slider's own parts are `slider-control`, `slider-track`, `slider-indicator` and `slider-thumb`. A menu's button
+   is its `menu-trigger`, and its popup is `[data-name="video-player-menu"]`, with `menu-radio-item` and
+   `menu-item-indicator` inside. `data-idle` stays on while a menu is open or the keyboard is in the controls (the
+   stylesheet keeps them visible then), so a rule of your own on it needs the same guard:
+   `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 
@@ -125,8 +190,32 @@ From the lightest touch to the most control:
    </VideoPlayer>
    ```
 
-4. **Your own slider or content.** Give `VideoPlayerSeek`, `VideoPlayerVolume` or `VideoPlayerTime` a function as
-   `children` and it replaces what they render, with their state (`currentTime`, `duration`, `buffered`…).
+4. **Your own slider, menu or content.** Give `VideoPlayerSeek`, `VideoPlayerVolume`, `VideoPlayerTime`,
+   `VideoPlayerCaption` or a menu a function as `children` and it replaces what they render, with their state
+   (`currentTime`, `duration`, `buffered`, `text`, `rates`, `captions`…). Call the controller (below) from it, like
+   a speed menu with an icon of your own:
+
+   ```tsx
+   import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+
+   <VideoPlayerSpeedMenu>
+     {({ rates, labels }) => (
+       <Menu>
+         <MenuTrigger aria-label={labels.speed}>
+           <GaugeIcon />
+         </MenuTrigger>
+         {/* The stylesheet's menu look goes by this name. */}
+         <MenuContent side="top" data-name="video-player-menu">
+           {rates.map((rate) => (
+             <MenuItem key={rate} value={String(rate)} onSelect={() => player.setPlaybackRate(rate)}>
+               {`${rate}x`}
+             </MenuItem>
+           ))}
+         </MenuContent>
+       </Menu>
+     )}
+   </VideoPlayerSpeedMenu>
+   ```
 
 Or leave the stylesheet out and style every part from scratch.
 
@@ -144,7 +233,8 @@ const [player] = useState(() => createVideoPlayerController());
 ```
 
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
-`toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setFullscreen` and `toggleFullscreen`.
+`toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
+them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`.
 
 ## Let an Agent Use It
 
@@ -162,7 +252,17 @@ export const agent = createAgent();
 {
   "ref": "c1",
   "component": "video-player",
-  "actions": ["play", "pause", "seek", "setVolume", "setMuted", "setPlaybackRate", "setQuality", "setFullscreen"],
+  "actions": [
+    "play",
+    "pause",
+    "seek",
+    "setVolume",
+    "setMuted",
+    "setPlaybackRate",
+    "setQuality",
+    "setCaptions",
+    "setFullscreen"
+  ],
   "label": "Video player",
   "playing": false,
   "currentTime": 0,
@@ -171,6 +271,7 @@ export const agent = createAgent();
   "muted": false,
   "playbackRate": 1,
   "quality": -1,
+  "caption": null,
   "fullscreen": false
 }
 ```
@@ -188,7 +289,9 @@ await agent.act({
 ```
 
 A step that asks for something the player doesn't offer fails with what it does, so the agent can correct itself:
-`No speed 3. Speeds: 0.5, 0.75, 1, 1.25, 1.5, 2.` The `label` is the player's `labels.player` ("Video player" by
-default); with more than one player on a page, give each its own. ui-sdk's agent docs cover the rest: approving
-actions with `allow`, and registering the tools with the browser through WebMCP
-(`node_modules/@ui-sdk/react/docs/agents.md`).
+`No speed 3. Speeds: 0.5, 0.75, 1, 1.25, 1.5, 2.` or
+`No captions "fr". Captions: es (Español), en (English); null hides them.`
+
+The `label` is the player's `labels.player` ("Video player" by default); with more than one player on a page, give
+each its own. ui-sdk's agent docs cover the rest: approving actions with `allow`, and registering the tools with the
+browser through WebMCP (`node_modules/@ui-sdk/react/docs/agents.md`).

@@ -1,15 +1,16 @@
 // What the video player primitive takes and keeps.
-import type { QualityLevel, VideoPlayerError } from "../types";
+import type { CaptionTrack, QualityLevel, VideoPlayerError } from "../types";
 import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
+import type { VttCue } from "../vtt-parser";
 import type { VideoPlayerController } from "./video-player";
 
-/** The speeds `setPlaybackRate` takes. */
+/** The speeds offered when `playbackRates` isn't set. */
 export const VIDEO_PLAYBACK_RATES: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export interface VideoPlayerOptions {
 	/** HLS playlist (`.m3u8`) or a file the browser plays itself. */
 	src?: string;
-	/** Viewer token, sent as a bearer on HLS requests (private media). */
+	/** Viewer token, sent as a bearer on HLS requests and as `?token=` on caption files (private media). */
 	token?: string;
 	/** Session secret sent with the token when the token is session-bound. */
 	sessionSecret?: string;
@@ -17,6 +18,12 @@ export interface VideoPlayerOptions {
 	initialTime?: number;
 	/** Minimum milliseconds between `onProgress` calls. */
 	progressInterval?: number;
+	/** Caption tracks, by locale. Their WebVTT files load when chosen. */
+	captions?: CaptionTrack[];
+	/** The locale whose captions show from the start. */
+	defaultCaption?: string;
+	/** The speeds offered. Default: `VIDEO_PLAYBACK_RATES`. */
+	playbackRates?: number[];
 	labels?: Partial<VideoPlayerLabels>;
 	/** Drives the player from outside its parts: `createVideoPlayerController()`. */
 	controller?: VideoPlayerController;
@@ -37,11 +44,21 @@ export interface VideoPlayerState {
 	volume: number;
 	muted: boolean;
 	playbackRate: number;
+	/** The speeds offered. */
+	rates: number[];
 	fullscreen: boolean;
 	/** Renditions of an HLS source, once its playlist is parsed. */
 	qualities: QualityLevel[];
 	/** Index in `qualities`, or -1 for automatic. */
 	quality: number;
+	/** The caption tracks offered. */
+	captions: CaptionTrack[];
+	/** The locale whose captions show, or null. */
+	caption: string | null;
+	/** The cues of the captions showing, once their file loads. */
+	cues: VttCue[];
+	/** While playing, nothing moved for a while: the controls can hide. */
+	idle: boolean;
 	/**
 	 * The last playlist or segment error. A fatal one stays until the source loads again (another source, or new
 	 * credentials); a lesser one until frames play again or new credentials arrive.
@@ -58,9 +75,14 @@ export const initialState = (options: VideoPlayerOptions): VideoPlayerState => (
 	volume: 1,
 	muted: false,
 	playbackRate: 1,
+	rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)],
 	fullscreen: false,
 	qualities: [],
 	quality: -1,
+	captions: options.captions ?? [],
+	caption: null,
+	cues: [],
+	idle: false,
 	error: null,
 	labels: resolveVideoPlayerLabels(options.labels),
 });

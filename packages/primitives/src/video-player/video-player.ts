@@ -1,11 +1,16 @@
 // The video player as a primitive: its state mirrors the <video> element, its api drives it, and each slot is a part
-// an adapter renders (React today). Seek and volume are containers: an adapter puts its framework's slider inside,
-// bound to this state and api, so their keyboard, drag and ARIA come from the slider.
+// an adapter renders (React today). Seek, volume and the menus are containers: an adapter puts its framework's slider
+// or menu inside, bound to this state and api, so their keyboard, drag and ARIA come from ui-sdk.
 import { createController, definePrimitive } from "@ui-sdk/core";
+import type { CaptionTrack, QualityLevel } from "../types";
+import type { VideoPlayerLabels } from "../video-player-labels";
 import { createVideoPlayerApi, isSilent, type VideoPlayerApi } from "./api";
+import { cueAt, plainCueText } from "./captions";
 import { initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export type { VideoPlayerApi } from "./api";
+export { IDLE_TIMEOUT_MS } from "./api";
+export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
 export { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
 export type VideoPlayerController = Omit<VideoPlayerApi, "internal">;
@@ -18,6 +23,17 @@ export function createVideoPlayerController(): VideoPlayerController {
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
 const ignore = () => {};
 
+type Labels = { labels: VideoPlayerLabels };
+export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
+export type VideoPlayerSpeedMenuState = Labels & { rates: number[]; playbackRate: number };
+export type VideoPlayerCaptionsMenuState = Labels & { captions: CaptionTrack[]; caption: string | null };
+
+const activeCueText = (state: VideoPlayerState) => {
+	if (!state.caption) return null;
+	const cue = cueAt(state.cues, state.currentTime);
+	return cue ? plainCueText(cue.text) : null;
+};
+
 // Pure: an app that imports something else from this package, like `formatTime`, leaves the primitive out.
 export const videoPlayer = /* @__PURE__ */ definePrimitive({
 	name: "video-player",
@@ -27,6 +43,9 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		sessionSecret: "string",
 		initialTime: "number",
 		progressInterval: "number",
+		captions: "value",
+		defaultCaption: "string",
+		playbackRates: "value",
 		labels: "value",
 		controller: "value",
 		onError: "callback",
@@ -34,7 +53,17 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		onProgress: "callback",
 	},
 	// The state an agent's snapshot shows (the bridge reads `controlled`; no option controls these).
-	controlled: ["playing", "currentTime", "duration", "volume", "muted", "playbackRate", "quality", "fullscreen"],
+	controlled: [
+		"playing",
+		"currentTime",
+		"duration",
+		"volume",
+		"muted",
+		"playbackRate",
+		"quality",
+		"caption",
+		"fullscreen",
+	],
 	state: (options: VideoPlayerOptions) => initialState(options),
 	live: ["currentTime", "buffered"],
 	api: (context): VideoPlayerApi => createVideoPlayerApi(context),
@@ -44,15 +73,31 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			state: (state) => state,
 			attrs: (state) => ({
 				"aria-label": state.labels.player,
+				// Focusable, so its keyboard shortcuts work once it's clicked or tabbed to.
+				tabindex: "0",
 				"data-playing": flag(state.playing),
 				"data-paused": flag(!state.playing),
+				"data-idle": flag(state.idle),
 				"data-muted": flag(isSilent(state)),
+				"data-captions": flag(state.caption !== null),
 				"data-fullscreen": flag(state.fullscreen),
 				"data-error": flag(state.error !== null),
 			}),
+			on: {
+				keydown: (event, { api }) => api.internal.handleKey(event),
+				pointermove: (_event, { api }) => api.internal.wake(),
+				pointerdown: (_event, { api }) => api.internal.wake(),
+				// A finger lifting off the screen leaves too, after every tap: only a mouse or a pen moving away hides
+				// the controls at once; on touch they hide after the timeout.
+				pointerleave: (event, { api }) => {
+					if (event.pointerType !== "touch") api.internal.sleep();
+				},
+				focusin: (_event, { api }) => api.internal.wake(),
+			},
 			bind: (el, { api }) => api.internal.attachRoot(el),
 		}),
 		video: slot({
+			on: { click: (_event, { api }) => api.togglePlay() },
 			bind: (el, { api }) => {
 				// Plays inline on iOS instead of going fullscreen. Set here: each framework spells the attribute its
 				// own way (React's `playsInline`), the DOM takes this one everywhere.
@@ -60,9 +105,25 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				return api.internal.attachVideo(el as HTMLVideoElement);
 			},
 		}),
+		caption: slot<{ text?: boolean }, { text: string }>({
+			// `text` writes the cue into the element, for adapters that don't render the state themselves.
+			props: { text: "boolean" },
+			// A cue that clears the screen (only `&nbsp;`) shows nothing, not an empty box.
+			present: (state) => Boolean(activeCueText(state)?.trim()),
+			state: (state) => ({ text: activeCueText(state) ?? "" }),
+			bind: (el, { props, store }) => {
+				if (!props.text) return;
+				const write = () => {
+					const text = activeCueText(store.get()) ?? "";
+					if (el.textContent !== text) el.textContent = text;
+				};
+				write();
+				return store.subscribe(write);
+			},
+		}),
 		controls: slot({
 			role: "group",
-			attrs: (state) => ({ "aria-label": state.labels.controls }),
+			attrs: (state) => ({ "aria-label": state.labels.controls, "data-idle": flag(state.idle) }),
 		}),
 		play: slot<object, { playing: boolean }>({
 			role: "button",
@@ -112,8 +173,29 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		volume: slot<object, { volume: number; muted: boolean; label: string }>({
 			state: (state) => ({ volume: state.volume, muted: state.muted, label: state.labels.volume }),
 		}),
+		"quality-menu": slot<object, VideoPlayerQualityMenuState>({
+			present: (state) => state.qualities.length > 1,
+			state: (state) => ({ qualities: state.qualities, quality: state.quality, labels: state.labels }),
+		}),
+		"speed-menu": slot<object, VideoPlayerSpeedMenuState>({
+			state: (state) => ({ rates: state.rates, playbackRate: state.playbackRate, labels: state.labels }),
+		}),
+		"captions-menu": slot<object, VideoPlayerCaptionsMenuState>({
+			present: (state) => state.captions.length > 0,
+			state: (state) => ({ captions: state.captions, caption: state.caption, labels: state.labels }),
+		}),
 	}),
 	agent: {
-		actions: ["play", "pause", "seek", "setVolume", "setMuted", "setPlaybackRate", "setQuality", "setFullscreen"],
+		actions: [
+			"play",
+			"pause",
+			"seek",
+			"setVolume",
+			"setMuted",
+			"setPlaybackRate",
+			"setQuality",
+			"setCaptions",
+			"setFullscreen",
+		],
 	},
 });

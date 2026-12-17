@@ -15,15 +15,15 @@ export interface VideoPlayerLabels {
 	unmute: string;
 	/** Accessible name of the volume slider. */
 	volume: string;
-	/** Accessible name of the captions button. */
+	/** Accessible name of the captions button (the parts add the current choice: "Captions: Off"). */
 	captions: string;
 	/** Menu item that turns captions off. */
 	captionsOff: string;
-	/** Accessible name of the quality button. */
+	/** Accessible name of the quality button (the parts add the current choice: "Video quality: Auto"). */
 	quality: string;
 	/** Automatic quality: the button's text while it's active, and its menu item. */
 	qualityAuto: string;
-	/** Accessible name of the speed button. */
+	/** Accessible name of the speed button (the parts add the current choice: "Playback speed: 1x"). */
 	speed: string;
 	/** Menu item for the normal speed (1x). */
 	speedNormal: string;
