@@ -2,8 +2,8 @@
 
 import React from "react";
 import { SESSION_HEADER } from "@devultur/core";
+import { videoPlayerErrorOf } from "@devultur/primitives";
 import type Hls from "hls.js";
-import { videoPlayerErrorOf } from "./hls-error";
 import { usePlaybackMetrics } from "./playback-metrics/use-playback-metrics";
 import type { QualityLevel, VideoPlayerError, VideoPlayerRenderProps } from "./types";
 
@@ -101,6 +101,8 @@ export function useVideoPlayer({
 					? {
 							xhrSetup: (xhr: XMLHttpRequest, url: string) => {
 								xhr.open("GET", url, true);
+								// Only to the playlist's origin: a segment or key it points at elsewhere never sees the token.
+								if (new URL(url, location.href).origin !== new URL(src, location.href).origin) return;
 								xhr.setRequestHeader("Authorization", `Bearer ${token}`);
 								// Session binding: the secret goes in a header (not the URL) → the playlist/segments
 								// pass the session gate just like the token.

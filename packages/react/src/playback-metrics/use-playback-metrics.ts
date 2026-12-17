@@ -1,9 +1,14 @@
 "use client";
 
 import React from "react";
+import {
+	createMetricsSession,
+	FLUSH_INTERVAL_MS,
+	type MetricsSession,
+	metricsTargetFor,
+	PlaybackEngine,
+} from "@devultur/primitives";
 import type Hls from "hls.js";
-import { PlaybackEngine } from "./collector";
-import { createMetricsSession, FLUSH_INTERVAL_MS, type MetricsSession, metricsTargetFor } from "./session";
 
 interface UsePlaybackMetricsOptions {
 	videoRef: React.RefObject<HTMLVideoElement | null>;

@@ -1,0 +1,106 @@
+// What the video player primitive takes and keeps.
+import type { StoryboardCue } from "../storyboard";
+import type { CaptionTrack, QualityLevel, VideoPlayerError } from "../types";
+import { resolveVideoPlayerLabels, type VideoPlayerLabels } from "../video-player-labels";
+import type { VttCue } from "../vtt-parser";
+import type { VideoPlayerController } from "./video-player";
+
+/** The speeds offered when `playbackRates` isn't set. */
+export const VIDEO_PLAYBACK_RATES: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+export interface VideoPlayerOptions {
+	/** HLS playlist (`.m3u8`) or a file the browser plays itself. */
+	src?: string;
+	/** Viewer token, sent as a bearer on HLS requests and as `?token=` on caption files (private media). */
+	token?: string;
+	/** Session secret sent with the token when the token is session-bound. */
+	sessionSecret?: string;
+	/** Where playback starts, in seconds, once the metadata loads: once per source. */
+	initialTime?: number;
+	/** Minimum milliseconds between `onProgress` calls. */
+	progressInterval?: number;
+	/** Caption tracks, by locale. Their WebVTT files load when chosen. */
+	captions?: CaptionTrack[];
+	/** The locale whose captions show from the start. */
+	defaultCaption?: string;
+	/** The speeds offered. Default: `VIDEO_PLAYBACK_RATES`. */
+	playbackRates?: number[];
+	/**
+	 * Storyboard WebVTT URL (`buildStoryboardUrl` from `@devultur/core`): the seek bar previews the frame under the
+	 * pointer. `token` is added for private media.
+	 */
+	storyboard?: string;
+	/**
+	 * Playback quality metrics (startup time, rebuffering, errors, bitrate, watch time), sent to the delivery host in
+	 * small batched beacons. No cookies and no personal data: a random id per view. On for Devultur delivery URLs;
+	 * `false` turns them off.
+	 */
+	metrics?: boolean;
+	labels?: Partial<VideoPlayerLabels>;
+	/** Drives the player from outside its parts: `createVideoPlayerController()`. */
+	controller?: VideoPlayerController;
+	onError?: (error: VideoPlayerError) => void;
+	onEnded?: () => void;
+	onProgress?: (currentTime: number, percent: number) => void;
+}
+
+export interface VideoPlayerState {
+	playing: boolean;
+	/** Seconds. */
+	currentTime: number;
+	/** Seconds; 0 until the metadata loads. */
+	duration: number;
+	/** How much is buffered ahead, 0–100. */
+	buffered: number;
+	/** 0–1. */
+	volume: number;
+	muted: boolean;
+	playbackRate: number;
+	/** The speeds offered. */
+	rates: number[];
+	fullscreen: boolean;
+	/** Renditions of an HLS source, once its playlist is parsed. */
+	qualities: QualityLevel[];
+	/** Index in `qualities`, or -1 for automatic. */
+	quality: number;
+	/** The caption tracks offered. */
+	captions: CaptionTrack[];
+	/** The locale whose captions show, or null. */
+	caption: string | null;
+	/** The cues of the captions showing, once their file loads. */
+	cues: VttCue[];
+	/** While playing, nothing moved for a while: the controls can hide. */
+	idle: boolean;
+	/** The storyboard's frames, once it loads. */
+	storyboard: StoryboardCue[];
+	/** The time under the pointer on the seek bar, while it's there and there's a storyboard. */
+	preview: number | null;
+	/**
+	 * The last playlist or segment error. A fatal one stays until the source loads again (another source, or new
+	 * credentials); a lesser one until frames play again or new credentials arrive.
+	 */
+	error: VideoPlayerError | null;
+	labels: VideoPlayerLabels;
+}
+
+export const initialState = (options: VideoPlayerOptions): VideoPlayerState => ({
+	playing: false,
+	currentTime: 0,
+	duration: 0,
+	buffered: 0,
+	volume: 1,
+	muted: false,
+	playbackRate: 1,
+	rates: [...(options.playbackRates ?? VIDEO_PLAYBACK_RATES)],
+	fullscreen: false,
+	qualities: [],
+	quality: -1,
+	captions: options.captions ?? [],
+	caption: null,
+	cues: [],
+	idle: false,
+	storyboard: [],
+	preview: null,
+	error: null,
+	labels: resolveVideoPlayerLabels(options.labels),
+});
