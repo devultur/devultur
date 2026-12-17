@@ -12,12 +12,13 @@ import {
 	imageCropperConfirm,
 } from "@devultur/primitives";
 import {
-	ImageCropper as CropperRoot,
+	type ImageCropper as CropperRoot,
 	createImageCropperController,
 	type ImageCropperController,
 	type ImageCropperState,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
+import { useCropPrimitive } from "./crop-steps";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
 
@@ -75,15 +76,39 @@ function CroppingScope({ children, ...cropping }: Cropping & { children: React.R
  * `aspectRatio`, `shape`, `minWidth`, `crop`, `onCropChange`…). `minWidth` keeps the crop at least that many image
  * pixels wide, and the confirm turns down an image narrower than that.
  */
-function ImageCropper({ src, controller, children, minWidth, shape, ...props }: ImageCropperProps) {
+function ImageCropper({
+	src,
+	controller,
+	children,
+	minWidth,
+	shape,
+	crop,
+	defaultCrop,
+	onCropChange,
+	onCropCommit,
+	mode,
+	aspectRatio,
+	maxZoom,
+	minHeight,
+	disabled,
+	debug,
+	...props
+}: ImageCropperProps) {
 	const shown = useShownImage(src);
 	const [ownController] = React.useState(createImageCropperController);
 	const cropper = controller ?? ownController;
+	const rejected = React.useRef<string | undefined>(undefined);
+	const [blocked, setBlocked] = React.useState<string>();
+	const requested = React.useRef<unknown>(null);
+	function recordLoad(declined: boolean) {
+		rejected.current = declined ? shown?.url : undefined;
+		setBlocked(rejected.current);
+	}
 	const content = (state: ImageCropperState) => (
 		<CroppingScope
 			source={shown?.source ?? null}
 			getCrop={cropper.getCrop}
-			isReady={!state.loading && !state.error}
+			isReady={!!state.crop && !state.loading && !state.error && blocked !== shown?.url}
 			isDisabled={state.disabled}
 			minWidth={minWidth}
 			shape={shape}
@@ -91,11 +116,59 @@ function ImageCropper({ src, controller, children, minWidth, shape, ...props }: 
 			{typeof children === "function" ? children(state) : children}
 		</CroppingScope>
 	);
-	return (
-		<CropperRoot {...props} src={shown?.url} controller={cropper} minWidth={minWidth} shape={shape}>
-			{content}
-		</CropperRoot>
-	);
+	const { handle } = useCropPrimitive({
+		src: shown?.url,
+		controller: cropper,
+		minWidth,
+		shape,
+		crop,
+		defaultCrop: shown ? defaultCrop : undefined,
+		onCropChange(next, details) {
+			const before = handle.instance.get();
+			onCropChange?.(next, details);
+			if (details.reason !== "image-load" || crop) return;
+			const after = handle.instance.get();
+			if (before.natural !== after.natural) return details.cancel();
+			requested.current = before.natural;
+			recordLoad(details.canceled && after.crop === before.crop);
+		},
+		onCropCommit(next, details) {
+			const { natural, src } = handle.instance.get();
+			if (!natural || src !== shown?.url) return;
+			// Core skips the proposal when two different photos share a rectangle.
+			if (!crop && details.reason === "image-load" && requested.current !== natural) {
+				requested.current = natural;
+				let canceled = false;
+				onCropChange?.(
+					{ ...next },
+					{
+						...details,
+						cancel() {
+							canceled = true;
+						},
+						get canceled() {
+							return canceled;
+						},
+					},
+				);
+				const after = handle.instance.get();
+				if (after.natural !== natural || after.crop !== next) return;
+				recordLoad(canceled);
+			}
+			if (rejected.current === src) {
+				if (details.reason === "image-load" || details.reason === "aspect-ratio-change") return;
+				recordLoad(false);
+			}
+			onCropCommit?.(next, details);
+		},
+		mode,
+		aspectRatio,
+		maxZoom,
+		minHeight,
+		disabled,
+		debug,
+	});
+	return usePart(handle, "root", {}, { ...props, children: content }, "div");
 }
 
 type ConfirmNamed = Pick<

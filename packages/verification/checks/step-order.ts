@@ -1,0 +1,31 @@
+import { settle } from "../server";
+import type { Context } from "./context";
+
+export async function stepOrder({ open, page, verify }: Context, fixture: "stepBox" | "stepFrame") {
+	await open(fixture);
+	await page.getByRole("button", { name: "Apply both" }).click();
+	await settle(page);
+	const output = page.locator("output");
+	const result = await output.evaluate((node) => ({ ...node.dataset }));
+	verify(
+		"composed commands",
+		result,
+		result.result === "true,true" && result.crop === "43,true" && result.events === "43:false,43:true",
+	);
+	await page.getByRole("button", { name: "Encode" }).click();
+	await page.waitForFunction(() => Boolean(document.querySelector("output")?.textContent));
+	const first = await output.textContent();
+	verify("encoded command row", first, first === "800,480,1,170,255,255");
+
+	await page.getByRole("button", { name: "Substitute" }).click();
+	await settle(page);
+	const nested = await output.evaluate((node) => ({ ...node.dataset }));
+	verify(
+		"nested replacement",
+		nested,
+		nested.result === "true,false" &&
+			nested.crop === "80,false" &&
+			nested.vertical === "true" &&
+			nested.events === "43:false,43:true,40:false,80:false",
+	);
+}
