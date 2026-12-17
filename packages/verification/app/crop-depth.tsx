@@ -94,6 +94,22 @@ export function Depth({
 
 type SetCrop = (crop: { x: number; y: number; width: number; height: number }) => void;
 export function ownerChange(fixture: OwnerFixture, setCrop: SetCrop): NonNullable<ImageCropperProps["onCropChange"]> {
+	if (fixture === "cropDelayedResize") {
+		return (next, details) => {
+			if (details.reason === "drag") {
+				// Model an owner whose preview takes longer than the usual two frames.
+				let frames = 5;
+				function applyPreview() {
+					if (--frames > 0) return requestAnimationFrame(applyPreview);
+					setCrop(next);
+				}
+				requestAnimationFrame(applyPreview);
+				return;
+			}
+			if (details.reason === "step-key") window.cropEvents.push(`before-key:${window.cropper.getCrop()?.y}`);
+			setCrop(next);
+		};
+	}
 	if (fixture === "cropGridFrame" || fixture === "cropGridBox")
 		return (next, details) => {
 			if (details.reason !== "drag") return setCrop(next);

@@ -14,6 +14,16 @@ export const down = {
 	clientY: 100,
 };
 
+// These gestures start with a 480px-tall crop. A pair of animation frames
+// can elapse before a controlled owner renders the resize. Wait for the
+// transition, leaving the exact coordinates to the check's assertions.
+export async function waitForTopResize(page: Context["page"]) {
+	await page.waitForFunction(() => {
+		const crop = window.cropper.getCrop();
+		return crop != null && crop.height !== 480;
+	});
+}
+
 async function openReplacement({ open, page }: Context, reject = false) {
 	await open(reject ? "cropRejectOnce" : "cropSmallerOrigin", 1100);
 	await page.getByRole("button", { name: "Replace photo" }).click();
@@ -98,7 +108,7 @@ async function keyedReturn(context: Context) {
 	const top = page.getByRole("slider", { name: "Top edge" });
 	await top.dispatchEvent("pointerdown", down);
 	await top.dispatchEvent("pointermove", { ...down, clientY: 82 });
-	await settle(page);
+	await waitForTopResize(page);
 	await top.press("ArrowDown");
 	await settle(page);
 	const keyed = await snapshot(page);
@@ -162,7 +172,7 @@ export const pressToResize = async ({ page, open }: Context, fixture: ResizeFixt
 			: page.getByRole("slider", { name: "Top edge" });
 	await top.dispatchEvent("pointerdown", pointer);
 	await top.dispatchEvent("pointermove", { ...pointer, clientY: 82 });
-	await settle(page);
+	await waitForTopResize(page);
 	await top.press("ArrowUp");
 	await settle(page);
 	return top;
@@ -214,7 +224,7 @@ async function releaseSource(context: Context) {
 		await page.mouse.move(x, y);
 		await page.mouse.down();
 		await page.mouse.move(x, y - 18);
-		await settle(page);
+		await waitForTopResize(page);
 		if (withKey) await top.press("ArrowUp");
 		await settle(page);
 		await page.mouse.move(x, y - 30);

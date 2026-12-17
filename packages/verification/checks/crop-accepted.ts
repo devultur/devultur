@@ -85,7 +85,22 @@ export function gridRelease(fixture: "cropGridFrame" | "cropGridBox") {
 	};
 }
 
+async function delayedResize(context: Context) {
+	const { page, verify } = context;
+	const edge = await pressToResize(context, "cropDelayedResize");
+	await edge.dispatchEvent("pointerup", { ...down, clientY: 82, buttons: 0 });
+	await settle(page);
+	const final = await snapshot(page);
+	verify(
+		"key after delayed resize",
+		final,
+		final.events.join() === "before-key:42,step-key:41:499" && final.crop?.y === 41,
+	);
+	await checkExport(context, 100, 499);
+}
+
 export const publicRootChecks = {
+	cropDelayedResize: { run: delayedResize },
 	cropDefaultRoot: { run: defaultRelease("cropDefaultRoot") },
 	cropFunctionRoot: { run: defaultRelease("cropFunctionRoot") },
 	cropGridBox: { run: gridRelease("cropGridBox") },

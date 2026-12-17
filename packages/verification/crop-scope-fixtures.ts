@@ -1,4 +1,5 @@
 export const scopeFixtures = {
+	cropDelayedResize: "Apply a delayed controlled resize before the keyboard step.",
 	cropThemeResolvedHostScopeHandlePublicFixedAdd: "Update a reordered custom component that fixes its own top edge.",
 	cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace:
 		"Reorder two unkeyed forwardRef handles from the same component type.",

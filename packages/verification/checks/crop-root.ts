@@ -1,7 +1,7 @@
 import { settle } from "../server";
 import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
-import { down, pressToResize } from "./crop-commit";
+import { down, pressToResize, waitForTopResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
 import { ownerChecks } from "./crop-owner";
 
@@ -163,7 +163,7 @@ function remountedPhoto(fixture: "cropReplacedRoot" | "cropReplacedPhoto") {
 		await page.mouse.move(x, y);
 		await page.mouse.down();
 		await page.mouse.move(x, y - 18);
-		await settle(page);
+		await waitForTopResize(page);
 		await top.press("ArrowUp");
 		await settle(page);
 		const before = await snapshot(page);
