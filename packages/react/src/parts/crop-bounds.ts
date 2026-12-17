@@ -192,7 +192,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if (series && edit?.reason !== details.reason) return;
 			if (series) proposal.current = null;
 			if ((command || isCommand(details.reason)) && edit?.reason === details.reason && edit.photo !== photo) return;
-			if (options.crop && command && edit?.next === next && current === edit.previous)
+			if (options.crop && command && edit?.next === next && (current === edit.previous || writing.current?.from))
 				return deferCommand({ edit, details });
 			if (edit?.pendingZoom && current && sameCrop(current, edit.previous) && edit.reason === details.reason) {
 				proposal.current = edit.pendingZoom;

@@ -12,12 +12,14 @@
 	"actions": [
 		"Move a controlled selection to row 43 and flip it in one click. Encode the result.",
 		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback.",
-		"Zoom after resizing, accept a second step synchronously, ignore both or just the second, and flip from a sibling effect."
+		"Zoom after resizing, accept a second step synchronously, ignore both or just the second, and flip from a sibling effect.",
+		"Correct the second command to row 35 in a synchronous owner render and encode both modes."
 	],
 	"observations": [
 		"Two successful writes keep row 43. The left corner of the 800 by 480 PNG is blue after the flip and yellow before it.",
 		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit.",
-		"A square stays square after zoom. Only accepted steps commit with their own reasons, including synchronous and sibling updates."
+		"A square stays square after zoom. Only accepted steps commit with their own reasons, including synchronous and sibling updates.",
+		"Selection, controller and both notifications agree with the two steps. The final PNG begins at the green marker."
 	],
 	"limits": ["Synthetic photo and consecutive controller writes."],
 	"manual": ["Try a camera photo with orientation metadata."],
@@ -59,7 +61,7 @@
 			"check": "stepBatch",
 			"assertion": "batch flush",
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "writing.current?.from === edit.next",
+			"find": "writing.current?.from === last.edit.next",
 			"replace": "false"
 		},
 		{
@@ -85,6 +87,22 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"find": "entries.filter((entry) => !pending.includes(entry))",
 			"replace": "[]"
+		},
+		{
+			"id": "raw-correction-stepbox",
+			"check": "stepBox",
+			"assertion": "accepted correction",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "commit(crop, details);",
+			"replace": "commit(edit.next, details);"
+		},
+		{
+			"id": "raw-correction-stepframe",
+			"check": "stepFrame",
+			"assertion": "accepted correction",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "commit(crop, details);",
+			"replace": "commit(edit.next, details);"
 		}
 	]
 }

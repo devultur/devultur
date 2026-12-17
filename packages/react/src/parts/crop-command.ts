@@ -193,25 +193,21 @@ export function useControllerCompletion(
 	}: { photo: CommandPhoto; writing: RefObject<{ from?: Crop } | null>; controlled: ImageCropperOptions["crop"] },
 ) {
 	const [pending, setPending] = useState<CommandCommit[]>([]);
+	const newest = useRef<CommandCommit | null>(null);
 	useLayoutEffect(() => {
 		const last = pending.at(-1);
 		if (!last) return;
+		// A flush during the next request has not delivered its commit yet.
+		if (writing.current?.from === last.edit.next) return;
 		// An earlier sibling may enqueue its next step in the same layout phase.
 		setPending((entries) => entries.filter((entry) => !pending.includes(entry)));
 		const { edit } = last;
 		const { src, crop } = instance.get();
-		if (!crop || (proposal.current !== edit && !sameCrop(crop, edit.next))) return;
+		if (!crop || (proposal.current !== edit && proposal.current !== newest.current?.edit && !sameCrop(crop, edit.next)))
+			return;
 		if (proposal.current === edit)
 			proposal.current = edit.photo === photo && sameCrop(crop, edit.previous) ? (edit.pendingZoom ?? null) : null;
 		if (edit.photo !== photo || src !== photo.src || crop === edit.previous) return;
-		// A synchronous owner render inside the next command can flush its
-		// predecessor before the SDK has delivered the new commit.
-		if (writing.current?.from === edit.next) {
-			for (const entry of pending) {
-				if (entry.edit.photo === photo) commit(entry.edit.next, entry.details);
-			}
-			return;
-		}
 		if (sameCrop(crop, edit.previous) && controlled !== edit.next) return;
 		const match = pending.reduce(
 			(previous, entry, index) => (entry.edit.photo === photo && sameCrop(crop, entry.edit.next) ? index : previous),
@@ -224,7 +220,10 @@ export function useControllerCompletion(
 		const { details } = pending[accepted]!;
 		commit(crop, details);
 	}, [pending, instance, proposal, commit, photo, writing, controlled]);
-	return (entry: CommandCommit) => setPending((previous) => [...previous, entry]);
+	return (entry: CommandCommit) => {
+		newest.current = entry;
+		setPending((previous) => [...previous, entry]);
+	};
 }
 
 export function proposeCrop(
