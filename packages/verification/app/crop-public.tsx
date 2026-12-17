@@ -13,6 +13,7 @@ import {
 	ImageCropperViewport,
 } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
+import { BoundaryGroup } from "./crop-boundary-group";
 
 type Action = PointerEventHandler<HTMLElement>;
 type EdgeProps = ComponentProps<typeof ImageCropperHandle>;
@@ -79,6 +80,8 @@ export function PublicControls({
 					: fixture.endsWith("Add")
 						? undefined
 						: stale;
+	if (fixture.includes("PublicBoundary"))
+		return <BoundaryGroup fixture={fixture} changed={changed} bubble={bubble} stale={stale} />;
 	const multiple = fixture.includes("Multiple") && !fixture.includes("MultipleGroup");
 	const Edge = fixture.includes("Fixed") ? Fixed : fixture.includes("Forward") ? Forward : ImageCropperHandle;
 	const edge = <ImageCropperHandle position="n" />;

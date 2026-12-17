@@ -42,6 +42,9 @@ selection on the new photo.
 
 To snap a selection to a grid, adjust the coordinates in `onCropChange` and pass them back as `crop`.
 In box and frame modes, `onCropCommit` uses the adjustment once the editor has received it.
+Returning a zoom slider or wheel gesture to its starting selection skips the save. A different
+selection accepted by the editor at the end of the gesture is saved once. Changing the photo
+discards a pending save from the old photo.
 If the editor closes on release, make sure it renders the updated `crop` before closing. A parent
 state change batched with unmounting never reaches the editor. In that case, the callback can
 only report the last selection the editor saw.

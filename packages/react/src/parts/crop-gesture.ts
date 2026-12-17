@@ -1,12 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
-import type {
-	ImageCrop,
-	ImageCropperCropChangeDetails,
-	ImageCropperOptions,
-	imageCropper,
-} from "@ui-sdk/core/image-cropper";
+import type { ImageCrop, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { type cropFrame, observeRelease, releaseFrame } from "./crop-frame";
 import { sameCrop, sameDimensions } from "./crop-geometry";
 import { pressFeature, transferContact } from "./crop-press";
@@ -38,22 +33,14 @@ export type PointerStart = Pick<PointerEvent, "clientX" | "clientY"> & {
 	scaled?: boolean;
 };
 
-// The SDK rounds before notifying us. An edge can shift by one pixel while
-// the rounded size stays unchanged. Identify the interaction by its handle.
-export function isHandleResize(details: ImageCropperCropChangeDetails, dragging: PointerStart["edge"]) {
-	if (details.reason === "drag") return dragging !== null && dragging !== "move" && dragging !== "pan";
-	if (details.reason !== "step-key") return false;
-	const target = details.event?.target as Element | null;
-	return !!target?.closest?.('[data-slot="image-cropper-handle"]');
-}
-
 export function useCropGesture() {
 	const dragStart = useRef<Required<ImageCrop> | null>(null);
+	const photo = useRef<{ src: string | undefined } | undefined>(undefined);
 	const pointer = useRef(new Map<string, PointerStart>());
 	const lastMoves = useRef(new Map<string, PointerEvent>());
 	const afterKey = useRef<InterruptedDrag | null>(null);
 	const committed = useRef<Required<ImageCrop> | null>(null);
-	return { dragStart, pointer, lastMoves, afterKey, committed };
+	return { dragStart, pointer, lastMoves, afterKey, committed, photo };
 }
 
 function cancelDrag(starts: Map<string, PointerStart>) {
@@ -104,12 +91,12 @@ function trackMoves(
 		if (owns(event)) moves.set(event.pointerType, event);
 	}
 	doc?.addEventListener("pointermove", track, true);
-	doc?.addEventListener("pointerup", handleRelease, true);
+	doc?.defaultView?.addEventListener("pointerup", handleRelease, true);
 	doc?.addEventListener("pointercancel", handleCancel, true);
 	doc?.addEventListener("keydown", handleEscape, true);
 	function stop() {
 		doc?.removeEventListener("pointermove", track, true);
-		doc?.removeEventListener("pointerup", handleRelease, true);
+		doc?.defaultView?.removeEventListener("pointerup", handleRelease, true);
 		doc?.removeEventListener("pointercancel", handleCancel, true);
 		doc?.removeEventListener("keydown", handleEscape, true);
 		if (owner) owner.frame = undefined;
@@ -149,7 +136,7 @@ export function useDragTracking(
 	onCommit: Commit,
 	controlled: boolean,
 ) {
-	const { dragStart, pointer, lastMoves, afterKey, committed } = gesture;
+	const { dragStart, pointer, lastMoves, afterKey, committed, photo } = gesture;
 	const latest = useRef(onCommit);
 	const isControlled = useRef(controlled);
 	const [pending, setPending] = useState<PointerEvent>();
@@ -179,9 +166,11 @@ export function useDragTracking(
 			const deferred = setTimeout(flush, 0);
 			return () => clearTimeout(deferred);
 		}
-		// stopImmediatePropagation skips the trailing listener on the same node.
-		// Only in that case is this render our first chance to read the owner's edit.
-		if (release.observer?.needsSnapshot && !release.rendered) release.selection = instance.get().crop;
+		// An earlier Window capture can render its independent edit before
+		// our next-input listener runs. Keep the selection from the release.
+		const firing = instance.part("root").el?.ownerDocument.defaultView?.event;
+		if (release.observer?.needsSnapshot && !release.rendered && (!firing || firing === pending))
+			release.selection = instance.get().crop;
 		flush();
 	}, [controlled, flush, instance, onCommit, pending]);
 	const watch = useRef<((doc: Document) => void) | null>(null);
@@ -264,10 +253,11 @@ export function useDragTracking(
 			const { dragging, crop } = instance.get();
 			if (dragging && !active) {
 				dragStart.current = crop;
+				photo.current = { src: instance.get().src };
 				const owner = dragging === "pan" ? Array.from(pointer.current.values()).at(-1) : moving;
 				tracking = trackMoves(
 					instance,
-					{ dragStart, pointer, lastMoves, afterKey, committed },
+					{ dragStart, pointer, lastMoves, afterKey, committed, photo },
 					owner,
 					finishRelease,
 					isControlled.current,
@@ -278,7 +268,12 @@ export function useDragTracking(
 			if (ended) {
 				const endedGesture = tracking;
 				tracking = undefined;
+				const finished = photo.current;
 				endedGesture?.stop();
+				// The SDK can commit synchronously after clearing the dragging state.
+				queueMicrotask(() => {
+					if (photo.current === finished) photo.current = undefined;
+				});
 			}
 		});
 		return () => {
@@ -292,7 +287,7 @@ export function useDragTracking(
 			// React detaches before the SDK rolls back an unfinished drag.
 			// Keep the plain crop snapshots alive for that final callback.
 		};
-	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, committed, flush]);
+	}, [instance, feature, dragStart, pointer, lastMoves, afterKey, committed, photo, flush]);
 	return () => {
 		const release = waiting.current;
 		if (release && !release.event.eventPhase) flush();

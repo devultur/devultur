@@ -19,7 +19,7 @@ export type ReleaseProps = {
 };
 
 export type Part = ReactElement<ReleaseProps>;
-export type Delivery = { props: ReleaseProps; replacement?: Part[] };
+export type Delivery = { member?: ReactNode; props: ReleaseProps; replacement?: Part[] };
 type Slot = {
 	name: string | object;
 	host: Part;
@@ -112,8 +112,14 @@ export function matchSiblings(current: ReactNode[], scope: Part["type"]) {
 	}
 	return (child: ReactNode) => {
 		const explicit = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
-		if (explicit) return explicit;
 		const slots = rolesIn(child, scope);
+		// Keys are only local to a parent. A key that survived flattening
+		// cannot override a different control position.
+		if (explicit) {
+			const peers = rolesIn(explicit, scope);
+			const matches = (a: Slot, b: Slot) => a.name === b.name && position(a, scope) === position(b, scope);
+			if (!slots.length || slots.some((slot) => peers.some((peer) => matches(slot, peer)))) return explicit;
+		}
 		let fallback: ReactNode;
 		for (const slot of slots) {
 			const match = roles.get(slot.name)?.get(position(slot, scope));
@@ -126,12 +132,7 @@ export function matchSiblings(current: ReactNode[], scope: Part["type"]) {
 }
 
 export function isControl(name: unknown): name is string {
-	return (
-		name === "image-cropper" ||
-		name === "image-cropper-viewport" ||
-		name === "image-cropper-selection" ||
-		name === "image-cropper-handle"
-	);
+	return typeof name === "string" && /^(image-cropper|image-cropper-(viewport|selection|handle))$/.test(name);
 }
 function wrapperProps(held: Part, current: Part | undefined) {
 	if (current?.type === held.type && current.key === held.key) return current;
@@ -214,29 +215,27 @@ export function groupPath(node: ReactNode, scope: Part["type"]): GroupPath | und
 	if (!nested) return;
 	return { ...nested, wrappers: [...nested.wrappers, parent], replace: wrap(node, parent, nested) };
 }
-function mergeGroup(
-	held: ReactNode,
-	current: ReactNode,
-	scope: Part["type"],
-	merge: (a: ReactNode, b: ReactNode, slot: boolean) => ReactNode,
-) {
+type MergeGroup = (prior: ReactNode[], next: ReactNode[], added: Part[]) => ReactNode;
+function mergeGroup(held: ReactNode, current: ReactNode, scope: Part["type"], merge: MergeGroup) {
 	const before = groupPath(held, scope);
 	if (!before) return;
 	const after = groupPath(current, scope);
 	if (!after || (before.children === held && after.children === current)) return;
 	const matches = matchWrappers(before.wrappers, after.wrappers);
-	return before.replace(merge(before.children, after.children, false), matches);
+	const added = after.wrappers.filter((wrapper) => !matches.includes(wrapper));
+	return before.replace(merge(before.children, after.children, added), matches);
 }
 export function wrappedSlot(
 	held: ReactNode,
 	current: ReactNode,
 	scope: Part["type"],
 	merge: (held: ReactNode, current: ReactNode, isRenderSlot: boolean) => ReactNode,
+	mergeChildren: MergeGroup,
 ) {
 	const before = renderedSlot(held, scope);
 	const after = renderedSlot(current, scope);
 	if (!before || !after || !isControl(before.name)) {
-		const group = mergeGroup(held, current, scope, merge);
+		const group = mergeGroup(held, current, scope, mergeChildren);
 		if (group !== undefined) return group;
 		if (Array.isArray(held) && Array.isArray(current) && groupPath(held, scope) && groupPath(current, scope)) return;
 	}

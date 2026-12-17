@@ -3,10 +3,10 @@ import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
 import { type ImageCropperCropCommitDetails, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
-import { isTransform, type ProposedEdit, proposedEdit } from "./crop-command";
+import { isCommand, type ProposedEdit, proposedEdit, useZoomCompletion } from "./crop-command";
 import { bounds, type Crop, fitsPhoto, type Size, sameCrop, sameDimensions, sameTransform } from "./crop-geometry";
-import { isHandleResize, type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
-import { markPinch } from "./crop-press";
+import { type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
+import { isHandleResize, markPinch } from "./crop-press";
 
 // UI SDK beta.25 can expand a turn or aspect change past the new image bounds when
 // a minimum is impossible. Fit the freshly proposed rectangle before the SDK passes
@@ -135,6 +135,12 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			finishPreviousRelease();
 			const state = handle.instance.get();
 			const { natural, crop: previous, dragging } = state;
+			if (
+				dragging &&
+				(details.reason === "drag" || details.reason === "pinch") &&
+				gesture.photo.current?.src !== state.src
+			)
+				return details.cancel();
 			const resizing = isHandleResize(details, dragging);
 			// On cancellation the SDK clears dragging before handing back the original
 			// object. It can already belong to the app and may even be frozen.
@@ -185,18 +191,20 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const apply = () => {
 				onCropChange?.(crop, details);
 			};
-			if (options.crop && isTransform(details.reason, previous, crop)) flushSync(apply);
+			if (options.crop && isCommand(details.reason)) flushSync(apply);
 			else apply();
 			if (options.crop && !details.canceled)
-				proposal.current = proposedEdit(proposal.current, previous, crop, details.reason);
+				proposal.current = proposedEdit(proposal.current, previous, crop, details.reason, state.src);
 			if (details.reason === "pinch" && !details.canceled) markPinch(pointer.current);
 			if (start && dragging && !details.canceled) start.moved = true;
 			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
 		onCropCommit(next, details) {
+			const pointerCommit = details.reason === "drag" || details.reason === "pinch";
+			if (pointerCommit && gesture.photo.current && gesture.photo.current.src !== handle.instance.get().src) return;
 			if (
-				(details.reason === "drag" || details.reason === "pinch") &&
+				pointerCommit &&
 				details.event &&
 				Array.from(pointer.current.values()).some((contact) => contact.released === details.event)
 			)
@@ -205,8 +213,9 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const edit = proposal.current;
 			// A synchronous command can render a correction before the SDK commits.
 			const series = details.reason === "wheel" || details.reason === "zoom-input";
-			const zoom = series || isTransform(details.reason, edit?.previous, next);
+			const zoom = series || isCommand(details.reason);
 			if (series) proposal.current = null;
+			if (series && options.crop && edit?.src !== handle.instance.get().src) return;
 			const accepted = options.crop && current && edit?.next === next && (zoom || current !== edit.previous);
 			if (accepted && zoom && sameCrop(current, edit.origin)) return;
 			handleCommit(accepted ? current : next, details);
@@ -228,7 +237,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 					if (current.src !== src || !natural || !current.natural || !sameDimensions(natural, current.natural)) return;
 					if (!released || sameCrop(crop, released)) return;
 					const source = sourceOf(event);
-					commit(released, { reason: "drag", event, source });
+					const reason = pointer.current.get(event.pointerType)?.scaled ? "pinch" : "drag";
+					commit(released, { reason, event, source });
 				},
 			};
 		}
@@ -278,6 +288,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
+	useZoomCompletion(instance, proposal, handleCommit);
 	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const readSelection = () => instance.get().crop !== null;
 	const hasCrop = useSyncExternalStore(instance.subscribe, readSelection, () => false);

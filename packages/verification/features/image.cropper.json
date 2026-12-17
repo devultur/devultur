@@ -342,7 +342,40 @@
 		"cropThemeResolvedHostScopeHandlePublicSharedKeysReplace",
 		"cropThemeResolvedHostScopeHandlePublicNestedDivReplace",
 		"cropThemeResolvedHostScopeHandlePublicNestedFragmentReplace",
-		"cropThemeResolvedHostScopeHandlePublicNestedGroupReplace"
+		"cropThemeResolvedHostScopeHandlePublicNestedGroupReplace",
+		"cropSeriesSliderNext",
+		"cropSeriesWheelNext",
+		"cropSeriesSliderAdjust",
+		"cropSeriesWheelAdjust",
+		"cropSeriesSliderPhoto",
+		"cropSeriesWheelPhoto",
+		"cropSeriesBoxTranslate",
+		"cropSeriesFrameTranslate",
+		"cropSeriesBoxKey",
+		"cropSeriesFrameKey",
+		"cropSeriesBoxStop",
+		"cropSeriesFrameStop",
+		"cropSeriesBoxClick",
+		"cropSeriesFrameKeyup",
+		"cropSeriesFrameMouse",
+		"cropSeriesBoxPhoto",
+		"cropSeriesFramePhoto",
+		"cropSeriesPinchPhoto",
+		"cropSeriesPinchArrow",
+		"cropSeriesPinchZoom",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryLocalChangeReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryJoinCloneReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryJoinWrapReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryJoinSwitchReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloWrapReplace",
+		"cropSeriesBoxKeydown",
+		"cropSeriesFrameFocusin",
+		"cropSeriesBoxFocusout",
+		"cropSeriesFramePointercancel",
+		"cropSeriesBoxContextmenu",
+		"cropSeriesFrameDblclick"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -440,7 +473,11 @@
 		"Lift each of two contacts first, then pan with the remaining finger. Repeat with grid corrections, a key and stopped propagation. Adjust repeated slider, wheel and controller zoom proposals to one accepted width and return the slider to the starting crop.",
 		"Update, remove or insert a group with a release listener. Use a sibling with an internally fixed edge, a cloning wrapper, and a shared layout that clones its children.",
 		"Run an imperative crop command during release. Follow a release with mouseup observed by an earlier native capture. Correct rotate and flip button proposals during a drag.",
-		"Reuse keys under different parents and clone the active control inside a container or fragment. Set the native slider value to 1.8 before input and change."
+		"Reuse keys under different parents and clone the active control inside a container or fragment. Set the native slider value to 1.8 before input and change.",
+		"End a zoom at its original proposal. Start another series after an external edit, correct the return, or replace the photo before change or the wheel pause.",
+		"Correct translations and keyboard edits in the owner. Replace the image or stop pointerup from document capture, edit from a native listener, and pinch after another command in both release orders.",
+		"Change a key that is reused in a different group. Insert a layout that clones several controls or listens on its container, then swap from one to the other.",
+		"Repeat the layout insertion without any other group. Exercise document keydown, focusin, focusout, pointercancel, contextmenu and double-click captures before mounting."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -537,7 +574,11 @@
 		"The next photo gets no drag from the first. A rendered release at row 43 is saved before a subsequent edit to 44. The next export starts at 44.",
 		"Only the final contact completes the pan. The saved row and first pixel match the accepted crop. Repeated zoom proposals export width 600 and the original width needs no redundant save.",
 		"The grouped and sibling controls stay connected and unique. Only the current listener runs, and the PNG starts at the yellow row.",
-		"A command saves its accepted row once. An independent mouseup follows the released crop. Sibling keys stay local to the group. Zoom changes the rectangle to (234,123) at 532×333 and the decoded top left pixel matches the marker."
+		"A command saves its accepted row once. An independent mouseup follows the released crop. Sibling keys stay local to the group. Zoom changes the rectangle to (234,123) at 532×333 and the decoded top left pixel matches the marker.",
+		"A fresh zoom has a fresh baseline. The correct row and width reach the commit and the PNG. No prior photo can save a pan, pinch or zoom into the next one.",
+		"Hover after release cannot change the crop. A separate owner edit cannot replace the saved row. The last contact delivers the pinch reason and ID with the expected 360×216 image.",
+		"The top edge stays connected and unique, invokes only its own current callback and exports the yellow first row.",
+		"Every inserted layout keeps one active callback. Native input edits retain their own selection and cannot replace the preceding release."
 	],
 	"checks": [
 		"cropBox",
@@ -900,7 +941,40 @@
 		"cropThemeResolvedHostScopeHandlePublicSharedKeysReplace",
 		"cropThemeResolvedHostScopeHandlePublicNestedDivReplace",
 		"cropThemeResolvedHostScopeHandlePublicNestedFragmentReplace",
-		"cropThemeResolvedHostScopeHandlePublicNestedGroupReplace"
+		"cropThemeResolvedHostScopeHandlePublicNestedGroupReplace",
+		"cropSeriesSliderNext",
+		"cropSeriesWheelNext",
+		"cropSeriesSliderAdjust",
+		"cropSeriesWheelAdjust",
+		"cropSeriesSliderPhoto",
+		"cropSeriesWheelPhoto",
+		"cropSeriesBoxTranslate",
+		"cropSeriesFrameTranslate",
+		"cropSeriesBoxKey",
+		"cropSeriesFrameKey",
+		"cropSeriesBoxStop",
+		"cropSeriesFrameStop",
+		"cropSeriesBoxClick",
+		"cropSeriesFrameKeyup",
+		"cropSeriesFrameMouse",
+		"cropSeriesBoxPhoto",
+		"cropSeriesFramePhoto",
+		"cropSeriesPinchPhoto",
+		"cropSeriesPinchArrow",
+		"cropSeriesPinchZoom",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryLocalChangeReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryJoinCloneReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryJoinWrapReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryJoinSwitchReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloWrapReplace",
+		"cropSeriesBoxKeydown",
+		"cropSeriesFrameFocusin",
+		"cropSeriesBoxFocusout",
+		"cropSeriesFramePointercancel",
+		"cropSeriesBoxContextmenu",
+		"cropSeriesFrameDblclick"
 	],
 	"mutations": [
 		{
@@ -1237,7 +1311,7 @@
 		},
 		{
 			"id": "ignore-rounded-drag",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropRounded",
 			"assertion": "rounded handle drag",
 			"find": "if (details.reason === \"drag\") return dragging !== null && dragging !== \"move\" && dragging !== \"pan\";",
@@ -1483,7 +1557,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropInterleavedKey",
 			"assertion": "interleaved commit",
-			"find": "commit(released, { reason: \"drag\", event, source });",
+			"find": "commit(released, { reason, event, source });",
 			"replace": "",
 			"round": 16
 		},
@@ -1876,11 +1950,11 @@
 		},
 		{
 			"id": "skip-drag-before-controller",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropOpenController",
 			"assertion": "released before controller",
-			"find": "finishPreviousRelease();",
-			"replace": "",
+			"find": "release.resume?.();\n\t\trelease.gesture.finish(release.event, latest.current, release.selection);",
+			"replace": "release.resume?.();\n\t\tqueueMicrotask(() => release.gesture.finish(release.event, latest.current, release.selection));",
 			"round": 25
 		},
 		{
@@ -2032,7 +2106,7 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropImmediateDocument",
 			"assertion": "immediate decision",
-			"find": "if (release.observer?.needsSnapshot && !release.rendered) release.selection = instance.get().crop;",
+			"find": "if (release.observer?.needsSnapshot && !release.rendered && (!firing || firing === pending))\n\t\t\trelease.selection = instance.get().crop;",
 			"replace": "",
 			"round": 27
 		},
@@ -2167,7 +2241,7 @@
 			"check": "cropReadThenEdit",
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"assertion": "read without edit",
-			"find": "if (release.observer?.needsSnapshot && !release.rendered) release.selection = instance.get().crop;",
+			"find": "if (release.observer?.needsSnapshot && !release.rendered && (!firing || firing === pending))\n\t\t\trelease.selection = instance.get().crop;",
 			"replace": "if (release.observer?.isPending) release.selection = instance.get().crop;",
 			"round": 29
 		},
@@ -4291,8 +4365,8 @@
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicClusterInsertAdd",
 			"assertion": "themed release",
-			"find": "return expand(group.children).map((node) => inheritGroup(node, added, scope));",
-			"replace": "return expand(group.children);",
+			"find": "const leaves = expand(group.children).map((node) => inheritGroup(node, added, scope));",
+			"replace": "const leaves = expand(group.children);",
 			"round": 44
 		},
 		{
@@ -4364,8 +4438,8 @@
 			"assertion": "last effective command",
 			"round": 44,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "if (reason === \"rotate-press\" || reason === \"flip-press\") return true;",
-			"replace": "if(reason===\"rotate-press\")return false; if (reason === \"rotate-press\" || reason === \"flip-press\") return true;"
+			"find": "reason === \"rotate-press\"",
+			"replace": "false"
 		},
 		{
 			"id": "unsnapped-flip-press",
@@ -4373,8 +4447,8 @@
 			"assertion": "last effective command",
 			"round": 44,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "if (reason === \"rotate-press\" || reason === \"flip-press\") return true;",
-			"replace": "if(reason===\"flip-press\")return false; if (reason === \"rotate-press\" || reason === \"flip-press\") return true;"
+			"find": "reason === \"flip-press\"",
+			"replace": "false"
 		},
 		{
 			"id": "global-edge-key",
@@ -4382,8 +4456,8 @@
 			"assertion": "themed release",
 			"round": 44,
 			"file": "packages/react/src/parts/crop-release-slot.ts",
-			"find": "keyed.set(child.key, keyed.has(child.key) ? undefined : child);",
-			"replace": "keyed.set(child.key,child);"
+			"find": "const explicit = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;",
+			"replace": "const explicit = isValidElement(child) && child.key !== null ? current.slice().reverse().find(item => isValidElement(item) && item.key === child.key) : undefined; if (explicit) return explicit;"
 		},
 		{
 			"id": "miss-nested-container",
@@ -4420,6 +4494,303 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"find": "const resizing = isHandleResize(details, dragging);",
 			"replace": "if(details.reason===\"zoom-input\")return details.cancel(); const resizing = isHandleResize(details, dragging);"
+		},
+		{
+			"id": "slider-retain-origin",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesSliderNext",
+			"find": "finish(\"zoom-input\", event);",
+			"replace": "",
+			"assertion": "independent zoom",
+			"round": 45
+		},
+		{
+			"id": "slider-omit-adjusted-return",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesSliderAdjust",
+			"find": "finish(\"zoom-input\", event);",
+			"replace": "",
+			"assertion": "zoom series end",
+			"round": 45
+		},
+		{
+			"id": "slider-save-next-photo",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSeriesSliderPhoto",
+			"find": "if (series && options.crop && edit?.src !== handle.instance.get().src) return;",
+			"replace": "",
+			"assertion": "zoom series end",
+			"round": 45
+		},
+		{
+			"id": "wheel-retain-origin",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesWheelNext",
+			"find": "timer.current = setTimeout(() => finish(\"wheel\", event), 300);",
+			"replace": "",
+			"assertion": "independent zoom",
+			"round": 45
+		},
+		{
+			"id": "wheel-omit-adjusted-return",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesWheelAdjust",
+			"find": "timer.current = setTimeout(() => finish(\"wheel\", event), 300);",
+			"replace": "",
+			"assertion": "zoom series end",
+			"round": 45
+		},
+		{
+			"id": "wheel-save-next-photo",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSeriesWheelPhoto",
+			"find": "if (series && options.crop && edit?.src !== handle.instance.get().src) return;",
+			"replace": "",
+			"assertion": "zoom series end",
+			"round": 45
+		},
+		{
+			"id": "raw-box-translation",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesBoxTranslate",
+			"find": "reason === \"imperative\"",
+			"replace": "false",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "raw-box-key",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesBoxKey",
+			"find": "reason === \"step-key\"",
+			"replace": "false",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-box-capture",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSeriesBoxStop",
+			"find": "doc?.defaultView?.addEventListener(\"pointerup\", handleRelease, true);",
+			"replace": "doc?.addEventListener(\"pointerup\", handleRelease, true);",
+			"assertion": "released before hover",
+			"round": 45
+		},
+		{
+			"id": "raw-frame-translation",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesFrameTranslate",
+			"find": "reason === \"imperative\"",
+			"replace": "false",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "raw-frame-key",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSeriesFrameKey",
+			"find": "reason === \"step-key\"",
+			"replace": "false",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-frame-capture",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSeriesFrameStop",
+			"find": "doc?.defaultView?.addEventListener(\"pointerup\", handleRelease, true);",
+			"replace": "doc?.addEventListener(\"pointerup\", handleRelease, true);",
+			"assertion": "released before hover",
+			"round": 45
+		},
+		{
+			"id": "edit-before-click",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropSeriesBoxClick",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"click\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "edit-before-keyup",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropSeriesFrameKeyup",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"keyup\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "read-next-window-mouseup",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSeriesFrameMouse",
+			"find": "(!firing || firing === pending)",
+			"replace": "true",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "box-document-photo",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSeriesBoxPhoto",
+			"find": "if (state.src !== src || !natural || !state.natural || !sameDimensions(natural, state.natural)) return;",
+			"replace": "",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "frame-document-photo",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropSeriesFramePhoto",
+			"find": "if (state.src !== src || !natural || !state.natural || !sameDimensions(natural, state.natural)) return;",
+			"replace": "",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "commit-pinch-into-next-photo",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSeriesPinchPhoto",
+			"find": "if (pointerCommit && gesture.photo.current && gesture.photo.current.src !== handle.instance.get().src) return;",
+			"replace": "",
+			"assertion": "pinch owner",
+			"round": 45
+		},
+		{
+			"id": "mislabel-pinch-after-arrow",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSeriesPinchArrow",
+			"find": "const reason = pointer.current.get(event.pointerType)?.scaled ? \"pinch\" : \"drag\";",
+			"replace": "const reason = \"drag\";",
+			"assertion": "pinch owner",
+			"round": 45
+		},
+		{
+			"id": "mislabel-pinch-after-zoom",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSeriesPinchZoom",
+			"find": "const reason = pointer.current.get(event.pointerType)?.scaled ? \"pinch\" : \"drag\";",
+			"replace": "const reason = \"drag\";",
+			"assertion": "pinch owner",
+			"round": 45
+		},
+		{
+			"id": "follow-reassigned-key",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryLocalChangeReplace",
+			"find": "if (explicit) {",
+			"replace": "if (explicit) {return explicit;",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "ignore-incoming-group-clone",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryJoinCloneReplace",
+			"find": "for (const leaf of leaves) candidates.set(leaf, child);",
+			"replace": "return leaves;",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "ignore-incoming-group-wrap",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryJoinWrapReplace",
+			"find": "for (const leaf of leaves) candidates.set(leaf, child);",
+			"replace": "return leaves;",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "ignore-incoming-group-switch",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryJoinSwitchReplace",
+			"find": "for (const leaf of leaves) candidates.set(leaf, child);",
+			"replace": "return leaves;",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "skip-solodiv",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"find": "return releaseChildren(before, listener ? [guardRender(listener)] : after);",
+			"replace": "return releaseChildren(before,after);",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "skip-soloclone",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"find": "return releaseChildren(before, listener ? [guardRender(listener)] : after);",
+			"replace": "return releaseChildren(before,after);",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "skip-solowrap",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloWrapReplace",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"find": "return releaseChildren(before, listener ? [guardRender(listener)] : after);",
+			"replace": "return releaseChildren(before,after);",
+			"assertion": "themed release",
+			"round": 45
+		},
+		{
+			"id": "late-document-keydown",
+			"check": "cropSeriesBoxKeydown",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"keydown\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-document-focusin",
+			"check": "cropSeriesFrameFocusin",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"focusin\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-document-focusout",
+			"check": "cropSeriesBoxFocusout",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"focusout\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-document-pointercancel",
+			"check": "cropSeriesFramePointercancel",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"pointercancel\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-document-contextmenu",
+			"check": "cropSeriesBoxContextmenu",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"contextmenu\");",
+			"assertion": "gesture decision",
+			"round": 45
+		},
+		{
+			"id": "late-document-dblclick",
+			"check": "cropSeriesFrameDblclick",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"find": "const inputs = followingEvents(doc);",
+			"replace": "const inputs = followingEvents(doc);inputs.delete(\"dblclick\");",
+			"assertion": "gesture decision",
+			"round": 45
 		}
 	],
 	"limits": [

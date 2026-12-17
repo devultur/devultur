@@ -132,3 +132,106 @@ it.each(
 		);
 	});
 });
+it.each(
+	["change-key", "custom", "clone", "switch", "single-div", "single-clone", "single-custom"].flatMap((shape) =>
+		phases.map((phase) => ({ shape, phase })),
+	),
+)("local edge $shape $phase", async ({ shape, phase }) => {
+	function Wrapper({ children, adjust }: { children: ReactElement[]; adjust: () => void }) {
+		return <div onPointerUp={adjust}>{children}</div>;
+	}
+	await checkRelease(phase, (changed, bubble, stale) => {
+		const north = (
+			<SdkHandle
+				position="n"
+				key={shape === "change-key" ? (changed ? "updated" : "edge") : "north"}
+				onPointerUp={shape === "change-key" ? (changed ? bubble : stale) : undefined}
+			/>
+		);
+		const south = <SdkHandle position="s" key="edge" onPointerUp={stale} />;
+		const west = <SdkHandle position="w" key="w" />;
+		const east = <SdkHandle position="e" key="e" />;
+		if (shape === "change-key")
+			return (
+				<Theme>
+					<div>
+						{north}
+						{west}
+					</div>
+					<div>
+						{south}
+						{east}
+					</div>
+				</Theme>
+			);
+		const group =
+			shape === "custom" ? (
+				<Wrapper adjust={bubble}>
+					{north}
+					{west}
+				</Wrapper>
+			) : (
+				<CloneGroup adjust={bubble}>
+					{north}
+					{west}
+				</CloneGroup>
+			);
+		if (shape.startsWith("single-")) {
+			const children = (
+				<>
+					{north}
+					{west}
+				</>
+			);
+			return (
+				<Theme>
+					{!changed ? (
+						children
+					) : shape === "single-div" ? (
+						<div onPointerUp={bubble}>
+							{north}
+							{west}
+						</div>
+					) : shape === "single-custom" ? (
+						<Wrapper adjust={bubble}>
+							{north}
+							{west}
+						</Wrapper>
+					) : (
+						group
+					)}
+				</Theme>
+			);
+		}
+		if (shape === "switch")
+			return (
+				<Theme>
+					{south}
+					{changed ? (
+						group
+					) : (
+						<Wrapper adjust={stale}>
+							{north}
+							{west}
+						</Wrapper>
+					)}
+				</Theme>
+			);
+		return (
+			<Theme>
+				{changed ? (
+					<>
+						{south}
+						{group}
+					</>
+				) : (
+					<>
+						{south}
+						{north}
+						{west}
+					</>
+				)}
+			</Theme>
+		);
+	});
+});
