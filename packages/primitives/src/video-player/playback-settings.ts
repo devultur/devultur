@@ -174,12 +174,16 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		const changed = differences(element, store.get(), settings);
 		if (changed.length === 0) return;
 		const details = { reason: "media" as const, event };
+		const rejected = new Set<Setting>();
 		const previousChange = nativeChange;
 		nativeChange = { element, settings };
 		try {
 			for (const setting of changed) {
-				if (setting === "playbackRate") change(setting, element[setting], details);
-				else requestSound(setting, element[setting], { ...details });
+				const accepted =
+					setting === "playbackRate"
+						? change(setting, element[setting], details)
+						: requestSound(setting, element[setting], { ...details });
+				if (!accepted) rejected.add(setting);
 				// A callback can synchronously replace the video. Its successor has its own settings.
 				if (video !== element) return;
 			}
@@ -188,10 +192,11 @@ export function createPlaybackSettings(context: Context, hasBoundRoot: () => boo
 		}
 		const options = context.options();
 		const left = differences(element, store.get(), settings);
-		apply(left.filter((setting) => options[setting] === undefined));
+		// Only an accepted controlled proposal needs time for the owner to render.
+		apply(left.filter((setting) => rejected.has(setting) || options[setting] === undefined));
 		clearTimeout(settleTimers.get(settings));
 		settleTimers.delete(settings);
-		if (!left.some((setting) => options[setting] !== undefined)) return;
+		if (!left.some((setting) => !rejected.has(setting) && options[setting] !== undefined)) return;
 		const timer = setTimeout(() => {
 			settleTimers.delete(settings);
 			apply(settings);
