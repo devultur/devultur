@@ -63,7 +63,7 @@ export interface VideoPlayerApi {
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
 		/** The seek bar is moved to `seconds` by a pointer or a held key: the bar and the time show it until it ends. */
-		beginScrub: (pointerId: number, release: () => void) => void;
+		beginScrub: (event: PointerEvent, control: HTMLElement) => void;
 		scrub: (seconds: number, gesture: ScrubGesture) => void;
 	};
 }
@@ -135,6 +135,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		// engine only until the load lets go of it, before destroying it.
 		metrics.update();
 		if (isNewSource) {
+			scrub.stop();
 			videoMirror.forgetInitialTime();
 			return source.load();
 		}
@@ -236,6 +237,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 					stopMetrics();
 					// Another element may have taken its place already: its source stays.
 					if (video !== element) return;
+					scrub.stop();
 					source.detach();
 					previews.detach();
 					video = null;

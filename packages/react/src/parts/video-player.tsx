@@ -1,5 +1,4 @@
 "use client";
-import { useLayoutEffect, useState } from "react";
 // The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Put the parts together and style
 // them by `data-slot` and their state attributes (`data-playing`, `data-idle`, …), or with `className` and `render`.
 // Seek and volume are ui-sdk sliders and the menus ui-sdk menus, bound to the player, so dragging, arrow keys and
@@ -14,6 +13,8 @@ import {
 	type VideoPlayerState,
 	videoPlayer,
 } from "@devultur/primitives";
+import { isRTL } from "@ui-sdk/core";
+import { stepBy, stepFromKey } from "@ui-sdk/core/number";
 import { createParts, type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
 import { PlayerApi, usePlayerApi } from "./player-context";
@@ -143,20 +144,13 @@ function scrubGesture(input: ScrubGesture["input"], event: Event | undefined): S
  */
 function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSeekState>) {
 	const api = usePlayerApi("VideoPlayerSeek");
-	// The SDK listens for pointerup on document. A stopped release may
-	// leave it dragging after the player commits. Making the slider read-only
-	// for one layout releases its pointer session without losing thumb focus.
-	const [recovering, setRecovering] = useState(false);
-	useLayoutEffect(() => {
-		if (recovering) setRecovering(false);
-	}, [recovering]);
 	const content =
 		children ??
 		(({ currentTime, scrub, duration, buffered, label }: VideoPlayerSeekState) => (
 			<>
 				<Slider
 					value={Math.min(scrub ?? currentTime, duration)}
-					readOnly={recovering}
+					data-dragging={scrub !== null ? "" : undefined}
 					min={0}
 					max={duration > 0 ? duration : 1}
 					step={1}
@@ -170,12 +164,24 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 					}}
 				>
 					<SliderControl
-						onPointerDownCapture={(event) => {
-							if (!(duration > 0) || event.button !== 0 || event.isPrimary === false) return;
-							const control = event.currentTarget;
-							api.internal.beginScrub(event.pointerId, () => {
-								if (control.querySelector("[data-slot=slider-thumb][data-dragging]")) setRecovering(true);
-							});
+						onKeyDownCapture={(event) => {
+							// A key can follow pointerup in the same turn, before React hands
+							// the new value to the slider. Step from the player's live time.
+							const state = api.getState();
+							const from = state.scrub ?? state.currentTime;
+							if (event.defaultPrevented || from === (scrub ?? currentTime) || !(state.duration > 0)) return;
+							const move = stepFromKey(event.nativeEvent, { dir: isRTL(event.currentTarget) ? "rtl" : "ltr" });
+							if (!move) return;
+							event.preventDefault();
+							event.stopPropagation();
+							const next = stepBy(from, move, { min: 0, max: state.duration, step: 1, largeStep: 10 });
+							if (next !== from) api.internal.scrub(next, { input: "key", key: event.key });
+						}}
+						onPointerDown={(event) => {
+							if (event.defaultPrevented || !(duration > 0) || event.button !== 0) return;
+							// One owner for pointer input. The SDK still handles keys and accessibility adjustments.
+							event.preventDefault();
+							api.internal.beginScrub(event.nativeEvent, event.currentTarget);
 						}}
 					>
 						<SliderTrack>

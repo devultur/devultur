@@ -122,6 +122,45 @@ it.each(
 	expect(time()).toBe("0:22 / 2:00");
 });
 
+const followUps = ["hover", "escape", "touch", "arrow"] as const;
+it.each(followUps)("seals the last sample before an immediate %s", async (followUp) => {
+	const { control, thumb, video, seek, playTo } = await renderSeekBar();
+	const pen = { ...pointer(70, 17), pointerType: "pen", isPrimary: true };
+	control
+		.closest("[data-slot=video-player]")!
+		.addEventListener("pointerup", (event) => event.stopPropagation(), { once: true });
+	fireEvent.pointerDown(thumb, { ...pen, clientX: 100 / 12 });
+	fireEvent.pointerMove(thumb, { ...pen, button: -1 });
+	fireEvent.pointerUp(thumb, { ...pen, buttons: 0 });
+	if (followUp === "hover") fireEvent.pointerMove(document.body, { ...pen, clientX: 90, button: -1, buttons: 0 });
+	if (followUp === "touch") {
+		const next = { ...pointer(30, 18), isPrimary: true, pointerType: "touch" };
+		fireEvent.pointerDown(control, next);
+		fireEvent.pointerUp(control, { ...next, buttons: 0 });
+	}
+	if (followUp === "arrow" || followUp === "escape") {
+		const key = followUp === "arrow" ? "ArrowRight" : "Escape";
+		fireEvent.keyDown(seek, { key });
+		fireEvent.keyUp(seek, { key });
+	}
+	await act(settle);
+	expect(video.currentTime).toBe(followUp === "touch" ? 36 : followUp === "arrow" ? 85 : 84);
+	expect(document.activeElement).toBe(seek);
+	await playTo(19);
+	expect(time()).toBe("0:19 / 2:00");
+});
+
+it("mirrors a right-to-left seek and leaves the released pen behind", async () => {
+	const { control, video } = await renderSeekBar();
+	const track = control.querySelector<HTMLElement>('[data-slot="slider-track"]')!;
+	track.style.direction = "rtl";
+	const point = { ...pointer(25), pointerType: "pen", isPrimary: true };
+	fireEvent.pointerDown(control, point);
+	fireEvent.pointerUp(control, { ...point, buttons: 0 });
+	fireEvent.pointerMove(document.body, { ...point, buttons: 0, clientX: 90 });
+	expect(video.currentTime).toBe(90);
+});
+
 describe("the seek bar's drag", () => {
 	it("shows where it's dragged on the bar and in the time, and seeks there once it's let go", async () => {
 		const { video, control, seek } = await renderSeekBar();
