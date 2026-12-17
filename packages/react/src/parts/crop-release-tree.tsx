@@ -17,6 +17,7 @@ import { releaseHandlers } from "./crop-frame";
 import { observeLayouts } from "./crop-observe";
 import {
 	type Delivery,
+	groupPath,
 	isControl,
 	matchSiblings,
 	needsLayout,
@@ -29,10 +30,34 @@ import {
 export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 // Match keyed siblings by identity even if a parent moves them during capture.
 // The actual order stays fixed until the release has finished propagating.
-function releaseChildren(held: ReactNode[], current: ReactNode[]) {
-	const findSibling = matchSiblings(current, ScopedPart);
+function releaseChildren(held: ReactNode[], current: ReactNode[]): ReactNode[] {
+	function expand(nodes: ReactNode[]): ReactNode[] {
+		return nodes.flatMap((child) => {
+			const group = groupPath(child, ScopedPart);
+			return group ? expand(group.children) : [child];
+		});
+	}
+	const findSibling = matchSiblings(expand(current), ScopedPart);
 	const next = held.map((child, index) => {
+		const group = groupPath(child, ScopedPart);
+		if (group) return group.replace(releaseChildren(group.children, current), group.wrappers);
 		const match = findSibling(child);
+		const change = match ? handlerChange(child, match) : undefined;
+		// Raw public children are still inputs to a layout. Let that layout
+		// observe the insertion or removal before reconciling its output.
+		if (
+			match &&
+			isValidElement<ReleaseProps>(child) &&
+			child.type !== ScopedPart &&
+			isCustom(child) &&
+			(change?.replacement || handlerChange(match, child)?.replacement)
+		)
+			return match;
+		if (change?.replacement) {
+			const live = releaseTree(child, match);
+			if (isValidElement<ReleaseProps>(live) && live.type === ScopedPart)
+				return cloneElement(live, { delivery: change, candidate: match });
+		}
 		return releaseTree(child, match ?? current[index]);
 	});
 	return next.every((child, index) => child === held[index]) ? held : next;
@@ -127,6 +152,16 @@ function UntilReleased({ done }: { done: Promise<void> }) {
 	return null;
 }
 
+function resolveCandidate(output: ReactNode, delivery: Delivery, retained: Promise<void>) {
+	return (
+		<Suspense fallback={null}>
+			<Resolve.Provider value={delivery}>
+				{output}
+				<UntilReleased done={retained} />
+			</Resolve.Provider>
+		</Suspense>
+	);
+}
 function withHandlers(node: ReactNode, delivery: Delivery, resolve: boolean): ReactNode {
 	if (Array.isArray(node)) return node.map((child) => withHandlers(child, delivery, resolve));
 	if (!isValidElement<ReleaseProps>(node)) return node;
@@ -180,14 +215,7 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	return (
 		<>
 			{delivery ? withHandlers(live, delivery, false) : live}
-			{replacement && retained && (
-				<Suspense fallback={null}>
-					<Resolve.Provider value={change}>
-						{output}
-						<UntilReleased done={retained} />
-					</Resolve.Provider>
-				</Suspense>
-			)}
+			{replacement && retained && resolveCandidate(output, change, retained)}
 		</>
 	);
 }
@@ -203,7 +231,8 @@ function isCustom(node: Part) {
 }
 
 const layouts = /* @__PURE__ */ observeLayouts(LayoutOutput);
-function ScopedPart({ part, delivery, retired }: { part: Part; delivery?: Delivery; retired?: boolean }) {
+function ScopedPart({ part, delivery, retired, candidate }: ReleaseProps & { part: Part }) {
+	const retained = useContext(Releasing);
 	const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);
 	const element = useMemo(() => {
 		return Component === part.type ? part : createElement(Component, part.props);
@@ -211,6 +240,7 @@ function ScopedPart({ part, delivery, retired }: { part: Part; delivery?: Delive
 	return (
 		<Retired.Provider value={retired ? part : null}>
 			<Deliver.Provider value={delivery ?? null}>{element}</Deliver.Provider>
+			{delivery && candidate && retained && resolveCandidate(candidate, delivery, retained)}
 		</Retired.Provider>
 	);
 }

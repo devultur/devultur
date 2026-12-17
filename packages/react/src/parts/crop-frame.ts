@@ -21,7 +21,7 @@ function withValue<T extends object, K extends keyof T>(target: T, key: K, value
 	});
 }
 
-export function cropFrame(element: HTMLElement, interrupted: () => boolean) {
+export function cropFrame(element: HTMLElement, interrupted: () => boolean, pan = false) {
 	const doc = element.ownerDocument;
 	const view = doc.defaultView;
 	if (!view) return;
@@ -49,8 +49,33 @@ export function cropFrame(element: HTMLElement, interrupted: () => boolean) {
 			doc.addEventListener(type, listener, options);
 		},
 	);
+	// Frame mode installs listeners on the viewport itself. Preserve the SDK's
+	// cleanup identity when wrapping the controlled pointermove listener.
+	let move: EventListener | undefined;
+	let original: EventListener | undefined;
+	const local = withValue(element, "ownerDocument", localDocument);
+	const viewport = withValue(
+		withValue(
+			local,
+			"addEventListener",
+			(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+				if (type === "pointerup" && typeof listener === "function") onUp = listener;
+				if (type === "pointermove" && typeof listener === "function") {
+					original = listener;
+					move = (event) =>
+						interrupted() ? flushSync(() => listener.call(element, event)) : listener.call(element, event);
+					return element.addEventListener(type, move, options);
+				}
+				element.addEventListener(type, listener, options);
+			},
+		),
+		"removeEventListener",
+		(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => {
+			element.removeEventListener(type, listener === original && move ? move : listener, options);
+		},
+	);
 	return {
-		element: withValue(element, "ownerDocument", localDocument),
+		element: pan ? viewport : local,
 		finish(event: PointerEvent) {
 			onUp?.call(doc, event);
 		},
@@ -203,7 +228,6 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 	const detach = () => {
 		restore?.();
 		observers.delete(event);
-		for (const type of inputs) doc.removeEventListener(type, handleInput, true);
 		for (const node of path) {
 			node.removeEventListener("pointerup", afterHandlers, true);
 			node.removeEventListener("pointerup", afterHandlers);
@@ -219,7 +243,12 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 		node.addEventListener("pointerup", afterHandlers);
 	}
 	return {
-		detach,
+		// React may still be batching the commit after document bubbling.
+		// Keep the next-input boundary until the pending release is consumed.
+		detach() {
+			detach();
+			for (const type of inputs) doc.removeEventListener(type, handleInput, true);
+		},
 		get isPending() {
 			return observers.get(event) === snapshot;
 		},
@@ -227,31 +256,4 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 			return this.isPending && !hasSnapshot;
 		},
 	};
-}
-
-// If the release never reaches the SDK's document listener, finish on the
-// node that stopped it. Do not advance a normal drag ahead of React.
-export function finishStopped(event: PointerEvent, finish: () => void) {
-	const path = event.composedPath();
-	function check(next: Event) {
-		if (next === event && event.cancelBubble) finish();
-	}
-	for (const node of path) {
-		node.addEventListener("pointerup", check, true);
-		node.addEventListener("pointerup", check);
-	}
-	function detach() {
-		for (const node of path) {
-			node.removeEventListener("pointerup", check, true);
-			node.removeEventListener("pointerup", check);
-		}
-		// Immediate stops can also suppress a later listener on the same node.
-		finish();
-	}
-	// Real DOM dispatch can run microtasks between listeners. Keep the
-	// observer in place until the SDK gets its normal bubbling turn.
-	queueMicrotask(() => {
-		if (event.eventPhase) setTimeout(detach, 0);
-		else detach();
-	});
 }

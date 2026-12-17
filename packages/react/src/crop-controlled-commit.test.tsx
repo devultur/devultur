@@ -98,9 +98,18 @@ it.each(
 
 it.each(
 	(["box", "frame"] as const).flatMap((mode) =>
-		[true, false].flatMap((close) => ["single", "same-cell", "return"].map((path) => ({ mode, close, path }))),
+		[true, false].flatMap((close) =>
+			["single", "same-cell", "return", "origin", "plain-return"].flatMap((path) =>
+				[false, true].map((pending) => ({ mode, close, path, pending })),
+			),
+		),
 	),
-)("commits the visible $mode grid correction $path (close=$close)", async ({ mode, close, path }) => {
+)("commits the visible $mode grid correction $path (close=$close, pending=$pending)", async ({
+	mode,
+	close,
+	path,
+	pending,
+}) => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 	const controller = createImageCropperController();
@@ -121,7 +130,8 @@ it.each(
 				onCropChange={(next, details) => {
 					if (details.reason !== "drag") return setCrop(next);
 					proposals.push(next.y);
-					const y = path === "return" && next.y === 60 ? 64 : Math.floor(next.y / 10) * 10;
+					if (path === "plain-return") return setCrop(next);
+					const y = path === "origin" ? 60 : path === "return" && next.y === 60 ? 64 : Math.floor(next.y / 10) * 10;
 					setCrop((previous) =>
 						previous?.y === y ? previous : { ...next, y, height: mode === "box" ? 540 - y : next.height },
 					);
@@ -142,26 +152,26 @@ it.each(
 			? document.querySelector('[data-slot="image-cropper-viewport"]')!
 			: screen.getByRole("slider", { name: "Top edge" });
 	fireEvent.pointerDown(target, pointer);
-	fireEvent.pointerMove(target, { ...pointer, clientY: 79 });
-	await act(async () => {
-		await new Promise(requestAnimationFrame);
-	});
-	await act(settle);
-	const clientY = path === "return" ? 100 : path === "same-cell" ? 78 : 79;
-	if (clientY !== 79) {
-		fireEvent.pointerMove(target, { ...pointer, clientY });
+	const clientY = path.endsWith("return") ? 100 : path === "same-cell" ? 78 : 79;
+	async function moveAndWait(y: number) {
+		fireEvent.pointerMove(target, { ...pointer, clientY: y });
 		await act(async () => {
 			await new Promise(requestAnimationFrame);
 		});
 		await act(settle);
 	}
-	const accepted = controller.getCrop()!;
-	expect(proposals.length).toBeGreaterThan(0);
-	expect(accepted.y).toBe(path === "return" ? 64 : Math.floor(proposals.at(-1)! / 10) * 10);
-	expect(accepted.y).not.toBe(proposals.at(-1));
-	fireEvent.pointerUp(target, { ...pointer, clientY, buttons: 0 });
+	if (clientY !== 79) await moveAndWait(79);
+	if (!pending) await moveAndWait(clientY);
+	act(() => {
+		if (pending) fireEvent.pointerMove(target, { ...pointer, clientY });
+		fireEvent.pointerUp(target, { ...pointer, clientY, buttons: 0 });
+	});
 	await act(settle);
-	expect(commits).toEqual([accepted.y]);
+	const y = path === "origin" || path === "plain-return" ? 60 : path === "return" ? 64 : mode === "frame" ? 70 : 30;
+	const accepted = { y, height: mode === "frame" ? 480 : 540 - y };
+	expect(proposals.length).toBeGreaterThan(0);
+	if (!close) expect(controller.getCrop()).toMatchObject(accepted);
+	expect(commits).toEqual(y === 60 ? [] : [y]);
 	if (close) {
 		expect(screen.getByRole("status").textContent).toBe(String(accepted.y));
 		expect(cropImage).not.toHaveBeenCalled();

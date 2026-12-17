@@ -1,4 +1,14 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicStaticReplace: "Replace the outer handler alongside a static pair of handles.",
+	cropThemeResolvedHostScopeHandlePublicStaticIconAdd: "Add the outer handler next to a handle grouped with an icon.",
+	cropThemeResolvedHostScopeHandlePublicComposeAdjacentSelectionReplace:
+		"Compose a public edge listener next to an independent selection.",
+	cropThemeResolvedHostScopeHandlePublicSplitReplace: "Separate the upper handle from two siblings without keys.",
+	cropThemeResolvedHostScopeHandlePublicJoinKeyedAdd: "Restore three keyed handles to one list.",
+	cropThemeResolvedHostScopeHandlePublicAttachAdjacentIconAdd: "Wrap the public handle next to an icon.",
+	cropThemeResolvedHostScopeHandlePublicDetachAdjacentEdgeReplace: "Remove the handler wrapper next to another edge.",
+	cropThemeResolvedHostScopeSelectionPublicAttachAdjacentEdgeReplace: "Clone a public selection next to an edge.",
+	cropThemeResolvedHostScopeViewportPublicAttachAdjacentIconAdd: "Clone a public viewport next to an icon.",
 	cropThemeResolvedHostScopeRootStableIconTagReplace: "Change the root tag next to a React icon.",
 	cropThemeResolvedHostScopeSelectionStableIconKeyAdd: "Add the selection handler when the key changes beside an icon.",
 	cropThemeResolvedHostScopeHandleStableIconDropRemove: "Remove a React icon and the active handle callback together.",
@@ -103,6 +113,15 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicStaticReplace",
+	"cropThemeResolvedHostScopeHandlePublicStaticIconAdd",
+	"cropThemeResolvedHostScopeHandlePublicComposeAdjacentSelectionReplace",
+	"cropThemeResolvedHostScopeHandlePublicSplitReplace",
+	"cropThemeResolvedHostScopeHandlePublicJoinKeyedAdd",
+	"cropThemeResolvedHostScopeHandlePublicAttachAdjacentIconAdd",
+	"cropThemeResolvedHostScopeHandlePublicDetachAdjacentEdgeReplace",
+	"cropThemeResolvedHostScopeSelectionPublicAttachAdjacentEdgeReplace",
+	"cropThemeResolvedHostScopeViewportPublicAttachAdjacentIconAdd",
 	"cropThemeResolvedHostScopeRootStableIconTagReplace",
 	"cropThemeResolvedHostScopeSelectionStableIconKeyAdd",
 	"cropThemeResolvedHostScopeHandleStableIconDropRemove",
@@ -122,3 +141,10 @@ export const layoutChecks = [
 	"cropThemeResolvedHostScopeSelectionPublicDepthRemove",
 	"cropThemeResolvedHostScopeViewportPublicDepthReplace",
 ] as const;
+
+export function handleCount(fixture: string) {
+	if (fixture.includes("PublicStatic")) return fixture.includes("Icon") ? 2 : 3;
+	if (fixture.includes("PublicSplit") || fixture.includes("PublicJoin")) return 3;
+	if (fixture.includes("PublicMultiple") || fixture.includes("AdjacentEdge")) return 2;
+	return 1;
+}

@@ -7,7 +7,7 @@ import type {
 	ImageCropperOptions,
 	imageCropper,
 } from "@ui-sdk/core/image-cropper";
-import { type cropFrame, finishStopped, observeRelease, releaseFrame } from "./crop-frame";
+import { type cropFrame, observeRelease, releaseFrame } from "./crop-frame";
 import { sameCrop } from "./crop-geometry";
 import { pressFeature } from "./crop-press";
 
@@ -30,7 +30,9 @@ export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY
 	edge: ReturnType<Instance["get"]>["dragging"];
 	cancelled?: boolean;
 	frame?: ReturnType<typeof cropFrame>;
-	preview?: Required<ImageCrop>;
+	moved?: boolean;
+	released?: PointerEvent;
+	pinch?: boolean;
 };
 
 // The SDK rounds before notifying us. An edge can shift by one pixel while
@@ -61,7 +63,7 @@ function trackMoves(
 	{ lastMoves, pointer, afterKey }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer" | "afterKey">,
 	owner: PointerStart | undefined,
 	finish: (release: Release) => void,
-	commit: Commit,
+	controlled: boolean,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
 	const moves = new Map<string, PointerEvent>();
@@ -75,11 +77,9 @@ function trackMoves(
 		if (!owns(event)) return;
 		release = event;
 		if (!owner?.frame) return;
-		if (!afterKey.current?.controlled) {
-			const frame = owner.frame;
-			finishStopped(event, () => {
-				if (frame === owner.frame) frame.finish(event);
-			});
+		if (owner.pinch) return;
+		if (!controlled) {
+			owner.frame.finish(event);
 			return;
 		}
 		const frame = owner.frame;
@@ -109,22 +109,25 @@ function trackMoves(
 		if (owner) owner.frame = undefined;
 		const interrupted = afterKey.current;
 		afterKey.current = null;
-		if (release && interrupted) {
-			finish({ event: release, gesture: interrupted, moves, resume });
+		if (release && owner && !owner.pinch) {
+			// The SDK compares raw proposals and can either omit an effective
+			// owner adjustment or emit an obsolete proposal. Own each release once.
+			owner.released = release;
+			const origin = owner.crop;
+			const gesture =
+				interrupted ??
+				({
+					controlled,
+					finish(event, commit, selection) {
+						const current = selection === undefined ? instance.get().crop : selection;
+						if (!owner.moved || !origin || !current || sameCrop(origin, current)) return;
+						commit(current, { reason: "drag", event, source: sourceOf(event) });
+					},
+				} satisfies InterruptedDrag);
+			finish({ event: release, gesture, moves, resume });
 			return;
 		}
-		// beta.25 skips a return to the raw origin, even if the owner applied
-		// a different grid position. Check after the final preview has drained.
-		const accepted = instance.get().crop;
-		if (
-			release &&
-			owner?.crop &&
-			accepted &&
-			sameCrop(owner.crop, owner.preview ?? null) &&
-			!sameCrop(owner.crop, accepted)
-		) {
-			commit(accepted, { reason: "drag", event: release, source: sourceOf(release) });
-		}
+		resume?.();
 		queueMicrotask(() => moves.clear());
 	}
 	return { stop };
@@ -147,7 +150,7 @@ export function useDragTracking(
 		if (!release) return;
 		waiting.current = null;
 		setPending(undefined);
-		if (release.observer?.isPending) release.observer.detach();
+		release.observer?.detach();
 		release.resume?.();
 		release.gesture.finish(release.event, latest.current, release.selection);
 		release.moves.clear();
@@ -228,7 +231,6 @@ export function useDragTracking(
 		function detach() {
 			doc?.removeEventListener("pointerdown", finishBeforePress, true);
 			doc?.removeEventListener("pointermove", handleMove, true);
-
 			doc?.defaultView?.removeEventListener("blur", handleBlur, true);
 		}
 		// A custom root can mount later or move to a different document.
@@ -238,7 +240,6 @@ export function useDragTracking(
 			doc = next;
 			doc.addEventListener("pointerdown", finishBeforePress, true);
 			doc.addEventListener("pointermove", handleMove, true);
-
 			doc.defaultView?.addEventListener("blur", handleBlur, true);
 		};
 		const initial = instance.part("root").el?.ownerDocument;
@@ -249,9 +250,7 @@ export function useDragTracking(
 			if (dragging && !active) {
 				dragStart.current = crop;
 				const owner = dragging === "pan" ? Array.from(pointer.current.values()).at(-1) : moving;
-				tracking = trackMoves(instance, { pointer, lastMoves, afterKey }, owner, finishRelease, (...args) =>
-					latest.current(...args),
-				);
+				tracking = trackMoves(instance, { pointer, lastMoves, afterKey }, owner, finishRelease, isControlled.current);
 			}
 			const ended = !dragging && active;
 			active = dragging !== null;

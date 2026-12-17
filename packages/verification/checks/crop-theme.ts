@@ -1,4 +1,4 @@
-import { layoutChecks } from "../crop-scope-fixtures";
+import { handleCount, layoutChecks } from "../crop-scope-fixtures";
 import type { OwnerFixture } from "../fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
@@ -67,7 +67,7 @@ function themedRelease(fixture: OwnerFixture) {
 					input: { ...pointer, clientY: 79, bubbles: true },
 					preview,
 					checkUnique: fixture.startsWith("cropThemeResolvedHostScope"),
-					handles: fixture.includes("PublicMultiple") ? 2 : 1,
+					handles: handleCount(fixture),
 					slot: part === "Root" ? "image-cropper" : `image-cropper-${part?.toLowerCase() ?? "handle"}`,
 				},
 			);

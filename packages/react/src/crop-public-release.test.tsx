@@ -216,3 +216,77 @@ it.each(
 	fireEvent.pointerUp(button, { pointerId: 1, button: 0 });
 	expect(events).toEqual([capture ? "explicit capture" : "capture", bubble ? "explicit up" : "bubble"]);
 });
+
+it.each(
+	[
+		"static",
+		"static-icon",
+		"clone-selection",
+		"retire-selection",
+		"split",
+		"join",
+		"clone-icon",
+		"clone-handle",
+		"retire-icon",
+		"retire-handle",
+	].flatMap((layout) => [true, false].flatMap((keyed) => phases.map((phase) => ({ layout, keyed, phase })))),
+)("splits $layout at $phase (keyed=$keyed)", async ({ layout, keyed, phase }) => {
+	await checkRelease(phase, (changed, bubble, stale) => {
+		const Top = phase === "pending" ? SdkHandle : ImageCropperHandle;
+		const north = <Top key={keyed ? "n" : undefined} position="n" onPointerUp={changed ? bubble : stale} />;
+		const south = <SdkHandle key={keyed ? "s" : undefined} position="s" onPointerUp={stale} />;
+		const west = <SdkHandle key={keyed ? "w" : undefined} position="w" onPointerUp={stale} />;
+		if (layout.startsWith("static"))
+			return (
+				<Theme>
+					{north}
+					<div>
+						{south}
+						{layout === "static" ? west : <Icon />}
+					</div>
+				</Theme>
+			);
+		if (layout.startsWith("clone") || layout.startsWith("retire")) {
+			const wrapped =
+				changed === layout.startsWith("clone") ? (
+					<Attach adjust={changed ? bubble : stale}>
+						<Top position="n" />
+					</Attach>
+				) : (
+					north
+				);
+			return (
+				<Theme>
+					{wrapped}
+					{layout.endsWith("-icon") ? (
+						<Icon />
+					) : layout.endsWith("-selection") ? (
+						<ImageCropperSelection onPointerUp={stale} />
+					) : (
+						south
+					)}
+				</Theme>
+			);
+		}
+		const separate = (layout === "split") === changed;
+		return (
+			<Theme>
+				{separate ? (
+					<>
+						<aside>
+							{south}
+							{west}
+						</aside>
+						{north}
+					</>
+				) : (
+					<>
+						{north}
+						{south}
+						{west}
+					</>
+				)}
+			</Theme>
+		);
+	});
+});
