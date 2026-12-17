@@ -64,7 +64,7 @@ const outcomes: Record<FinalFixture, { clientY: number; row: number; command?: s
 };
 async function lastContact(context: Context) {
 	const { page, open, verify } = context;
-	for (const stop of [false, true]) {
+	for (const stop of [true, false]) {
 		await open("cropFinalFrameContacts", 1100);
 		await nativeScale(page, 1000);
 		const viewport = page.locator('[data-slot="image-cropper-viewport"]');
@@ -80,13 +80,11 @@ async function lastContact(context: Context) {
 		await settle(page);
 		const after = await snapshot(page);
 		const active = await viewport.getAttribute("data-dragging");
+		const expected = [stop ? "stop:2" : "bubble:2", "pointer:2", "drag:77:480"];
 		verify(
 			"last contact commits once",
 			{ before, after, stop, active },
-			active === null &&
-				before.events.length === 0 &&
-				after.events.join() === "pointer:2,drag:77:480" &&
-				after.crop?.y === 77,
+			active === null && before.events.length === 0 && after.events.join() === expected.join() && after.crop?.y === 77,
 		);
 		const file = await checkExport(context, 100);
 		verify("contact pixel", file, file.topLeft.join() === "255,136,0,255");

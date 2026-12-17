@@ -21,6 +21,7 @@ export function FinalGesture({ fixture }: { fixture: FinalFixture }) {
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
 	const frame = fixture.includes("Frame");
+	const contacts = fixture === "cropFinalFrameContacts";
 	window.cropper = controller;
 	window.cropEvents = events;
 	window.cropFiles = files;
@@ -57,11 +58,25 @@ export function FinalGesture({ fixture }: { fixture: FinalFixture }) {
 				events.push("edit");
 				window.editAfterRelease(false);
 			}}
+			onPointerUp={
+				contacts
+					? (event) => {
+							if (event.pointerType === "touch" && event.pointerId === 2) events.push("bubble:2");
+						}
+					: undefined
+			}
 			onPointerUpCapture={(event) => {
+				if (contacts && event.pointerType === "touch" && event.pointerId === 2 && event.altKey) {
+					events.push("stop:2");
+					event.stopPropagation();
+				}
 				if (fixture.endsWith("Immediate")) event.nativeEvent.stopImmediatePropagation();
 				if (fixture.endsWith("Stop")) event.stopPropagation();
 			}}
-			onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
+			onCropCommit={(next, details) => {
+				if (contacts && details.reason === "drag") events.push(`pointer:${details.event?.pointerId}`);
+				events.push(`${details.reason}:${next.y}:${next.height}`);
+			}}
 		>
 			<ImageCropperViewport>
 				<ImageCropperImage alt="Test photo" />
