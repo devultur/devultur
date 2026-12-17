@@ -44,8 +44,8 @@ describe("caption files", () => {
 		const { answer } = stubSlowFetch();
 		const view = mountPlayer();
 		try {
-			view.api.setCaptions("es");
-			view.api.setCaptions("en");
+			view.api.setCaption("es");
+			view.api.setCaption("en");
 			answer("https://cdn.example.com/en.vtt", new Response(vttSaying("Hello")));
 			await view.settle();
 			answer("https://cdn.example.com/es.vtt", new Response(vttSaying("Hola")));
@@ -64,7 +64,7 @@ describe("caption files", () => {
 		const onCaptionChange = vi.fn();
 		const view = mountPlayer({ onCaptionChange });
 		try {
-			view.api.setCaptions("es");
+			view.api.setCaption("es");
 			answer("https://cdn.example.com/es.vtt", new Response("", { status: 404 }));
 			await view.settle();
 			expect(view.state.caption).toBeNull();
@@ -73,7 +73,7 @@ describe("caption files", () => {
 				[null, "media"],
 			]);
 
-			view.api.setCaptions("es");
+			view.api.setCaption("es");
 			expect(requested).toEqual(["https://cdn.example.com/es.vtt", "https://cdn.example.com/es.vtt"]);
 		} finally {
 			view.unmount();
@@ -90,7 +90,7 @@ describe("a track's cues for others, like a transcript", () => {
 			answer("https://cdn.example.com/en.vtt", new Response(vttSaying("Hello")));
 			expect((await cues).map((cue) => cue.text)).toEqual(["Hello"]);
 
-			view.api.setCaptions("en");
+			view.api.setCaption("en");
 			await view.settle();
 			expect(view.state.cues.map((cue) => cue.text)).toEqual(["Hello"]);
 			expect(requested).toEqual(["https://cdn.example.com/en.vtt"]);
@@ -146,7 +146,7 @@ describe("a track's cues for others, like a transcript", () => {
 		try {
 			expect(player.getState()?.captions).toHaveLength(2);
 			changes.mockClear();
-			player.setCaptions("en");
+			player.setCaption("en");
 			expect(changes).toHaveBeenCalled();
 			expect(player.getState()?.caption).toBe("en");
 		} finally {

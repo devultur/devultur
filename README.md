@@ -112,6 +112,12 @@ const { url, id, kind, visibility } = await media.createUploadUrl({
 
 ### 3. Upload and play in React
 
+Import the components' look once, at the top of your global stylesheet:
+
+```css
+@import "@devultur/react/styles.css";
+```
+
 ```tsx
 import { UploadZone, VideoPlayer } from "@devultur/react";
 

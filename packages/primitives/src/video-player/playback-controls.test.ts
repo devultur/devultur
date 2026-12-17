@@ -75,6 +75,32 @@ describe("fullscreen", () => {
 		}
 	});
 
+	it("reads fullscreen in its shadow root, where the page names only the host", async () => {
+		const { exitFullscreen } = stubFullscreen();
+		const view = mountPlayer();
+		const root = view.root;
+		// The markup moved into a shadow root, as a web component renders it.
+		const host = document.createElement("div");
+		document.body.append(host);
+		const shadow = host.attachShadow({ mode: "open" });
+		shadow.append(root);
+		Object.defineProperty(shadow, "fullscreenElement", { get: () => fullscreenElement });
+		Object.defineProperty(document, "fullscreenElement", {
+			configurable: true,
+			get: () => fullscreenElement && host,
+		});
+		try {
+			await view.api.setFullscreen(true);
+			expect(view.state.fullscreen).toBe(true);
+			await view.api.setFullscreen(false);
+			expect(exitFullscreen).toHaveBeenCalledOnce();
+			expect(view.state.fullscreen).toBe(false);
+		} finally {
+			Reflect.deleteProperty(document, "fullscreenElement");
+			view.unmount();
+		}
+	});
+
 	it("puts the video in the system player where elements can't go fullscreen (iPhone Safari)", async () => {
 		const view = mountPlayer();
 		try {
@@ -104,6 +130,48 @@ describe("fullscreen", () => {
 });
 
 describe("sound", () => {
+	it("restores the audible level when the app echoes an unmute at zero", () => {
+		const view = mount(
+			videoPlayer,
+			{
+				src: SRC,
+				defaultVolume: 0.2,
+				defaultMuted: true,
+				onMutedChange: (muted) => view.api.setMuted(muted),
+			},
+			MARKUP,
+		);
+		try {
+			view.api.setVolume(0);
+			view.api.setMuted(false);
+			expect(view.state).toMatchObject({ muted: false, volume: 0.2 });
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("refuses a volume out of range, leaving the sound as it was, and stops its arrow keys at either end", async () => {
+		const view = mountPlayer();
+		try {
+			view.api.setVolume(0.3);
+			view.api.setMuted(true);
+			for (const volume of [50, 1.0000000000000002, -0.1]) {
+				expect(() => view.api.setVolume(volume)).toThrow(`setVolume takes a volume from 0 to 1, not ${volume}.`);
+			}
+			expect(view.state).toMatchObject({ volume: 0.3, muted: true });
+
+			const press = (key: string) => view.root.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+			view.api.setVolume(0.95);
+			press("ArrowUp");
+			expect(view.state.volume).toBe(1);
+			view.api.setVolume(0.05);
+			press("ArrowDown");
+			expect(view.state.volume).toBe(0);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("reads as muted at volume 0, and unmuting brings the last audible volume back", async () => {
 		const view = mountPlayer();
 		const video = view.part("video") as HTMLVideoElement;

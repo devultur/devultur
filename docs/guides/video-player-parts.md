@@ -5,17 +5,21 @@ behavior lives in `@devultur/primitives` (the `videoPlayer` primitive, built on
 [ui-sdk](https://github.com/vercel-labs/ui)), so keyboard, focus and screen reader support come with it, and an
 agent can drive it.
 
-The parts have the features of the all-in-one `VideoPlayer` from `@devultur/react` (see the
-[video player guide](video-player.md)), save what composing parts leaves to you: `aspectRatio` (size the root with
-CSS, like `aspect-ratio: 16 / 9`), a function as `children` (put your own elements among the parts), a big play
-button over the video (a `VideoPlayerPlay` of your own placed there), and the previous caption kept on screen under
-the current one. Both exist side by side: import the parts from the `/video-player` entry.
+`VideoPlayer` without children is the whole player, laid out for you (see the [video player guide](video-player.md));
+it's the same component that `@devultur/react` exports. Give it children and they take the place of that layout:
+the parts below, in the order and with the content you want, among elements of your own. Size the root with CSS, like
+`aspect-ratio: 16 / 9`.
+
+The stylesheet lays `VideoPlayerCaption` over the video, clear of the controls, and lowers it while they're hidden. In
+an element of your own, it stays in that element's flow: put `VideoPlayerControls` after it in the same element, not
+each in an element of its own, and it sits on them.
 
 ## Put It Together
 
 ```tsx
 import {
   VideoPlayer,
+  VideoPlayerBigPlay,
   VideoPlayerCaption,
   VideoPlayerCaptionsMenu,
   VideoPlayerControls,
@@ -40,16 +44,17 @@ function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?
     <VideoPlayer src={playlist} token={token} storyboard={storyboard} captions={captions} defaultCaption="es">
       <VideoPlayerVideo />
       <VideoPlayerCaption />
+      <VideoPlayerBigPlay />
       <VideoPlayerControls>
         <VideoPlayerSeek />
         <VideoPlayerPlay>{({ playing }) => (playing ? <PauseIcon /> : <PlayIcon />)}</VideoPlayerPlay>
         <VideoPlayerTime />
-        <VideoPlayerMute>{({ muted }) => (muted ? <MutedIcon /> : <VolumeIcon />)}</VideoPlayerMute>
+        <VideoPlayerMute />
         <VideoPlayerVolume />
         <VideoPlayerQualityMenu />
         <VideoPlayerSpeedMenu />
         <VideoPlayerCaptionsMenu />
-        <VideoPlayerFullscreen>{({ fullscreen }) => (fullscreen ? <ShrinkIcon /> : <ExpandIcon />)}</VideoPlayerFullscreen>
+        <VideoPlayerFullscreen />
       </VideoPlayerControls>
     </VideoPlayer>
   );
@@ -58,24 +63,25 @@ function Lesson({ playlist, storyboard, token }: { playlist: string; storyboard?
 
 `VideoPlayer` takes the player's options: `src`, `token`, `sessionSecret`, `initialTime`, `progressInterval`,
 `captions`, `defaultCaption`, `playbackRates`, `storyboard`, `metrics`, `labels`, `onError`, `onEnded` and
-`onProgress`, as in the all-in-one player, the volume, mute, speed and captions as state of the app's own (see
-below), and a `controller` (see Drive It From Outside). Each button is named for
-screen readers from `labels` ("Play" or "Pause", "Mute" or "Unmute"…), so its content can be an icon alone. A menu's
+`onProgress`, the volume, mute, speed and captions as state of the app's own (see below), and a `controller` (see
+Drive It From Outside). Each button is named for screen readers from `labels` ("Play" or "Pause", "Mute" or
+"Unmute"…), so an icon is all it shows: its own, or yours as `children`, like the play button above. A menu's
 button is named after the menu and its current choice ("Playback speed: 1.5x", "Captions: Off") and shows the choice
 ("1.5x", "Auto"), or a captions icon; for an icon of your own, give the menu part your own menu (see Style It, 4).
 
 | Part | Element | `data-slot` | State attributes |
 | --- | --- | --- | --- |
-| `VideoPlayer` | `div`, a named group that takes focus; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-idle`, `data-muted`, `data-captions`, `data-fullscreen`, `data-error` |
+| `VideoPlayer` | `div`, a named group that takes focus; fullscreen shows it (on iPhone, the video goes fullscreen in the system player) | `video-player` | `data-playing`, `data-paused`, `data-started` (it played since its source loaded), `data-idle`, `data-muted`, `data-captions`, `data-fullscreen`, `data-error` |
 | `VideoPlayerVideo` | `video`; a click plays or pauses | `video-player-video` | |
 | `VideoPlayerCaption` | `div` with the cue showing, as plain text; rendered only while one is | `video-player-caption` | |
+| `VideoPlayerBigPlay` | `button` over the video, rendered until the source first plays (again for each new `src`); for the pointer, so out of the tab order and hidden from screen readers, which use `VideoPlayerPlay` (keep one in the layout); a press hands the focus to the player | `video-player-big-play` | |
 | `VideoPlayerControls` | `div`, a named group | `video-player-controls` | `data-idle` |
-| `VideoPlayerPlay` | `button` | `video-player-play` | `data-playing` |
-| `VideoPlayerMute` | `button` | `video-player-mute` | `data-muted`, also at volume 0 |
-| `VideoPlayerFullscreen` | `button` | `video-player-fullscreen` | `data-fullscreen` |
+| `VideoPlayerPlay` | `button`: a play or pause icon | `video-player-play` | `data-playing` |
+| `VideoPlayerMute` | `button`: a speaker icon, crossed out while silent | `video-player-mute` | `data-muted`, also at volume 0 |
+| `VideoPlayerFullscreen` | `button`: an expand or shrink icon | `video-player-fullscreen` | `data-fullscreen` |
 | `VideoPlayerTime` | `span`: `1:05 / 4:30` | `video-player-time` | |
 | `VideoPlayerSeek` | `div` around a slider, with the buffered range (`data-name="video-player-buffered"`) and the storyboard preview; a row of its own, so put it first among the controls to have it on top | `video-player-seek` | |
-| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | |
+| `VideoPlayerSeekPreview` | `div` with the time under the pointer, under its storyboard frame; rendered only while the pointer is on the seek bar and the `storyboard` has loaded, with a frame at that time | `video-player-seek-preview` | `data-started`, like its player's |
 | `VideoPlayerVolume` | `div` around a slider | `video-player-volume` | |
 | `VideoPlayerQualityMenu` | `div` around a menu of the HLS renditions and Auto; rendered with two renditions or more | `video-player-quality-menu` | |
 | `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
@@ -125,7 +131,7 @@ from where it was (or where a seek meanwhile moved it), playing on if it was, wi
 even when the new credentials came while the refused request was on its way. The credentials only go to the
 playlist's own origin.
 
-An error shows as `data-error` on the root, in the state's `error` and through `onError`. A fatal one stays while the
+An error shows as `data-error` on the root, in the state's `playbackError` and through `onError`. A fatal one stays while the
 source is stopped, even if what it had buffered plays on; a lesser one clears once frames play again. Nothing
 announces it: for screen readers, say it in an element of your own with `role="alert"`, from `onError` or from the
 root's state.
@@ -161,7 +167,7 @@ Once the player has focus (a click on it or Tab), these keys work anywhere insid
 | --- | --- |
 | Space, K | Play or pause |
 | ← → | Back or forward 10 seconds |
-| ↑ ↓ | Volume up or down 10% |
+| ↑ ↓ | Volume up or down 10 percentage points. Lowering the volume keeps a muted player silent. |
 | M | Mute or unmute |
 | C | Show or hide captions |
 | F | Fullscreen |
@@ -190,6 +196,9 @@ player's look and its utilities after:
 @import "@devultur/react/styles.css";
 ```
 
+With that order, import ui-sdk's own `web.css`, if you use it, without `layer(components)`: it already sits in the
+`ui-sdk` layer, before the player's look, which would lose to it from `components`.
+
 From the lightest touch to the most control:
 
 1. **Variables.** Set any of them on `:root` or on one player:
@@ -206,17 +215,10 @@ From the lightest touch to the most control:
    | `--dvltr-focus-ring` | white | Focus outlines |
    | `--dvltr-font`, `--dvltr-font-size` | `var(--ui-font-sans, system-ui)`, `0.875rem` | Text |
    | `--dvltr-caption-size` | `1.125rem` | Captions |
+   | `--dvltr-big-play-size` | `4rem` | The big play button |
    | `--dvltr-btn-size`, `--dvltr-track-height`, `--dvltr-thumb-size`, `--dvltr-gap` | | Sizes |
 
-   The ones the all-in-one player also has (`--dvltr-accent`, `--dvltr-text`, `--dvltr-bar-bg`, `--dvltr-menu-bg`,
-   `--dvltr-track-bg`, `--dvltr-buffered`, `--dvltr-thumb`, `--dvltr-track-height`, `--dvltr-font-size`,
-   `--dvltr-btn-size`) mean the same in both. The all-in-one player sets its defaults on its own controls
-   (`[data-dvltr-controls]`), so a theme for both goes on both selectors. `--dvltr-caption-size` sizes both players'
-   captions too, but the all-in-one player's captions sit outside its controls: for both, set it on an ancestor of
-   the players, like `:root`.
-
    ```css
-   [data-dvltr-controls],
    [data-slot="video-player"] {
      --dvltr-accent: #d97706;
    }
@@ -228,7 +230,13 @@ From the lightest touch to the most control:
    is its `menu-trigger`, and its popup is `[data-name="video-player-menu"]`, with `menu-radio-item` and
    `menu-item-indicator` inside. `data-idle` stays on while a menu is open or the keyboard is in the controls (the
    stylesheet keeps them visible then), so a rule of your own on it needs the same guard:
-   `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`.
+   `[data-slot="video-player"][data-idle]:not(:has(:focus-visible, :popover-open))`. The player writes how far the
+   controls reach up from its bottom edge, without their top padding, as `--dvltr-controls-reach` on the root: the big
+   play button and the caption keep above it, however many rows the controls wrap to. With more than one
+   `VideoPlayerControls`, the lowest one counts, with the groups you stack it with in an element of yours, like a
+   seek row over a row of buttons. A group laid out on its own, as the player's child, doesn't: a title bar, a
+   cluster over the middle or a rail down the side. So put groups you stack in one element, rather than placing each
+   with a margin or an offset. They're measured from the layout, without their own transforms.
 3. **Props.** `className` and `style` take a value or a function of the part's state, and `render` swaps the element
    for one of yours, keeping the part's attributes and handlers:
 
@@ -274,24 +282,37 @@ Or leave the stylesheet out and style every part from scratch.
 A controller plays, pauses or seeks the player from anywhere, like a chapter list next to it:
 
 ```tsx
+import { useState } from "react";
 import { createVideoPlayerController, VideoPlayer } from "@devultur/react/video-player";
 
-const [player] = useState(() => createVideoPlayerController());
-
-<button type="button" onClick={() => player.seek(95)}>Jump to the demo</button>
-<VideoPlayer src={playlist} controller={player}>…</VideoPlayer>
+export function Demo({ playlist }: { playlist: string }) {
+  const [player] = useState(() => createVideoPlayerController());
+  return (
+    <>
+      <button type="button" onClick={() => player.seek(95)}>Jump to the demo</button>
+      <VideoPlayer src={playlist} controller={player} />
+    </>
+  );
+}
 ```
 
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
-`toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
-them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
-the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. The ones that change a
-setting take `{ reason, event }` as their last argument, for its `on<Key>Change` (`imperative` otherwise), and a
-controlled setting still decides. Its state is `getState()`,
-undefined until the player is on the page and once it leaves; `subscribe(listener)` calls back on every change, and
-as the player comes and goes. `cuesFor(locale)` resolves with a track's cues from the file its captions load (it
-rejects for a locale the player has no captions in, and is undefined with no player). The parts hand their state to a
-function as `children` or `className`.
+`toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaption(locale, or null to hide them)`,
+`toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of `VideoPlayerRef`, the earlier player's
+`ref`: the same actions, with `toggleMute` as `toggleMuted` and `state` as `getState()`. The ones that change a setting
+take `{ reason, event }` as their last argument, for its `on<Key>Change` (`imperative` otherwise), and a controlled
+setting still decides. Its state is `getState()`, undefined until the player is on the page and once it leaves;
+`subscribe(listener)` calls back on every change, and as the player comes and goes. `cuesFor(locale)` resolves with a
+track's cues from the file its captions load (it rejects for a locale the player has no captions in, and is undefined
+with no player). The parts hand their state to a function as `children` or `className`.
+
+`setVolume` takes a number from 0 to 1 inclusive. For half volume, call `player.setVolume(0.5)`.
+An out-of-range value throws without changing the volume or mute state.
+Setting a positive volume requests an unmute once that volume takes effect. If you control `volume`, the player
+waits up to one second for that value. Canceling the change or keeping the old volume leaves the video muted.
+If React hides the player in an `Activity` during the callback, the same player and source can resume the
+request within one second of the original action. That second includes time spent in the callback. This also
+applies when unmuting at zero restores the last audible volume. A new sound request, source or player cancels it.
 
 ## Show a Transcript
 
@@ -300,17 +321,18 @@ kept in view, and choosing one seeks the video to it. Give it the player's contr
 wherever each sits on the page:
 
 ```tsx
+import { useState } from "react";
+import type { CaptionTrack } from "@devultur/react";
 import { Transcript } from "@devultur/react/transcript";
-import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo } from "@devultur/react/video-player";
+import { createVideoPlayerController, VideoPlayer } from "@devultur/react/video-player";
 
-function Lesson({ playlist }: { playlist: string }) {
+type LessonProps = { playlist: string; captions: CaptionTrack[] };
+
+export function Lesson({ playlist, captions }: LessonProps) {
   const [player] = useState(() => createVideoPlayerController());
   return (
     <div className="lesson">
-      <VideoPlayer src={playlist} captions={captions} defaultCaption="es" controller={player}>
-        <VideoPlayerVideo />
-        …
-      </VideoPlayer>
+      <VideoPlayer src={playlist} captions={captions} defaultCaption="es" controller={player} />
       <Transcript player={player} className="h-96" />
     </div>
   );
@@ -375,7 +397,7 @@ export const agent = createAgent();
     "setMuted",
     "setPlaybackRate",
     "setQuality",
-    "setCaptions",
+    "setCaption",
     "setFullscreen"
   ],
   "label": "Video player",

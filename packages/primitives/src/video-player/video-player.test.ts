@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createAgent } from "@ui-sdk/core/agent";
 import { checkServer, mount } from "@ui-sdk/core/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMetadata, stubMediaPlayback } from "./jsdom-media";
 import { createVideoPlayerController, type VideoPlayerOptions, videoPlayer } from "./video-player";
 
@@ -29,6 +29,7 @@ describe("videoPlayer", () => {
 		try {
 			expect(video.tagName).toBe("VIDEO");
 			expect(video.hasAttribute("playsinline")).toBe(true);
+			expect(video.getAttribute("tabindex")).toBe("-1");
 			expect(video.getAttribute("src")).toBe(SRC);
 			loadMetadata(video, 120);
 			video.currentTime = 30;
@@ -56,6 +57,84 @@ describe("videoPlayer", () => {
 
 			await view.click(play);
 			expect(view.state.playing).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("plays from a click on the video and gives the focus to the player, not the video", async () => {
+		const { view, video } = mountPlayer();
+		const focus = vi.spyOn(view.root, "focus");
+		try {
+			await view.click(video);
+			expect(view.state.playing).toBe(true);
+			// A focused video would show as focused on the next key press, and hold the controls in sight.
+			expect(document.activeElement).toBe(view.root);
+			// Without a ring: a script's focus would show one after a click.
+			expect(focus).toHaveBeenCalledWith(expect.objectContaining({ focusVisible: false }));
+
+			// A press that ends elsewhere, with no click, doesn't focus it either. Its pointer event goes on as it came,
+			// to the player's wake and the page.
+			const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+			video.dispatchEvent(press);
+			expect(press.defaultPrevented).toBe(true);
+			const pointer = new MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+			video.dispatchEvent(pointer);
+			expect(pointer.defaultPrevented).toBe(false);
+		} finally {
+			view.unmount();
+		}
+	});
+
+	// Its tracks are a list in its state, so the action that picks one is named after `caption`: ui-sdk's agent would
+	// take a `setCaptions` for a list setter and wrap the locale in an array.
+	it("lets an agent show and hide captions by locale", async () => {
+		vi.stubGlobal("fetch", async () => new Response("WEBVTT\n", { status: 200 }));
+		const agent = createAgent();
+		const { view } = mountPlayer({
+			captions: [
+				{ locale: "es", label: "Español", src: "https://cdn.example.com/es.vtt" },
+				{ locale: "en", label: "English", src: "https://cdn.example.com/en.vtt" },
+			],
+		});
+		try {
+			const shown = await agent.act({ steps: [{ ref: "Video player", action: "setCaption", args: ["es"] }] });
+			expect(shown).toMatchObject({ ok: true });
+			expect(view.state.caption).toBe("es");
+
+			const hidden = await agent.act({ steps: [{ ref: "Video player", action: "setCaption", args: [null] }] });
+			expect(hidden).toMatchObject({ ok: true });
+			expect(view.state.caption).toBeNull();
+		} finally {
+			view.unmount();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("offers its big play button until the source first plays, and hands the focus to the player", async () => {
+		const view = mount(
+			videoPlayer,
+			{ src: SRC },
+			`<root><video as="video"></video><big-play>Play</big-play><play>Play</play></root>`,
+		);
+		try {
+			const bigPlay = view.part("big-play") as HTMLElement;
+			expect(bigPlay.getAttribute("aria-hidden")).toBe("true");
+			expect(bigPlay.getAttribute("tabindex")).toBe("-1");
+			expect(view.state.started).toBe(false);
+
+			// A press released off it doesn't leave the focus on it.
+			const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+			bigPlay.dispatchEvent(press);
+			expect(press.defaultPrevented).toBe(true);
+
+			await view.click(bigPlay);
+			expect(view.state).toMatchObject({ playing: true, started: true });
+			expect(document.activeElement).toBe(view.root);
+			expect(view.part("big-play")?.isConnected ?? false).toBe(false);
+
+			await view.click(view.part("play") as HTMLElement);
+			expect(view.state).toMatchObject({ playing: false, started: true });
 		} finally {
 			view.unmount();
 		}

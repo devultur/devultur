@@ -9,6 +9,7 @@ type FakeEngine = {
 	config: { xhrSetup: (xhr: XMLHttpRequest, url: string) => void };
 	levels: Array<{ height: number; width: number; bitrate: number }>;
 	currentLevel: number;
+	manualLevel: number;
 	autoLevelEnabled: boolean;
 	isDestroyed: boolean;
 	emit: (event: string, data?: unknown) => void;
@@ -25,6 +26,7 @@ vi.mock("hls.js", () => {
 			{ height: 720, width: 1280, bitrate: 2_500_000 },
 		];
 		currentLevel = 0;
+		manualLevel = -1;
 		autoLevelEnabled = true;
 		isDestroyed = false;
 		private handlers = new Map<string, Set<Handler>>();
@@ -84,6 +86,25 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("attachSource", () => {
+	it("only flushes HLS when the selected level changes, even if the playing level lags behind", async () => {
+		const { source } = attach(PLAYLIST);
+		await engineReady();
+		const engine = engines[0] as FakeEngine;
+		const switchLevel = vi.fn((level: number) => {
+			engine.manualLevel = level;
+		});
+		Object.defineProperty(engine, "currentLevel", { get: () => 0, set: switchLevel });
+		source.setQuality(-1);
+		source.setQuality(0);
+		source.setQuality(0);
+		source.setQuality(1);
+		source.setQuality(1);
+		source.setQuality(-1);
+		source.setQuality(-1);
+		expect(switchLevel.mock.calls).toEqual([[0], [1], [-1]]);
+		source.detach();
+	});
+
 	it("sends the token and session secret to the playlist's own origin only, as they are at each request", async () => {
 		const access: MediaAccess = { token: "viewer-token", sessionSecret: "session-secret" };
 		attach(PLAYLIST, access);

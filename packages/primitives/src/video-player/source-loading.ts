@@ -72,12 +72,14 @@ export function createSourceLoading(context: Context, { video, onLoad, onEngine 
 		// say so (the controls show again), and its renditions, choice of one and error belong to it.
 		store.set({
 			playing: false,
+			// A source reloaded with new credentials picks up where it was; any other load starts it over.
+			...(resume ? {} : { started: false }),
 			idle: false,
 			currentTime: resume?.time ?? 0,
 			scrub: null,
 			duration: 0,
 			buffered: 0,
-			error: null,
+			playbackError: null,
 			qualities: [],
 			quality: -1,
 		});
@@ -100,7 +102,7 @@ export function createSourceLoading(context: Context, { video, onLoad, onEngine 
 						if (id === loadId && isStopped) reload();
 					});
 				}
-				store.set({ error });
+				store.set({ playbackError: error });
 				context.options().onError?.(error);
 			},
 			onEngine,
@@ -141,7 +143,7 @@ export function createSourceLoading(context: Context, { video, onLoad, onEngine 
 		 */
 		takeNewAccess: () => {
 			if (isStopped) return reload();
-			if (store.get().error) store.set({ error: null });
+			if (store.get().playbackError) store.set({ playbackError: null });
 		},
 		setQuality: (level: number) => source?.setQuality(level),
 		/** The <video> left: its source goes with it. */

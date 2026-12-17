@@ -223,8 +223,15 @@
 	}
 
 	[data-slot="video-player"] {
+		/* Each player's own, which it writes on itself: a player inside another doesn't take the outer one's. */
+		--dvltr-controls-reach: initial;
 		position: relative;
+		/* The parts' z-indexes stay within the player, under the page's own. */
+		isolation: isolate;
 		display: grid;
+		/* One cell the size of the player's box: a video taller or wider than the box, or than the screen in fullscreen,
+		   fits inside it instead of growing the cell past the controls at its bottom. */
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		overflow: hidden;
 		border-radius: var(--dvltr-radius);
 		background: var(--dvltr-player-background);
@@ -243,6 +250,12 @@
 
 		& > * {
 			grid-area: 1 / 1;
+		}
+
+		/* Over the video, which WebKit paints above siblings that aren't positioned, taking their clicks too. The
+		   caption, and a popup composed in the player (a ui-sdk dialog's content, a <dialog>), keep their own position. */
+		& > :not([data-slot="video-player-video"], [data-slot="video-player-caption"], [popover], dialog) {
+			position: relative;
 		}
 	}
 
@@ -265,6 +278,7 @@
 	}
 
 	[data-slot="video-player-caption"] {
+		box-sizing: border-box;
 		align-self: end;
 		justify-self: center;
 		max-width: 80%;
@@ -272,19 +286,38 @@
 		padding: 0.125em 0.5em;
 		border-radius: 0.25rem;
 		background: oklch(0 0 0 / 0.75);
-		/* A default here, not on the root: the all-in-one player's captions read the same variable outside its controls,
-		   and a page with both would size them too. */
 		font-size: var(--dvltr-caption-size, 1.125rem);
 		line-height: 1.4;
 		text-align: center;
 		white-space: pre-line;
 		pointer-events: none;
-		transition: margin-bottom 200ms ease;
+		transition:
+			margin-bottom 200ms ease,
+			bottom 200ms ease;
 
 		/* The captions move into the controls' place: for someone who prefers less motion, they jump there. */
 		@media (prefers-reduced-motion: reduce) {
 			transition: none;
 		}
+	}
+
+	/* Before the controls in a wrapper, it's above them already, and their top padding keeps it off the seek bar. It
+	   stays there while they're hidden, since they still hold their place in the flow. */
+	[data-slot="video-player-caption"]:has(~ [data-slot="video-player-controls"]) {
+		margin-bottom: 0;
+	}
+
+	/*
+	 * In the player's own cell, out of its size, so a long cue doesn't make it taller. Its area runs from the top to
+	 * above the controls, however many rows they wrap to (the player writes their reach): a cue taller than that starts
+	 * at the top and runs under the controls, not off the player. In a layout's own wrapper, it stays in the wrapper's
+	 * flow, above what follows it.
+	 */
+	[data-slot="video-player"] > [data-slot="video-player-caption"] {
+		position: absolute;
+		inset: 0.5rem 0 calc(var(--dvltr-controls-reach, 4.5rem) + 0.5rem);
+		align-self: safe end;
+		margin-bottom: 0;
 	}
 
 	/*
@@ -299,9 +332,59 @@
 			pointer-events: none;
 		}
 
-		& [data-slot="video-player-caption"] {
+		/* `:where`, so the root's own caption below still wins. */
+		& [data-slot="video-player-caption"]:where(:not(:has(~ [data-slot="video-player-controls"]))) {
 			margin-bottom: 1.5rem;
 		}
+
+		& > [data-slot="video-player-caption"] {
+			margin-bottom: 0;
+			bottom: 1.5rem;
+		}
+	}
+
+	/* Over the middle of the video, and of the controls a small player wraps, until the source first plays. */
+	[data-slot="video-player-big-play"] {
+		z-index: 1;
+		display: grid;
+		place-self: center;
+		place-items: center;
+		width: var(--dvltr-big-play-size, 4rem);
+		height: var(--dvltr-big-play-size, 4rem);
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: oklch(0 0 0 / 0.6);
+		color: inherit;
+		cursor: pointer;
+
+		&:hover {
+			background: oklch(0 0 0 / 0.75);
+		}
+
+		& > svg {
+			width: 45%;
+			height: 45%;
+		}
+
+		/* The circle is its touch target: no square one from ui-sdk's web.css on a coarse pointer. */
+		&::after {
+			content: none;
+		}
+	}
+
+	/* The player's own: over the middle of the video above the controls, however many rows they wrap to (the player
+	   writes their reach), and out of its size. On a phone the controls would cross it, and a tap on it would seek. */
+	[data-slot="video-player"] > [data-slot="video-player-big-play"] {
+		position: absolute;
+		inset: 0 0 var(--dvltr-controls-reach, 0px);
+		align-self: safe center;
+	}
+
+	/* Before the player measures them (server markup), a single row of controls, as for the caption: it doesn't move
+	   once it does, on a desktop. */
+	[data-slot="video-player"]:has(> [data-slot="video-player-controls"]) > [data-slot="video-player-big-play"] {
+		bottom: var(--dvltr-controls-reach, 4.5rem);
 	}
 
 	:is(
@@ -330,6 +413,21 @@
 			outline: 2px solid var(--dvltr-focus-ring);
 			outline-offset: 2px;
 		}
+
+		/* Their icons. */
+		& > svg {
+			width: 1.25rem;
+			height: 1.25rem;
+		}
+	}
+
+	/* The player's own layout: the menus and fullscreen at the end of the row, and of the next one when they wrap. */
+	[data-name="video-player-spacer"] {
+		flex: 1;
+	}
+
+	[data-slot="video-player-controls"]:has(> [data-name="video-player-spacer"]) {
+		justify-content: flex-end;
 	}
 
 	[data-slot="video-player-time"] {
@@ -371,14 +469,25 @@
 		}
 	}
 
+	/* The storyboard preview above the big play button it can rise to: only while the button is there, before its own
+	   player starts (its `data-started`, which a player nested in one yet to start doesn't take from it), so a layout's
+	   own overlay after the controls covers it once it plays. The seek bar itself stays under the button, which keeps
+	   above it, except in a player too small for both. */
+	[data-slot="video-player"]:has([data-slot="video-player-big-play"])
+		[data-slot="video-player-seek-preview"]:not([data-started]) {
+		z-index: 2;
+	}
+
 	[data-slot="video-player-volume"] {
 		width: 5rem;
 	}
 
 	:is([data-slot="video-player-seek"], [data-slot="video-player-volume"]) {
+		/* Sized by the part around it, against ui-sdk's web.css minimum, which would push past the volume's box. */
 		[data-slot="slider"] {
 			display: flex;
 			width: 100%;
+			min-width: 0;
 		}
 
 		[data-slot="slider-control"] {
@@ -414,6 +523,7 @@
 		[data-slot="slider-thumb"] {
 			width: var(--dvltr-thumb-size);
 			height: var(--dvltr-thumb-size);
+			border: 0;
 			border-radius: 50%;
 			/* Unset, the thumb follows the accent of the player it's in. */
 			background: var(--dvltr-thumb, var(--dvltr-accent));
@@ -426,11 +536,18 @@
 			&[data-disabled] {
 				opacity: 0;
 			}
+
+			/* ui-sdk's web.css widens a thumb's touch target on a coarse pointer. Sideways the track takes taps already,
+			   and at the volume's start the wider target would cover the mute button. */
+			&::after {
+				inset-inline: 0;
+			}
 		}
 	}
 
 	/* The quality, speed and captions menus' popups, where they render: in place in the top layer, or in a portal. */
 	[data-name="video-player-menu"] {
+		box-sizing: border-box;
 		/* Usable whatever the controls around it inherit. */
 		pointer-events: auto;
 		cursor: default;
@@ -460,6 +577,11 @@
 				background: oklch(0.985 0 0 / 0.14);
 			}
 
+			&:focus-visible {
+				outline: 2px solid var(--dvltr-focus-ring);
+				outline-offset: -2px;
+			}
+
 			&[data-checked] {
 				font-weight: 600;
 			}
@@ -474,6 +596,11 @@
 			border-radius: 50%;
 			background: var(--dvltr-accent);
 			translate: 0 -50%;
+
+			/* The dot alone: no check mark from ui-sdk's web.css. */
+			&::before {
+				content: none;
+			}
 		}
 	}
 }
