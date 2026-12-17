@@ -72,6 +72,26 @@ const changedAt = (iso: string, lock: { hold: boolean }) =>
 		new Date(iso),
 	);
 
+describe("handleWebhook with a webhook.test", () => {
+	it("applies nothing", async () => {
+		const store = recordStore({ transcodeStatus: "transcoding" });
+		let reads = 0;
+
+		await handleWebhook({
+			event: createWebhookEvent("webhook.test", {}),
+			recordId: RECORD_ID,
+			...store,
+			read: async () => {
+				reads++;
+				return store.read();
+			},
+		});
+
+		expect(store.record).toEqual({ transcodeStatus: "transcoding" });
+		expect(reads).toBe(0);
+	});
+});
+
 describe("handleWebhook with lifecycle events", () => {
 	it("removes the record on media.deleted", async () => {
 		const store = recordStore({});

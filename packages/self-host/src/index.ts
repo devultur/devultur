@@ -62,6 +62,7 @@ export {
 	unsafeUrlReason,
 	type WebhookTargetResolver,
 } from "./media-events/target";
+export { type SendTestWebhookOptions, sendTestWebhook } from "./media-events/test-event";
 export { LOCK_AUDIT_PREFIX, type LockAuditAction, type LockAuditRecord } from "./object-lock/audit";
 export { LOCK_HOLD_HEADER, LOCK_UNTIL_HEADER } from "./object-lock/delivery";
 export { RESERVED_LOCK_PREFIXES } from "./object-lock/guard";

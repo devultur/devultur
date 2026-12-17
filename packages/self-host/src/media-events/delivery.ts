@@ -51,9 +51,17 @@ type AttemptResult = { ok: true; responseStatus: number } | { ok: false; respons
 
 type DeliveryEnv = Pick<WorkerEnv, "MEDIA_KV" | "WEBHOOK_DLQ">;
 
-async function postSigned(event: WebhookEvent, target: WebhookTarget): Promise<AttemptResult> {
+async function postSigned(event: WebhookEvent, target: WebhookTarget): Promise<AttemptResult | null> {
 	const body = JSON.stringify(event);
-	const signature = await signWebhook({ id: event.id, payload: body, secret: target.secrets });
+	const signature = await signWebhook({ id: event.id, payload: body, secret: target.secrets }).catch(
+		(error: unknown) => {
+			// Invalid base64 and empty HMAC keys fail before any request. Never log key material.
+			if (error instanceof DOMException && (error.name === "InvalidCharacterError" || error.name === "DataError"))
+				return null;
+			throw error;
+		},
+	);
+	if (!signature) return null;
 	try {
 		const response = await fetch(target.url, {
 			method: "POST",
@@ -106,7 +114,7 @@ async function logDelivery(
 	message: WebhookMessage,
 	entry: LogEntry,
 	report?: DeliveryReporter,
-): Promise<void> {
+): Promise<DeliveryRecord> {
 	const { result } = entry;
 	const record: DeliveryRecord = {
 		eventId: message.event.id,
@@ -127,6 +135,7 @@ async function logDelivery(
 		console.error("[media-webhook] delivery log write failed:", error);
 	}
 	await report?.({ event: message.event, record });
+	return record;
 }
 
 /** The delivery record of an event, while the log keeps it. */
@@ -140,12 +149,12 @@ export async function deliverOnce(
 	event: WebhookEvent,
 	target: WebhookTarget,
 	report?: DeliveryReporter,
-): Promise<boolean> {
+): Promise<DeliveryRecord> {
 	const result = await postSigned(event, target);
+	if (!result) return logUndeliverable(env, event, target, "invalid webhook signing secret", report);
 	if (!result.ok) console.error(`[media-webhook] ${event.id} to ${target.url} failed: ${result.error}`);
 	const status = result.ok ? "delivered" : "failed";
-	await logDelivery(env, { event, scope: target.scope }, { attempts: 1, status, result, url: target.url }, report);
-	return result.ok;
+	return logDelivery(env, { event, scope: target.scope }, { attempts: 1, status, result, url: target.url }, report);
 }
 
 /** An event whose target can't be signed or reached (no secret resolves, an unsafe URL): never attempted. */
@@ -155,10 +164,10 @@ export async function logUndeliverable(
 	target: WebhookTarget,
 	reason: string,
 	report?: DeliveryReporter,
-): Promise<void> {
+): Promise<DeliveryRecord> {
 	const result: AttemptResult = { ok: false, error: reason };
 	const entry: LogEntry = { attempts: 0, status: "undeliverable", result, url: target.url };
-	await logDelivery(env, { event, scope: target.scope }, entry, report);
+	return logDelivery(env, { event, scope: target.scope }, entry, report);
 }
 
 /** An event past the direct-delivery cap: never attempted, recorded as `dropped`. */
@@ -199,6 +208,11 @@ async function handleMessage(
 		return;
 	}
 	const result = await postSigned(event, target);
+	if (!result) {
+		await logUndeliverable(env, event, target, "invalid webhook signing secret", report);
+		message.ack();
+		return;
+	}
 	const logged = (status: DeliveryStatus) =>
 		logDelivery(env, message.body, { attempts: attempt, status, result, url: target.url }, report);
 	if (result.ok) {

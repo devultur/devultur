@@ -109,14 +109,18 @@ export type {
 	WebhookEvent,
 	WebhookEventOf,
 	WebhookEventType,
+	WebhookTestData,
+	WebhookTestEvent,
 } from "./lifecycle-events";
 export {
 	createWebhookEvent,
 	isMediaLifecycleEvent,
 	isNewerEvent,
 	isWebhookEvent,
+	isWebhookTestEvent,
 	MediaLifecycleEventName,
 	WEBHOOK_API_VERSION,
+	WEBHOOK_TEST_EVENT,
 } from "./lifecycle-events";
 export type {
 	LockResolution,
