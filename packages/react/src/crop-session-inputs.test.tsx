@@ -109,19 +109,35 @@ it.each(
 	await act(settle);
 	expect(events).toEqual([kind === "wheel" ? "wheel:593" : "zoom-input:556"]);
 });
-const inputs = ["pointerMove", "scroll", "wheel", "click"] as const;
+const inputs = ["pointerMove", "scroll", "wheel", "click", "release", "capture"] as const;
 it.each(
 	modes.flatMap((mode) =>
-		inputs.flatMap((input) => both.flatMap((nested) => both.map((active) => ({ mode, input, nested, active })))),
+		inputs.flatMap((input) =>
+			both.flatMap((nested) =>
+				(input === "release" || input === "capture" ? [true] : both).flatMap((active) =>
+					both.map((refresh) => ({ mode, input, nested, active, refresh })),
+				),
+			),
+		),
 	),
-)("two commands in $input $mode nested=$nested active=$active", async ({ mode, input, nested, active }) => {
+)("two commands in $input $mode nested=$nested active=$active refresh=$refresh", async ({
+	mode,
+	input,
+	nested,
+	active,
+	refresh,
+}) => {
 	const controller = createImageCropperController();
 	const events: string[] = [];
+	let refreshLabel!: () => void;
 	function run() {
+		if (refresh) flushSync(refreshLabel);
 		controller.setCrop({ ...initial, y: 43 });
 		controller.flip();
 	}
 	function Owner() {
+		const [label, setLabel] = useState("A");
+		refreshLabel = () => setLabel("B");
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
 		return (
 			<>
@@ -130,6 +146,9 @@ it.each(
 				</button>
 				<ImageCropper
 					mode={mode}
+					aria-label={label}
+					onPointerUpCapture={input === "capture" ? run : undefined}
+					onPointerUp={input === "release" ? run : undefined}
 					src="a"
 					crop={crop}
 					controller={controller}
@@ -153,11 +172,47 @@ it.each(
 		fireEvent.pointerMove(target, { ...down, clientY: 79 });
 		await nextFrame();
 	}
-	fireEvent[input](screen.getByText("Apply"));
+	if (input !== "capture" && input !== "release") fireEvent[input](screen.getByText("Apply"));
 	await act(settle);
 	if (active) fireEvent.pointerUp(target, { ...down, clientY: 79, buttons: 0 });
 	await act(settle);
 	const y = nested ? 120 : 43;
 	expect(events).toEqual([`${y}:false`, `${y}:true`]);
 	expect(controller.getCrop()).toMatchObject({ y, flipX: true });
+});
+it.each([
+	"click",
+	"pointerMove",
+	"wheel",
+] as const)("reports cancellation of the second command during %s", async (input) => {
+	const controller = createImageCropperController();
+	const results: boolean[] = [];
+	function issue() {
+		results.push(controller.setCrop({ ...initial, y: 43 }), controller.flip());
+	}
+	function Owner() {
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
+		return (
+			<>
+				<button type="button" onClick={issue} onWheel={issue} onPointerMove={issue}>
+					Apply
+				</button>
+				<ImageCropper
+					src="a"
+					controller={controller}
+					crop={crop}
+					onCropChange={(next, details) => {
+						if (next.flipX) return details.cancel();
+						setCrop(next);
+					}}
+				/>
+			</>
+		);
+	}
+	render(<Owner />);
+	await load("box");
+	fireEvent[input](screen.getByText("Apply"));
+	await act(settle);
+	expect(controller.getCrop()).toMatchObject({ y: 43, flipX: false });
+	expect(results).toEqual([true, false]);
 });

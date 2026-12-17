@@ -15,7 +15,8 @@
 		"packages/react/src/parts/crop-press.ts",
 		"packages/react/src/parts/crop-observe.tsx",
 		"packages/react/src/parts/crop-release-group.ts",
-		"packages/react/src/parts/crop-command.ts"
+		"packages/react/src/parts/crop-command.ts",
+		"packages/react/src/parts/crop-steps.ts"
 	],
 	"fixtures": [
 		"cropBox",
@@ -476,6 +477,15 @@
 		"cropSessionAcceptBoxLimitSquareRight",
 		"cropSessionAcceptBoxLimitRepeatRight",
 		"cropSessionAcceptBoxLimitRepeatSquareApiRight",
+		"cropSessionOrderBoxBatchSequence",
+		"cropSessionOrderFrameBatchWheelEvent",
+		"cropSessionOrderBoxBatchCapture",
+		"cropSessionOrderBoxBatchUp",
+		"cropSessionOrderFrameBatchCapture",
+		"cropSessionOrderFrameBatchUp",
+		"cropSessionOrderShadowBoxBatchSequence",
+		"cropSessionOrderShadowFrameBatchWheelEvent",
+		"cropSessionOrderBoxBatchStopFlip",
 		"cropSessionAcceptRetainWheelPanBefore",
 		"cropSessionAcceptRetainSliderPinchBeforeCancel",
 		"cropSessionAcceptRetainWheelTwice",
@@ -601,6 +611,7 @@
 		"Issue controller commands in layout and passive effects inside a synchronous click. Resize before maximum free zoom. Cancel the first load and replace the photo.",
 		"Remount the image after declining a replacement and change the aspect ratio. Translate and flip from within a shadow tree using discrete and continuous inputs. Zoom a square to the default maximum with the keyboard.",
 		"Repeat zoom-in four times after reaching the free zoom limit with a square and a narrower crop, using the keyboard and the controller.",
+		"Change the accessible name synchronously in a click, wheel or release handler. Translate to row 43 and then flip, including in a shadow root and with a cancelled second command.",
 		"Reject movement before accepting a zoom. Decline two translations, then finish a pending zoom. Reopen a rejected photo after clearing the source. Add a parent to a control with its own renderer or a renderer supplied by the theme."
 	],
 	"observations": [
@@ -716,6 +727,7 @@
 		"No lifecycle flush warning. The current edge is in range and an inward arrow cannot enlarge it. No focusable sliders without a selection. A new photo restores keyboard access.",
 		"Check the exact source, reason, x, y, width, height, rotation and flips for every load proposal and save. An image remount cannot undo the rejection. Shadow commands must preserve the accepted translation when flipping.",
 		"The accepted origin and dimensions stay fixed, with no additional commits and the expected first pixel in the exported image.",
+		"Check both synchronous return values and both ordered commit rectangles and transforms. With cancellation, only the translation is saved. The first exported pixel identifies row 43 in either case.",
 		"A rejected edit never claims a later zoom. Check the entire first commit before zooming, including a keyboard step or flip. Reopening a rejected source requires a new decision. A group listener runs after the final member renderer."
 	],
 	"checks": [
@@ -1213,6 +1225,15 @@
 		"cropSessionAcceptBoxLimitSquareRight",
 		"cropSessionAcceptBoxLimitRepeatRight",
 		"cropSessionAcceptBoxLimitRepeatSquareApiRight",
+		"cropSessionOrderBoxBatchSequence",
+		"cropSessionOrderFrameBatchWheelEvent",
+		"cropSessionOrderBoxBatchCapture",
+		"cropSessionOrderBoxBatchUp",
+		"cropSessionOrderFrameBatchCapture",
+		"cropSessionOrderFrameBatchUp",
+		"cropSessionOrderShadowBoxBatchSequence",
+		"cropSessionOrderShadowFrameBatchWheelEvent",
+		"cropSessionOrderBoxBatchStopFlip",
 		"cropSessionAcceptRetainWheelPanBefore",
 		"cropSessionAcceptRetainSliderPinchBeforeCancel",
 		"cropSessionAcceptRetainWheelTwice",
@@ -1497,7 +1518,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropPinnedLeft",
 			"assertion": "minimum cancellation",
-			"find": "if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if (blockedKey || (!issuing.current && previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "if (previous.x === crop.x && previous.y === crop.y) return details.cancel();",
 			"round": 4
 		},
@@ -1506,7 +1527,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropPinnedRight",
 			"assertion": "minimum cancellation",
-			"find": "if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if (blockedKey || (!issuing.current && previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "",
 			"round": 4
 		},
@@ -1515,7 +1536,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropPinnedRight",
 			"assertion": "accepted edit",
-			"find": "if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if (blockedKey || (!issuing.current && previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "if (load.current?.cancelled || resizing) return details.cancel();",
 			"round": 4
 		},
@@ -1542,7 +1563,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropShort",
 			"assertion": "bottom edge cancellation",
-			"find": "if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
+			"find": "if (blockedKey || (!issuing.current && previous.x === crop.x && previous.y === crop.y)) return details.cancel();",
 			"replace": "",
 			"round": 4
 		},
@@ -5484,8 +5505,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxSequence",
 			"assertion": "command sequence",
-			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
-			"replace": "",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 47
 		},
 		{
@@ -5493,8 +5514,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameSequence",
 			"assertion": "command sequence",
-			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
-			"replace": "",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 47
 		},
 		{
@@ -5682,8 +5703,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxContinuousMove",
 			"assertion": "continuous commands",
-			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
-			"replace": "",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 48
 		},
 		{
@@ -5691,8 +5712,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameContinuousNestedWheelEvent",
 			"assertion": "continuous commands",
-			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
-			"replace": "",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 48
 		},
 		{
@@ -5700,8 +5721,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxContinuousScroll",
 			"assertion": "continuous commands",
-			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
-			"replace": "",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 48
 		},
 		{
@@ -5859,20 +5880,20 @@
 		},
 		{
 			"id": "flush-in-effect",
-			"file": "packages/react/src/parts/crop-command.ts",
+			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSessionAcceptBoxSyncEffect",
 			"assertion": "synchronous effect",
-			"find": " && ownerEvent.current !== event",
-			"replace": "",
+			"find": "if (options.crop && (controlledPan ||",
+			"replace": "if (options.crop && (issuing.current || controlledPan ||",
 			"round": 49
 		},
 		{
 			"id": "flush-in-layout",
-			"file": "packages/react/src/parts/crop-command.ts",
+			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSessionAcceptFrameSyncLayout",
 			"assertion": "synchronous effect",
-			"find": " && ownerEvent.current !== event",
-			"replace": "",
+			"find": "if (options.crop && (controlledPan ||",
+			"replace": "if (options.crop && (issuing.current || controlledPan ||",
 			"round": 49
 		},
 		{
@@ -5932,20 +5953,20 @@
 		{
 			"id": "flush-in-wheel-effect",
 			"check": "cropSessionAcceptBoxSyncWheelEffect",
-			"file": "packages/react/src/parts/crop-command.ts",
+			"file": "packages/react/src/parts/crop-bounds.ts",
 			"round": 49,
 			"assertion": "synchronous effect",
-			"find": " && ownerEvent.current !== event",
-			"replace": ""
+			"find": "if (options.crop && (controlledPan ||",
+			"replace": "if (options.crop && (issuing.current || controlledPan ||"
 		},
 		{
 			"id": "flush-in-pointer-effect",
 			"check": "cropSessionAcceptFrameSyncPointerLayout",
-			"file": "packages/react/src/parts/crop-command.ts",
+			"file": "packages/react/src/parts/crop-bounds.ts",
 			"round": 49,
 			"assertion": "synchronous effect",
-			"find": " && ownerEvent.current !== event",
-			"replace": ""
+			"find": "if (options.crop && (controlledPan ||",
+			"replace": "if (options.crop && (issuing.current || controlledPan ||"
 		},
 		{
 			"id": "forget-remount-box",
@@ -5970,8 +5991,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowBoxSequence",
 			"assertion": "command sequence",
-			"find": "captured?.eventPhase",
-			"replace": "false",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 49
 		},
 		{
@@ -5979,8 +6000,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowFrameContinuousMove",
 			"assertion": "continuous commands",
-			"find": "captured?.eventPhase",
-			"replace": "false",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 49
 		},
 		{
@@ -5988,8 +6009,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowBoxContinuousScroll",
 			"assertion": "continuous commands",
-			"find": "captured?.eventPhase",
-			"replace": "false",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 49
 		},
 		{
@@ -5997,8 +6018,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowFrameContinuousWheelEvent",
 			"assertion": "continuous commands",
-			"find": "captured?.eventPhase",
-			"replace": "false",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]",
 			"round": 49
 		},
 		{
@@ -6063,6 +6084,87 @@
 			"file": "packages/react/src/parts/crop-geometry.ts",
 			"find": "const anchor = previous && sameTransform(previous, crop) ? previous : crop;",
 			"replace": "const anchor = crop;"
+		},
+		{
+			"id": "lose-batch-click",
+			"check": "cropSessionOrderBoxBatchSequence",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-wheel",
+			"check": "cropSessionOrderFrameBatchWheelEvent",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-box-capture",
+			"check": "cropSessionOrderBoxBatchCapture",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-box-bubble",
+			"check": "cropSessionOrderBoxBatchUp",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-frame-capture",
+			"check": "cropSessionOrderFrameBatchCapture",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-frame-bubble",
+			"check": "cropSessionOrderFrameBatchUp",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-shadow-click",
+			"check": "cropSessionOrderShadowBoxBatchSequence",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-shadow-wheel",
+			"check": "cropSessionOrderShadowFrameBatchWheelEvent",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "pending.slice(0, -1)",
+			"replace": "[]"
+		},
+		{
+			"id": "lose-batch-cancel",
+			"check": "cropSessionOrderBoxBatchStopFlip",
+			"assertion": "ordered commands",
+			"round": 50,
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "return write(...args);",
+			"replace": "write(...args); return true;"
 		},
 		{
 			"id": "accept-pan-before-zoom",

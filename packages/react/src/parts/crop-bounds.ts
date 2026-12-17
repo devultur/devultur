@@ -1,8 +1,7 @@
 import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
-import { type ImageCropperCropCommitDetails, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
-import { usePrimitive } from "@ui-sdk/react/primitive";
+import type { ImageCropperCropCommitDetails, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import {
 	isCommand,
 	type ProposedEdit,
@@ -25,6 +24,7 @@ import {
 } from "./crop-geometry";
 import { useCropGesture, useDragTracking } from "./crop-gesture";
 import { isHandleResize, markPinch, stationaryPan } from "./crop-press";
+import { useCropPrimitive } from "./crop-steps";
 
 type CropperInstance = ReturnType<typeof imageCropper>;
 export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
@@ -65,7 +65,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		recordLoad(image, cancelled && !replaced);
 		return !replaced;
 	}
-	const handle = usePrimitive(imageCropper, {
+	const handle = useCropPrimitive({
 		...options,
 		disabled: options.disabled || (!options.crop && cancelledSource?.empty && cancelledSource.src === options.src),
 		onCropChange(crop, details) {
@@ -133,7 +133,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				// Keys resize from the previous crop. A drag resizes from pointer-down,
 				// so a preview or keyboard edit of the same size can have a different origin.
 				const blockedKey = resizing && details.reason === "step-key";
-				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
+				if (blockedKey || (!issuing.current && previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			const prior = proposal.current;
 			const controlledPan =

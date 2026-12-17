@@ -227,7 +227,47 @@ async function continuous({ page, verify }: Context, fixture: SessionFixture) {
 		after.events.join() === expected && after.crop?.y === (nested ? 120 : 43) && after.crop.flipX,
 	);
 }
+async function batch({ page, verify }: Context, fixture: SessionFixture) {
+	const target = fixture.includes("Box") ? page.getByRole("slider", { name: "Top edge" }) : page.locator(viewport);
+	const button = page.getByRole("button", { name: "Apply" });
+	const warnings: string[] = [];
+	page.on("console", (entry) => {
+		if (entry.text().includes("flushSync")) warnings.push(entry.text());
+	});
+	if (fixture.endsWith("BatchUp") || fixture.endsWith("BatchCapture")) {
+		await target.dispatchEvent("pointerdown", down);
+		await target.dispatchEvent("pointermove", { ...down, clientY: 79 });
+		await settle(page);
+		const before = await snapshot(page);
+		verify("pending translation", before, before.crop?.y === (fixture.includes("Box") ? 39 : 77));
+		await target.dispatchEvent("pointerup", { ...down, buttons: 0, clientY: 79 });
+	} else if (fixture.endsWith("WheelEvent")) await button.dispatchEvent("wheel", { deltaY: -2 });
+	else await button.click();
+	await settle(page);
+	const after = await snapshot(page);
+	const flip = !fixture.endsWith("StopFlip");
+	const expected = ["imperative:100:43:800:480:false"];
+	if (flip) expected.push("imperative:100:43:800:480:true");
+	const results = after.events.filter((value) => value.startsWith("result:"));
+	const saves = after.events.filter((value) => !value.startsWith("result:"));
+	verify(
+		"ordered commands",
+		{ after, expected, warnings },
+		warnings.length === 0 &&
+			results.join() === `result:true:${flip}` &&
+			saves.join() === expected.join() &&
+			after.crop?.x === 100 &&
+			after.crop.y === 43 &&
+			after.crop.flipX === flip &&
+			after.crop.width === 800 &&
+			after.crop.height === 480,
+	);
+}
 export async function checkOrder(context: Context, fixture: SessionFixture) {
+	if (fixture.includes("Batch")) {
+		await batch(context, fixture);
+		return 31;
+	}
 	if (fixture.includes("DuringLoad")) return changeLoad(context, fixture);
 	if (fixture.endsWith("UndoRatio")) {
 		await declinedLoad(context, fixture);

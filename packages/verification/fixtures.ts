@@ -160,6 +160,8 @@ const ownerFixtures = {
 
 export const fixtures = {
 	seekPortal: "Only the seek control is in a separate document.",
+	stepBox: "Move and flip a controlled box.",
+	stepFrame: "Move and flip a controlled frame.",
 	...sessionFixtures,
 	...seriesFixtures,
 	...finalFixtures,

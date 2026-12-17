@@ -248,3 +248,46 @@ it.each(
 	expect(controller.getCrop()).toEqual(accepted);
 	expect(commits).not.toHaveBeenCalled();
 });
+
+it.each(
+	modes.flatMap((mode) => both.flatMap((layout) => both.map((before) => ({ mode, layout, before })))),
+)("local effect $mode layout=$layout earlier=$before", async ({ mode, layout, before }) => {
+	const controller = createImageCropperController();
+	const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+	const useOwnerEffect = layout ? useLayoutEffect : useEffect;
+	const commits = vi.fn();
+	function Sibling() {
+		const [ready, setReady] = useState(false);
+		useOwnerEffect(() => {
+			if (ready) controller.setCrop(snapped);
+		}, [ready]);
+		return (
+			<button type="button" onClick={() => flushSync(() => setReady(true))}>
+				Apply
+			</button>
+		);
+	}
+	function Owner() {
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
+		return (
+			<>
+				{before && <Sibling />}
+				<ImageCropper
+					src="/a"
+					mode={mode}
+					crop={crop}
+					onCropChange={setCrop}
+					onCropCommit={commits}
+					controller={controller}
+				/>
+				{!before && <Sibling />}
+			</>
+		);
+	}
+	render(<Owner />);
+	await load(mode);
+	fireEvent.click(screen.getByText("Apply"));
+	await act(settle);
+	expect(commits).toHaveBeenCalledExactlyOnceWith(controller.getCrop(), expect.anything());
+	expect(warn.mock.calls.flat().join()).not.toContain("flushSync");
+});

@@ -63,9 +63,20 @@ it.each(
 });
 it.each(
 	modes.flatMap((mode) =>
-		(["click", "pointerMove", "wheel", "scroll", "keyUp"] as const).flatMap((input) =>
-			[true, false].map((shadow) => ({ mode, input, shadow })),
-		),
+		(
+			[
+				"click",
+				"paste",
+				"cut",
+				"dragStart",
+				"focusFirst",
+				"nestedInput",
+				"pointerMove",
+				"wheel",
+				"scroll",
+				"keyUp",
+			] as const
+		).flatMap((input) => [true, false].map((shadow) => ({ mode, input, shadow }))),
 	),
 )("sequences $input $mode in shadow=$shadow", async ({ mode, input, shadow }) => {
 	const host = document.body.appendChild(document.createElement("div"));
@@ -73,6 +84,9 @@ it.each(
 	const controller = createImageCropperController();
 	const events: string[] = [];
 	function run() {
+		if (input === "focusFirst") container.querySelector("button")!.focus();
+		if (input === "nestedInput") fireEvent.input(container.querySelector("button")!);
+
 		controller.setCrop({ ...initial, y: 43 });
 		controller.flip();
 	}
@@ -80,7 +94,17 @@ it.each(
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
 		return (
 			<>
-				<button type="button" onClick={run} onKeyUp={run} onScroll={run} onWheel={run} onPointerMove={run}>
+				<button
+					type="button"
+					onClick={run}
+					onPaste={run}
+					onCut={run}
+					onDragStart={run}
+					onKeyUp={run}
+					onScroll={run}
+					onWheel={run}
+					onPointerMove={run}
+				>
 					Apply
 				</button>
 				<ImageCropper
@@ -97,7 +121,7 @@ it.each(
 	const view = render(<Owner />, { container });
 	try {
 		await ready(container.querySelector("img")!);
-		fireEvent[input](container.querySelector("button")!);
+		fireEvent[input === "focusFirst" || input === "nestedInput" ? "click" : input](container.querySelector("button")!);
 		await act(settle);
 		expect(events).toEqual(["43:false", "43:true"]);
 		expect(controller.getCrop()).toMatchObject({ y: 43, flipX: true });

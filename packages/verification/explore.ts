@@ -19,7 +19,9 @@ const hasMedia =
 	!sourceFree &&
 	!fixture.startsWith("sound") &&
 	!fixture.startsWith("crop") &&
-	!["agent", "uploads", "transcript", "readingPanel", "frameTranscript", "frameClock"].includes(fixture);
+	!["stepBox", "stepFrame", "agent", "uploads", "transcript", "readingPanel", "frameTranscript", "frameClock"].includes(
+		fixture,
+	);
 let browser: Browser | undefined;
 let server: Awaited<ReturnType<typeof serve>> | undefined;
 let idle: NodeJS.Timeout;

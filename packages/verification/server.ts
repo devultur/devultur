@@ -112,7 +112,6 @@ export async function serve(mutation?: Mutation) {
 			dedupe: ["react", "react-dom", "@ui-sdk/core"],
 			alias: [
 				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
-				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react\/transcript$/, replacement: source("react/src/parts/transcript.tsx") },
 				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
@@ -192,6 +191,10 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 	if (fixture.startsWith("crop")) {
 		await page.locator('[data-slot="image-cropper-confirm"]:enabled').waitFor();
 		await settle(page);
+		return;
+	}
+	if (fixture === "stepBox" || fixture === "stepFrame") {
+		await page.getByRole("button", { name: "Encode", disabled: false }).waitFor();
 		return;
 	}
 	if (fixture === "uploads") {
