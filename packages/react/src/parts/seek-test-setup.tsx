@@ -72,7 +72,14 @@ export async function renderSeekBar({ duration = 120, at = 10 } = {}) {
 			await settle();
 		});
 	const thumb = view.container.querySelector("[data-slot='slider-thumb']") as HTMLElement;
-	return { view, video, control, thumb, playTo, seek: screen.getByRole("slider", { name: "Seek" }) };
+	return {
+		rerender: (next: React.ReactNode) => view.rerender(next),
+		video,
+		control,
+		thumb,
+		playTo,
+		seek: screen.getByRole("slider", { name: "Seek" }),
+	};
 }
 
 export const time = () => document.querySelector("[data-slot='video-player-time']")?.textContent;

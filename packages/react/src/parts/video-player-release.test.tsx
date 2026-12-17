@@ -107,11 +107,11 @@ it.each(["key", "touch"])("moves from the thumb displayed during an unfinished %
 });
 
 it.each(["key", "pointer"])("discards the %s preview on removing only the seek control", async (source) => {
-	const { view, video, control, seek, playTo } = await renderSeekBar();
+	const { rerender, video, control, seek, playTo } = await renderSeekBar();
 	if (source === "key") fireEvent.keyDown(seek, { key: "PageUp" });
 	else fireEvent.pointerDown(control, pointer(50));
 	await act(settle);
-	view.rerender(
+	rerender(
 		<VideoPlayer src={SRC}>
 			<VideoPlayerVideo />
 			{null}
