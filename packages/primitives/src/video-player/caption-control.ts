@@ -1,6 +1,7 @@
 // Which captions show: the track chosen, its cues once its file loads, and the default track once there is one.
 import type { PrimitiveContext } from "@ui-sdk/core";
 import type { CaptionTrack } from "../types";
+import type { VttCue } from "../vtt-parser";
 import { createCueFiles } from "./captions";
 import { isSameOrigin } from "./origin";
 import type { VideoPlayerOptions, VideoPlayerState } from "./state";
@@ -29,13 +30,15 @@ export function createCaptionControl(context: Context) {
 	let isAttached = false;
 	let hasAppliedDefault = false;
 
+	const noTrack = (locale: string) => {
+		const offered = store.get().captions.map((caption) => `${caption.locale} (${caption.label})`);
+		return new Error(`No captions "${locale}". Captions: ${listOf(offered)}; null hides them.`);
+	};
+
 	const set = (locale: string | null) => {
 		const { captions } = store.get();
 		const track = locale === null ? undefined : captions.find((caption) => caption.locale === locale);
-		if (locale !== null && !track) {
-			const offered = captions.map((caption) => `${caption.locale} (${caption.label})`);
-			throw new Error(`No captions "${locale}". Captions: ${listOf(offered)}; null hides them.`);
-		}
+		if (locale !== null && !track) throw noTrack(locale);
 		const requestId = ++request;
 		const file = track && cueFiles.fileFor(track);
 		store.set({ caption: locale, cues: file?.cues ?? [] });
@@ -62,6 +65,13 @@ export function createCaptionControl(context: Context) {
 
 	return {
 		set,
+		/** The cues of `locale`'s track, from the same file the captions show, loading it if it hasn't. */
+		cuesFor: (locale: string): Promise<VttCue[]> => {
+			const track = store.get().captions.find((caption) => caption.locale === locale);
+			if (!track) return Promise.reject(noTrack(locale));
+			const file = cueFiles.fileFor(track);
+			return file.cues ? Promise.resolve(file.cues) : file.loading;
+		},
 		toggle: () => {
 			const { caption, captions } = store.get();
 			if (caption) return set(null);

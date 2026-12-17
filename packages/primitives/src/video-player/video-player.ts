@@ -6,6 +6,7 @@ import { type StoryboardCue, storyboardCueAt } from "../storyboard";
 import { formatTime } from "../time";
 import type { CaptionTrack, QualityLevel } from "../types";
 import type { VideoPlayerLabels } from "../video-player-labels";
+import type { VttCue } from "../vtt-parser";
 import { createVideoPlayerApi, isSilent, type VideoPlayerApi } from "./api";
 import { cueAt, plainCueText } from "./captions";
 import { initialState, type VideoPlayerOptions, type VideoPlayerState } from "./state";
@@ -15,7 +16,14 @@ export { IDLE_TIMEOUT_MS } from "./idle";
 export { SEEK_STEP_SECONDS, VOLUME_STEP } from "./shortcuts";
 export { VIDEO_PLAYBACK_RATES, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
-export type VideoPlayerController = Omit<VideoPlayerApi, "internal">;
+/**
+ * The player's api, as a controller holds it: `getState` and `cuesFor` are undefined until the player is on the page,
+ * and once it leaves.
+ */
+export type VideoPlayerController = Omit<VideoPlayerApi, "internal" | "getState" | "cuesFor"> & {
+	getState: () => VideoPlayerState | undefined;
+	cuesFor: (locale: string) => Promise<VttCue[]> | undefined;
+};
 
 /** A handle to drive a player from outside its parts. Pass it as the root's `controller`. */
 export function createVideoPlayerController(): VideoPlayerController {

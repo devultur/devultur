@@ -21,7 +21,9 @@ console.log(formatTime(cues.at(-1)?.end ?? 0)); // "4:05"
 
 The video player is here too, as a ui-sdk primitive any framework adapter renders: `videoPlayer`, its state and
 actions, `createVideoPlayerController()` to drive it from outside, and `@devultur/primitives/styles.css`, its default
-look. In React, use its parts from `@devultur/react/video-player`, whose guide ships with `@devultur/react`.
+look. In React, use its parts from `@devultur/react/video-player`, whose guide ships with `@devultur/react`. The
+`transcript` primitive lists a video's captions as lines that follow a player through its controller and seek it
+(`@devultur/react/transcript` in React).
 
 A player of your own can take the storyboard previews and the playback metrics of Devultur's player:
 

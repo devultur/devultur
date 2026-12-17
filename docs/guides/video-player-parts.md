@@ -250,8 +250,69 @@ const [player] = useState(() => createVideoPlayerController());
 It has the player's actions: `play`, `pause`, `togglePlay`, `seek(seconds)`, `setVolume(0–1)`, `setMuted`,
 `toggleMuted`, `setPlaybackRate`, `setQuality(index, or -1 for automatic)`, `setCaptions(locale, or null to hide
 them)`, `toggleCaptions`, `setFullscreen` and `toggleFullscreen`. It takes the place of the all-in-one player's `ref`:
-the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`, and no `state` (the parts
-hand theirs to a function as `children` or `className`).
+the same actions, with `toggleMute` as `toggleMuted` and `setCaption` as `setCaptions`. Its state is `getState()`,
+undefined until the player is on the page and once it leaves; `subscribe(listener)` calls back on every change, and
+as the player comes and goes. `cuesFor(locale)` resolves with a track's cues from the file its captions load (it
+rejects for a locale the player has no captions in, and is undefined with no player). The parts hand their state to a
+function as `children` or `className`.
+
+## Show a Transcript
+
+`@devultur/react/transcript` lists a video's captions as lines next to the player: the line playing is marked and
+kept in view, and choosing one seeks the video to it. Give it the player's controller, and it follows that player
+wherever each sits on the page:
+
+```tsx
+import { Transcript } from "@devultur/react/transcript";
+import { createVideoPlayerController, VideoPlayer, VideoPlayerVideo } from "@devultur/react/video-player";
+
+function Lesson({ playlist }: { playlist: string }) {
+  const [player] = useState(() => createVideoPlayerController());
+  return (
+    <div className="lesson">
+      <VideoPlayer src={playlist} captions={captions} defaultCaption="es" controller={player}>
+        <VideoPlayerVideo />
+        …
+      </VideoPlayer>
+      <Transcript player={player} className="h-96" />
+    </div>
+  );
+}
+```
+
+It shows the captions the player shows, else the ones it showed last, else its first track; `locale` picks one. It
+reads them from the file the player loads for its captions, with the same credentials and once per URL, so a
+transcript costs no second request for the captions on screen. Without a player, give it `cues` (`{ start, end, text
+}`, in seconds), `currentTime` and `onSeek(seconds)`, and it follows those instead.
+
+Give it a height (`h-96`, `max-height`, a grid row): it scrolls its own lines and never the page, and after the
+viewer scrolls, drags its scrollbar, uses the arrow keys or focuses a line, it leaves the view alone for 3 seconds
+(`FOLLOW_PAUSE_MS`). The transcript is a listbox: each line is a `TranscriptCue`, an option, and the line playing is
+the selected one (`aria-selected`, `data-active`). It's one Tab stop, landing on the line playing; Up, Down, Home
+and End move between lines, and Enter or a click seeks. When shorter lines replace the focused one, focus moves to
+the last line left. The default look uses the page's text color and takes
+`--dvltr-transcript-active` for the marked line's background. A function as `children` replaces the lines, and one
+on `TranscriptCue` replaces a line's content:
+
+```tsx
+<Transcript player={player} labels={{ transcript: "Transcripción" }}>
+  {({ cues }) =>
+    cues.map((_cue, index) => (
+      <TranscriptCue key={index} value={index}>
+        {({ time, text, isActive }) => (
+          <>
+            <span className="tabular-nums">{time}</span> {isActive ? <strong>{text}</strong> : text}
+          </>
+        )}
+      </TranscriptCue>
+    ))
+  }
+</Transcript>
+```
+
+An agent sees the line playing (`active`) and the lines as the transcript's items, by index and as `0:04 text`:
+listed when there are 10 or fewer, counted otherwise. `seekToCue` takes an index or a line's label (`0:04 text`) and
+seeks there; `createTranscriptController()` does the same from your code with an index.
 
 ## Let an Agent Use It
 
