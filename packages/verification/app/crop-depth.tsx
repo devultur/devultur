@@ -110,11 +110,14 @@ export function ownerChange(fixture: OwnerFixture, setCrop: SetCrop): NonNullabl
 			setCrop(next);
 		};
 	}
-	if (fixture === "cropGridFrame" || fixture === "cropGridBox")
+	if (fixture === "cropCancelledStep")
+		return (next, details) => (details.reason === "step-key" ? details.cancel() : setCrop(next));
+	if (fixture.startsWith("cropGrid"))
 		return (next, details) => {
 			if (details.reason !== "drag") return setCrop(next);
-			const y = Math.floor(next.y / 10) * 10;
-			setCrop({ ...next, y, height: fixture === "cropGridFrame" ? next.height : 540 - y });
+			const y = fixture.endsWith("Return") && next.y === 60 ? 64 : Math.floor(next.y / 10) * 10;
+			if (fixture.endsWith("Repeat") && window.cropper.getCrop()?.y === y) return;
+			setCrop({ ...next, y, height: fixture.startsWith("cropGridFrame") ? next.height : 540 - y });
 		};
 	if (fixture !== "cropAcceptedStep" && fixture !== "cropAcceptedDrag") return setCrop;
 	return (next, details) => {

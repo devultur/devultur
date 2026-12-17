@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { expect } from "vitest";
 
-const pointer = {
+export const pointer = {
 	pointerId: 1,
 	pointerType: "mouse",
 	isPrimary: true,
@@ -11,12 +11,13 @@ const pointer = {
 	clientX: 500,
 	clientY: 100,
 };
-const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-export async function release(preview: boolean, enter = false) {
+export const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+export async function moveEdge(preview: boolean, events?: string[]) {
 	const image = screen.getByRole("img");
 	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
 	fireEvent.load(image);
 	await act(settle);
+	if (events) events.length = 0;
 	const initial = screen.getByRole("slider", { name: /Top edge|Custom top edge/i });
 	fireEvent.pointerDown(initial, pointer);
 	fireEvent.pointerMove(initial, { ...pointer, clientY: 82 });
@@ -25,6 +26,10 @@ export async function release(preview: boolean, enter = false) {
 	await act(settle);
 	fireEvent.pointerMove(initial, { ...pointer, clientY: 79 });
 	if (preview) await nextFrame();
+	return initial;
+}
+export async function release(preview: boolean, enter = false) {
+	const initial = await moveEdge(preview);
 	if (enter) {
 		expect(initial.tagName).toBe("DIV");
 		fireEvent.pointerEnter(initial, { ...pointer, clientY: 79 });

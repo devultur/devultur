@@ -11,7 +11,9 @@
 		"packages/react/src/parts/crop-frame.ts",
 		"packages/react/src/parts/crop-release-tree.tsx",
 		"packages/react/src/parts/crop-release-slot.ts",
-		"packages/react/src/parts/crop-geometry.ts"
+		"packages/react/src/parts/crop-geometry.ts",
+		"packages/react/src/parts/crop-press.ts",
+		"packages/react/src/parts/crop-observe.tsx"
 	],
 	"fixtures": [
 		"cropBox",
@@ -257,7 +259,29 @@
 		"cropGridFrame",
 		"cropThemeResolvedHostScopeHandlePublicFixedAdd",
 		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace",
-		"cropDelayedResize"
+		"cropDelayedResize",
+		"cropThemeResolvedHostScopeHandlePublicIconReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleGroupAdd",
+		"cropThemeResolvedHostScopeHandlePublicAttachAdd",
+		"cropThemeResolvedHostScopeSelectionPublicDetachReplace",
+		"cropThemeResolvedHostScopeViewportPublicComposeReplace",
+		"cropGridBoxRepeat",
+		"cropGridFrameRepeat",
+		"cropGridBoxReturn",
+		"cropGridFrameReturn",
+		"cropPlainStop",
+		"cropCancelledStep",
+		"cropInterruptedZoom",
+		"cropInterruptedPan",
+		"cropReadHandle",
+		"cropReadCapture",
+		"cropThemeResolvedHostScopeRootStableIconTagReplace",
+		"cropThemeResolvedHostScopeSelectionStableIconKeyAdd",
+		"cropThemeResolvedHostScopeHandleStableIconDropRemove",
+		"cropThemeResolvedHostScopeViewportStableIconInsertReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleNestedAdd",
+		"cropThemeResolvedHostScopeHandlePublicMultipleNestedDropReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleNestedIconReplace"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -343,7 +367,10 @@
 		"Insert or remove a level inside a retained keyed or unkeyed ancestor. Reorder that branch and replace wrappers that clone, compose or create release handlers.",
 		"Snap a controlled step to row 44, then release without moving, return to row 41 or move elsewhere. Apply a rendered correction before an ordinary drag commit.",
 		"Reorder an unkeyed branch containing a public control and alter its depth outside the render prop. Move both handles at once. Click a root with default JSX or function release handlers. Snap an ordinary drag in box and frame modes.",
-		"Defer the controlled top-edge preview past two animation frames before pressing ArrowUp."
+		"Defer the controlled top-edge preview past two animation frames before pressing ArrowUp.",
+		"Move a decorated group and add or remove a component that attaches the release handler to a public part. Stop native propagation in nested capture or bubble, read the selection and immediately apply an independent edit.",
+		"Snap two proposals to the same grid cell, then test an adjusted return to the origin. Release after a cancelled step, zoom, an imperative edit or stopped propagation without a key.",
+		"Insert or remove a React icon and change the rendered tag or key. Move two public controls together to a different depth, including a sibling icon."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -429,7 +456,10 @@
 		"Exactly the active adjustment reaches the connected target and yellow row 45. No callback from a removed wrapper runs.",
 		"The keyboard commit uses the accepted row 44. Release there adds no save. Actual movement, including back to 41, produces one drag commit matching the PNG. An ordinary snapped drag saves green row 44 once.",
 		"Only the current release handler runs for the matching part. Root defaults run once in capture and once in bubble. The grid crop is committed at the rendered row and exports the magenta or white starting pixel.",
-		"The keyboard edit sees the accepted resize at row 42 and commits row 41 exactly once. The PNG is 800×499."
+		"The keyboard edit sees the accepted resize at row 42 and commits row 41 exactly once. The PNG is 800×499.",
+		"The active handler runs once on a single connected control. Its PNG starts at the yellow row. An edit after dispatch stays separate from the saved row.",
+		"The last effective move commits once. The rendered grid value, commit and decoded PNG agree, including a corrected return. Dragging clears on release.",
+		"The identified slot takes priority over opaque components. The correct edge handles the release once and the export matches the committed row."
 	],
 	"checks": [
 		"cropBox",
@@ -711,7 +741,29 @@
 		"cropGridFrame",
 		"cropThemeResolvedHostScopeHandlePublicFixedAdd",
 		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace",
-		"cropDelayedResize"
+		"cropDelayedResize",
+		"cropThemeResolvedHostScopeHandlePublicIconReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleGroupAdd",
+		"cropThemeResolvedHostScopeHandlePublicAttachAdd",
+		"cropThemeResolvedHostScopeSelectionPublicDetachReplace",
+		"cropThemeResolvedHostScopeViewportPublicComposeReplace",
+		"cropGridBoxRepeat",
+		"cropGridFrameRepeat",
+		"cropGridBoxReturn",
+		"cropGridFrameReturn",
+		"cropPlainStop",
+		"cropCancelledStep",
+		"cropInterruptedZoom",
+		"cropInterruptedPan",
+		"cropReadHandle",
+		"cropReadCapture",
+		"cropThemeResolvedHostScopeRootStableIconTagReplace",
+		"cropThemeResolvedHostScopeSelectionStableIconKeyAdd",
+		"cropThemeResolvedHostScopeHandleStableIconDropRemove",
+		"cropThemeResolvedHostScopeViewportStableIconInsertReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleNestedAdd",
+		"cropThemeResolvedHostScopeHandlePublicMultipleNestedDropReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleNestedIconReplace"
 	],
 	"mutations": [
 		{
@@ -1138,7 +1190,7 @@
 		},
 		{
 			"id": "overwrite-primary-touch",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropTouch",
 			"assertion": "touch preview",
 			"find": "if (!isPrimary && pointerType !== \"mouse\" && pointerType !== \"\") return;",
@@ -1165,7 +1217,7 @@
 		},
 		{
 			"id": "delay-crop-snapshot",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropPressed",
 			"assertion": "pressed crop rollback",
 			"find": "crop: instance.get().crop",
@@ -1192,7 +1244,7 @@
 		},
 		{
 			"id": "snapshot-before-owner",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropOwnerPress",
 			"assertion": "owner drag origin",
 			"find": "internal.selectionPointerdown = (event, element, handle) => {",
@@ -1210,7 +1262,7 @@
 		},
 		{
 			"id": "omit-sdk-press-fallback",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropSdkHandle",
 			"assertion": "pressed crop rollback",
 			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event, handle);",
@@ -1228,7 +1280,7 @@
 		},
 		{
 			"id": "keep-pre-handler-snapshot",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropSdkRenderPress",
 			"assertion": "rendered rollback",
 			"find": "internal.selectionPointerdown = (event, element, handle) => {",
@@ -1237,7 +1289,7 @@
 		},
 		{
 			"id": "drop-stopped-press",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropSdkPress",
 			"assertion": "rendered rollback",
 			"find": "internal.selectionPointerdown = (event, element, handle) => {",
@@ -1246,7 +1298,7 @@
 		},
 		{
 			"id": "overwrite-origin-on-bubble",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropSdkAncestorPress",
 			"assertion": "rendered rollback",
 			"find": "if (!fromHandle && instance.get().mode === \"box\") capture(event, handle);",
@@ -1285,8 +1337,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSmallerOrigin",
 			"assertion": "smaller origin",
-			"find": "if (dragging !== \"pan\")",
-			"replace": "if (dragging === \"move\")",
+			"find": "tracking = trackMoves(instance,",
+			"replace": "if(dragging===\"move\") tracking = trackMoves(instance,",
 			"round": 15
 		},
 		{
@@ -1339,7 +1391,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropLatestEdit",
 			"assertion": "one save per edit",
-			"find": "(details.reason === \"step-key\" || gesture.afterKey.current)",
+			"find": "(details.reason === \"step-key\" ||\n\t\t\t\tdetails.reason === \"zoom-key\" ||\n\t\t\t\tdetails.reason === \"rotate-key\" ||\n\t\t\t\tdetails.reason === \"imperative\" ||\n\t\t\t\tgesture.afterKey.current)",
 			"replace": "details.reason === \"step-key\"",
 			"round": 17
 		},
@@ -1480,7 +1532,7 @@
 		},
 		{
 			"id": "start-from-previous-crop",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropNextPressOrigin",
 			"assertion": "next press origin",
 			"find": "internal.selectionPointerdown = (event, element, handle) => {",
@@ -1498,7 +1550,7 @@
 		},
 		{
 			"id": "only-watch-initial-root",
-			"file": "packages/react/src/parts/crop-gesture.ts",
+			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropDelayedRoot",
 			"assertion": "delayed root release",
 			"find": "watch.current?.((event.target as Element).ownerDocument);",
@@ -2005,8 +2057,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFocusHandle",
 			"assertion": "same focused control",
-			"find": "const Component = useMemo(() => observeComponent(part.type), [part.type]);",
-			"replace": "const Component=useMemo(()=>observeComponent(part.type),[part.type,part.props.position && typeof part.props.render]);",
+			"find": "const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);",
+			"replace": "const Component=useMemo(()=>layouts.observeComponent(part.type),[part.type,part.props.position && typeof part.props.render]);",
 			"round": 30
 		},
 		{
@@ -2014,8 +2066,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropFocusViewport",
 			"assertion": "same focused control",
-			"find": "const Component = useMemo(() => observeComponent(part.type), [part.type]);",
-			"replace": "const Component=useMemo(()=>observeComponent(part.type),[part.type,typeof part.props.render]);",
+			"find": "const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);",
+			"replace": "const Component=useMemo(()=>layouts.observeComponent(part.type),[part.type,typeof part.props.render]);",
 			"round": 30
 		},
 		{
@@ -2029,7 +2081,7 @@
 		},
 		{
 			"id": "skip-render-function-descendants",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropInsideFunction",
 			"assertion": "release phases",
 			"find": "return <LayoutOutput value={output} />;",
@@ -2038,7 +2090,7 @@
 		},
 		{
 			"id": "skip-render-element-descendants",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropInsideElement",
 			"assertion": "release phases",
 			"find": "return <LayoutOutput value={output} />;",
@@ -2059,8 +2111,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropForwardFocus",
 			"assertion": "same focused control",
-			"find": "const Component = useMemo(() => observeComponent(part.type), [part.type]);",
-			"replace": "const Component=useMemo(()=>observeComponent(part.type),[part.type,part.props.position && typeof part.props.render]);",
+			"find": "const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);",
+			"replace": "const Component=useMemo(()=>layouts.observeComponent(part.type),[part.type,part.props.position && typeof part.props.render]);",
 			"round": 30
 		},
 		{
@@ -2119,7 +2171,7 @@
 		},
 		{
 			"id": "override-wrapper-default",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropWrapperDefault",
 			"assertion": "release phases",
 			"find": "const output = Reflect.apply(component, receiver, args);",
@@ -2131,8 +2183,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropOmittedFocus",
 			"assertion": "same focused control",
-			"find": "const Component = useMemo(() => observeComponent(part.type), [part.type]);",
-			"replace": "const Component=useMemo(()=>observeComponent(part.type),[part.type,part.props.position && typeof part.props.render]);",
+			"find": "const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);",
+			"replace": "const Component=useMemo(()=>layouts.observeComponent(part.type),[part.type,part.props.position && typeof part.props.render]);",
 			"round": 31
 		},
 		{
@@ -2248,8 +2300,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropLayoutFocus",
 			"assertion": "same focused control",
-			"find": "const Component = useMemo(() => observeComponent(part.type), [part.type]);",
-			"replace": "const stable=useMemo(()=>observeComponent(part.type),[part.type]);const Component=typeof part.props.render===\"function\"?observeComponent(part.type):stable;",
+			"find": "const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);",
+			"replace": "const stable=useMemo(()=>layouts.observeComponent(part.type),[part.type]);const Component=typeof part.props.render===\"function\"?layouts.observeComponent(part.type):stable;",
 			"round": 32
 		},
 		{
@@ -2353,7 +2405,7 @@
 		},
 		{
 			"id": "omit-default-section",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropInsideDefaultSection",
 			"assertion": "release phases",
 			"find": "const output = Reflect.apply(component, receiver, args);",
@@ -2362,7 +2414,7 @@
 		},
 		{
 			"id": "omit-default-function",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropInsideDefaultFunction",
 			"assertion": "release phases",
 			"find": "const output = Reflect.apply(component, receiver, args);",
@@ -2371,11 +2423,11 @@
 		},
 		{
 			"id": "ignore-inner-theme",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropInsideThemedHandle",
 			"assertion": "nested handle theme",
 			"find": "return <LayoutOutput value={output} />;",
-			"replace": "if(output?.props?.[\"data-slot\"]===\"image-cropper-handle\")return <LayoutOutput value={cloneElement(output,{\"data-theme\":undefined})}/>;return <LayoutOutput value={output} />;",
+			"replace": "if(output?.props?.[\"data-slot\"]===\"image-cropper-handle\")return <LayoutOutput value={createElement(output.type,{...output.props,\"data-theme\":undefined})}/>;return <LayoutOutput value={output} />;",
 			"round": 33
 		},
 		{
@@ -2407,11 +2459,11 @@
 		},
 		{
 			"id": "hide-layout-result",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropInsideClonedLabel",
 			"assertion": "cloned panel",
 			"find": "return <LayoutOutput value={output} />;",
-			"replace": "if(output?.props?.className)return <LayoutOutput value={cloneElement(output,{className:undefined})}/>;return <LayoutOutput value={output} />;",
+			"replace": "if(output?.props?.className)return <LayoutOutput value={createElement(output.type,{...output.props,className:undefined})}/>;return <LayoutOutput value={output} />;",
 			"round": 33
 		},
 		{
@@ -2497,7 +2549,7 @@
 		},
 		{
 			"id": "suppress-wrapper-default",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeDefault",
 			"assertion": "themed release",
 			"round": 35,
@@ -2605,7 +2657,7 @@
 		},
 		{
 			"id": "provider-omit",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropProviderOmit",
 			"assertion": "theme hosts",
 			"find": "const output = Reflect.apply(component, receiver, args);",
@@ -2614,16 +2666,16 @@
 		},
 		{
 			"id": "provider-clear",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropProviderClear",
 			"assertion": "theme hosts",
 			"find": "return <LayoutOutput value={output} />;",
-			"replace": "if(output?.props?.[\"data-slot\"]===\"image-cropper-handle\" && isValidElement(args[0]?.render))return <LayoutOutput value={createElement(args[0].render.type,output.props)}/>;return <LayoutOutput value={output} />;",
+			"replace": "if(output?.props?.[\"data-slot\"]===\"image-cropper-handle\" && args[0]?.render?.type)return <LayoutOutput value={createElement(args[0].render.type,output.props)}/>;return <LayoutOutput value={output} />;",
 			"round": 35
 		},
 		{
 			"id": "provider-inherited",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropProviderInherited",
 			"assertion": "theme hosts",
 			"find": "return <LayoutOutput value={output} />;",
@@ -2632,11 +2684,11 @@
 		},
 		{
 			"id": "provider-replace",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropProviderReplace",
 			"assertion": "theme hosts",
 			"find": "return <LayoutOutput value={output} />;",
-			"replace": "if(output?.props?.[\"data-slot\"]===\"image-cropper-handle\" && isValidElement(args[0]?.render))return <LayoutOutput value={createElement(args[0].render.type,output.props)}/>;return <LayoutOutput value={output} />;",
+			"replace": "if(output?.props?.[\"data-slot\"]===\"image-cropper-handle\" && args[0]?.render?.type)return <LayoutOutput value={createElement(args[0].render.type,output.props)}/>;return <LayoutOutput value={output} />;",
 			"round": 35
 		},
 		{
@@ -2650,7 +2702,7 @@
 		},
 		{
 			"id": "omit-inner-default",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeCallback",
 			"assertion": "themed release",
 			"find": "const output = Reflect.apply(component, receiver, args);",
@@ -2659,7 +2711,7 @@
 		},
 		{
 			"id": "omit-bare-callback",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeBareCallback",
 			"assertion": "themed release",
 			"find": "const output = Reflect.apply(component, receiver, args);",
@@ -2767,7 +2819,7 @@
 		},
 		{
 			"id": "lose-resolved-memo",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeResolvedMemo",
 			"assertion": "themed release",
 			"find": "return memo(inner, wrapper.compare);",
@@ -2776,7 +2828,7 @@
 		},
 		{
 			"id": "lose-resolved-ref",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeResolvedRef",
 			"assertion": "themed release",
 			"find": "return forwardRef(observedRender(wrapper.render));",
@@ -2821,7 +2873,7 @@
 		},
 		{
 			"id": "skip-class-output",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeResolvedClass",
 			"assertion": "themed release",
 			"find": "this.render = observedRender(this.render);",
@@ -2830,7 +2882,7 @@
 		},
 		{
 			"id": "skip-lazy-output",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeResolvedLazy",
 			"assertion": "themed release",
 			"find": "const Layout = useMemo(() => observeComponent(resolved), [resolved]);",
@@ -2839,7 +2891,7 @@
 		},
 		{
 			"id": "skip-lazy-filter-output",
-			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"file": "packages/react/src/parts/crop-observe.tsx",
 			"check": "cropThemeResolvedLazyFilter",
 			"assertion": "themed release",
 			"find": "const Layout = useMemo(() => observeComponent(resolved), [resolved]);",
@@ -3014,7 +3066,7 @@
 			"check": "cropThemeResolvedHostScopeRootHtmlAdd",
 			"assertion": "themed release",
 			"round": 39,
-			"find": "if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {",
+			"find": "if (\n\t\ttypeof node.type !== \"string\" ||\n\t\t!delivery.props[\"data-slot\"] ||\n\t\tnode.props[\"data-slot\"] !== delivery.props[\"data-slot\"]\n\t) {",
 			"replace": "if(typeof node.type===\"string\" && node.props[\"data-slot\"]!==delivery.props[\"data-slot\"])return resolve?null:node;if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {"
 		},
 		{
@@ -3023,7 +3075,7 @@
 			"check": "cropThemeResolvedHostScopeSelectionHtmlReplace",
 			"assertion": "themed release",
 			"round": 39,
-			"find": "if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {",
+			"find": "if (\n\t\ttypeof node.type !== \"string\" ||\n\t\t!delivery.props[\"data-slot\"] ||\n\t\tnode.props[\"data-slot\"] !== delivery.props[\"data-slot\"]\n\t) {",
 			"replace": "if(typeof node.type===\"string\" && node.props[\"data-slot\"]!==delivery.props[\"data-slot\"])return resolve?null:node;if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {"
 		},
 		{
@@ -3032,7 +3084,7 @@
 			"check": "cropThemeResolvedHostScopeViewportHtmlRemove",
 			"assertion": "themed release",
 			"round": 39,
-			"find": "if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {",
+			"find": "if (\n\t\ttypeof node.type !== \"string\" ||\n\t\t!delivery.props[\"data-slot\"] ||\n\t\tnode.props[\"data-slot\"] !== delivery.props[\"data-slot\"]\n\t) {",
 			"replace": "if(typeof node.type===\"string\" && node.props[\"data-slot\"]!==delivery.props[\"data-slot\"])return resolve?null:node;if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {"
 		},
 		{
@@ -3041,7 +3093,7 @@
 			"check": "cropThemeResolvedHostScopeHandleHtmlReplace",
 			"assertion": "themed release",
 			"round": 39,
-			"find": "if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {",
+			"find": "if (\n\t\ttypeof node.type !== \"string\" ||\n\t\t!delivery.props[\"data-slot\"] ||\n\t\tnode.props[\"data-slot\"] !== delivery.props[\"data-slot\"]\n\t) {",
 			"replace": "if(typeof node.type===\"string\" && node.props[\"data-slot\"]!==delivery.props[\"data-slot\"])return resolve?null:node;if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {"
 		},
 		{
@@ -3050,7 +3102,7 @@
 			"check": "cropThemeResolvedHostScopeHandleIncomingAdd",
 			"assertion": "themed release",
 			"round": 39,
-			"find": "if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {",
+			"find": "if (\n\t\ttypeof node.type !== \"string\" ||\n\t\t!delivery.props[\"data-slot\"] ||\n\t\tnode.props[\"data-slot\"] !== delivery.props[\"data-slot\"]\n\t) {",
 			"replace": "if(typeof node.type===\"string\" && node.props[\"data-slot\"]!==delivery.props[\"data-slot\"])return resolve?null:node;if (typeof node.type !== \"string\" || node.props[\"data-slot\"] !== delivery.props[\"data-slot\"]) {"
 		},
 		{
@@ -3493,6 +3545,204 @@
 			"find": "onCropChange?.(crop, details);",
 			"replace": "if (details.reason === \"step-key\" && dragging) return details.cancel(); onCropChange?.(crop, details);",
 			"round": 41
+		},
+		{
+			"id": "skip-icon-branch",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicIconReplace",
+			"assertion": "themed release",
+			"find": "if (Array.isArray(node)) return node.flatMap((child) => rolesIn(child, scope));",
+			"replace": "if(Array.isArray(node))return [];",
+			"round": 42
+		},
+		{
+			"id": "skip-multiple-branch",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicMultipleGroupAdd",
+			"assertion": "themed release",
+			"find": "if (Array.isArray(node)) return node.flatMap((child) => rolesIn(child, scope));",
+			"replace": "if(Array.isArray(node))return [];",
+			"round": 42
+		},
+		{
+			"id": "skip-public-clone",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostScopeHandlePublicAttachAdd",
+			"assertion": "themed release",
+			"find": "if (!delivery.props[\"data-slot\"] && isControl(node.props[\"data-slot\"]))",
+			"replace": "if(false)",
+			"round": 42
+		},
+		{
+			"id": "skip-public-composition",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostScopeViewportPublicComposeReplace",
+			"assertion": "themed release",
+			"find": "if (!delivery.props[\"data-slot\"] && isControl(node.props[\"data-slot\"]))",
+			"replace": "if(false)",
+			"round": 42
+		},
+		{
+			"id": "keep-public-clone",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostScopeSelectionPublicDetachReplace",
+			"assertion": "themed release",
+			"find": "const output = guardRender(removed ? removed.props.children : value);",
+			"replace": "const output = guardRender(value);",
+			"round": 42
+		},
+		{
+			"id": "reuse-raw-box",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropGridBoxRepeat",
+			"assertion": "grid commit",
+			"find": "(current !== edit.previous || edit.settled)",
+			"replace": "current !== edit.previous",
+			"round": 42
+		},
+		{
+			"id": "reuse-raw-frame",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropGridFrameRepeat",
+			"assertion": "grid commit",
+			"find": "(current !== edit.previous || edit.settled)",
+			"replace": "current !== edit.previous",
+			"round": 42
+		},
+		{
+			"id": "omit-snapped-box-return",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropGridBoxReturn",
+			"assertion": "grid commit",
+			"find": "sameCrop(owner.crop, owner.preview ?? null) &&",
+			"replace": "false &&",
+			"round": 42
+		},
+		{
+			"id": "omit-snapped-frame-return",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropGridFrameReturn",
+			"assertion": "grid commit",
+			"find": "sameCrop(owner.crop, owner.preview ?? null) &&",
+			"replace": "false &&",
+			"round": 42
+		},
+		{
+			"id": "skip-ordinary-stop",
+			"file": "packages/react/src/parts/crop-gesture.ts",
+			"check": "cropPlainStop",
+			"assertion": "final movement saved",
+			"find": "if (frame === owner.frame) frame.finish(event);",
+			"replace": "",
+			"round": 42
+		},
+		{
+			"id": "forget-cancelled-step",
+			"file": "packages/react/src/parts/crop-press.ts",
+			"check": "cropCancelledStep",
+			"assertion": "final movement saved",
+			"find": "if (!dragging || !crop || handled || !event.defaultPrevented || afterKey.current) return;",
+			"replace": "return;",
+			"round": 42
+		},
+		{
+			"id": "forget-zoom-step",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropInterruptedZoom",
+			"assertion": "zoom saved once",
+			"find": "details.reason === \"zoom-key\" ||",
+			"replace": "",
+			"round": 42
+		},
+		{
+			"id": "forget-pan-step",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropInterruptedPan",
+			"assertion": "final movement saved",
+			"find": "details.reason === \"imperative\" ||",
+			"replace": "",
+			"round": 42
+		},
+		{
+			"id": "ignore-handle-stop",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropReadHandle",
+			"assertion": "read without edit",
+			"find": "return clonePart(node, { ...releaseHandlers(node.props), children: nested });",
+			"replace": "return clonePart(node,{children:nested});",
+			"round": 42
+		},
+		{
+			"id": "ignore-viewport-stop",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropReadCapture",
+			"assertion": "read without edit",
+			"find": "return clonePart(node, { ...releaseHandlers(node.props), children: nested });",
+			"replace": "return clonePart(node,{children:nested});",
+			"round": 42
+		},
+		{
+			"id": "equate-icon-root-tag",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeRootStableIconTagReplace",
+			"assertion": "themed release",
+			"find": "const rank = priority(slot.name) - priority(found.name);",
+			"replace": "const rank=0;",
+			"round": 42
+		},
+		{
+			"id": "equate-icon-selection-key",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeSelectionStableIconKeyAdd",
+			"assertion": "themed release",
+			"find": "const rank = priority(slot.name) - priority(found.name);",
+			"replace": "const rank=0;",
+			"round": 42
+		},
+		{
+			"id": "equate-icon-handle-drop",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandleStableIconDropRemove",
+			"assertion": "themed release",
+			"find": "const rank = priority(slot.name) - priority(found.name);",
+			"replace": "const rank=0;",
+			"round": 42
+		},
+		{
+			"id": "equate-icon-viewport-insert",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeViewportStableIconInsertReplace",
+			"assertion": "themed release",
+			"find": "const rank = priority(slot.name) - priority(found.name);",
+			"replace": "const rank=0;",
+			"round": 42
+		},
+		{
+			"id": "drop-group-pair-add",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicMultipleNestedAdd",
+			"assertion": "themed release",
+			"find": "if (group !== undefined) return group;",
+			"replace": "if(false)return group;",
+			"round": 42
+		},
+		{
+			"id": "drop-group-pair-drop",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicMultipleNestedDropReplace",
+			"assertion": "themed release",
+			"find": "if (group !== undefined) return group;",
+			"replace": "if(false)return group;",
+			"round": 42
+		},
+		{
+			"id": "drop-group-pair-icon",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicMultipleNestedIconReplace",
+			"assertion": "themed release",
+			"find": "if (group !== undefined) return group;",
+			"replace": "if(false)return group;",
+			"round": 42
 		}
 	],
 	"limits": [

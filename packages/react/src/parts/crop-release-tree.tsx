@@ -1,12 +1,8 @@
 import {
-	type ComponentType,
 	cloneElement,
 	createContext,
 	createElement,
-	type ForwardRefRenderFunction,
-	forwardRef,
 	isValidElement,
-	memo,
 	type ReactElement,
 	type ReactNode,
 	Suspense,
@@ -17,8 +13,11 @@ import {
 	useRef,
 } from "react";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
+import { releaseHandlers } from "./crop-frame";
+import { observeLayouts } from "./crop-observe";
 import {
 	type Delivery,
+	isControl,
 	matchSiblings,
 	needsLayout,
 	type Part,
@@ -43,6 +42,15 @@ function releaseChildren(held: ReactNode[], current: ReactNode[]) {
 // current handlers on matching parts, including a part's custom render element.
 function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false): ReactNode {
 	if (held === current) return held;
+	if (
+		isValidElement<ReleaseProps>(held) &&
+		isValidElement<ReleaseProps>(current) &&
+		held.type === ScopedPart &&
+		current.type === ScopedPart &&
+		held.props.part?.type === current.props.part?.type &&
+		held.key === current.key
+	)
+		return current;
 	const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree);
 	if (wrapped !== undefined) return wrapped;
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
@@ -125,7 +133,13 @@ function withHandlers(node: ReactNode, delivery: Delivery, resolve: boolean): Re
 	if (node.type === ScopedPart) return resolve ? node : cloneElement(node, { delivery });
 	// A wrapper can be ordinary HTML, a fragment, or a context provider.
 	// Stop at the matching slot so descendants resolve their own handlers.
-	if (typeof node.type !== "string" || node.props["data-slot"] !== delivery.props["data-slot"]) {
+	if (!delivery.props["data-slot"] && isControl(node.props["data-slot"]))
+		delivery.props = { ...delivery.props, "data-slot": node.props["data-slot"] };
+	if (
+		typeof node.type !== "string" ||
+		!delivery.props["data-slot"] ||
+		node.props["data-slot"] !== delivery.props["data-slot"]
+	) {
 		if (typeof node.props.children === "function") return node;
 		return clonePart(node, { children: withHandlers(node.props.children, delivery, resolve) });
 	}
@@ -182,66 +196,15 @@ function isCustom(node: Part) {
 	const type = node.type as unknown;
 	return (
 		typeof type === "function" ||
-		(type !== null && typeof type === "object" && ("render" in type || "type" in type || isLazy(type)))
+		(type !== null &&
+			typeof type === "object" &&
+			("render" in type || "type" in type || ("$$typeof" in type && type.$$typeof === Symbol.for("react.lazy"))))
 	);
 }
 
-// Keep the consumer's input elements untouched. Wrap the render result at
-// the point React invokes this particular layout, after its defaults and
-// child filtering. Never modify the shared component or a React dispatcher.
-function observedRender<T extends (...args: never[]) => ReactNode | Promise<ReactNode>>(render: T): T {
-	return new Proxy(render, {
-		apply(component, receiver, args) {
-			const output = Reflect.apply(component, receiver, args);
-			if (output instanceof Promise) return output;
-			return <LayoutOutput value={output} />;
-		},
-	});
-}
-
-function isLazy(type: object) {
-	return "$$typeof" in type && type.$$typeof === Symbol.for("react.lazy");
-}
-
-function observeComponent(type: Part["type"]): Part["type"] {
-	if (typeof type === "function" && !type.prototype?.isReactComponent) {
-		return observedRender(type as React.FunctionComponent<ReleaseProps>);
-	}
-	if (typeof type === "function") {
-		const Layout = type as React.ComponentClass<ReleaseProps>;
-		return class extends Layout {
-			constructor(props: ReleaseProps, context?: unknown) {
-				super(props, context);
-				this.render = observedRender(this.render);
-			}
-		};
-	}
-	if (typeof type !== "object" || type === null) return type;
-	if (isLazy(type)) {
-		// Keep React in charge of suspending, retrying and propagating errors.
-		const deferred = type as { _init: (payload: unknown) => Part["type"]; _payload: unknown };
-		function Resolved(props: ReleaseProps) {
-			const resolved = deferred._init(deferred._payload);
-			const Layout = useMemo(() => observeComponent(resolved), [resolved]);
-			return createElement(Layout, props);
-		}
-		return Resolved;
-	}
-	const wrapper = type as {
-		$$typeof?: symbol;
-		type: Part["type"];
-		compare?: (a: ReleaseProps, b: ReleaseProps) => boolean;
-		render: ForwardRefRenderFunction<unknown, ReleaseProps>;
-	};
-	if (wrapper.$$typeof === Symbol.for("react.memo")) {
-		const inner = observeComponent(wrapper.type) as ComponentType<ReleaseProps>;
-		return memo(inner, wrapper.compare);
-	}
-	if (wrapper.$$typeof === Symbol.for("react.forward_ref")) return forwardRef(observedRender(wrapper.render));
-	return type;
-}
+const layouts = /* @__PURE__ */ observeLayouts(LayoutOutput);
 function ScopedPart({ part, delivery, retired }: { part: Part; delivery?: Delivery; retired?: boolean }) {
-	const Component = useMemo(() => observeComponent(part.type), [part.type]);
+	const Component = useMemo(() => layouts.observeComponent(part.type), [part.type]);
 	const element = useMemo(() => {
 		return Component === part.type ? part : createElement(Component, part.props);
 	}, [Component, part]);
@@ -268,11 +231,15 @@ function guardRender(node: ReactNode): ReactNode {
 	) {
 		const saved = consumers.get(node);
 		if (saved) return saved;
-		const consumer = clonePart(node, { children: observedRender(children) });
+		const consumer = clonePart(node, { children: layouts.observedRender(children) });
 		consumers.set(node, consumer);
 		return consumer;
 	}
 	const nested = guardRender(children);
+	// A part or JSX renderer can stop the native event without calling a root handler.
+	if (typeof node.type === "string" && (node.props.onPointerUp || node.props.onPointerUpCapture)) {
+		return clonePart(node, { ...releaseHandlers(node.props), children: nested });
+	}
 	return nested === children ? node : clonePart(node, { children: nested });
 }
 // The SDK places the root host under a React context provider. Preserve

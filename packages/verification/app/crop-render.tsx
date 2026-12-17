@@ -1,4 +1,4 @@
-import { Children, useState } from "react";
+import { Children, type PointerEventHandler, useState } from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
 import { ImageCropperConfirm, ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-cropper";
@@ -24,7 +24,11 @@ export function RenderInputs({ fixture }: { fixture: RenderFixture }) {
 	const [controller] = useState(createImageCropperController);
 	const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 	const changed = crop.y === 44;
-	const reading = fixture === "cropReadThenEdit";
+	const reading = fixture.startsWith("cropRead");
+	const stop: PointerEventHandler<HTMLElement> = (event) => {
+		event.nativeEvent.stopImmediatePropagation();
+		flushSync(() => select(event.clientX === 501 ? 41 : 43));
+	};
 	const child = fixture === "cropRenderChild";
 	const select = (y: number) => setCrop({ x: 100, y, width: 800, height: 540 - y });
 	window.cropEvents = events;
@@ -51,7 +55,7 @@ export function RenderInputs({ fixture }: { fixture: RenderFixture }) {
 							}
 				}
 				onPointerUp={
-					reading
+					fixture === "cropReadThenEdit"
 						? (event) => {
 								if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
 								event.nativeEvent.stopImmediatePropagation();
@@ -64,10 +68,11 @@ export function RenderInputs({ fixture }: { fixture: RenderFixture }) {
 					files.push(file);
 				}}
 			>
-				<ImageCropperViewport>
+				<ImageCropperViewport onPointerUpCapture={fixture === "cropReadCapture" ? stop : undefined}>
 					<ImageCropperImage alt="Test photo" />
 					<ImageCropperHandle
 						position="n"
+						onPointerUp={fixture === "cropReadHandle" ? stop : undefined}
 						data-row={crop.y}
 						render={(props) => {
 							if (reading || !changed) return <div {...props} />;

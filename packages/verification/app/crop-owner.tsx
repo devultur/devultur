@@ -1,39 +1,16 @@
-import {
-	type MouseEventHandler,
-	memo,
-	type PointerEventHandler,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type MouseEventHandler, type PointerEventHandler, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createImageCropperController, ImageCropper } from "@devultur/react";
-import {
-	ImageCropperHandle as DevulturHandle,
-	ImageCropperImage,
-	ImageCropperViewport,
-} from "@devultur/react/image-cropper";
+import { ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-cropper";
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
 import { ownerChange } from "./crop-depth";
 import { rootElement } from "./crop-host";
-import { ownerSettings } from "./crop-public";
+import { customHandles, ownerSettings } from "./crop-public";
 import { markedPhoto, parentAdjusts } from "./crop-resolved";
 import { scopeRoot } from "./crop-scope";
 import { themePanel } from "./crop-theme";
-
-const MemoHandle = memo(DevulturHandle);
-const MemoSdk = memo(ImageCropperHandle);
-const customHandles: Partial<
-	Record<OwnerFixture, React.ComponentType<React.ComponentProps<typeof ImageCropperHandle>>>
-> = {
-	cropMemoHandle: MemoHandle,
-	cropMemoSdk: MemoSdk,
-	cropForwardedHandler: ForwardedHandle,
-	cropForwardFocus: ForwardedHandle,
-};
 
 export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const [source] = useState(markedPhoto);
@@ -73,6 +50,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 	const nativeCapture = fixture === "cropNativeCapture";
 	const subsequent = fixture === "cropDocumentNext" || fixture === "cropAncestorNext";
 	const handleStop: PointerEventHandler<HTMLElement> = (event) => {
+		if (fixture === "cropPlainStop") return event.stopPropagation();
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
 		events.push("native");
 		if (event.altKey) event.nativeEvent.stopImmediatePropagation();
@@ -187,7 +165,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 			case "cropOmittedFocus":
 				return <ForwardedHandle position="n" {...(custom ? { render: custom } : {})} />;
 		}
-		if (fixture === "cropGridFrame") return null;
+		if (fixture.startsWith("cropGridFrame") || fixture === "cropInterruptedPan") return null;
 		if (!keyed) return (fixture !== "cropCaptureRemove" || !swapped) && edge;
 		if (swapped) return [decoration, edge];
 		return crop.y === 39 ? edge : [edge, decoration];
@@ -238,6 +216,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				}
 			: undefined;
 	const rootHandlers: Partial<Record<OwnerFixture, PointerEventHandler<HTMLElement>>> = {
+		cropPlainStop: handleStop,
 		cropNextInput: stopAtRoot,
 		cropThemeCaptureProps: handleBubble,
 		cropThemeDoubleClick: handleBubble,

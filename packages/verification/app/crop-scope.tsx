@@ -66,6 +66,9 @@ function Provider(props: Props) {
 function Shell({ children }: { children: ReactNode }) {
 	return <div>{children}</div>;
 }
+function Icon() {
+	return <i />;
+}
 function Stable({
 	stale,
 	fixture,
@@ -87,6 +90,13 @@ function Stable({
 		/>
 	);
 	if ((fixture.includes("Insert") && !changed) || (fixture.includes("Drop") && changed)) return control;
+	if (fixture.includes("StableIcon"))
+		return (
+			<>
+				<Icon />
+				{control}
+			</>
+		);
 	if (fixture.includes("StableEqual")) return <section key="host">{control}</section>;
 	if (fixture.includes("StableShell")) return <Shell>{control}</Shell>;
 	if (fixture.includes("StableReorder")) {

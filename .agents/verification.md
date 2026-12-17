@@ -243,9 +243,19 @@ Without a keyboard step, snap the box to row 30 and pan the frame to row 70. Ver
 crop before release, the final commit and the magenta or white pixel in the exported file.
 Reorder public controls outside their render prop. Repeat with a decoration, a second handle
 and a change of depth. Require one callback for the top edge and none for the decoration.
+Change the slot's tag or key next to a React icon. Repeat while inserting and removing the icon.
+Move two handles under a shared parent, with and without an adjacent icon, in both directions.
+Also reorder a group with two handles and another with a custom icon. Add and retire a layout
+that clones the public control or composes a handler. Only the active control may adjust the crop.
+Repeat grid snapping with two moves in one cell, reusing the same selection. A return to the raw
+origin that snaps to row 64 must commit that row and export the marked pixel.
+After a cancelled arrow, zoom or imperative change, move again and verify a single final drag commit.
+A stopped release without any key must also clear the dragging state.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
+Repeat the immediate stop on a handle and in viewport capture without an explicit root handler.
+A separate edit to row 44 must not replace the release at 43 or generate a save for a return to 41.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read
 the first controlled render after dispatch. Verify that restoring
 y=41 adds no drag commit, replacing it with y=44 adds exactly one, and both PNGs match the controller.

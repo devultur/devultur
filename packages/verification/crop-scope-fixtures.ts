@@ -1,4 +1,28 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeRootStableIconTagReplace: "Change the root tag next to a React icon.",
+	cropThemeResolvedHostScopeSelectionStableIconKeyAdd: "Add the selection handler when the key changes beside an icon.",
+	cropThemeResolvedHostScopeHandleStableIconDropRemove: "Remove a React icon and the active handle callback together.",
+	cropThemeResolvedHostScopeViewportStableIconInsertReplace:
+		"Insert a React icon next to the viewport and replace its handler.",
+	cropThemeResolvedHostScopeHandlePublicMultipleNestedAdd:
+		"Add depth around both controls and update only the top edge.",
+	cropThemeResolvedHostScopeHandlePublicMultipleNestedDropReplace:
+		"Remove depth around both controls and replace the top edge handler.",
+	cropThemeResolvedHostScopeHandlePublicMultipleNestedIconReplace:
+		"Nest both controls beside an icon and replace the top edge handler.",
+	cropThemeResolvedHostScopeHandlePublicIconReplace: "Reorder a control and an icon together.",
+	cropThemeResolvedHostScopeHandlePublicMultipleGroupAdd: "Reorder a pair of controls as a group.",
+	cropThemeResolvedHostScopeHandlePublicAttachAdd: "Insert a component that clones the public handle.",
+	cropThemeResolvedHostScopeSelectionPublicDetachReplace: "Retire a component that clones the selection.",
+	cropThemeResolvedHostScopeViewportPublicComposeReplace: "Compose a viewport handler in an incoming component.",
+	cropGridBoxRepeat: "Reuse a snapped box across two different proposals.",
+	cropGridFrameRepeat: "Reuse a snapped frame across two different proposals.",
+	cropGridBoxReturn: "Adjust a box return to a different row.",
+	cropGridFrameReturn: "Adjust a pan return to a different row.",
+	cropPlainStop: "Stop an ordinary drag without a preceding key.",
+	cropCancelledStep: "Move again after cancelling a step.",
+	cropInterruptedZoom: "Resize again after zoom.",
+	cropInterruptedPan: "Continue a pan after an imperative edit.",
 	cropDelayedResize: "Apply a delayed controlled resize before the keyboard step.",
 	cropThemeResolvedHostScopeHandlePublicFixedAdd: "Update a reordered custom component that fixes its own top edge.",
 	cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace:
@@ -77,3 +101,24 @@ export const scopeFixtures = {
 	cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd:
 		"Change a selection key inside a decorative element with a data-slot.",
 };
+
+export const layoutChecks = [
+	"cropThemeResolvedHostScopeRootStableIconTagReplace",
+	"cropThemeResolvedHostScopeSelectionStableIconKeyAdd",
+	"cropThemeResolvedHostScopeHandleStableIconDropRemove",
+	"cropThemeResolvedHostScopeViewportStableIconInsertReplace",
+	"cropThemeResolvedHostScopeHandlePublicMultipleNestedAdd",
+	"cropThemeResolvedHostScopeHandlePublicMultipleNestedDropReplace",
+	"cropThemeResolvedHostScopeHandlePublicMultipleNestedIconReplace",
+	"cropThemeResolvedHostScopeHandlePublicIconReplace",
+	"cropThemeResolvedHostScopeHandlePublicMultipleGroupAdd",
+	"cropThemeResolvedHostScopeHandlePublicAttachAdd",
+	"cropThemeResolvedHostScopeSelectionPublicDetachReplace",
+	"cropThemeResolvedHostScopeViewportPublicComposeReplace",
+	"cropThemeResolvedHostScopeHandlePublicFixedAdd",
+	"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace",
+	"cropThemeResolvedHostScopeHandlePublicReplace",
+	"cropThemeResolvedHostScopeHandlePublicMultipleAdd",
+	"cropThemeResolvedHostScopeSelectionPublicDepthRemove",
+	"cropThemeResolvedHostScopeViewportPublicDepthReplace",
+] as const;

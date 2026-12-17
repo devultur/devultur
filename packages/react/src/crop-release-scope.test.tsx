@@ -3,7 +3,7 @@ import { type ComponentProps, createContext, Fragment, type ReactNode } from "re
 import { cleanup } from "@testing-library/react";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { checkRelease, phases, Theme } from "./crop-test-owners";
+import { checkRelease, phases, Theme, transitions } from "./crop-test-owners";
 import { ImageCropperHandle, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
 
 beforeEach(() => {
@@ -129,38 +129,11 @@ it.each(cases)("resolves $edit in $shape around $location at $phase", async ({
 	);
 });
 
+const decoration = <span aria-hidden="true" />;
+const Icon = () => <i />;
 function Shell({ children }: { children: ReactNode }) {
 	return <div>{children}</div>;
 }
-const transitions = [
-	"remove-equal",
-	"add-equal",
-	"reorder-keyed",
-	"reorder-plain",
-	"overlay-tag",
-	"overlay-sibling-key",
-	"remove-custom",
-	"add-custom",
-	"nested-custom-key",
-	"component-sibling-tag",
-	"fragment-tag",
-	"provider-tag",
-	"html-tag",
-	"fragment-key",
-	"provider-key",
-	"nested-key",
-	"adjacent-tag",
-	"adjacent-key",
-	"decorated-key",
-	"add-adjacent",
-	"remove-adjacent",
-	"add-fragment",
-	"remove-fragment",
-	"add-provider",
-	"remove-provider",
-	"add-html",
-	"remove-html",
-] as const;
 type Transition = (typeof transitions)[number];
 function Stable({
 	onDecoration,
@@ -183,6 +156,13 @@ function Stable({
 		/>
 	);
 	if ((transition.startsWith("add-") && !changed) || (transition.startsWith("remove-") && changed)) return control;
+	if (transition.includes("icon"))
+		return (
+			<>
+				<Icon />
+				{control}
+			</>
+		);
 	if (transition.endsWith("equal")) return <section key="host">{control}</section>;
 	if (transition.startsWith("reorder")) {
 		const keyed = transition === "reorder-keyed";
@@ -225,9 +205,9 @@ function Stable({
 	if (transition.includes("adjacent"))
 		return (
 			<>
-				<span aria-hidden="true" />
+				{decoration}
 				{control}
-				<span aria-hidden="true" />
+				{decoration}
 			</>
 		);
 	if (transition === "decorated-key") return <div data-slot="decoration">{control}</div>;

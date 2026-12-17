@@ -187,6 +187,7 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 	let hasSnapshot = false;
 	let restore: (() => void) | undefined;
 	const snapshot = (synthetic: ReactPointerEvent) => {
+		if (hasSnapshot) return;
 		flushSync(() => {});
 		hasSnapshot = true;
 		restore = observeContinuation(synthetic);
@@ -226,4 +227,31 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 			return this.isPending && !hasSnapshot;
 		},
 	};
+}
+
+// If the release never reaches the SDK's document listener, finish on the
+// node that stopped it. Do not advance a normal drag ahead of React.
+export function finishStopped(event: PointerEvent, finish: () => void) {
+	const path = event.composedPath();
+	function check(next: Event) {
+		if (next === event && event.cancelBubble) finish();
+	}
+	for (const node of path) {
+		node.addEventListener("pointerup", check, true);
+		node.addEventListener("pointerup", check);
+	}
+	function detach() {
+		for (const node of path) {
+			node.removeEventListener("pointerup", check, true);
+			node.removeEventListener("pointerup", check);
+		}
+		// Immediate stops can also suppress a later listener on the same node.
+		finish();
+	}
+	// Real DOM dispatch can run microtasks between listeners. Keep the
+	// observer in place until the SDK gets its normal bubbling turn.
+	queueMicrotask(() => {
+		if (event.eventPhase) setTimeout(detach, 0);
+		else detach();
+	});
 }

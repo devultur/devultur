@@ -173,6 +173,8 @@ export const fixtures = {
 	cropStoppedRelease: "Stop propagation in the editor release handler and close it.",
 	cropRenderRow: "Read updated handle attributes inside a function render.",
 	cropRenderChild: "Read the single child added to a handle in capture.",
+	cropReadHandle: "Stop the native release on a handle before a separate owner edit.",
+	cropReadCapture: "Stop the native release in viewport capture before a separate owner edit.",
 	cropReadThenEdit: "Read a stopped release in an ancestor before an independent parent edit.",
 	cropOpenRelease: "Keep the editor open after a bubbling release.",
 	cropStoppedOpen: "Stop propagation in the editor release handler while keeping the editor open.",
@@ -284,7 +286,12 @@ export const fixtures = {
 	frame: "Player mounted in a separate document.",
 } as const;
 export type Fixture = keyof typeof fixtures;
-export type RenderFixture = "cropRenderRow" | "cropRenderChild" | "cropReadThenEdit";
+export type RenderFixture =
+	| "cropRenderRow"
+	| "cropRenderChild"
+	| "cropReadThenEdit"
+	| "cropReadHandle"
+	| "cropReadCapture";
 
 export type OwnerFixture = keyof typeof ownerFixtures;
 export function isOwnerFixture(fixture: Fixture): fixture is OwnerFixture {

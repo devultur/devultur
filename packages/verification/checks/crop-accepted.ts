@@ -2,6 +2,7 @@ import { settle } from "../server";
 import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
 import { down, pressToResize } from "./crop-commit";
+import { interruptionChecks } from "./crop-interruptions";
 import { checkExport, snapshot } from "./crop-lifecycle";
 
 export async function acceptedStep(context: Context) {
@@ -57,10 +58,10 @@ export function defaultRelease(fixture: "cropDefaultRoot" | "cropFunctionRoot") 
 	};
 }
 
-export function gridRelease(fixture: "cropGridFrame" | "cropGridBox") {
+export function gridRelease(fixture: `cropGrid${"Frame" | "Box"}${"" | "Repeat" | "Return"}`) {
 	return async (context: Context) => {
 		const { open, page, verify } = context;
-		const frame = fixture === "cropGridFrame";
+		const frame = fixture.startsWith("cropGridFrame");
 		await open(fixture, 1100);
 		await nativeScale(page, 1000);
 		const target = frame
@@ -69,19 +70,29 @@ export function gridRelease(fixture: "cropGridFrame" | "cropGridBox") {
 		await target.dispatchEvent("pointerdown", down);
 		await target.dispatchEvent("pointermove", { ...down, clientY: 79 });
 		await settle(page);
+		const returning = fixture.endsWith("Return");
+		const clientY = returning ? 100 : fixture.endsWith("Repeat") ? 78 : 79;
+		if (clientY !== 79) {
+			await target.dispatchEvent("pointermove", { ...down, clientY });
+			await settle(page);
+		}
 		const before = await snapshot(page);
-		await target.dispatchEvent("pointerup", { ...down, clientY: 79, buttons: 0 });
+		await target.dispatchEvent("pointerup", { ...down, clientY, buttons: 0 });
 		await settle(page);
 		const final = await snapshot(page);
-		const y = frame ? 70 : 30;
-		const height = frame ? 480 : 510;
+		const y = returning ? 64 : frame ? 70 : 30;
+		const height = frame ? 480 : 540 - y;
 		verify(
 			"grid commit",
 			{ before, final },
 			before.crop?.y === y && final.crop?.y === y && final.events.join() === `drag:${y}:${height}`,
 		);
 		const file = await checkExport(context, 100, height);
-		verify("grid pixel", file, file.topLeft.join() === (frame ? "255,255,255,255" : "255,0,255,255"));
+		verify(
+			"grid pixel",
+			file,
+			file.topLeft.join() === (returning ? "238,0,255,255" : frame ? "255,255,255,255" : "255,0,255,255"),
+		);
 	};
 }
 
@@ -100,6 +111,11 @@ async function delayedResize(context: Context) {
 }
 
 export const publicRootChecks = {
+	...interruptionChecks,
+	cropGridBoxRepeat: { run: gridRelease("cropGridBoxRepeat") },
+	cropGridFrameRepeat: { run: gridRelease("cropGridFrameRepeat") },
+	cropGridBoxReturn: { run: gridRelease("cropGridBoxReturn") },
+	cropGridFrameReturn: { run: gridRelease("cropGridFrameReturn") },
 	cropDelayedResize: { run: delayedResize },
 	cropDefaultRoot: { run: defaultRelease("cropDefaultRoot") },
 	cropFunctionRoot: { run: defaultRelease("cropFunctionRoot") },
