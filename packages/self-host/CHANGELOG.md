@@ -1,5 +1,44 @@
 # @devultur/self-host
 
+## 1.8.0
+
+### Minor Changes
+
+- [#83](https://github.com/devultur/devultur/pull/83) [`413b157`](https://github.com/devultur/devultur/commit/413b157b7eeb2d21e2841fd9e3e78142660547db) Thanks [@demarchenac](https://github.com/demarchenac)! - `onWebhookDelivery` plugin hook: it gets each record the webhook delivery log writes (delivered, retrying, failed,
+  dead-lettered, undeliverable, dropped), with its event, both for direct deliveries and in `createWebhookConsumer({
+plugins })`. Use it to keep a delivery history of your own or to alert. A hook that throws is logged and never affects
+  delivery. `WebhookDelivery` and `OnWebhookDeliveryHook` are exported.
+
+- [#82](https://github.com/devultur/devultur/pull/82) [`ae76ab7`](https://github.com/devultur/devultur/commit/ae76ab79fa1eef9fe563988ee20d33db21e94835) Thanks [@demarchenac](https://github.com/demarchenac)! - A webhook set per request can leave its `secret` out. The request state then holds only its `scope`, `url` and
+  `events`. The secret comes from the plugin's `resolveWebhookTarget`, and only when a delivery (queued or direct) or a
+  job callback is signed. The `env` and `config` scopes still need theirs inline. A direct delivery whose scope resolves
+  to no secret is logged as `undeliverable` and not sent.
+
+- [#84](https://github.com/devultur/devultur/pull/84) [`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66) Thanks [@demarchenac](https://github.com/demarchenac)! - A `webhook.test` event to check a webhook endpoint. `sendTestWebhook(context, { scope? })` from `@devultur/self-host`
+  sends one right away (never queued, whatever `events` the webhook lists) and returns its delivery record, also handed to
+  `onWebhookDelivery`. `isWebhookTestEvent` and `WEBHOOK_TEST_EVENT` come from `@devultur/core`; `handleWebhook` and the
+  Convex component acknowledge the event and apply nothing.
+
+### Patch Changes
+
+- [#62](https://github.com/devultur/devultur/pull/62) [`db010e3`](https://github.com/devultur/devultur/commit/db010e325e0b86de4a52868efbbd3478e0c7358a) Thanks [@demarchenac](https://github.com/demarchenac)! - Reissue tokens that depend on legacy claim names. A job ticket carrying only the old `ctx` field for its plugin context is rejected by `verifyJobTicket`. The Worker no
+  longer reads their claim names (`pid`, `ppx`, `pfx`, `vis`, `mxb`, `mxf`, `fttl`, `ctx`, `scopes`) as the current
+  ones (`aud`, `res`, `visibility`, `max_bytes`, `max_files`, `file_ttl`, `context`, `scope`). `verifyViewerToken`, a
+  public export, now refuses a token that carries `pid`, `ppx` or `scopes`, so it is never served without the storage
+  prefix, path prefix or scopes it was bound to. Those three names are reserved: an `issueCredential` hook that adds one
+  makes the request fail with an error that names the claim.
+
+- [#81](https://github.com/devultur/devultur/pull/81) [`e685dd7`](https://github.com/devultur/devultur/commit/e685dd7ab8a806ced790b5c2f313c557e4dc5edc) Thanks [@demarchenac](https://github.com/demarchenac)! - A transcode job's webhook scope travels signed in its job ticket, which the runner echoes on every callback, instead
+  of a KV record per video. Every event of the job (`transcode.started` and `progress` as well as `complete`) reaches the
+  launching scope's webhook, with no dependence on a KV write reaching the callback's location in time. Another job of
+  the same video id can't redirect them, either. A job launched by an earlier Worker still finds the scope that Worker
+  kept in KV.
+
+- [#86](https://github.com/devultur/devultur/pull/86) [`82bee57`](https://github.com/devultur/devultur/commit/82bee57f39be01728f3d1a864827b02b49436294) Thanks [@demarchenac](https://github.com/demarchenac)! - The runner script retries `transcode.failed` like `transcode.complete` (5 retries on connection errors and
+  408/429/5xx). A failure reported during a blip used to be lost, leaving the video in "transcoding" for good.
+- Updated dependencies [[`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66)]:
+  - @devultur/core@1.8.0
+
 ## 1.7.0
 
 ### Minor Changes

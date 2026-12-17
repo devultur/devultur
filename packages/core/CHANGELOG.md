@@ -1,5 +1,14 @@
 # @devultur/core
 
+## 1.8.0
+
+### Minor Changes
+
+- [#84](https://github.com/devultur/devultur/pull/84) [`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66) Thanks [@demarchenac](https://github.com/demarchenac)! - A `webhook.test` event to check a webhook endpoint. `sendTestWebhook(context, { scope? })` from `@devultur/self-host`
+  sends one right away (never queued, whatever `events` the webhook lists) and returns its delivery record, also handed to
+  `onWebhookDelivery`. `isWebhookTestEvent` and `WEBHOOK_TEST_EVENT` come from `@devultur/core`; `handleWebhook` and the
+  Convex component acknowledge the event and apply nothing.
+
 ## 1.7.0
 
 ### Minor Changes
