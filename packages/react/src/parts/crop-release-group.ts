@@ -33,6 +33,11 @@ export function joinsGroup(held: ReactNode, current: ReactNode, scope: Part["typ
 	return !!matchSiblings([current], scope)(held);
 }
 
+function hasRenderer(node: ReactNode, scope: Part["type"]) {
+	const host = renderedSlot(node, scope)?.host;
+	const part = host?.type === scope ? host.props.part : host;
+	return !!part && "render" in part.props;
+}
 export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: Part[]) {
 	const candidates = new Map<ReactNode, ReactNode>();
 	function expand(nodes: ReactNode[]): ReactNode[] {
@@ -44,7 +49,11 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 			);
 			const leaves = expand(group.children).map((node) => inheritGroup(node, added, scope));
 			for (const leaf of leaves) {
-				if (group.wrappers.some(isCustom) || renderedSlot(leaf, scope)?.wrappers.some(isCustom))
+				if (
+					group.wrappers.some(isCustom) ||
+					renderedSlot(leaf, scope)?.wrappers.some(isCustom) ||
+					(added.length && hasRenderer(leaf, scope))
+				)
 					candidates.set(leaf, child);
 			}
 			return leaves;
@@ -134,5 +143,7 @@ export function groupListener(
 	if (!path) return;
 	const layout = nestedLayout(output, path.wrappers, parents);
 	if (layout) return layout;
+	// Let the renderer supply its final listener before attaching the parents.
+	if (path.host.type === scope) return { node: path.host, parents: [...path.wrappers, ...parents] };
 	return { node: inheritGroup(path.host, [...path.wrappers, ...parents], scope), parents: [] };
 }

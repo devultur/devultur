@@ -6,6 +6,7 @@ import { usePrimitive } from "@ui-sdk/react/primitive";
 import {
 	isCommand,
 	type ProposedEdit,
+	proposeCrop,
 	proposedEdit,
 	useCommandPhoto,
 	useCommandTracking,
@@ -30,44 +31,35 @@ export const CropperContext: Context<CropperInstance | null> = createContext<Cro
 
 export function useBoundedCropper(options: ImageCropperOptions) {
 	const { onCropChange } = options;
-	const [cancelledSource, setCancelledSource] = useState<string>();
-	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
+	const [cancelledSource, setCancelledSource] = useState<{ src: string | undefined; empty: boolean }>();
 	const { photo, currentPhoto } = useCommandPhoto(options.src);
+	const load = useRef<{ photo: typeof photo; image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
 	const gesture = useCropGesture(currentPhoto);
 	const proposal = useRef<ProposedEdit | null>(null);
 	const { dragStart, pointer, lastMoves, committed } = gesture;
-	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
-		let cancelled = false;
-		onCropChange?.(
-			{ ...crop },
-			{
-				...details,
-				cancel: () => {
-					cancelled = true;
-				},
-				get canceled() {
-					return cancelled;
-				},
-			},
-		);
-		return !cancelled;
-	}
 	function recordLoad(image: Size | null, cancelled: boolean) {
-		load.current = { image, cancelled };
-		setCancelledSource(cancelled ? options.src : undefined);
+		load.current = { photo, image, cancelled };
+		setCancelledSource(cancelled ? { src: options.src, empty: !handle.instance.get().crop } : undefined);
 	}
 	// A cancelled image load can leave the old photo's rectangle under the
 	// pointer. Once the new photo has an accepted crop, never restore an
 	// out-of-bounds origin over it.
 	function replacementFor(origin: Crop | null, natural: Size | null) {
 		const accepted = load.current?.accepted;
-		if (!origin || !natural || !accepted || load.current?.image !== natural) return;
+		if (!origin || !natural || !accepted || load.current?.photo !== photo) return;
 		if (!fitsPhoto(origin, natural) && fitsPhoto(accepted, natural)) return accepted;
 	}
 	// An owner can cancel the proposal and synchronously commit an alternative.
 	// That inner write takes precedence over the outer load in both SDK paths.
 	function finishLoad(image: Size | null, previous: Crop | null, cancelled: boolean): boolean {
 		const current = handle.instance.get();
+		// The SDK marks cropFor before proposing, even when identical geometry
+		// skips the change callback. Both paths must allow the new load to run.
+		if (currentPhoto.current !== photo) {
+			if (!current.natural && current.cropFor === photo.src)
+				handle.instance.part("root").store.set({ cropFor: undefined });
+			return false;
+		}
 		if (current.natural !== image) return false;
 		const replaced = current.crop !== previous;
 		recordLoad(image, cancelled && !replaced);
@@ -75,6 +67,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	}
 	const handle = usePrimitive(imageCropper, {
 		...options,
+		disabled: options.disabled || (!options.crop && cancelledSource?.empty && cancelledSource.src === options.src),
 		onCropChange(crop, details) {
 			finishPreviousRelease();
 			const state = handle.instance.get();
@@ -111,7 +104,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if (restoring && replacement && details.reason === "drag") {
 				// Escape and pointercancel hand back the original object. It can be frozen.
 				details.cancel();
-				if (sameCrop(replacement, previous) || !propose(replacement, details)) return;
+				if (sameCrop(replacement, previous) || !proposeCrop(onCropChange, replacement, details)) return;
 				const current = handle.instance.get();
 				if (!options.crop && current.natural === natural && current.crop === previous)
 					handle.instance.part("root").store.set({ crop: replacement });
@@ -142,25 +135,26 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			const prior = proposal.current;
+			const pendingPan =
+				!issuing.current &&
+				dragging === "pan" &&
+				(details.reason === "drag" || details.reason === "pinch") &&
+				(prior?.reason === "wheel" || prior?.reason === "zoom-input");
 			const apply = () => {
 				onCropChange?.(crop, details);
 			};
-			if (options.crop && !issuing.current && details.event && isCommand(details.reason)) flushSync(apply);
+			if (options.crop && (pendingPan || (!issuing.current && details.event && isCommand(details.reason))))
+				flushSync(apply);
 			else apply();
+			const accepted = handle.instance.get().crop;
+			if (pendingPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();
 			const replaced = currentPhoto.current !== photo;
 			if (replaced) details.cancel();
 			// Source initialization has its own acceptance record. In the uncontrolled
 			// case there is no owner correction to reconcile after loading.
 			if (!issuing.current && details.reason === "image-load") {
-				if (replaced) {
-					// The SDK marks cropFor before proposing. Let a later load of the
-					// same URL compute a new crop if the proposal changed photos.
-					const now = handle.instance.get();
-					if (!now.natural && now.cropFor === photo.src) handle.instance.part("root").store.set({ cropFor: undefined });
-					return;
-				}
 				finishLoad(natural, previous, details.canceled);
-				if (!options.crop) return;
+				if (replaced || !options.crop) return;
 			}
 			// A nested write supersedes its caller. A rejected command on this
 			// photo leaves a previously accepted wheel or slider series alone.
@@ -168,7 +162,14 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				(!details.canceled && proposal.current === prior) ||
 				(replaced && (issuing.current || isCommand(details.reason)))
 			) {
-				proposal.current = proposedEdit(prior, previous, crop, details, photo);
+				proposal.current = proposedEdit(prior, previous, crop, details, { photo, controller: issuing.current });
+				if (
+					!issuing.current &&
+					dragging === "pan" &&
+					stationaryPan(pointer.current) &&
+					(details.reason === "wheel" || details.reason === "zoom-input")
+				)
+					gesture.afterKey.current = null;
 			}
 			if (!issuing.current && details.reason === "pinch" && !details.canceled) markPinch(pointer.current);
 			if (start && dragging && !details.canceled) start.moved = true;
@@ -249,7 +250,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			(replacement || (load.current?.cancelled && atMoveLimit(origin, crop, natural, options)))
 		) {
 			const target = replacement ?? origin;
-			const restore = propose(target, { ...details, event: last });
+			const restore = proposeCrop(onCropChange, target, { ...details, event: last });
 			const current = handle.instance.get();
 			if (current.crop !== crop || current.natural !== natural) return;
 			// Rejecting the restoration keeps the last accepted preview as the
@@ -264,7 +265,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		// commits the old rectangle. Offer this photo its own cancellation.
 		if (!controller && details.reason === "image-load" && load.current?.image !== natural) {
 			if (!natural) return;
-			const cancelled = !propose(crop, details);
+			const cancelled = !proposeCrop(onCropChange, crop, details);
 			if (!finishLoad(natural, crop, cancelled)) return;
 		}
 		// A preview may be rolled back by Escape, pointercancel or a return
@@ -274,8 +275,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			(controller || (details.reason !== "image-load" && details.reason !== "aspect-ratio-change"))
 		)
 			recordLoad(natural, false);
-		if (load.current?.image === natural && load.current.cancelled) return;
-		if (load.current?.image === natural) load.current.accepted = crop;
+		if (load.current?.photo === photo && load.current.cancelled) return;
+		if (load.current?.photo === photo) load.current.accepted = crop;
 		committed.current = crop;
 		options.onCropCommit?.(crop, details);
 	}
@@ -290,7 +291,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const readSelection = () => instance.get().crop !== null;
 	const hasCrop = useSyncExternalStore(instance.subscribe, readSelection, () => false);
-	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource);
+	const hasSelection = hasCrop && (options.crop !== undefined || options.src !== cancelledSource?.src);
 	const getImageSize = useCallback((): Size | null => instance.get().natural, [instance]);
 	return { handle, getImageSize, hasSelection };
 }

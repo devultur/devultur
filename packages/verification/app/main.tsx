@@ -231,7 +231,7 @@ function App() {
 }
 function mount() {
 	if (isSeriesFixture(fixture)) earlierListeners(fixture);
-	if (fixture === "shadow") {
+	if (fixture === "shadow" || fixture.startsWith("cropSessionOrderShadow")) {
 		const shadow = host.attachShadow({ mode: "open" });
 		const mountPoint = document.createElement("div");
 		for (const style of document.querySelectorAll("style")) shadow.append(style.cloneNode(true));

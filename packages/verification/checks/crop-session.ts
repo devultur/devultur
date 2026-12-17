@@ -1,6 +1,7 @@
 import { type SessionFixture, sessionFixtures } from "../crop-session-fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
+import { acceptance } from "./crop-acceptance";
 import { nativeScale } from "./crop-boundary";
 import { down } from "./crop-commit";
 import { snapshot } from "./crop-lifecycle";
@@ -204,6 +205,10 @@ function session(fixture: SessionFixture) {
 	return async (context: Context) => {
 		await context.open(fixture, 1100);
 		await nativeScale(context.page, 1000);
+		if (fixture.includes("Accept")) {
+			if (await acceptance(context, fixture)) await exportFrame(context, 31);
+			return;
+		}
 		if (fixture.includes("Order")) {
 			const tag = await checkOrder(context, fixture);
 			if (tag !== undefined) await exportFrame(context, tag);

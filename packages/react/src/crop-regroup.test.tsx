@@ -262,3 +262,61 @@ it.each(
 		shape === "member" ? ["north", "member", "group"] : shape === "stop" ? ["north", "member"] : ["group"],
 	);
 });
+it.each(
+	["native", "custom", "stop"].flatMap((shape) => phases.map((phase) => ({ shape, phase }))),
+)("custom renderer and $shape group $phase", async ({ shape, phase }) => {
+	const order: string[] = [];
+	function Group({ children, listener }: { children: React.ReactNode; listener: () => void }) {
+		return <section onPointerUp={listener}>{children}</section>;
+	}
+	await checkRelease(phase, (changed, bubble, stale) => {
+		const north = (
+			<SdkHandle
+				key="n"
+				position="n"
+				render={(props) => (
+					<div
+						{...props}
+						onPointerUp={(event) => {
+							order.push("edge");
+							if (shape === "stop") {
+								event.stopPropagation();
+								bubble();
+							}
+						}}
+					/>
+				)}
+			/>
+		);
+		const west = <SdkHandle key="w" position="w" onPointerUp={stale} />;
+		const listener = () => {
+			order.push("group");
+			bubble();
+		};
+		const shared =
+			shape === "native" ? (
+				<div onPointerUp={listener}>
+					{north}
+					{west}
+				</div>
+			) : (
+				<Group listener={listener}>
+					{north}
+					{west}
+				</Group>
+			);
+		return (
+			<Theme>
+				{changed ? (
+					shared
+				) : (
+					<>
+						{north}
+						{west}
+					</>
+				)}
+			</Theme>
+		);
+	});
+	expect(order).toEqual(shape === "stop" ? ["edge"] : ["edge", "group"]);
+});

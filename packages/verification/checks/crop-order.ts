@@ -5,7 +5,7 @@ import { down } from "./crop-commit";
 import { snapshot } from "./crop-lifecycle";
 
 const viewport = '[data-slot="image-cropper-viewport"]';
-async function zoom({ page }: Context, wheel: boolean) {
+export async function zoom({ page }: Context, wheel: boolean) {
 	const rect = await page.getByRole("slider", { name: "Selection" }).boundingBox();
 	if (!rect) throw Error("Missing selection");
 	if (wheel)
@@ -19,7 +19,7 @@ async function zoom({ page }: Context, wheel: boolean) {
 		});
 	await settle(page);
 }
-async function finishZoom({ page }: Context, wheel: boolean) {
+export async function finishZoom({ page }: Context, wheel: boolean) {
 	if (wheel) await page.waitForTimeout(360);
 	else await page.getByLabel("Zoom").dispatchEvent("change");
 	await settle(page);
@@ -153,23 +153,44 @@ async function reload({ page, verify }: Context, fixture: SessionFixture) {
 }
 async function changeLoad({ page, verify }: Context, fixture: SessionFixture) {
 	const back = fixture.endsWith("Back");
-	const width = fixture.includes("Box") ? 960 : 1200;
+	const sourceWidth = fixture.includes("Equal") ? 1000 : 1200;
+	const width = fixture.includes("Box") ? sourceWidth * 0.8 : sourceWidth;
 	const final = back ? width : fixture.includes("Box") ? 1120 : 1400;
 	const source = back ? 1 : 2;
 	await page.getByRole("button", { name: "Swap" }).click();
 	await page.locator(`img[data-phase="${back ? 3 : 2}"]`).evaluate((image) => (image as HTMLImageElement).decode());
 	await settle(page);
 	const after = await snapshot(page);
-	const expected = [`ask:1:${width}`, `ask:${source}:${final}`, `save:${source}:${final}`];
-	verify("active load", { after, expected }, after.events.join() === expected.join() && after.crop?.width === final);
+	const box = fixture.includes("Box");
+	const description = (id: number, full: number, size: number) =>
+		[id, "image-load", (full - size) / 2, box ? 60 : 0, size, box ? 480 : 600, 0, false, false].join(":");
+	const last = description(source, back ? sourceWidth : 1400, final);
+	const expected = [`ask:${description(1, sourceWidth, width)}`, `ask:${last}`, `save:${last}`];
+	verify(
+		"active load",
+		{ after, expected },
+		after.events.join() === expected.join() &&
+			after.crop?.width === final &&
+			after.crop.height === (box ? 480 : 600) &&
+			after.crop.x === ((back ? sourceWidth : 1400) - final) / 2 &&
+			after.crop.y === (box ? 60 : 0),
+	);
 	return back ? 67 : 101;
 }
-async function declinedLoad({ page, verify }: Context) {
+async function declinedLoad({ page, verify }: Context, fixture: SessionFixture) {
+	await page.evaluate(() => {
+		window.cropEvents.length = 0;
+	});
 	await page.getByRole("button", { name: "Swap" }).click();
 	await page.locator("img").evaluate((img) => (img as HTMLImageElement).decode());
 	await settle(page);
 	const button = page.getByRole("button", { name: "Confirm" });
 	verify("declined replacement", {}, await button.isDisabled());
+	if (fixture.includes("Remount")) {
+		await page.getByRole("button", { name: "Remount" }).click();
+		await page.locator('img[data-revision="1"]').evaluate((img) => (img as HTMLImageElement).decode());
+		await settle(page);
+	}
 	await page.getByRole("button", { name: "Apply" }).click();
 	await settle(page);
 	const after = await snapshot(page);
@@ -197,7 +218,7 @@ async function continuous({ page, verify }: Context, fixture: SessionFixture) {
 export async function checkOrder(context: Context, fixture: SessionFixture) {
 	if (fixture.includes("DuringLoad")) return changeLoad(context, fixture);
 	if (fixture.endsWith("UndoRatio")) {
-		await declinedLoad(context);
+		await declinedLoad(context, fixture);
 		return;
 	}
 	if (fixture.includes("Continuous")) {
