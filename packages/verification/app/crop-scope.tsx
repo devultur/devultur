@@ -61,7 +61,40 @@ function Provider(props: Props) {
 		</Context.Provider>
 	);
 }
+function Stable({
+	fixture,
+	changed,
+	adjust,
+	onPointerUp,
+	...props
+}: Props & { fixture: OwnerFixture; changed: boolean }) {
+	const Tag = changed && fixture.includes("Tag") ? "article" : "section";
+	const key = fixture.includes("Key") ? String(changed) : "host";
+	const control = (
+		<Tag
+			{...props}
+			key={key}
+			onPointerUp={(event) => {
+				adjust?.(event);
+				onPointerUp?.(event);
+			}}
+		/>
+	);
+	if ((fixture.includes("Insert") && !changed) || (fixture.includes("Drop") && changed)) return control;
+	if (fixture.includes("Provider")) return <Context.Provider value>{control}</Context.Provider>;
+	if (fixture.includes("Decorated")) return <div data-slot="decoration">{control}</div>;
+	if (fixture.includes("Adjacent"))
+		return (
+			<>
+				<span aria-hidden="true" />
+				{control}
+				<span aria-hidden="true" />
+			</>
+		);
+	return <Fragment>{control}</Fragment>;
+}
 function updatesChild(fixture: OwnerFixture) {
+	if (fixture.includes("Stable")) return false;
 	return fixture.includes("Fragment") || fixture.includes("Provider");
 }
 function adjustment(fixture: OwnerFixture, changed: boolean, bubble: Action, stale: Action) {
@@ -70,6 +103,7 @@ function adjustment(fixture: OwnerFixture, changed: boolean, bubble: Action, sta
 }
 function template(fixture: OwnerFixture, changed: boolean, bubble: Action, stale: Action) {
 	const adjust = updatesChild(fixture) ? undefined : adjustment(fixture, changed, bubble, stale);
+	if (fixture.includes("Stable")) return <Stable fixture={fixture} changed={changed} adjust={adjust} />;
 	if (fixture.includes("Incoming")) return changed ? <Wrapped adjust={adjust} /> : <Direct adjust={adjust} />;
 	if (changed) return <Direct adjust={adjust} />;
 	if (fixture.includes("Fragment")) return <Group />;

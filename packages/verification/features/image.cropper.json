@@ -9,7 +9,8 @@
 		"packages/react/src/parts/crop-handle.tsx",
 		"packages/react/src/parts/crop-gesture.ts",
 		"packages/react/src/parts/crop-frame.ts",
-		"packages/react/src/parts/crop-release-tree.tsx"
+		"packages/react/src/parts/crop-release-tree.tsx",
+		"packages/react/src/parts/crop-release-slot.ts"
 	],
 	"fixtures": [
 		"cropBox",
@@ -211,7 +212,17 @@
 		"cropThemeResolvedHostScopeRootFragmentReplace",
 		"cropThemeResolvedHostScopeViewportProviderReplace",
 		"cropThemeResolvedHostScopeSelectionFragmentRemove",
-		"cropThemeResolvedHostScopeSelectionProviderAdd"
+		"cropThemeResolvedHostScopeSelectionProviderAdd",
+		"cropThemeResolvedHostScopeRootStableFragmentTagReplace",
+		"cropThemeResolvedHostScopeViewportStableProviderTagAdd",
+		"cropThemeResolvedHostScopeSelectionStableFragmentKeyRemove",
+		"cropThemeResolvedHostScopeHandleStableProviderKeyReplace",
+		"cropThemeResolvedHostScopeRootStableDropFragmentReplace",
+		"cropThemeResolvedHostScopeSelectionStableInsertFragmentAdd",
+		"cropThemeResolvedHostScopeHandleStableDropProviderRemove",
+		"cropThemeResolvedHostScopeViewportStableInsertProviderReplace",
+		"cropThemeResolvedHostScopeHandleStableAdjacentKeyReplace",
+		"cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -291,7 +302,8 @@
 		"Repeat the themed release through classes, lazy layouts, context consumers, keyed component hosts and composed or default callbacks. Measure a stable child through parent updates.",
 		"Replace the host of a handle, selection or viewport during release. Measure a stable consumer and exercise fragments and nested providers.",
 		"Change the root tag, key or component while updating the callback of the top handle.",
-		"Change nested HTML hosts and replace ancestor and descendant components together under fragments or providers. Add, replace and retire release handlers."
+		"Change nested HTML hosts and replace ancestor and descendant components together under fragments or providers. Add, replace and retire release handlers.",
+		"Change a stable renderer's tag or key under a fragment or provider, add or remove the wrapper, and include decorative siblings."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -371,7 +383,8 @@
 		"The current release handlers run once and the first exported pixel is yellow at row 45. A stable child measures its node once.",
 		"One measurement per stable consumer. The live child handles release. Only one handle exists during bubble and the replacement mounts once with its ref attached.",
 		"The handle remains connected. Removal exports green row 44 and no bubble event. New or updated callbacks export yellow row 45 and fire once.",
-		"The event stays on one connected control. Only the matching slot owns the new handler. The first PNG row agrees with the last committed selection."
+		"The event stays on one connected control. Only the matching slot owns the new handler. The first PNG row agrees with the last committed selection.",
+		"The original target stays connected and unique while the current handler is applied to the slot. Removal produces green row 44. Addition and replacement produce yellow row 45."
 	],
 	"checks": [
 		"cropBox",
@@ -609,7 +622,17 @@
 		"cropThemeResolvedHostScopeRootFragmentReplace",
 		"cropThemeResolvedHostScopeViewportProviderReplace",
 		"cropThemeResolvedHostScopeSelectionFragmentRemove",
-		"cropThemeResolvedHostScopeSelectionProviderAdd"
+		"cropThemeResolvedHostScopeSelectionProviderAdd",
+		"cropThemeResolvedHostScopeRootStableFragmentTagReplace",
+		"cropThemeResolvedHostScopeViewportStableProviderTagAdd",
+		"cropThemeResolvedHostScopeSelectionStableFragmentKeyRemove",
+		"cropThemeResolvedHostScopeHandleStableProviderKeyReplace",
+		"cropThemeResolvedHostScopeRootStableDropFragmentReplace",
+		"cropThemeResolvedHostScopeSelectionStableInsertFragmentAdd",
+		"cropThemeResolvedHostScopeHandleStableDropProviderRemove",
+		"cropThemeResolvedHostScopeViewportStableInsertProviderReplace",
+		"cropThemeResolvedHostScopeHandleStableAdjacentKeyReplace",
+		"cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd"
 	],
 	"mutations": [
 		{
@@ -2713,8 +2736,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedRemoved",
 			"assertion": "themed release",
-			"find": "const replacement = change && isValidElement(output) && output.type === ScopedPart;",
-			"replace": "let replacement = change && isValidElement(output) && output.type === ScopedPart; if(replacement && !change.props.onPointerUp && committed.current.props.part){change.props=committed.current.props.part.props;replacement=false;}",
+			"find": "const replacement = change && renderedSlot(output, slotName)?.host.type === ScopedPart;",
+			"replace": "let replacement = change && renderedSlot(output, slotName)?.host.type === ScopedPart; if(replacement && !change.props.onPointerUp && committed.current.props.part){change.props=committed.current.props.part.props;replacement=false;}",
 			"round": 36
 		},
 		{
@@ -2986,6 +3009,96 @@
 			"round": 39,
 			"find": "return <Deliver.Provider value={delivery ?? null}>{element}</Deliver.Provider>;",
 			"replace": "const inherited = useContext(Deliver);return <Deliver.Provider value={delivery ?? inherited ?? null}>{element}</Deliver.Provider>;"
+		},
+		{
+			"id": "skip-root-stable-fragment-tag-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeRootStableFragmentTagReplace",
+			"assertion": "themed release",
+			"find": "return before.replace(merge(before.host, after.host, true), current);",
+			"replace": "return before.replace(merge(before.host, after.host, false), current);",
+			"round": 39
+		},
+		{
+			"id": "skip-viewport-stable-provider-tag-add",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeViewportStableProviderTagAdd",
+			"assertion": "themed release",
+			"find": "return before.replace(merge(before.host, after.host, true), current);",
+			"replace": "return before.replace(merge(before.host, after.host, false), current);",
+			"round": 39
+		},
+		{
+			"id": "skip-selection-stable-fragment-key-remove",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeSelectionStableFragmentKeyRemove",
+			"assertion": "themed release",
+			"find": "return before.replace(merge(before.host, after.host, true), current);",
+			"replace": "return before.replace(merge(before.host, after.host, false), current);",
+			"round": 39
+		},
+		{
+			"id": "skip-handle-stable-provider-key-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandleStableProviderKeyReplace",
+			"assertion": "themed release",
+			"find": "return before.replace(merge(before.host, after.host, true), current);",
+			"replace": "return before.replace(merge(before.host, after.host, false), current);",
+			"round": 39
+		},
+		{
+			"id": "skip-root-stable-drop-fragment-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeRootStableDropFragmentReplace",
+			"assertion": "themed release",
+			"find": "if (before.host === held && after.host === current) return;",
+			"replace": "if (before.host === held || after.host === current) return;",
+			"round": 39
+		},
+		{
+			"id": "skip-selection-stable-insert-fragment-add",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeSelectionStableInsertFragmentAdd",
+			"assertion": "themed release",
+			"find": "if (before.host === held && after.host === current) return;",
+			"replace": "if (before.host === held || after.host === current) return;",
+			"round": 39
+		},
+		{
+			"id": "skip-handle-stable-drop-provider-remove",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandleStableDropProviderRemove",
+			"assertion": "themed release",
+			"find": "if (before.host === held && after.host === current) return;",
+			"replace": "if (before.host === held || after.host === current) return;",
+			"round": 39
+		},
+		{
+			"id": "skip-viewport-stable-insert-provider-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeViewportStableInsertProviderReplace",
+			"assertion": "themed release",
+			"find": "if (before.host === held && after.host === current) return;",
+			"replace": "if (before.host === held || after.host === current) return;",
+			"round": 39
+		},
+		{
+			"id": "skip-handle-stable-adjacent-key-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandleStableAdjacentKeyReplace",
+			"assertion": "themed release",
+			"find": "if (Array.isArray(node)) return siblingSlot(node, read);",
+			"replace": "if(Array.isArray(node))return;",
+			"round": 39
+		},
+		{
+			"id": "skip-selection-stable-decorated-key-add",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd",
+			"assertion": "themed release",
+			"find": "if (name === \"image-cropper\" || name?.startsWith(\"image-cropper-\"))",
+			"replace": "if(name)",
+			"round": 39
 		}
 	],
 	"limits": [

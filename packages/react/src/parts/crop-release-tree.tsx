@@ -18,6 +18,7 @@ import {
 	useRef,
 } from "react";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
+import { renderedSlot, wrappedSlot } from "./crop-release-slot";
 export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 type ReleaseProps = {
 	part?: Part;
@@ -40,13 +41,23 @@ function releaseChildren(held: ReactNode[], current: ReactNode[]) {
 	return next.every((child, index) => child === held[index]) ? held : next;
 }
 
+function slotName(node: Part) {
+	const name = (node.type === ScopedPart ? node.props.part : node)?.props["data-slot"];
+	return typeof name === "string" ? name : undefined;
+}
+
 // Keep the target and its ancestors mounted, but let React dispatch to the
 // current handlers on matching parts, including a part's custom render element.
 function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false): ReactNode {
 	if (held === current) return held;
+	if (isRenderSlot) {
+		const wrapped = wrappedSlot(held, current, slotName, releaseTree);
+		if (wrapped !== undefined) return wrapped;
+	}
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
 	if (Array.isArray(current)) return releaseChildren([held], current)[0];
 	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return held;
+
 	// Only native parents have already wrapped their children. When the parent
 	// changes kind, keep the mounted representation of the same child.
 	if (held.type === ScopedPart && held.props.part?.type === current.type) return cloneElement(held, { part: current });
@@ -93,8 +104,10 @@ type Delivery = { props: ReleaseProps };
 const Deliver = /* @__PURE__ */ createContext<Delivery | null>(null);
 const Resolve = /* @__PURE__ */ createContext<Delivery | null>(null);
 
-function handlerChange(held: ReactNode, current: ReactNode) {
-	if (!isValidElement<ReleaseProps>(held) || !isValidElement<ReleaseProps>(current)) return;
+function handlerChange(before: ReactNode, after: ReactNode) {
+	const held: Part | undefined = renderedSlot(before, slotName)?.host;
+	const current: Part | undefined = renderedSlot(after, slotName)?.host;
+	if (!held || !current) return;
 	const previous = held.type === ScopedPart ? held.props.part : held;
 	const incoming = current.type === ScopedPart ? current.props.part : current;
 	if (!previous || !incoming || previous.type === incoming.type) return;
@@ -149,7 +162,7 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	function view() {
 		return retained ? releaseTree(committed.current, output, true) : output;
 	}
-	const replacement = change && isValidElement(output) && output.type === ScopedPart;
+	const replacement = change && renderedSlot(output, slotName)?.host.type === ScopedPart;
 	return (
 		<>
 			{delivery ? withHandlers(target, delivery, false) : target}
