@@ -1,5 +1,4 @@
 "use client";
-import { useLayoutEffect, useState } from "react";
 
 // The video player as parts: `@devultur/primitives`' videoPlayer rendered in React. Without children, the root lays the
 // parts out itself; put them together yourself to change that, and style them by `data-slot` and their state
