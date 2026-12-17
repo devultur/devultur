@@ -30,10 +30,19 @@ type Slot = {
 // containing the control, even if that branch moved in the new render.
 function siblingSlot(nodes: ReactNode[], scope: Part["type"]): Slot | undefined {
 	let found: Slot | undefined;
+	let ambiguous = false;
 	for (const [index, child] of nodes.entries()) {
 		const slot = renderedSlot(child, scope);
 		if (!slot) continue;
-		if (found) return;
+		// A component with no visible children could be a forwarded part or
+		// just an icon. A concrete SDK slot takes priority in either order.
+		if (found) {
+			const priority = (name: Slot["name"]) => (isControl(name) ? 1 : 0);
+			const rank = priority(slot.name) - priority(found.name);
+			if (rank === 0) ambiguous = true;
+			if (rank <= 0) continue;
+			ambiguous = false;
+		}
 		found = {
 			...slot,
 			replace(value, wrappers) {
@@ -43,7 +52,7 @@ function siblingSlot(nodes: ReactNode[], scope: Part["type"]): Slot | undefined 
 			},
 		};
 	}
-	return found;
+	return ambiguous ? undefined : found;
 }
 
 // A user layout can surround the public part before the SDK creates its
@@ -76,27 +85,45 @@ function position(slot: Slot, scope: Part["type"]) {
 
 // An unkeyed handle can move with its wrapper. Only match a unique role
 // and position, keeping a consumer's explicit key as the first choice.
+function rolesIn(node: ReactNode, scope: Part["type"]): Slot[] {
+	if (Array.isArray(node)) return node.flatMap((child) => rolesIn(child, scope));
+	if (!isValidElement<ReleaseProps>(node)) return [];
+	const candidate = node.type === scope ? node.props.part : node;
+	if (!candidate) return [];
+	if (isControl(candidate.props["data-slot"]) || publicSlot(candidate)) {
+		const slot = renderedSlot(node, scope);
+		return slot ? [slot] : [];
+	}
+	return rolesIn(candidate.props.children, scope);
+}
 export function matchSiblings(current: ReactNode[], scope: Part["type"]) {
 	const keyed = new Map<string, Part>();
 	const roles = new Map<Slot["name"], Map<string | undefined, ReactNode>>();
 	for (const child of current) {
 		if (isValidElement<ReleaseProps>(child) && child.key !== null) keyed.set(child.key, child);
-		const slot = renderedSlot(child, scope);
-		if (!slot) continue;
-		const positions = roles.get(slot.name) ?? new Map<string | undefined, ReactNode>();
-		const edge = position(slot, scope);
-		positions.set(edge, positions.has(edge) ? undefined : child);
-		roles.set(slot.name, positions);
+		for (const slot of rolesIn(child, scope)) {
+			const positions = roles.get(slot.name) ?? new Map<string | undefined, ReactNode>();
+			const edge = position(slot, scope);
+			positions.set(edge, positions.has(edge) ? undefined : child);
+			roles.set(slot.name, positions);
+		}
 	}
 	return (child: ReactNode) => {
 		const explicit = isValidElement(child) && child.key !== null ? keyed.get(child.key) : undefined;
 		if (explicit) return explicit;
-		const slot = renderedSlot(child, scope);
-		return slot && roles.get(slot.name)?.get(position(slot, scope));
+		const slots = rolesIn(child, scope);
+		let fallback: ReactNode;
+		for (const slot of slots) {
+			const match = roles.get(slot.name)?.get(position(slot, scope));
+			if (!match) continue;
+			if (typeof slot.name === "string") return match;
+			fallback = match;
+		}
+		return fallback;
 	};
 }
 
-function isControl(name: unknown): name is string {
+export function isControl(name: unknown): name is string {
 	return (
 		name === "image-cropper" ||
 		name === "image-cropper-viewport" ||
@@ -138,21 +165,65 @@ export function renderedSlot(node: ReactNode, scope: Part["type"]): Slot | undef
 	if (role) return { name: role, host: node, wrappers: [], replace: (value) => value };
 	const slot = renderedSlot(part.props.children, scope);
 	if (!slot) return;
-	const depth = slot.wrappers.length;
+
 	return {
 		...slot,
 		wrappers: [...slot.wrappers, part],
-		replace(value, wrappers) {
-			const wrapper = wrapperProps(part, wrappers[depth]);
-			const children = slot.replace(value, wrappers);
-			const next = Array.isArray(children)
-				? cloneElement(wrapper, {}, ...children)
-				: cloneElement(wrapper, { children });
-			return node === part ? next : cloneElement(node, { part: next, retired: !wrappers[depth] });
-		},
+		replace: wrap(node, part, slot),
 	};
 }
 
+function wrap(node: Part, part: Part, slot: Pick<Slot, "wrappers" | "replace">): Slot["replace"] {
+	const depth = slot.wrappers.length;
+	return (value, wrappers) => {
+		const wrapper = wrapperProps(part, wrappers[depth]);
+		const children = slot.replace(value, wrappers);
+		const next = Array.isArray(children) ? cloneElement(wrapper, {}, ...children) : cloneElement(wrapper, { children });
+		return node === part ? next : cloneElement(node, { part: next, retired: !wrappers[depth] });
+	};
+}
+// A shared layout can change depth around several controls. Preserve
+// the mounted path down to the sibling list and reconcile the list itself.
+
+type GroupPath = Pick<Slot, "wrappers" | "replace"> & { children: ReactNode[] };
+function groupPath(node: ReactNode, scope: Part["type"]): GroupPath | undefined {
+	if (Array.isArray(node)) {
+		const groups = node.map((child) => groupPath(child, scope));
+		const index = groups.findIndex(Boolean);
+		const nested = groups[index];
+		if (nested && groups.filter(Boolean).length === 1) {
+			return {
+				...nested,
+				replace(items, matches) {
+					const result = node.slice();
+					result[index] = nested.replace(items, matches);
+					return result;
+				},
+			};
+		}
+		if (rolesIn(node, scope).length < 2) return;
+		return { children: node, wrappers: [], replace: (items) => items };
+	}
+	if (!isValidElement<ReleaseProps>(node)) return;
+	const parent = node.type === scope ? node.props.part : node;
+	if (!parent || isControl(parent.props["data-slot"]) || publicSlot(parent)) return;
+	const nested = groupPath(parent.props.children, scope);
+	if (!nested) return;
+	return { ...nested, wrappers: [...nested.wrappers, parent], replace: wrap(node, parent, nested) };
+}
+function mergeGroup(
+	held: ReactNode,
+	current: ReactNode,
+	scope: Part["type"],
+	merge: (a: ReactNode, b: ReactNode, slot: boolean) => ReactNode,
+) {
+	const before = groupPath(held, scope);
+	if (!before) return;
+	const after = groupPath(current, scope);
+	if (!after || (before.children === held && after.children === current)) return;
+	const matches = matchWrappers(before.wrappers, after.wrappers);
+	return before.replace(merge(before.children, after.children, false), matches);
+}
 export function wrappedSlot(
 	held: ReactNode,
 	current: ReactNode,
@@ -161,7 +232,12 @@ export function wrappedSlot(
 ) {
 	const before = renderedSlot(held, scope);
 	const after = renderedSlot(current, scope);
-	if (!before || !after || before.name !== after.name) return;
+	if (!before || !after || !isControl(before.name)) {
+		const group = mergeGroup(held, current, scope, merge);
+		if (group !== undefined) return group;
+	}
+	if (!before || !after) return;
+	if (before.name !== after.name) return;
 	if (before.host === held && after.host === current) return;
 	const isPublic = typeof before.name !== "string" || before.name.startsWith("public-");
 	// Direct public siblings are already reconciled by their keys and positions.

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { settle } from "@ui-sdk/core/testing";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { moveEdge, nextFrame, pointer } from "./crop-test-release";
 import { createImageCropperController, ImageCropper } from "./index";
 import { ImageCropperImage, ImageCropperSelection, ImageCropperViewport } from "./parts/image-cropper";
 
@@ -16,33 +17,6 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 });
-
-const pointer = {
-	pointerId: 1,
-	pointerType: "mouse",
-	isPrimary: true,
-	button: 0,
-	buttons: 1,
-	clientX: 500,
-	clientY: 100,
-};
-const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-async function moveEdge(preview: boolean, events: string[]) {
-	const image = screen.getByRole("img");
-	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
-	fireEvent.load(image);
-	await act(settle);
-	events.length = 0;
-	const edge = screen.getByRole("slider", { name: "Top edge" });
-	fireEvent.pointerDown(edge, pointer);
-	fireEvent.pointerMove(edge, { ...pointer, clientY: 82 });
-	await nextFrame();
-	fireEvent.keyDown(edge, { key: "ArrowUp" });
-	await act(settle);
-	fireEvent.pointerMove(edge, { ...pointer, clientY: 79 });
-	if (preview) await nextFrame();
-	return edge;
-}
 
 const inputs = ["mouseup", "focusin", "focusout", "keyup", "pointercancel", "contextmenu"];
 it.each(
@@ -90,7 +64,16 @@ it.each(
 const ownerScenarios = [true, false].flatMap((preview) =>
 	[41, 43].flatMap((y) => [true, false].map((sync) => ({ preview, y, sync }))),
 );
-it.each(ownerScenarios)("keeps the acknowledged release at $y before the next render ($preview, $sync)", async ({
+const stops = ["root", "jsx", "handle", "viewport", "selection"] as const;
+it.each(
+	stops.flatMap((part) =>
+		(part === "root" ? [false] : [true, false]).flatMap((capture) =>
+			ownerScenarios.map((scenario) => ({ ...scenario, part, capture })),
+		),
+	),
+)("keeps the $part release at $y before the next render ($preview, $sync, $capture)", async ({
+	part,
+	capture,
 	preview,
 	y,
 	sync,
@@ -104,26 +87,36 @@ it.each(ownerScenarios)("keeps the acknowledged release at $y before the next re
 	function Owner() {
 		const [crop, setCrop] = useState({ x: 100, y: 60, width: 800, height: 480 });
 		edit = () => setCrop({ x: 100, y: 44, width: 800, height: 496 });
+		function stop(event: ReactPointerEvent) {
+			event.nativeEvent.stopImmediatePropagation();
+			const select = () => setCrop({ x: 100, y, width: 800, height: 540 - y });
+			if (part === "root") select();
+			else flushSync(select);
+		}
+		const listeners = capture ? { onPointerUpCapture: stop } : { onPointerUp: stop };
+		const read = (event: ReactPointerEvent) => {
+			observed = event;
+			current = event.currentTarget;
+			events.push(`read:${controller.getCrop()?.y}`);
+		};
 		return (
-			<div
-				data-testid="owner"
-				onPointerUp={(event) => {
-					observed = event;
-					current = event.currentTarget;
-					events.push(`read:${controller.getCrop()?.y}`);
-				}}
-			>
+			<div data-testid="owner" onPointerUp={capture ? undefined : read}>
 				<ImageCropper
 					src="/photo.png"
 					controller={controller}
 					crop={crop}
 					onCropChange={setCrop}
 					onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}`)}
-					onPointerUp={(event) => {
-						event.nativeEvent.stopImmediatePropagation();
-						setCrop({ x: 100, y, width: 800, height: 540 - y });
-					}}
-				/>
+					{...(part === "root" ? listeners : {})}
+					render={part === "jsx" ? <div {...listeners} /> : undefined}
+				>
+					<ImageCropperViewport {...(part === "viewport" ? listeners : {})}>
+						<ImageCropperImage alt="Photo" />
+						<ImageCropperSelection {...(part === "selection" ? listeners : {})}>
+							<SdkHandle position="n" {...(part === "handle" ? listeners : {})} />
+						</ImageCropperSelection>
+					</ImageCropperViewport>
+				</ImageCropper>
 			</div>
 		);
 	}
@@ -136,15 +129,17 @@ it.each(ownerScenarios)("keeps the acknowledged release at $y before the next re
 	});
 	await act(settle);
 	await nextFrame();
-	expect(current).toBe(screen.getByTestId("owner"));
-	expect(observed.currentTarget).toBeNull();
-	expect(Object.getOwnPropertyDescriptor(observed, "currentTarget")).toMatchObject({
-		value: null,
-		writable: true,
-		configurable: true,
-	});
+	if (!capture) {
+		expect(current).toBe(screen.getByTestId("owner"));
+		expect(observed.currentTarget).toBeNull();
+		expect(Object.getOwnPropertyDescriptor(observed, "currentTarget")).toMatchObject({
+			value: null,
+			writable: true,
+			configurable: true,
+		});
+	}
 	expect(controller.getCrop()?.y).toBe(44);
-	expect(events).toEqual(["step-key:41", `read:${y}`, ...(y === 41 ? [] : ["drag:43"])]);
+	expect(events).toEqual(["step-key:41", ...(capture ? [] : [`read:${y}`]), ...(y === 41 ? [] : ["drag:43"])]);
 });
 
 it.each(

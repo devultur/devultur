@@ -8,7 +8,7 @@ import { themeChecks } from "./crop-theme";
 const decisions = [41, 43].flatMap((y) => [true, false].map((sync) => ({ y, sync })));
 
 function renderCheck(fixture: RenderFixture) {
-	const reading = fixture === "cropReadThenEdit";
+	const reading = fixture.startsWith("cropRead");
 	const cases = [true, false].flatMap((preview) =>
 		(reading ? decisions : [{ y: 44, sync: true }]).map((decision) => ({ ...decision, preview })),
 	);
@@ -36,7 +36,9 @@ function renderCheck(fixture: RenderFixture) {
 			);
 			await settle(page);
 			const after = await snapshot(page);
-			const expected = reading ? [`read:${y}`, ...(y === 41 ? [] : ["drag:43:497"])] : ["row:44", "drag:44:496"];
+			const expected = reading
+				? [...(fixture === "cropReadCapture" ? [] : [`read:${y}`]), ...(y === 41 ? [] : ["drag:43:497"])]
+				: ["row:44", "drag:44:496"];
 			verify(
 				reading ? "read without edit" : "current render inputs",
 				{ preview, sync, y, accepted, after },
@@ -219,5 +221,7 @@ export const renderChecks = {
 	cropFocusViewport: { run: stableFocus("cropFocusViewport") },
 	cropRenderRow: { run: renderCheck("cropRenderRow") },
 	cropRenderChild: { run: renderCheck("cropRenderChild") },
+	cropReadHandle: { run: renderCheck("cropReadHandle") },
+	cropReadCapture: { run: renderCheck("cropReadCapture") },
 	cropReadThenEdit: { run: renderCheck("cropReadThenEdit") },
 };

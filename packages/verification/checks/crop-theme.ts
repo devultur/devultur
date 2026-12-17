@@ -1,3 +1,4 @@
+import { layoutChecks } from "../crop-scope-fixtures";
 import type { OwnerFixture } from "../fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
@@ -75,7 +76,11 @@ function themedRelease(fixture: OwnerFixture) {
 			const isHostChange =
 				fixture.startsWith("cropThemeResolvedHostRoot") || fixture.startsWith("cropThemeResolvedHostScope");
 			const removed = isHostChange && fixture.endsWith("Remove");
-			const expected = removed ? "step-key:41:499,capture,drag:44:496" : "step-key:41:499,capture,bubble,drag:45:495";
+			const expected = fixture.includes("PublicCompose")
+				? "step-key:41:499,capture,child,bubble,drag:45:495"
+				: removed
+					? "step-key:41:499,capture,drag:44:496"
+					: "step-key:41:499,capture,bubble,drag:45:495";
 			verify(
 				"themed release",
 				{ phase, path, after },
@@ -110,24 +115,7 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
-	cropThemeResolvedHostScopeHandlePublicFixedAdd: {
-		run: themedRelease("cropThemeResolvedHostScopeHandlePublicFixedAdd"),
-	},
-	cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace: {
-		run: themedRelease("cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace"),
-	},
-	cropThemeResolvedHostScopeHandlePublicReplace: {
-		run: themedRelease("cropThemeResolvedHostScopeHandlePublicReplace"),
-	},
-	cropThemeResolvedHostScopeHandlePublicMultipleAdd: {
-		run: themedRelease("cropThemeResolvedHostScopeHandlePublicMultipleAdd"),
-	},
-	cropThemeResolvedHostScopeSelectionPublicDepthRemove: {
-		run: themedRelease("cropThemeResolvedHostScopeSelectionPublicDepthRemove"),
-	},
-	cropThemeResolvedHostScopeViewportPublicDepthReplace: {
-		run: themedRelease("cropThemeResolvedHostScopeViewportPublicDepthReplace"),
-	},
+	...Object.fromEntries(layoutChecks.map((fixture) => [fixture, { run: themedRelease(fixture) }])),
 	...publicRootChecks,
 	cropThemeResolvedHostScopeViewportDepthAdoptNested: {
 		run: themedRelease("cropThemeResolvedHostScopeViewportDepthAdoptNested"),

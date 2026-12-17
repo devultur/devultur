@@ -1,12 +1,15 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { sourceOf } from "@ui-sdk/core";
 import type {
 	ImageCrop,
 	ImageCropperCropChangeDetails,
 	ImageCropperOptions,
 	imageCropper,
 } from "@ui-sdk/core/image-cropper";
-import { cropFrame, observeRelease, releaseFrame } from "./crop-frame";
+import { type cropFrame, finishStopped, observeRelease, releaseFrame } from "./crop-frame";
+import { sameCrop } from "./crop-geometry";
+import { pressFeature } from "./crop-press";
 
 type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
@@ -27,6 +30,7 @@ export type PointerStart = Pick<PointerEvent, "pointerId" | "clientX" | "clientY
 	edge: ReturnType<Instance["get"]>["dragging"];
 	cancelled?: boolean;
 	frame?: ReturnType<typeof cropFrame>;
+	preview?: Required<ImageCrop>;
 };
 
 // The SDK rounds before notifying us. An edge can shift by one pixel while
@@ -46,47 +50,6 @@ export function useCropGesture() {
 	return { dragStart, pointer, lastMoves, afterKey };
 }
 
-// The SDK reads its origin as the part starts the gesture. The application’s part handler
-// has already run, and a bubbling ancestor can still edit the selection later.
-// Capture at that boundary for both direct SDK parts and Devultur parts.
-function pressFeature(
-	instance: Instance,
-	pointer: ReturnType<typeof useCropGesture>["pointer"],
-	watch: { readonly current: ((doc: Document) => void) | null },
-	afterKey: ReturnType<typeof useCropGesture>["afterKey"],
-	isControlled: { readonly current: boolean },
-): Parameters<Instance["use"]>[0] {
-	function capture(event: PointerEvent, edge: PointerStart["edge"] = null) {
-		const { pointerId, pointerType, isPrimary, clientX, clientY } = event;
-		if (event.button !== 0 || event.defaultPrevented) return;
-		if (!isPrimary && pointerType !== "mouse" && pointerType !== "") return;
-		watch.current?.((event.target as Element).ownerDocument);
-		pointer.current.set(pointerType, { pointerId, clientX, clientY, edge, crop: instance.get().crop });
-	}
-	return {
-		slots: {},
-		extend({ internal }) {
-			const { selectionPointerdown, viewportPointerdown } = internal;
-			internal.selectionPointerdown = (event, element, handle) => {
-				// A nested handle's press also reaches the surrounding selection.
-				const target = event.target as Element | null;
-				const fromHandle = handle === "move" && target?.closest?.('[data-slot="image-cropper-handle"]');
-				if (!fromHandle && instance.get().mode === "box") capture(event, handle);
-				const start = pointer.current.get(event.pointerType);
-				if (!isControlled.current || !start || start.pointerId !== event.pointerId || fromHandle)
-					return selectionPointerdown(event, element, handle);
-				const frame = cropFrame(element, () => !!afterKey.current?.controlled);
-				start.frame = frame;
-				selectionPointerdown(event, frame?.element ?? element, handle);
-			};
-			internal.viewportPointerdown = (event, element) => {
-				if (instance.get().mode === "frame") capture(event);
-				viewportPointerdown(event, element);
-			};
-		},
-	};
-}
-
 function cancelDrag(starts: Map<string, PointerStart>) {
 	for (const contact of starts.values()) contact.cancelled = true;
 }
@@ -98,6 +61,7 @@ function trackMoves(
 	{ lastMoves, pointer, afterKey }: Pick<ReturnType<typeof useCropGesture>, "lastMoves" | "pointer" | "afterKey">,
 	owner: PointerStart | undefined,
 	finish: (release: Release) => void,
+	commit: Commit,
 ) {
 	const doc = instance.part("root").el?.ownerDocument;
 	const moves = new Map<string, PointerEvent>();
@@ -110,7 +74,14 @@ function trackMoves(
 	function handleRelease(event: PointerEvent) {
 		if (!owns(event)) return;
 		release = event;
-		if (!afterKey.current?.controlled || !owner?.frame) return;
+		if (!owner?.frame) return;
+		if (!afterKey.current?.controlled) {
+			const frame = owner.frame;
+			finishStopped(event, () => {
+				if (frame === owner.frame) frame.finish(event);
+			});
+			return;
+		}
 		const frame = owner.frame;
 		resume = releaseFrame(instance, instance.part("root").el, event, frame);
 		// Finish before the next input even when a React handler stops bubbling.
@@ -141,6 +112,18 @@ function trackMoves(
 		if (release && interrupted) {
 			finish({ event: release, gesture: interrupted, moves, resume });
 			return;
+		}
+		// beta.25 skips a return to the raw origin, even if the owner applied
+		// a different grid position. Check after the final preview has drained.
+		const accepted = instance.get().crop;
+		if (
+			release &&
+			owner?.crop &&
+			accepted &&
+			sameCrop(owner.crop, owner.preview ?? null) &&
+			!sameCrop(owner.crop, accepted)
+		) {
+			commit(accepted, { reason: "drag", event: release, source: sourceOf(release) });
 		}
 		queueMicrotask(() => moves.clear());
 	}
@@ -245,6 +228,7 @@ export function useDragTracking(
 		function detach() {
 			doc?.removeEventListener("pointerdown", finishBeforePress, true);
 			doc?.removeEventListener("pointermove", handleMove, true);
+
 			doc?.defaultView?.removeEventListener("blur", handleBlur, true);
 		}
 		// A custom root can mount later or move to a different document.
@@ -254,6 +238,7 @@ export function useDragTracking(
 			doc = next;
 			doc.addEventListener("pointerdown", finishBeforePress, true);
 			doc.addEventListener("pointermove", handleMove, true);
+
 			doc.defaultView?.addEventListener("blur", handleBlur, true);
 		};
 		const initial = instance.part("root").el?.ownerDocument;
@@ -263,8 +248,10 @@ export function useDragTracking(
 			const { dragging, crop } = instance.get();
 			if (dragging && !active) {
 				dragStart.current = crop;
-				if (dragging !== "pan")
-					tracking = trackMoves(instance, { pointer, lastMoves, afterKey }, moving, finishRelease);
+				const owner = dragging === "pan" ? Array.from(pointer.current.values()).at(-1) : moving;
+				tracking = trackMoves(instance, { pointer, lastMoves, afterKey }, owner, finishRelease, (...args) =>
+					latest.current(...args),
+				);
 			}
 			const ended = !dragging && active;
 			active = dragging !== null;

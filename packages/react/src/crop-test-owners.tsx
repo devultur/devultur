@@ -25,6 +25,40 @@ export function Themed(props: HandleProps) {
 	);
 }
 
+export const transitions = [
+	"icon-tag",
+	"icon-key",
+	"add-icon",
+	"remove-icon",
+	"remove-equal",
+	"add-equal",
+	"reorder-keyed",
+	"reorder-plain",
+	"overlay-tag",
+	"overlay-sibling-key",
+	"remove-custom",
+	"add-custom",
+	"nested-custom-key",
+	"component-sibling-tag",
+	"fragment-tag",
+	"provider-tag",
+	"html-tag",
+	"fragment-key",
+	"provider-key",
+	"nested-key",
+	"adjacent-tag",
+	"adjacent-key",
+	"decorated-key",
+	"add-adjacent",
+	"remove-adjacent",
+	"add-fragment",
+	"remove-fragment",
+	"add-provider",
+	"remove-provider",
+	"add-html",
+	"remove-html",
+] as const;
+
 export const phases = ["pending", "capture", "preview"] as const;
 
 export async function checkRelease(

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ComponentProps, forwardRef, memo, type ReactNode } from "react";
+import { type ComponentProps, cloneElement, forwardRef, memo, type ReactElement, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ImageCropperHandle as SdkHandle } from "@ui-sdk/react/image-cropper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -21,7 +21,32 @@ const Forward = forwardRef<HTMLDivElement, ComponentProps<typeof SdkHandle>>((pr
 function Fixed(props: ComponentProps<typeof SdkHandle>) {
 	return <ImageCropperHandle {...props} position="n" />;
 }
-const layouts = ["plain", "keyed", "inside", "outside", "both", "shell", "multiple", "multiple-deep"] as const;
+function Icon() {
+	return <i />;
+}
+function Attach({ children, adjust }: { children: ReactElement<{ onPointerUp?: () => void }>; adjust: () => void }) {
+	return cloneElement(children, { onPointerUp: adjust });
+}
+const layouts = [
+	"group-insert",
+	"group-remove",
+	"group-change",
+	"group-switch",
+	"group-nested",
+	"group-add-sibling",
+	"icon",
+	"group",
+	"attach",
+	"detach",
+	"plain",
+	"keyed",
+	"inside",
+	"outside",
+	"both",
+	"shell",
+	"multiple",
+	"multiple-deep",
+] as const;
 const controls = ["handle", "selection", "viewport", "wrapper"] as const;
 function Shell({ children }: { children: ReactNode }) {
 	return <section>{children}</section>;
@@ -39,7 +64,16 @@ it.each(
 	await checkRelease(
 		phase,
 		(changed, bubble, stale) => {
-			const handler = changed ? (edit === "remove" ? undefined : bubble) : edit === "add" ? undefined : stale;
+			const handler =
+				(layout === "attach") === changed && (layout === "attach" || layout === "detach")
+					? undefined
+					: changed
+						? edit === "remove"
+							? undefined
+							: bubble
+						: edit === "add"
+							? undefined
+							: stale;
 			const Direct = phase === "capture" ? ImageCropperHandle : SdkHandle;
 			const Edge =
 				control === "wrapper" ? (phase === "capture" ? Memo : phase === "pending" ? Forward : Fixed) : Direct;
@@ -53,6 +87,41 @@ it.each(
 						<Edge position="n" />
 					</Part>
 				);
+			if (layout.startsWith("group-")) {
+				const group = (
+					<>
+						{element}
+						<Bottom position="s" onPointerUp={decoration} />
+					</>
+				);
+				if (layout === "group-change") return <Theme>{changed ? <div>{group}</div> : <aside>{group}</aside>}</Theme>;
+				if (layout === "group-switch")
+					return <Theme>{changed ? <Shell>{group}</Shell> : <aside>{group}</aside>}</Theme>;
+				if (layout === "group-nested")
+					return (
+						<Theme>
+							<div>{changed ? <aside>{group}</aside> : group}</div>
+						</Theme>
+					);
+				if (layout === "group-add-sibling")
+					return (
+						<Theme>
+							{changed ? (
+								<div>
+									{group}
+									<Icon />
+								</div>
+							) : (
+								group
+							)}
+						</Theme>
+					);
+				return <Theme>{changed === (layout === "group-insert") ? <aside>{group}</aside> : group}</Theme>;
+			}
+			if (layout === "attach" || layout === "detach") {
+				const attach = (layout === "attach") === changed;
+				return <Theme>{attach ? <Attach adjust={changed ? bubble : stale}>{element}</Attach> : element}</Theme>;
+			}
 			const inner =
 				layout === "shell" && changed ? (
 					<Shell>{element}</Shell>
@@ -62,7 +131,12 @@ it.each(
 					element
 				);
 			const keyed = layout === "keyed";
-			const group = <div key={keyed ? "control" : undefined}>{inner}</div>;
+			const group = (
+				<div key={keyed ? "control" : undefined}>
+					{inner}
+					{layout === "icon" ? <Icon /> : layout === "group" ? <SdkHandle position="s" /> : null}
+				</div>
+			);
 			const outer = changed && (layout === "outside" || layout === "both") ? <section>{group}</section> : group;
 			const other = <div key={keyed ? "decoration" : undefined} onPointerUp={decoration} />;
 			if (layout.startsWith("multiple")) {
@@ -89,7 +163,7 @@ it.each(
 					</Theme>
 				);
 			}
-			const reordered = changed && ["plain", "both", "keyed"].includes(layout);
+			const reordered = changed && ["plain", "icon", "group", "both", "keyed"].includes(layout);
 			return (
 				<Theme>
 					{reordered ? (
@@ -106,7 +180,7 @@ it.each(
 				</Theme>
 			);
 		},
-		edit === "remove" ? "parent" : "handle",
+		edit === "remove" && layout !== "attach" ? "parent" : "handle",
 	);
 	expect(decoration).not.toHaveBeenCalled();
 });

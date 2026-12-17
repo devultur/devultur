@@ -121,7 +121,13 @@ function App() {
 		fixture === "cropInitial"
 	)
 		return <CropPhoto fixture={fixture} />;
-	if (fixture === "cropRenderRow" || fixture === "cropRenderChild" || fixture === "cropReadThenEdit")
+	if (
+		fixture === "cropRenderRow" ||
+		fixture === "cropRenderChild" ||
+		fixture === "cropReadThenEdit" ||
+		fixture === "cropReadHandle" ||
+		fixture === "cropReadCapture"
+	)
 		return <RenderInputs fixture={fixture} />;
 	if (isOwnerFixture(fixture)) return ownerTheme(fixture, <CropOwner fixture={fixture} />);
 	if (

@@ -288,6 +288,8 @@ export function markedPhoto() {
 	for (const [row, color] of [
 		[30, "#f0f"],
 		[70, "#fff"],
+		[64, "#e0f"],
+		[77, "#f80"],
 		[44, "#0f0"],
 		[45, "#ff0"],
 		[58, "#0ff"],
