@@ -1,7 +1,7 @@
 // The video player as a primitive: its state mirrors the <video> element, its api drives it, and each slot is a part
 // an adapter renders (React today). Seek, volume and the menus are containers: an adapter puts its framework's slider
 // or menu inside, bound to this state and api, so their keyboard, drag and ARIA come from ui-sdk.
-import { createController, definePrimitive } from "@ui-sdk/core";
+import { createController, definePrimitive, isRTL } from "@ui-sdk/core";
 import { type StoryboardCue, storyboardCueAt } from "../storyboard";
 import { formatTime } from "../time";
 import type { CaptionTrack, QualityLevel } from "../types";
@@ -240,8 +240,9 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 					// Nothing to preview: no layout read on every move.
 					if (store.get().storyboard.length === 0) return;
 					const bar = el?.getBoundingClientRect();
-					if (!bar || bar.width <= 0) return;
-					api.internal.preview(Math.min(1, Math.max(0, (event.clientX - bar.left) / bar.width)));
+					if (!el || !bar || bar.width <= 0) return;
+					const fraction = (event.clientX - bar.left) / bar.width;
+					api.internal.preview(Math.min(1, Math.max(0, isRTL(el) ? 1 - fraction : fraction)));
 				},
 				pointerleave: (_event, { api }) => api.internal.preview(null),
 			},

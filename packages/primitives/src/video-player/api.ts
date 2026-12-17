@@ -64,7 +64,8 @@ export interface VideoPlayerApi {
 		preview: (fraction: number | null) => void;
 		/** The seek bar is moved to `seconds` by a pointer or a held key: the bar and the time show it until it ends. */
 		beginScrub: (event: PointerEvent, control: HTMLElement) => void;
-		scrub: (seconds: number, gesture: ScrubGesture) => void;
+		watchSeek: (control: HTMLElement | null) => (() => void) | undefined;
+		scrub: (seconds: number, gesture: ScrubGesture, control?: HTMLElement) => void;
 	};
 }
 
@@ -193,6 +194,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		},
 		seek: (seconds) => {
 			const time = requireNumber("seek", seconds);
+			scrub.stop();
 			if (!video) return;
 			const { duration } = store.get();
 			const target = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
@@ -256,6 +258,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			wake: idle.wake,
 			sleep: idle.sleep,
 			preview: previews.preview,
+			watchSeek: scrub.watchControl,
 			beginScrub: scrub.beginPointer,
 			scrub: scrub.to,
 			handleKey: (event) => {

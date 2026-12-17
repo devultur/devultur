@@ -1,9 +1,61 @@
-import { isRTL, type PrimitiveContext } from "@ui-sdk/core";
+import { dragThreshold, isRTL, type PrimitiveContext } from "@ui-sdk/core";
 import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 
 type Store = PrimitiveContext<VideoPlayerOptions, VideoPlayerState, string>["store"];
 export type ScrubGesture = { input: "pointer"; pointerId?: number } | { input: "key"; key?: string };
-type Gesture = { stop: () => void };
+type Gesture = { input: ScrubGesture["input"]; control?: HTMLElement; stop: () => void };
+
+function isDisabled(control: HTMLElement) {
+	return control.hasAttribute("data-disabled") || !!control.querySelector('input[type="range"]:disabled');
+}
+
+function markDrag(control: HTMLElement) {
+	const parts = [
+		control.closest('[data-slot="slider"]'),
+		control,
+		...control.querySelectorAll(
+			'[data-slot="slider-track"], [data-slot="slider-indicator"], [data-slot="slider-thumb"]',
+		),
+	];
+	for (const part of parts) part?.setAttribute("data-dragging", "");
+	return () => {
+		for (const part of parts) part?.removeAttribute("data-dragging");
+	};
+}
+
+// A drag can still generate a click. Keep ordinary taps and keyboard activation intact.
+function suppressDragClick(doc: Document, id: number, waitingForRelease: boolean) {
+	const view = doc.defaultView;
+	if (!view) return;
+	const controller = new view.AbortController();
+	const options = { capture: true, signal: controller.signal };
+	const clear = () => controller.abort();
+	const expire = () => view.setTimeout(clear, 0);
+	doc.addEventListener(
+		"click",
+		(event) => {
+			if (!event.detail || ("pointerId" in event && event.pointerId !== id && event.pointerId !== 0)) return;
+			event.preventDefault();
+			event.stopPropagation();
+			clear();
+		},
+		options,
+	);
+	doc.addEventListener("pointerdown", clear, options);
+	if (!waitingForRelease) return expire();
+	// A canceled pointer can disappear without a corresponding release.
+	const timeout = view.setTimeout(clear, 5000);
+	controller.signal.addEventListener("abort", () => view.clearTimeout(timeout), { once: true });
+	doc.addEventListener(
+		"pointerup",
+		(event) => {
+			if (event.pointerId === id) expire();
+		},
+		options,
+	);
+	doc.addEventListener("pointercancel", clear, options);
+	view.addEventListener("blur", clear, options);
+}
 
 // The thumb can be grabbed off-center. Read the track once so moves never force layout.
 function position(control: HTMLElement, down: PointerEvent, duration: number, time: number) {
@@ -26,7 +78,8 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 
 	function finish(shouldCommit = true) {
 		if (!gesture) return;
-		const { stop } = gesture;
+		const { stop, control } = gesture;
+		if (control && isDisabled(control)) shouldCommit = false;
 		gesture = undefined;
 		stop();
 		const { scrub } = store.get();
@@ -35,22 +88,51 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		if (!gesture) store.set({ scrub: null });
 	}
 
+	function watchControl(control: HTMLElement | null) {
+		if (!control) return;
+		const cancel = () => {
+			if (gesture?.control === control) finish(false);
+		};
+		const observer = new MutationObserver(() => {
+			if (isDisabled(control)) cancel();
+		});
+		observer.observe(control, { attributes: true, attributeFilter: ["data-disabled"] });
+		return () => {
+			observer.disconnect();
+			cancel();
+		};
+	}
+
 	function beginPointer(down: PointerEvent, control: HTMLElement) {
-		const { duration, currentTime } = store.get();
+		const { duration, currentTime, scrub } = store.get();
+		if (isDisabled(control)) return;
 		if (!(duration > 0) || down.button !== 0 || (!down.isPrimary && down.pointerType !== "mouse")) return;
-		const travel = position(control, down, duration, currentTime);
+		const visibleTime = scrub ?? currentTime;
+		const travel = position(control, down, duration, visibleTime);
 		if (!travel) return;
 		finish(false);
 		const doc = control.ownerDocument;
 		const view = doc.defaultView;
 		const id = down.pointerId;
+		const clearDrag = markDrag(control);
+		let hasDragged = false;
+		const handlePress = (event: PointerEvent) => {
+			if (event.button !== 0 || (!event.isPrimary && event.pointerType !== "mouse")) return;
+			if (event.composedPath().includes(control) && !isDisabled(control)) return;
+			finish(false);
+		};
 		const end = () => finish();
 		const release = (event: PointerEvent) => {
+			if (event.pointerId === id && hasDragged && event.type === "pointerup") suppressDragClick(doc, id, false);
 			if (event.pointerId === id) finish();
 		};
 		const move = (event: PointerEvent) => {
 			if (event.pointerId !== id) return;
 			if (event.buttons === 0 && event.pointerType !== "touch") return finish();
+			if (isDisabled(control)) return finish(false);
+			hasDragged ||=
+				Math.abs(event.clientX - down.clientX) >= dragThreshold ||
+				Math.abs(event.clientY - down.clientY) >= dragThreshold;
 			const next = travel.at(event.clientX);
 			if (store.get().scrub !== next) store.set({ scrub: next });
 		};
@@ -58,9 +140,12 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			if (event.key !== "Escape") return;
 			event.preventDefault();
 			event.stopPropagation();
+			suppressDragClick(doc, id, true);
 			finish(false);
 		};
 		function stop() {
+			clearDrag();
+			doc.removeEventListener("pointerdown", handlePress, true);
 			doc.removeEventListener("pointermove", move, true);
 			doc.removeEventListener("pointerup", release, true);
 			doc.removeEventListener("pointercancel", release, true);
@@ -68,7 +153,8 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			view?.removeEventListener("blur", end);
 			if (control.hasPointerCapture?.(id)) control.releasePointerCapture(id);
 		}
-		gesture = { stop };
+		gesture = { input: "pointer", stop, control };
+		doc.addEventListener("pointerdown", handlePress, true);
 		// Finish in capture. A parent may stop release before it reaches document in bubble.
 		doc.addEventListener("pointermove", move, true);
 		doc.addEventListener("pointerup", release, true);
@@ -80,13 +166,16 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		} catch {
 			// Document listeners still cover a pointer the browser could not capture.
 		}
-		if (!travel.thumb) store.set({ scrub: travel.at(down.clientX) });
+		store.set({ scrub: travel.thumb ? visibleTime : travel.at(down.clientX) });
 		control.querySelector<HTMLElement>('input[type="range"]')?.focus({ preventScroll: true });
 	}
 
-	function to(seconds: number, how: ScrubGesture) {
+	function to(seconds: number, how: ScrubGesture, control?: HTMLElement) {
+		if (control && isDisabled(control)) return;
+		if (gesture?.input === "key" && how.input !== "key") finish(false);
 		if (how.input === "pointer" && !gesture) return seek(seconds);
-		if (how.input === "key" && !gesture) {
+		if (how.input === "key" && gesture?.input !== "pointer") {
+			gesture?.stop();
 			const doc = documentOf();
 			const target: EventTarget | undefined = doc?.defaultView ?? doc;
 			const endKey = (event: Event) => {
@@ -97,6 +186,8 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			target?.addEventListener("keyup", endKey, true);
 			doc?.defaultView?.addEventListener("blur", end);
 			gesture = {
+				input: "key",
+				control,
 				stop() {
 					target?.removeEventListener("keyup", endKey, true);
 					doc?.defaultView?.removeEventListener("blur", end);
@@ -106,5 +197,5 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		store.set({ scrub: seconds });
 	}
 
-	return { beginPointer, to, stop: () => finish(false) };
+	return { watchControl, beginPointer, to, stop: () => finish(false) };
 }

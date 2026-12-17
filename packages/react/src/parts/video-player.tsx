@@ -150,7 +150,6 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 			<>
 				<Slider
 					value={Math.min(scrub ?? currentTime, duration)}
-					data-dragging={scrub !== null ? "" : undefined}
 					min={0}
 					max={duration > 0 ? duration : 1}
 					step={1}
@@ -160,10 +159,13 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 					onValueChange={(seconds, { reason, event }) => {
 						const input = SCRUBS[reason];
 						if (!input) return api.seek(seconds as number);
-						api.internal.scrub(seconds as number, scrubGesture(input, event));
+						const control =
+							(event?.target as Element | null)?.closest<HTMLElement>('[data-slot="slider-control"]') ?? undefined;
+						api.internal.scrub(seconds as number, scrubGesture(input, event), control);
 					}}
 				>
 					<SliderControl
+						ref={api.internal.watchSeek}
 						onKeyDownCapture={(event) => {
 							// A key can follow pointerup in the same turn, before React hands
 							// the new value to the slider. Step from the player's live time.
@@ -175,7 +177,7 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 							event.preventDefault();
 							event.stopPropagation();
 							const next = stepBy(from, move, { min: 0, max: state.duration, step: 1, largeStep: 10 });
-							if (next !== from) api.internal.scrub(next, { input: "key", key: event.key });
+							if (next !== from) api.internal.scrub(next, { input: "key", key: event.key }, event.currentTarget);
 						}}
 						onPointerDown={(event) => {
 							if (event.defaultPrevented || !(duration > 0) || event.button !== 0) return;
