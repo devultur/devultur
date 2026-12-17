@@ -25,6 +25,10 @@ it("expands unknown and shared changes and preserves focused selections", () => 
 		"player.lifecycle",
 		"player.reach",
 	]);
+	expect(plan([], { file: "packages/react/src/parts/image-cropper.tsx" }).features).toEqual([
+		"image.cropper",
+		"image.steps",
+	]);
 	expect(plan([], { file: "packages/react/src/parts/transcript.tsx" }).features).toEqual(["transcript.panel"]);
 	expect(plan([], { file: "packages/react/src/parts/upload-zone.tsx" }).features).toEqual(["upload.zone"]);
 	expect(plan([], { file: "packages/primitives/src/video-player/captions.ts" }).features).toEqual([

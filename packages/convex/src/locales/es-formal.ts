@@ -1,6 +1,6 @@
 // Formal Spanish («usted») for everything `@devultur/convex/locales/es` exports, under the same names. It is derived
 // from `es`: only the strings that address the reader are overridden, so the rest can't drift between the two.
-import type { VideoPlayerLabels } from "@devultur/react";
+import type { ImageCropperLabels, VideoPlayerLabels } from "@devultur/react";
 import type { TranscriptLabels } from "@devultur/react/transcript";
 import type { UploadZoneLabels } from "@devultur/react/upload-zone";
 import type { AttachmentLabels } from "../attachment-labels";
@@ -67,6 +67,8 @@ export const mediaPickerLabels: MediaPickerLabels = {
 export const videoPlayerLabels: VideoPlayerLabels = es.videoPlayerLabels;
 
 export const transcriptLabels: TranscriptLabels = es.transcriptLabels;
+export const imageCropperLabels: ImageCropperLabels = es.imageCropperLabels;
+export const cropUploadLabels = es.cropUploadLabels;
 
 export const uploadZoneLabels: UploadZoneLabels = {
 	...es.uploadZoneLabels,

@@ -1,6 +1,7 @@
 import type { Browser } from "playwright";
 import { captionChecks } from "./checks/captions";
 import type { Check } from "./checks/context";
+import { cropperChecks } from "./checks/cropper";
 import { focusChecks } from "./checks/focus";
 import { frameFullscreen, frameKeys, frameMetrics, frameSession } from "./checks/frame";
 import { integrations } from "./checks/integration";
@@ -11,6 +12,7 @@ import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
+import { stepBatch } from "./checks/step-batch";
 import { stepOrder } from "./checks/step-order";
 import { localeFocus } from "./checks/track-keys";
 import {
@@ -42,9 +44,11 @@ export const checks: Record<string, Check> = {
 	reusedFocus: { run: reusedFocus, media: true },
 	localeFocus: { run: localeFocus, media: true },
 	manualScroll: { run: manualScroll },
+	stepBatch: { run: stepBatch },
 	stepBox: { run: (context) => stepOrder(context, "stepBox") },
 	stepFrame: { run: (context) => stepOrder(context, "stepFrame") },
 	uploads: { run: uploads },
+	...cropperChecks,
 	...captionChecks,
 	...reachChecks,
 	...soundChecks,

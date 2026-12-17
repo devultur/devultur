@@ -13,6 +13,8 @@ export interface ImageCropperConfirmOptions extends BakeOptions {
 	source?: Blob | string | null;
 	/** The cropper's crop now, or null until its image loads: its controller's `getCrop`. */
 	getCrop?: () => CropRect | null;
+	/** The loaded image's dimensions before rotating. Used to validate even an externally controlled crop. */
+	getImageSize?: () => { width: number; height: number } | null;
 	/** Whether it can't confirm, like while the cropper's image loads. */
 	disabled?: boolean;
 	/**
@@ -178,12 +180,22 @@ function createConfirmApi(context: Context): ImageCropperConfirmApi {
 			if (pending || disabled) return null;
 			// As a ui-sdk Button's press does, each one starts without the last one's error.
 			if (error !== undefined || errorShown) store.set({ error: undefined, errorShown: false });
-			const { source, getCrop, minWidth, onReject } = context.options();
+			const { source, getCrop, getImageSize, minWidth, onReject } = context.options();
 			const crop = getCrop?.();
 			if (!source || !crop) return null;
-			if (minWidth !== undefined && crop.width < minWidth) {
+			const image = getImageSize?.();
+			const isTurned = (crop.rotation ?? 0) % 180 !== 0;
+			const isOutside =
+				image &&
+				(crop.x < 0 ||
+					crop.y < 0 ||
+					crop.x + crop.width > (isTurned ? image.height : image.width) ||
+					crop.y + crop.height > (isTurned ? image.width : image.height));
+			if (isOutside || (minWidth !== undefined && crop.width < minWidth)) {
 				const rejection = new Error(
-					`The crop is ${Math.round(crop.width)} pixels wide, narrower than minWidth (${minWidth}), so it wasn't baked.`,
+					isOutside
+						? "The crop extends outside the image, so it wasn't baked."
+						: `The crop is ${Math.round(crop.width)} pixels wide, narrower than minWidth (${minWidth}), so it wasn't baked.`,
 				);
 				store.set({ error: rejection });
 				onReject?.("too_small");
@@ -227,6 +239,7 @@ export const imageCropperConfirm = /* @__PURE__ */ definePrimitive({
 	options: {
 		source: "value",
 		getCrop: "value",
+		getImageSize: "value",
 		disabled: "boolean",
 		minWidth: "number",
 		outputFormat: "string",

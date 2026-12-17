@@ -9,14 +9,21 @@ export {
 	type CaptionAccess,
 	type CropRect,
 	computeOutputSize,
+	createImageCropperConfirmController,
 	createTranscriptController,
 	createUploadZoneController,
 	createVideoPlayerController,
+	defaultImageCropperLabels,
 	defaultTranscriptLabels,
 	defaultUploadZoneLabels,
 	defaultVideoPlayerLabels,
 	fetchCaptionCues,
 	formatTime,
+	type ImageCropperConfirmController,
+	type ImageCropperConfirmOptions,
+	type ImageCropperConfirmState,
+	type ImageCropperLabels,
+	type ImageCropperRejectReason,
 	type LoadedStoryboard,
 	type LoadStoryboardOptions,
 	loadStoryboard,
@@ -47,9 +54,16 @@ export {
 	type VttCue,
 } from "@devultur/primitives";
 export { ProgressProvider, useProgressContext } from "./context";
-export type { ImageCropperProps, ImageCropperRenderProps } from "./image-cropper";
-export { ImageCropper } from "./image-cropper";
 export type { MediaUploadError, MediaUploadState } from "./media-upload-state";
+export {
+	createImageCropperController,
+	type ImageCrop,
+	ImageCropper,
+	type ImageCropperController,
+	type ImageCropperOptions,
+	type ImageCropperProps,
+	type ImageCropperState,
+} from "./parts/image-cropper";
 export { Transcript, type TranscriptProps } from "./parts/transcript";
 export { UploadZone, type UploadZoneProps } from "./parts/upload-zone";
 export { VideoPlayer, type VideoPlayerProps } from "./parts/video-player";

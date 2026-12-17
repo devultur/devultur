@@ -1,3 +1,11 @@
+import { isDecisionFixture } from "../crop-decision-fixtures";
+import { isFinalFixture } from "../crop-final-fixtures";
+import { isSeriesFixture } from "../crop-series-fixtures";
+import { isSessionFixture } from "../crop-session-fixtures";
+import { Decision } from "./crop-decision";
+import { FinalGesture } from "./crop-final";
+import { earlierListeners, Series } from "./crop-series";
+import { Session, SourceChange } from "./crop-session";
 import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
@@ -13,7 +21,20 @@ import {
 	VideoPlayerVideo,
 } from "@devultur/react/video-player";
 import type { Fixture } from "../fixtures";
-import { soundFixtures } from "../fixtures";
+import { isOwnerFixture, soundFixtures } from "../fixtures";
+import { GestureLifecycle } from "./crop-lifecycle";
+import { CropOwner } from "./crop-owner";
+import { CropPropagation } from "./crop-propagation";
+import { RenderInputs } from "./crop-render";
+import { ownerTheme } from "./crop-theme";
+import {
+	AlternativeSelection,
+	CancelSelection,
+	CropPhoto,
+	CustomHandles,
+	ReplacementMinimum,
+	UploadPhoto,
+} from "./cropper";
 import type Manifest from "./hls";
 import {
 	FocusTracks,
@@ -44,6 +65,7 @@ const query = new URLSearchParams(location.search);
 const fixture = (query.get("fixture") ?? "default") as Fixture;
 const host = document.querySelector<HTMLElement>("#app")!;
 if (fixture === "web") await import("@ui-sdk/core/web.css");
+if (fixture === "cropStepped") host.style.setProperty("--dvltr-crop-max-height", "680px");
 if (fixture === "hidden") host.style.visibility = "hidden";
 if (fixture === "tab") host.style.display = "none";
 window.presses = window.videoFocus = 0;
@@ -85,6 +107,7 @@ const layouts: Partial<Record<Fixture, ReactNode>> = {
 	),
 };
 
+import { StepBatch } from "./step-batch";
 import { StepOrder } from "./step-order";
 
 function App() {
@@ -94,6 +117,97 @@ function App() {
 	window.replaceSource = () => setSource("/classic.webm");
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
 	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
+	if (
+		fixture === "cropBox" ||
+		fixture === "cropFrame" ||
+		fixture === "cropReject" ||
+		fixture === "cropTurn" ||
+		fixture === "cropTurnOdd" ||
+		fixture === "cropRestoreFree" ||
+		fixture === "cropTurnWide" ||
+		fixture === "cropTurnFree" ||
+		fixture === "cropControlled" ||
+		fixture === "cropInitial"
+	)
+		return <CropPhoto fixture={fixture} />;
+	if (
+		fixture === "cropRenderRow" ||
+		fixture === "cropRenderChild" ||
+		fixture === "cropReadThenEdit" ||
+		fixture === "cropReadHandle" ||
+		fixture === "cropReadCapture"
+	)
+		return <RenderInputs fixture={fixture} />;
+	if (isSessionFixture(fixture))
+		return fixture.includes("DuringLoad") ? <SourceChange fixture={fixture} /> : <Session fixture={fixture} />;
+	if (isSeriesFixture(fixture)) return <Series fixture={fixture} />;
+	if (isDecisionFixture(fixture)) return <Decision fixture={fixture} />;
+	if (isFinalFixture(fixture)) return <FinalGesture fixture={fixture} />;
+	if (isOwnerFixture(fixture)) return ownerTheme(fixture, <CropOwner fixture={fixture} />);
+	if (
+		fixture === "cropAncestorUnmountedHandle" ||
+		fixture === "cropRenderUnmountedHandle" ||
+		fixture === "cropViewportUnmountedHandle" ||
+		fixture === "cropCaptureCloseWithBubble" ||
+		fixture === "cropStoppedRelease" ||
+		fixture === "cropOpenRelease" ||
+		fixture === "cropStoppedOpen" ||
+		fixture === "cropCaptureRelease" ||
+		fixture === "cropUnmountedHandle" ||
+		fixture === "cropPhotoOnRelease" ||
+		fixture === "cropReplacedPhoto" ||
+		fixture === "cropReplacedRoot"
+	)
+		return <CropPropagation fixture={fixture} />;
+	if (
+		fixture === "cropRenderPress" ||
+		fixture === "cropSdkPress" ||
+		fixture === "cropSdkRenderPress" ||
+		fixture === "cropSdkAncestorPress" ||
+		fixture === "cropHandleAncestorParallel" ||
+		fixture === "cropSmallerOrigin" ||
+		fixture === "cropRejectOnce" ||
+		fixture === "cropPressCapture" ||
+		fixture === "cropPressHandler" ||
+		fixture === "cropAncestorOwner" ||
+		fixture === "cropRenderOwner" ||
+		fixture === "cropLateOwner" ||
+		fixture === "cropHandoffOwner" ||
+		fixture === "cropBatchedOwner" ||
+		fixture === "cropDelayedRoot" ||
+		fixture === "cropDuringRelease" ||
+		fixture === "cropControlledRestore" ||
+		fixture === "cropOuterClose" ||
+		fixture === "cropCloseOnRelease" ||
+		fixture === "cropPendingSave" ||
+		fixture === "cropReleaseControlled" ||
+		fixture === "cropRelease" ||
+		fixture === "cropRootRender" ||
+		fixture === "cropOwnerPress" ||
+		fixture === "cropUnmount" ||
+		fixture === "cropFrozenUnmount" ||
+		fixture === "cropSdkHandle" ||
+		fixture === "cropSdkSelection"
+	)
+		return <GestureLifecycle fixture={fixture} />;
+	if (fixture === "cropCustomHandles") return <CustomHandles />;
+	if (
+		fixture === "cropPinned" ||
+		fixture === "cropEdges" ||
+		fixture === "cropMinimum" ||
+		fixture === "cropShort" ||
+		fixture === "cropRejectOrigin" ||
+		fixture === "cropSaved" ||
+		fixture === "cropStepped" ||
+		fixture === "cropFrozen" ||
+		fixture === "cropHalfPixel" ||
+		fixture === "cropRounded"
+	)
+		return <ReplacementMinimum fixture={fixture} />;
+	if (fixture === "cropAlternative") return <AlternativeSelection />;
+	if (fixture === "cropCancelled") return <CancelSelection />;
+	if (fixture === "cropUpload") return <UploadPhoto />;
+	if (fixture === "stepBatch") return <StepBatch />;
 	if (fixture === "stepBox" || fixture === "stepFrame")
 		return <StepOrder mode={fixture === "stepBox" ? "box" : "frame"} />;
 	if (fixture === "uploads") return <Uploads />;
@@ -120,7 +234,8 @@ function App() {
 	);
 }
 function mount() {
-	if (fixture === "shadow") {
+	if (isSeriesFixture(fixture)) earlierListeners(fixture);
+	if (fixture === "shadow" || fixture.startsWith("cropSessionOrderShadow")) {
 		const shadow = host.attachShadow({ mode: "open" });
 		const mountPoint = document.createElement("div");
 		for (const style of document.querySelectorAll("style")) shadow.append(style.cloneNode(true));
