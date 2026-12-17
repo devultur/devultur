@@ -473,7 +473,17 @@
 		"cropSessionOrderShadowFrameContinuousMove",
 		"cropSessionOrderShadowBoxContinuousScroll",
 		"cropSessionOrderShadowFrameContinuousWheelEvent",
-		"cropSessionAcceptBoxLimitSquareRight"
+		"cropSessionAcceptBoxLimitSquareRight",
+		"cropSessionAcceptBoxLimitRepeatRight",
+		"cropSessionAcceptBoxLimitRepeatSquareApiRight",
+		"cropSessionAcceptRetainWheelPanBefore",
+		"cropSessionAcceptRetainSliderPinchBeforeCancel",
+		"cropSessionAcceptRetainWheelTwice",
+		"cropSessionAcceptRetainSliderTwice",
+		"cropSessionOrderFreeBoxReenterUndoRatio",
+		"cropSessionOrderFreeFrameReenterUndoRatio",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeIndividualReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeProvidedReplace"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -589,7 +599,9 @@
 		"Offer a second image at identical dimensions, switch to a third image during the proposal and return before it loads. Run with and without cancellation.",
 		"Decline an edit labelled as zoom, a pan or a pinch by reusing the accepted crop. Step or flip before zoom with a stationary contact. Render a control with a private handler under a newly inserted group.",
 		"Issue controller commands in layout and passive effects inside a synchronous click. Resize before maximum free zoom. Cancel the first load and replace the photo.",
-		"Remount the image after declining a replacement and change the aspect ratio. Translate and flip from within a shadow tree using discrete and continuous inputs. Zoom a square to the default maximum with the keyboard."
+		"Remount the image after declining a replacement and change the aspect ratio. Translate and flip from within a shadow tree using discrete and continuous inputs. Zoom a square to the default maximum with the keyboard.",
+		"Repeat zoom-in four times after reaching the free zoom limit with a square and a narrower crop, using the keyboard and the controller.",
+		"Reject movement before accepting a zoom. Decline two translations, then finish a pending zoom. Reopen a rejected photo after clearing the source. Add a parent to a control with its own renderer or a renderer supplied by the theme."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -702,7 +714,9 @@
 		"The returning image gets its own proposal and exactly one save. The encoded pixels carry the second source marker even when the crop size matches the first.",
 		"The last accepted zoom saves once with its original reason. The member callback precedes the group unless propagation stops. Compare the PNG marker and dimensions with the accepted selection.",
 		"No lifecycle flush warning. The current edge is in range and an inward arrow cannot enlarge it. No focusable sliders without a selection. A new photo restores keyboard access.",
-		"Check the exact source, reason, x, y, width, height, rotation and flips for every load proposal and save. An image remount cannot undo the rejection. Shadow commands must preserve the accepted translation when flipping."
+		"Check the exact source, reason, x, y, width, height, rotation and flips for every load proposal and save. An image remount cannot undo the rejection. Shadow commands must preserve the accepted translation when flipping.",
+		"The accepted origin and dimensions stay fixed, with no additional commits and the expected first pixel in the exported image.",
+		"A rejected edit never claims a later zoom. Check the entire first commit before zooming, including a keyboard step or flip. Reopening a rejected source requires a new decision. A group listener runs after the final member renderer."
 	],
 	"checks": [
 		"cropBox",
@@ -1196,7 +1210,17 @@
 		"cropSessionOrderShadowFrameContinuousMove",
 		"cropSessionOrderShadowBoxContinuousScroll",
 		"cropSessionOrderShadowFrameContinuousWheelEvent",
-		"cropSessionAcceptBoxLimitSquareRight"
+		"cropSessionAcceptBoxLimitSquareRight",
+		"cropSessionAcceptBoxLimitRepeatRight",
+		"cropSessionAcceptBoxLimitRepeatSquareApiRight",
+		"cropSessionAcceptRetainWheelPanBefore",
+		"cropSessionAcceptRetainSliderPinchBeforeCancel",
+		"cropSessionAcceptRetainWheelTwice",
+		"cropSessionAcceptRetainSliderTwice",
+		"cropSessionOrderFreeBoxReenterUndoRatio",
+		"cropSessionOrderFreeFrameReenterUndoRatio",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeIndividualReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeProvidedReplace"
 	],
 	"mutations": [
 		{
@@ -1284,7 +1308,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "rotated selection",
 			"check": "cropTurn",
-			"find": "if (natural && !restoring) fitProposal(crop, natural, options);",
+			"find": "if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);",
 			"replace": "",
 			"round": 1
 		},
@@ -1410,7 +1434,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "restored orientation",
 			"check": "cropTurnOdd",
-			"find": "if (natural && !restoring) fitProposal(crop, natural, options);",
+			"find": "if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);",
 			"replace": "if (natural) {fitProposal(crop, natural, options); if(previous?.rotation===90 && crop.rotation===0) crop.width=Math.min(crop.width,natural.height);}",
 			"round": 2
 		},
@@ -1572,7 +1596,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSaved",
 			"assertion": "published rectangle",
-			"find": "if (natural && !restoring) fitProposal(crop, natural, options);",
+			"find": "if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);",
 			"replace": "if (natural) fitProposal(crop, natural, options);",
 			"round": 7
 		},
@@ -5568,8 +5592,8 @@
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace",
 			"assertion": "themed release",
-			"find": "return path.replace(inheritGroup(path.host, added, scope), path.wrappers);",
-			"replace": "return next;",
+			"find": "candidates.set(next, next);",
+			"replace": "",
 			"round": 47
 		},
 		{
@@ -5802,7 +5826,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSessionAcceptRetainWheelPan",
 			"assertion": "retained series",
-			"find": "if (pendingPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
+			"find": "if (controlledPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
 			"replace": "",
 			"round": 49
 		},
@@ -5811,7 +5835,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSessionAcceptRetainSliderPinchCancel",
 			"assertion": "retained series",
-			"find": "if (pendingPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
+			"find": "if (controlledPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
 			"replace": "",
 			"round": 49
 		},
@@ -5856,7 +5880,7 @@
 			"file": "packages/react/src/parts/crop-geometry.ts",
 			"check": "cropSessionAcceptBoxLimitRight",
 			"assertion": "zoom boundary",
-			"find": "if (factor > 1) {",
+			"find": "if (crop.width < floorWidth || crop.height < floorHeight) {",
 			"replace": "if (false) {",
 			"round": 49
 		},
@@ -5865,7 +5889,7 @@
 			"file": "packages/react/src/parts/crop-geometry.ts",
 			"check": "cropSessionAcceptBoxLimitBottom",
 			"assertion": "zoom boundary",
-			"find": "if (factor > 1) {",
+			"find": "if (crop.width < floorWidth || crop.height < floorHeight) {",
 			"replace": "if (false) {",
 			"round": 49
 		},
@@ -5892,7 +5916,7 @@
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace",
 			"assertion": "themed release",
-			"find": "(added.length && hasRenderer(leaf, scope))",
+			"find": "added.length > 0",
 			"replace": "false",
 			"round": 49
 		},
@@ -5982,7 +6006,7 @@
 			"file": "packages/react/src/parts/crop-geometry.ts",
 			"check": "cropSessionAcceptBoxLimitSquareRight",
 			"assertion": "zoom boundary",
-			"find": "if (factor > 1) {",
+			"find": "if (crop.width < floorWidth || crop.height < floorHeight) {",
 			"replace": "if(false){",
 			"round": 49
 		},
@@ -6021,6 +6045,114 @@
 			"find": "options.onCropCommit?.(crop, details);",
 			"replace": "options.onCropCommit?.(crop,{...details,reason:\"imperative\"});",
 			"round": 49
+		},
+		{
+			"id": "drift-at-maximum-keys",
+			"check": "cropSessionAcceptBoxLimitRepeatRight",
+			"round": 50,
+			"assertion": "stable zoom limit",
+			"file": "packages/react/src/parts/crop-geometry.ts",
+			"find": "const anchor = previous && sameTransform(previous, crop) ? previous : crop;",
+			"replace": "const anchor = crop;"
+		},
+		{
+			"id": "drift-at-maximum-api",
+			"check": "cropSessionAcceptBoxLimitRepeatSquareApiRight",
+			"round": 50,
+			"assertion": "stable zoom limit",
+			"file": "packages/react/src/parts/crop-geometry.ts",
+			"find": "const anchor = previous && sameTransform(previous, crop) ? previous : crop;",
+			"replace": "const anchor = crop;"
+		},
+		{
+			"id": "accept-pan-before-zoom",
+			"check": "cropSessionAcceptRetainWheelPanBefore",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"find": "if (controlledPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
+			"replace": "",
+			"assertion": "retained series",
+			"round": 50
+		},
+		{
+			"id": "accept-pinch-before-zoom",
+			"check": "cropSessionAcceptRetainSliderPinchBeforeCancel",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"find": "if (controlledPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
+			"replace": "",
+			"assertion": "retained series",
+			"round": 50
+		},
+		{
+			"id": "erase-wheel-after-two-rejections",
+			"check": "cropSessionAcceptRetainWheelTwice",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "prior.pendingZoom ?? ",
+			"replace": "",
+			"assertion": "retained series",
+			"round": 50
+		},
+		{
+			"id": "erase-slider-after-two-rejections",
+			"check": "cropSessionAcceptRetainSliderTwice",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "prior.pendingZoom ?? ",
+			"replace": "",
+			"assertion": "retained series",
+			"round": 50
+		},
+		{
+			"id": "reuse-box-after-gap",
+			"check": "cropSessionOrderFreeBoxReenterUndoRatio",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "instance.part(\"root\").store.set({ cropFor: undefined });",
+			"replace": "return;",
+			"assertion": "declined after ratio",
+			"round": 50
+		},
+		{
+			"id": "reuse-frame-after-gap",
+			"check": "cropSessionOrderFreeFrameReenterUndoRatio",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "instance.part(\"root\").store.set({ cropFor: undefined });",
+			"replace": "return;",
+			"assertion": "declined after ratio",
+			"round": 50
+		},
+		{
+			"id": "omit-inserted-parent",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeIndividualReplace",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"find": "candidates.set(next, next);",
+			"replace": "",
+			"assertion": "themed release",
+			"round": 50
+		},
+		{
+			"id": "ignore-provider-render",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeProvidedReplace",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"find": "added.length > 0",
+			"replace": "false",
+			"assertion": "themed release",
+			"round": 50
+		},
+		{
+			"id": "skip-initial-arrow",
+			"check": "cropSessionAcceptRetainWheelArrow",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "if(details.reason!==\"step-key\")options.onCropCommit?.(crop, details);",
+			"assertion": "prior command",
+			"round": 50
+		},
+		{
+			"id": "skip-initial-flip",
+			"check": "cropSessionAcceptFreeRetainSliderFlip",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "if(details.reason!==\"imperative\")options.onCropCommit?.(crop, details);",
+			"assertion": "prior command",
+			"round": 50
 		}
 	],
 	"limits": [

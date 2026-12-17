@@ -14,11 +14,25 @@ beforeEach(() => {
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 });
 afterEach(() => {
+	vi.useRealTimers();
 	cleanup();
 	vi.restoreAllMocks();
 });
 const inputs = ["wheel", "slider"];
-const actions = ["wheel", "zoom-input", "pan", "pinch", "panCancel", "pinchCancel", "arrow", "setCrop", "flip"];
+const actions = [
+	"panBefore",
+	"pinchBeforeCancel",
+	"pair",
+	"wheel",
+	"zoom-input",
+	"pan",
+	"pinch",
+	"panCancel",
+	"pinchCancel",
+	"arrow",
+	"setCrop",
+	"flip",
+];
 it.each(
 	inputs.flatMap((kind) => actions.flatMap((action) => both.map((copy) => ({ kind, action, copy })))),
 )("saves $kind once with $action copy=$copy", async ({ kind, action, copy }) => {
@@ -26,7 +40,7 @@ it.each(
 	const commits = vi.fn();
 	const pointer = action.startsWith("pan") || action.startsWith("pinch");
 	const pinch = action.startsWith("pinch");
-	const labelled = action === "wheel" || action === "zoom-input";
+	const labelled = action === "wheel" || action === "zoom-input" || action === "pair";
 	function Owner() {
 		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
 		return (
@@ -36,7 +50,10 @@ it.each(
 				crop={crop}
 				controller={controller}
 				onCropChange={(next, details) => {
-					if ((pointer && ["drag", "pinch"].includes(details.reason)) || (labelled && next.width === 600)) {
+					if (
+						(pointer && ["drag", "pinch"].includes(details.reason)) ||
+						(labelled && (next.width === 600 || (action === "pair" && (next.y === 43 || next.y === 44))))
+					) {
 						if (copy) setCrop({ ...crop! });
 						return;
 					}
@@ -62,28 +79,47 @@ it.each(
 		});
 	await act(settle);
 	commits.mockClear();
+	if (action.includes("Before")) {
+		fireEvent.pointerMove(target, pinch ? { ...second, clientX: 580 } : { ...down, clientY: 78 });
+		await nextFrame();
+	}
+	// Both the SDK and the controlled fallback finish a wheel burst after
+	// 300 ms. Browser frames can take longer than that on a busy test host.
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+	let elapsed = 0;
+	async function advance(milliseconds: number) {
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(milliseconds);
+		});
+		elapsed += milliseconds;
+	}
 	if (kind === "wheel") fireEvent.wheel(target, { deltaY: -30, clientX: 500, clientY: 300 });
 	else fireEvent.input(slider, { target: { value: "1.8" } });
-	await act(settle);
+	await advance(40);
 	const accepted = controller.getCrop();
-	if (labelled)
+	if (action === "pair")
+		act(() => {
+			controller.setCrop({ ...initial, y: 43 });
+			controller.setCrop({ ...initial, y: 44 });
+		});
+	else if (labelled)
 		act(() => {
 			controller.setCrop(snapped, { reason: action as "wheel" | "zoom-input" });
 		});
-	if (pointer) {
+	if (pointer && !action.includes("Before")) {
 		fireEvent.pointerMove(target, pinch ? { ...second, clientX: 580 } : { ...down, clientY: 78 });
-		await nextFrame();
+		await advance(16);
 	}
 	if (action.endsWith("Cancel")) fireEvent.keyDown(document, { key: "Escape" });
 	else if (!labelled) {
 		if (pinch) fireEvent.pointerUp(target, { ...second, buttons: 0 });
 		fireEvent.pointerUp(target, { ...down, buttons: 0 });
 	}
-	await act(settle);
+	await advance(299 - elapsed);
 	expect(commits).not.toHaveBeenCalled();
-	if (kind === "wheel") await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+	if (kind === "wheel") await advance(1);
 	else fireEvent.change(slider);
-	await act(settle);
+	await advance(0);
 	expect(controller.getCrop()).toEqual(accepted);
 	expect(commits).toHaveBeenCalledExactlyOnceWith(
 		accepted,
@@ -176,4 +212,39 @@ it.each([3, 10])("keeps the range reachable at %sx after making a square", async
 	fireEvent.keyDown(edge, { key: "ArrowLeft" });
 	await act(settle);
 	expect(controller.getCrop()).toEqual(before);
+});
+it.each(
+	[3, 10].flatMap((maxZoom) =>
+		[420, 480, 720].flatMap((width) => ["key", "controller"].map((command) => ({ maxZoom, width, command }))),
+	),
+)("stays fixed at $maxZoom for $width and $command", async ({ maxZoom, width, command }) => {
+	const commits = vi.fn();
+	const controller = createImageCropperController();
+	render(
+		<ImageCropper
+			src="/a"
+			maxZoom={maxZoom}
+			defaultCrop={{ ...initial, width }}
+			controller={controller}
+			onCropCommit={commits}
+		/>,
+	);
+	await load("box");
+	act(() => {
+		controller.setZoom(maxZoom);
+	});
+	await act(settle);
+	const accepted = controller.getCrop();
+	expect(accepted!.width).toBeGreaterThanOrEqual(Math.round(1000 / maxZoom));
+	commits.mockClear();
+	for (let i = 0; i < 4; i++) {
+		if (command === "key") fireEvent.keyDown(screen.getByRole("slider", { name: "Right edge" }), { key: "+" });
+		else
+			act(() => {
+				controller.setZoom(maxZoom);
+			});
+	}
+	await act(settle);
+	expect(controller.getCrop()).toEqual(accepted);
+	expect(commits).not.toHaveBeenCalled();
 });

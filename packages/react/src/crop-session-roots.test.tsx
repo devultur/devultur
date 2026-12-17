@@ -106,3 +106,42 @@ it.each(
 		host.remove();
 	}
 });
+it.each(
+	modes.flatMap((mode) =>
+		[false, true].flatMap((cancel) => ["gap", "failed", "other"].map((gap) => ({ mode, cancel, gap }))),
+	),
+)("offers $mode crop on return after $gap cancel=$cancel", async ({ mode, gap, cancel }) => {
+	const events: string[] = [];
+	let declined = true;
+	function view(src: string | null, ratio?: number) {
+		return (
+			<ImageCropper
+				src={src}
+				mode={mode}
+				aspectRatio={ratio}
+				onCropChange={(_next, details) => {
+					if (src !== "b" || details.reason !== "image-load") return;
+					events.push("ask");
+					if (declined) details.cancel();
+				}}
+				onCropCommit={(_, details) => events.push(details.reason)}
+			/>
+		);
+	}
+	const mounted = render(view("a"));
+	await ready(screen.getByRole("img"));
+	mounted.rerender(view("b"));
+	await ready(screen.getByRole("img"));
+	expect(events.at(-1)).toBe("ask");
+	events.length = 0;
+	mounted.rerender(view(gap === "gap" ? null : "c"));
+	if (gap === "failed") fireEvent.error(screen.getByRole("img"));
+	declined = cancel;
+	mounted.rerender(view("b"));
+	await ready(screen.getByRole("img"));
+	expect(events).toEqual(cancel ? ["ask"] : ["ask", "image-load"]);
+	mounted.rerender(view("b", 1));
+	await act(settle);
+	if (cancel) expect(events).toEqual(["ask"]);
+	expect(screen.getByRole("button", { name: "Crop image" })).toHaveProperty("disabled", cancel);
+});

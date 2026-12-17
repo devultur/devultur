@@ -33,11 +33,6 @@ export function joinsGroup(held: ReactNode, current: ReactNode, scope: Part["typ
 	return !!matchSiblings([current], scope)(held);
 }
 
-function hasRenderer(node: ReactNode, scope: Part["type"]) {
-	const host = renderedSlot(node, scope)?.host;
-	const part = host?.type === scope ? host.props.part : host;
-	return !!part && "render" in part.props;
-}
 export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: Part[]) {
 	const candidates = new Map<ReactNode, ReactNode>();
 	function expand(nodes: ReactNode[]): ReactNode[] {
@@ -49,11 +44,7 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 			);
 			const leaves = expand(group.children).map((node) => inheritGroup(node, added, scope));
 			for (const leaf of leaves) {
-				if (
-					group.wrappers.some(isCustom) ||
-					renderedSlot(leaf, scope)?.wrappers.some(isCustom) ||
-					(added.length && hasRenderer(leaf, scope))
-				)
+				if (group.wrappers.some(isCustom) || renderedSlot(leaf, scope)?.wrappers.some(isCustom) || added.length > 0)
 					candidates.set(leaf, child);
 			}
 			return leaves;
@@ -74,7 +65,8 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 			(w) => !matched.includes(w) && typeof w.type === "string" && w.props.onPointerUp,
 		);
 		if (!added.length) return next;
-		return path.replace(inheritGroup(path.host, added, scope), path.wrappers);
+		candidates.set(next, next);
+		return next;
 	}
 	function reconcile(
 		child: ReactNode,

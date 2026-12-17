@@ -184,6 +184,14 @@ async function declinedLoad({ page, verify }: Context, fixture: SessionFixture) 
 	await page.getByRole("button", { name: "Swap" }).click();
 	await page.locator("img").evaluate((img) => (img as HTMLImageElement).decode());
 	await settle(page);
+	if (fixture.includes("Reenter")) {
+		const toggle = page.getByRole("button", { name: "Toggle source" });
+		await toggle.click();
+		await settle(page);
+		await toggle.click();
+		await page.locator("img").evaluate((el) => (el as HTMLImageElement).decode());
+		await settle(page);
+	}
 	const button = page.getByRole("button", { name: "Confirm" });
 	verify("declined replacement", {}, await button.isDisabled());
 	if (fixture.includes("Remount")) {
@@ -198,7 +206,11 @@ async function declinedLoad({ page, verify }: Context, fixture: SessionFixture) 
 	await button.evaluate((el) => (el as HTMLButtonElement).click());
 	await settle(page);
 	const files = await page.evaluate(() => window.cropFiles.length);
-	verify("declined after ratio", { after, disabled, files }, disabled && files === 0 && after.events.length === 0);
+	verify(
+		"declined after ratio",
+		{ after, disabled, files },
+		disabled && files === 0 && after.events.join() === (fixture.includes("Reenter") ? "decline,decline" : ""),
+	);
 }
 async function continuous({ page, verify }: Context, fixture: SessionFixture) {
 	const button = page.getByRole("button", { name: "Apply" });

@@ -1,4 +1,9 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeIndividualReplace:
+		"Deliver a new parent listener after the effective edge renderer.",
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeProvidedReplace:
+		"Deliver a new parent listener after the effective edge renderer.",
+
 	cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace:
 		"Bubble from a functional edge renderer to its newly inserted parent.",
 	cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace:
@@ -170,6 +175,9 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeIndividualReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeProvidedReplace",
+
 	"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace",
 

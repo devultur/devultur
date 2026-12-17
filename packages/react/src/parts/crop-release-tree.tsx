@@ -44,7 +44,9 @@ function releaseChildren(held: ReactNode[], current: ReactNode[], covered: Part[
 				: undefined;
 		const raw = isValidElement<ReleaseProps>(child) && child.type !== ScopedPart && isCustom(child);
 		if (raw && candidate && change && isValidElement<ReleaseProps>(match))
-			return <ScopedPart key={child.key ?? undefined} part={match} delivery={change} candidate={candidate} />;
+			return (
+				<ScopedPart key={child.key ?? undefined} part={child} delivery={change} candidate={guardRender(candidate)} />
+			);
 		// Give raw children to the layout so it can resolve additions and removals.
 		if (raw && match && (change?.replacement || handlerChange(match, child)?.replacement)) return match;
 		if (change?.replacement) {

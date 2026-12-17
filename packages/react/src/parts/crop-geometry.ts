@@ -36,19 +36,24 @@ export function bounds(natural: Size, rotation: number, aspect?: number) {
 // UI SDK beta.25 can expand a turn or aspect change past the new image bounds when
 // a minimum is impossible. Fit the freshly proposed rectangle before the SDK passes
 // that same object to the change handler, store and commit. Leave owner props alone.
-export function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
+export function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions, previous?: Crop | null) {
 	const { aspectRatio: aspect, minWidth = 1, minHeight = 1 } = options;
 	const { width, height, maxWidth, maxHeight } = bounds(natural, crop.rotation, aspect);
 	// Free zoom uses the current ratio. The SDK's free handle constraints
 	// still apply to both axes, so enforce them before rounding the origin.
 	const maxZoom = options.maxZoom ?? 10;
 	if (!aspect && options.mode !== "frame" && maxZoom > 0) {
-		const factor = Math.max(1, Math.round(width / maxZoom) / crop.width, Math.round(height / maxZoom) / crop.height);
-		if (factor > 1) {
-			const scaledWidth = Math.round(crop.width * factor);
-			const scaledHeight = Math.round(crop.height * factor);
-			crop.x -= Math.round((scaledWidth - crop.width) / 2);
-			crop.y -= Math.round((scaledHeight - crop.height) / 2);
+		const floorWidth = Math.round(width / maxZoom);
+		const floorHeight = Math.round(height / maxZoom);
+		if (crop.width < floorWidth || crop.height < floorHeight) {
+			// The SDK has already rounded the proposal. Use the accepted
+			// rectangle for the zoom center and ratio so repeated zooms are stable.
+			const anchor = previous && sameTransform(previous, crop) ? previous : crop;
+			const factor = Math.max(floorWidth / anchor.width, floorHeight / anchor.height);
+			const scaledWidth = Math.round(anchor.width * factor);
+			const scaledHeight = Math.round(anchor.height * factor);
+			crop.x = anchor.x + Math.floor((anchor.width - scaledWidth) / 2);
+			crop.y = anchor.y + Math.floor((anchor.height - scaledHeight) / 2);
 			crop.width = scaledWidth;
 			crop.height = scaledHeight;
 		}

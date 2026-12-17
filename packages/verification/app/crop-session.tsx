@@ -34,6 +34,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 	const [sources] = useState(() => [marked(31), marked(67, fixture.includes("Larger") ? 1200 : 1000)] as const);
 	const [revision, remount] = useState(0);
 	const [second, setSecond] = useState(false);
+	const [gap, setGap] = useState(false);
 	const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
@@ -78,6 +79,11 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 	}
 	return (
 		<>
+			{fixture.includes("Reenter") && (
+				<button type="button" onClick={() => setGap(!gap)}>
+					Toggle source
+				</button>
+			)}
 			{fixture.includes("Remount") && (
 				<button type="button" onClick={() => remount(1)}>
 					Remount
@@ -97,7 +103,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 			</button>
 			<ImageCropper
 				key={empty ? "empty" : "ready"}
-				src={sources[second ? 1 : 0]}
+				src={gap ? null : sources[second ? 1 : 0]}
 				maxZoom={fixture.includes("Limit") ? (fixture.includes("Square") ? 10 : 3) : undefined}
 				controller={controller}
 				onPointerUpCapture={fixture.includes("Reload") ? reload : undefined}
@@ -118,10 +124,14 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 						fixture.includes("Retain") &&
 						(details.reason === "pinch" ||
 							details.reason === "drag" ||
-							(next.width === 600 && fixture.includes("Label")))
+							(next.width === 600 && fixture.includes("Label")) ||
+							(fixture.includes("Twice") && details.reason === "imperative"))
 					)
 						return setCrop({ ...crop! });
-					if (fixture.endsWith("UndoRatio") && second && details.reason === "image-load") return details.cancel();
+					if (fixture.endsWith("UndoRatio") && second && details.reason === "image-load") {
+						if (fixture.includes("Reenter")) events.push("decline");
+						return details.cancel();
+					}
 					if (fixture.includes("Order")) {
 						if (fixture.includes("Decline") && (details.reason === "imperative" || details.reason === "step-key"))
 							return setCrop({ ...crop! });
@@ -154,7 +164,21 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 					if (ready) return setCrop({ ...next, y: Math.floor(next.y / 16) * 16 });
 					setCrop(next);
 				}}
-				onCropCommit={(next, details) => events.push(`${second ? "b" : "a"}:${details.reason}:${next.width}:${next.y}`)}
+				onCropCommit={(next, details) => {
+					if (
+						(fixture.endsWith("Arrow") || fixture.endsWith("Flip")) &&
+						details.reason !== "wheel" &&
+						details.reason !== "zoom-input"
+					) {
+						events.push(
+							[details.reason, next.x, next.y, next.width, next.height, next.rotation, next.flipX, next.flipY].join(
+								":",
+							),
+						);
+						return;
+					}
+					events.push(`${second ? "b" : "a"}:${details.reason}:${next.width}:${next.y}`);
+				}}
 			>
 				<ImageCropperViewport>
 					{(!fixture.endsWith("Loading") || !second || ready) && (

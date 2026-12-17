@@ -44,8 +44,8 @@ export function proposedEdit(
 	const series = !controller && (reason === "wheel" || reason === "zoom-input");
 	const origin = series && prior?.reason === reason && prior.photo === photo ? prior.origin : previous;
 	const pendingZoom =
-		prior?.photo === photo && (prior.reason === "wheel" || prior.reason === "zoom-input") && !series
-			? prior
+		prior?.photo === photo && !series
+			? (prior.pendingZoom ?? (prior.reason === "wheel" || prior.reason === "zoom-input" ? prior : undefined))
 			: undefined;
 	return { next, previous, origin, reason, photo, event, pendingZoom };
 }
@@ -127,7 +127,15 @@ export function useCommandTracking(
 	proposal: RefObject<ProposedEdit | null>,
 	commit: Commit,
 	pointer: RefObject<Map<string, PointerStart>>,
+	rejectedSource?: string,
 ) {
+	// A source that was declined must be proposed again if the user
+	// returns before its replacement finishes loading.
+	useLayoutEffect(() => {
+		const { src, cropFor, natural } = instance.get();
+		if (!natural && cropFor !== undefined && cropFor === rejectedSource && src !== cropFor)
+			instance.part("root").store.set({ cropFor: undefined });
+	});
 	const latest = useRef(commit);
 	const commandEvent = useCommandEvent(instance);
 	const issuing = useRef(false);
