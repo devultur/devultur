@@ -188,7 +188,6 @@ function ImageCropper({
 		{},
 		{
 			"aria-label": children == null ? text.image : undefined,
-			...props,
 			...releaseHandlers(props),
 			children: content,
 		},

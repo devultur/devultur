@@ -44,3 +44,50 @@ export async function acceptedDrag(context: Context) {
 	const file = await checkExport(context, 100, 496);
 	verify("accepted drag pixel", file, file.topLeft.join() === "0,255,0,255");
 }
+
+export function defaultRelease(fixture: "cropDefaultRoot" | "cropFunctionRoot") {
+	return async ({ open, page, verify }: Context) => {
+		await open(fixture, 1100);
+		const root = page.locator('[data-slot="image-cropper"]');
+		await root.dispatchEvent("pointerdown", down);
+		await root.dispatchEvent("pointerup", { ...down, buttons: 0 });
+		await settle(page);
+		const state = await snapshot(page);
+		verify("default release handlers", state, state.events.join() === "capture,up");
+	};
+}
+
+export function gridRelease(fixture: "cropGridFrame" | "cropGridBox") {
+	return async (context: Context) => {
+		const { open, page, verify } = context;
+		const frame = fixture === "cropGridFrame";
+		await open(fixture, 1100);
+		await nativeScale(page, 1000);
+		const target = frame
+			? page.locator('[data-slot="image-cropper-viewport"]')
+			: page.getByRole("slider", { name: "Top edge" });
+		await target.dispatchEvent("pointerdown", down);
+		await target.dispatchEvent("pointermove", { ...down, clientY: 79 });
+		await settle(page);
+		const before = await snapshot(page);
+		await target.dispatchEvent("pointerup", { ...down, clientY: 79, buttons: 0 });
+		await settle(page);
+		const final = await snapshot(page);
+		const y = frame ? 70 : 30;
+		const height = frame ? 480 : 510;
+		verify(
+			"grid commit",
+			{ before, final },
+			before.crop?.y === y && final.crop?.y === y && final.events.join() === `drag:${y}:${height}`,
+		);
+		const file = await checkExport(context, 100, height);
+		verify("grid pixel", file, file.topLeft.join() === (frame ? "255,255,255,255" : "255,0,255,255"));
+	};
+}
+
+export const publicRootChecks = {
+	cropDefaultRoot: { run: defaultRelease("cropDefaultRoot") },
+	cropFunctionRoot: { run: defaultRelease("cropFunctionRoot") },
+	cropGridBox: { run: gridRelease("cropGridBox") },
+	cropGridFrame: { run: gridRelease("cropGridFrame") },
+};

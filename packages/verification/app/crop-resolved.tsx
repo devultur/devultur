@@ -286,6 +286,8 @@ export function markedPhoto() {
 	// The first pixel at x=100 distinguishes capture, bubble and keyboard
 	// selections without changing the red/blue boundary used to check x.
 	for (const [row, color] of [
+		[30, "#f0f"],
+		[70, "#fff"],
 		[44, "#0f0"],
 		[45, "#ff0"],
 		[58, "#0ff"],

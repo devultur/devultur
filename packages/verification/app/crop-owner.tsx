@@ -19,6 +19,7 @@ import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
 import { ownerChange } from "./crop-depth";
 import { rootElement } from "./crop-host";
+import { ownerSettings } from "./crop-public";
 import { markedPhoto, parentAdjusts } from "./crop-resolved";
 import { scopeRoot } from "./crop-scope";
 import { themePanel } from "./crop-theme";
@@ -186,6 +187,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 			case "cropOmittedFocus":
 				return <ForwardedHandle position="n" {...(custom ? { render: custom } : {})} />;
 		}
+		if (fixture === "cropGridFrame") return null;
 		if (!keyed) return (fixture !== "cropCaptureRemove" || !swapped) && edge;
 		if (swapped) return [decoration, edge];
 		return crop.y === 39 ? edge : [edge, decoration];
@@ -273,6 +275,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
 				render={scopeRoot(fixture, rootChanged, handleBubble, stale) ?? rootElement(fixture, rootChanged)}
 				{...nextHandlers}
+				{...ownerSettings(fixture)}
 				onDoubleClick={subsequent ? handleEdit : undefined}
 				onPointerUpCapture={capture ? handleRelease : captureHandler}
 				onPointerUp={parentAdjusts(fixture) ? handleBubble : rootHandlers[fixture]}

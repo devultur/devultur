@@ -1,4 +1,18 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicFixedAdd: "Update a reordered custom component that fixes its own top edge.",
+	cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace:
+		"Reorder two unkeyed forwardRef handles from the same component type.",
+	cropThemeResolvedHostScopeHandlePublicReplace: "Reorder a public top handle and a decoration without keys.",
+	cropThemeResolvedHostScopeHandlePublicMultipleAdd:
+		"Move two unkeyed handles and install a handler only on the top edge.",
+	cropThemeResolvedHostScopeSelectionPublicDepthRemove:
+		"Retire the callback as a public selection moves under another wrapper.",
+	cropThemeResolvedHostScopeViewportPublicDepthReplace:
+		"Replace a callback as a public viewport moves deeper and changes position.",
+	cropDefaultRoot: "Allow the JSX root component to supply default release handlers.",
+	cropFunctionRoot: "Preserve the release defaults of a root render function.",
+	cropGridBox: "Snap a box resize to the grid without a keyboard edit.",
+	cropGridFrame: "Snap a frame pan to the grid without a keyboard edit.",
 	cropThemeResolvedHostScopeViewportDepthAdoptNested:
 		"Add an inner container during replacement while keeping the outer viewport callback.",
 	cropThemeResolvedHostScopeSelectionDepthAdoptGroup:

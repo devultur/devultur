@@ -1,7 +1,7 @@
 import type { OwnerFixture } from "../fixtures";
 import { settle } from "../server";
 import type { Context } from "./context";
-import { acceptedDrag, acceptedStep } from "./crop-accepted";
+import { acceptedDrag, acceptedStep, publicRootChecks } from "./crop-accepted";
 import { down, pressToResize } from "./crop-commit";
 import { checkExport, snapshot } from "./crop-lifecycle";
 
@@ -34,8 +34,9 @@ function themedRelease(fixture: OwnerFixture) {
 				before,
 				before.crop?.y === (preview ? 39 : 41) && before.events.join() === "step-key:41:499",
 			);
+			const part = fixture.match(/Scope(Root|Viewport|Selection|Handle)/)?.[1];
 			const path = await edge.evaluate(
-				(node, { input, preview, checkUnique, slot }) => {
+				(node, { input, preview, checkUnique, slot, handles }) => {
 					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
 					const phases: boolean[] = [];
 					const release = new AbortController();
@@ -46,8 +47,9 @@ function themedRelease(fixture: OwnerFixture) {
 								const control = node.closest(`[data-slot="${slot}"]`);
 								const unique =
 									control &&
-									document.querySelectorAll(`[data-slot="${slot}"]`).length === 1 &&
-									document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 1;
+									document.querySelectorAll(`[data-slot="${slot}"]`).length ===
+										(slot === "image-cropper-handle" ? handles : 1) &&
+									document.querySelectorAll('[data-slot="image-cropper-handle"]').length === handles;
 								phases.push(node.isConnected && (!checkUnique || Boolean(unique)));
 							},
 							{ signal: release.signal, capture },
@@ -64,27 +66,22 @@ function themedRelease(fixture: OwnerFixture) {
 					input: { ...pointer, clientY: 79, bubbles: true },
 					preview,
 					checkUnique: fixture.startsWith("cropThemeResolvedHostScope"),
-					slot: fixture.includes("ScopeRoot")
-						? "image-cropper"
-						: fixture.includes("ScopeViewport")
-							? "image-cropper-viewport"
-							: fixture.includes("ScopeSelection")
-								? "image-cropper-selection"
-								: "image-cropper-handle",
+					handles: fixture.includes("PublicMultiple") ? 2 : 1,
+					slot: part === "Root" ? "image-cropper" : `image-cropper-${part?.toLowerCase() ?? "handle"}`,
 				},
 			);
 			await settle(page);
 			const after = await snapshot(page);
-			const isRoot =
+			const isHostChange =
 				fixture.startsWith("cropThemeResolvedHostRoot") || fixture.startsWith("cropThemeResolvedHostScope");
-			const removed = isRoot && fixture.endsWith("Remove");
+			const removed = isHostChange && fixture.endsWith("Remove");
 			const expected = removed ? "step-key:41:499,capture,drag:44:496" : "step-key:41:499,capture,bubble,drag:45:495";
 			verify(
 				"themed release",
 				{ phase, path, after },
 				path.join() === "true,true" && after.events.join() === expected && after.crop?.y === (removed ? 44 : 45),
 			);
-			if (!isRoot && fixture.startsWith("cropThemeResolvedHost") && fixture !== "cropThemeResolvedHostMeasure") {
+			if (!isHostChange && fixture.startsWith("cropThemeResolvedHost") && fixture !== "cropThemeResolvedHostMeasure") {
 				const stats = await page
 					.locator("[data-mounts]")
 					.evaluate((node) => ({ mounts: node.getAttribute("data-mounts"), count: node.getAttribute("data-count") }));
@@ -113,6 +110,25 @@ async function filteredHandle({ open, page, verify }: Context) {
 }
 
 export const themeChecks = {
+	cropThemeResolvedHostScopeHandlePublicFixedAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeHandlePublicFixedAdd"),
+	},
+	cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace"),
+	},
+	cropThemeResolvedHostScopeHandlePublicReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeHandlePublicReplace"),
+	},
+	cropThemeResolvedHostScopeHandlePublicMultipleAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeHandlePublicMultipleAdd"),
+	},
+	cropThemeResolvedHostScopeSelectionPublicDepthRemove: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionPublicDepthRemove"),
+	},
+	cropThemeResolvedHostScopeViewportPublicDepthReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportPublicDepthReplace"),
+	},
+	...publicRootChecks,
 	cropThemeResolvedHostScopeViewportDepthAdoptNested: {
 		run: themedRelease("cropThemeResolvedHostScopeViewportDepthAdoptNested"),
 	},

@@ -145,11 +145,18 @@ function withRelease(handler?: PointerEventHandler<HTMLElement>): PointerEventHa
 	};
 }
 
-export function releaseHandlers(props: {
-	onPointerUp?: PointerEventHandler<HTMLElement>;
-	onPointerUpCapture?: PointerEventHandler<HTMLElement>;
-}) {
-	return { onPointerUp: withRelease(props.onPointerUp), onPointerUpCapture: withRelease(props.onPointerUpCapture) };
+export function releaseHandlers<
+	T extends {
+		onPointerUp?: PointerEventHandler<HTMLElement>;
+		onPointerUpCapture?: PointerEventHandler<HTMLElement>;
+	},
+>(props: T) {
+	const { onPointerUp, onPointerUpCapture, ...rest } = props;
+	return {
+		...rest,
+		...(onPointerUp && { onPointerUp: withRelease(onPointerUp) }),
+		...(onPointerUpCapture && { onPointerUpCapture: withRelease(onPointerUpCapture) }),
+	};
 }
 
 // A stopped release can be followed by a compatibility mouse event, a

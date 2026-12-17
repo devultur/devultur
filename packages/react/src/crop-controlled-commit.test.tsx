@@ -95,3 +95,71 @@ it.each(
 		expect.anything(),
 	);
 });
+
+it.each(
+	(["box", "frame"] as const).flatMap((mode) => [true, false].map((close) => ({ mode, close }))),
+)("commits the visible $mode grid correction with no intervening key (close=$close)", async ({ mode, close }) => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+	const controller = createImageCropperController();
+	const commits: number[] = [];
+	const proposals: number[] = [];
+	function Owner() {
+		const [open, setOpen] = useState(true);
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>({ x: 100, y: 60, width: 800, height: 480 });
+		if (!open) return <output>{crop?.y}</output>;
+		return (
+			<ImageCropper
+				onPointerUp={close ? () => setOpen(false) : undefined}
+				mode={mode}
+				src="/photo.png"
+				controller={controller}
+				crop={crop}
+				onCrop={vi.fn()}
+				onCropChange={(next, details) => {
+					if (details.reason !== "drag") return setCrop(next);
+					proposals.push(next.y);
+					const y = Math.floor(next.y / 10) * 10;
+					setCrop({ ...next, y, height: mode === "box" ? 540 - y : next.height });
+				}}
+				onCropCommit={(value, details) => {
+					if (details.reason === "drag") commits.push(value.y);
+				}}
+			/>
+		);
+	}
+	render(<Owner />);
+	const image = screen.getByRole("img");
+	Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } });
+	fireEvent.load(image);
+	await act(settle);
+	const target =
+		mode === "frame"
+			? document.querySelector('[data-slot="image-cropper-viewport"]')!
+			: screen.getByRole("slider", { name: "Top edge" });
+	fireEvent.pointerDown(target, pointer);
+	fireEvent.pointerMove(target, { ...pointer, clientY: 79 });
+	await act(async () => {
+		await new Promise(requestAnimationFrame);
+	});
+	await act(settle);
+	const accepted = controller.getCrop()!;
+	expect(proposals.length).toBeGreaterThan(0);
+	expect(accepted.y).toBe(Math.floor(proposals.at(-1)! / 10) * 10);
+	expect(accepted.y).not.toBe(proposals.at(-1));
+	fireEvent.pointerUp(target, { ...pointer, clientY: 79, buttons: 0 });
+	await act(settle);
+	expect(commits).toEqual([accepted.y]);
+	if (close) {
+		expect(screen.getByRole("status").textContent).toBe(String(accepted.y));
+		expect(cropImage).not.toHaveBeenCalled();
+		return;
+	}
+	fireEvent.click(screen.getByRole("button", { name: "Crop image" }));
+	await act(settle);
+	expect(cropImage).toHaveBeenCalledWith(
+		"/photo.png",
+		expect.objectContaining({ y: accepted.y, height: accepted.height }),
+		expect.anything(),
+	);
+});

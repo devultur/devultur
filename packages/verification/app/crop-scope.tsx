@@ -7,6 +7,7 @@ import {
 } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { Depth } from "./crop-depth";
+import { PublicControls } from "./crop-public";
 
 type Action = PointerEventHandler<HTMLElement>;
 type Props = ComponentProps<"section"> & { adjust?: Action };
@@ -160,6 +161,8 @@ export function ScopeChange({
 	bubble: Action;
 	stale: Action;
 }) {
+	if (fixture.includes("Public"))
+		return <PublicControls fixture={fixture} changed={changed} bubble={bubble} stale={stale} />;
 	const host = template(fixture, changed, bubble, stale);
 	const adjust = adjustment(fixture, changed, bubble, stale);
 	const inner = changed ? <Direct adjust={adjust} /> : <Previous adjust={adjust} />;

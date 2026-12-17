@@ -246,7 +246,17 @@
 		"cropAcceptedStep",
 		"cropAcceptedDrag",
 		"cropThemeResolvedHostScopeViewportDepthAdoptNested",
-		"cropThemeResolvedHostScopeSelectionDepthAdoptGroup"
+		"cropThemeResolvedHostScopeSelectionDepthAdoptGroup",
+		"cropThemeResolvedHostScopeHandlePublicReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleAdd",
+		"cropThemeResolvedHostScopeSelectionPublicDepthRemove",
+		"cropThemeResolvedHostScopeViewportPublicDepthReplace",
+		"cropDefaultRoot",
+		"cropFunctionRoot",
+		"cropGridBox",
+		"cropGridFrame",
+		"cropThemeResolvedHostScopeHandlePublicFixedAdd",
+		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -330,7 +340,8 @@
 		"Change a stable renderer's tag or key under a fragment or provider, add or remove the wrapper, and include decorative siblings.",
 		"Drop a same-tag wrapper, reorder a wrapper and decoration with and without keys, and toggle transparent components and overlays.",
 		"Insert or remove a level inside a retained keyed or unkeyed ancestor. Reorder that branch and replace wrappers that clone, compose or create release handlers.",
-		"Snap a controlled step to row 44, then release without moving, return to row 41 or move elsewhere. Apply a rendered correction before an ordinary drag commit."
+		"Snap a controlled step to row 44, then release without moving, return to row 41 or move elsewhere. Apply a rendered correction before an ordinary drag commit.",
+		"Reorder an unkeyed branch containing a public control and alter its depth outside the render prop. Move both handles at once. Click a root with default JSX or function release handlers. Snap an ordinary drag in box and frame modes."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -414,7 +425,8 @@
 		"The original target stays connected and unique while the current handler is applied to the slot. Removal produces green row 44. Addition and replacement produce yellow row 45.",
 		"The rendered control and handle remain unique. No release reaches the decorative sibling. Each adjustment runs once and the first pixel of the PNG matches the committed row.",
 		"Exactly the active adjustment reaches the connected target and yellow row 45. No callback from a removed wrapper runs.",
-		"The keyboard commit uses the accepted row 44. Release there adds no save. Actual movement, including back to 41, produces one drag commit matching the PNG. An ordinary snapped drag saves green row 44 once."
+		"The keyboard commit uses the accepted row 44. Release there adds no save. Actual movement, including back to 41, produces one drag commit matching the PNG. An ordinary snapped drag saves green row 44 once.",
+		"Only the current release handler runs for the matching part. Root defaults run once in capture and once in bubble. The grid crop is committed at the rendered row and exports the magenta or white starting pixel."
 	],
 	"checks": [
 		"cropBox",
@@ -685,7 +697,17 @@
 		"cropAcceptedStep",
 		"cropAcceptedDrag",
 		"cropThemeResolvedHostScopeViewportDepthAdoptNested",
-		"cropThemeResolvedHostScopeSelectionDepthAdoptGroup"
+		"cropThemeResolvedHostScopeSelectionDepthAdoptGroup",
+		"cropThemeResolvedHostScopeHandlePublicReplace",
+		"cropThemeResolvedHostScopeHandlePublicMultipleAdd",
+		"cropThemeResolvedHostScopeSelectionPublicDepthRemove",
+		"cropThemeResolvedHostScopeViewportPublicDepthReplace",
+		"cropDefaultRoot",
+		"cropFunctionRoot",
+		"cropGridBox",
+		"cropGridFrame",
+		"cropThemeResolvedHostScopeHandlePublicFixedAdd",
+		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace"
 	],
 	"mutations": [
 		{
@@ -3068,8 +3090,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeRootStableFragmentTagReplace",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, false), matchWrappers(before.wrappers, after.wrappers));",
+			"find": ": merge(before.host, after.host, true);",
+			"replace": ": merge(before.host, after.host, false);",
 			"round": 39
 		},
 		{
@@ -3077,8 +3099,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeViewportStableProviderTagAdd",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, false), matchWrappers(before.wrappers, after.wrappers));",
+			"find": ": merge(before.host, after.host, true);",
+			"replace": ": merge(before.host, after.host, false);",
 			"round": 39
 		},
 		{
@@ -3086,8 +3108,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeSelectionStableFragmentKeyRemove",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, false), matchWrappers(before.wrappers, after.wrappers));",
+			"find": ": merge(before.host, after.host, true);",
+			"replace": ": merge(before.host, after.host, false);",
 			"round": 39
 		},
 		{
@@ -3095,8 +3117,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeHandleStableProviderKeyReplace",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, false), matchWrappers(before.wrappers, after.wrappers));",
+			"find": ": merge(before.host, after.host, true);",
+			"replace": ": merge(before.host, after.host, false);",
 			"round": 39
 		},
 		{
@@ -3158,8 +3180,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeHandleStableEqualDropAdd",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "if(before.wrappers.length>after.wrappers.length)after.wrappers.push(cloneElement(before.wrappers[0], {onPointerUp:after.host.props.onPointerUp}));return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "if(before.wrappers.length>after.wrappers.length)after.wrappers.push(cloneElement(before.wrappers[0], {onPointerUp:after.host.props.onPointerUp}));return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
 			"round": 40
 		},
 		{
@@ -3167,8 +3189,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeRootStableEqualDropReplace",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "if(before.wrappers.length>after.wrappers.length)after.wrappers.push(cloneElement(before.wrappers[0], {onPointerUp:after.host.props.onPointerUp}));return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "if(before.wrappers.length>after.wrappers.length)after.wrappers.push(cloneElement(before.wrappers[0], {onPointerUp:after.host.props.onPointerUp}));return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
 			"round": 40
 		},
 		{
@@ -3185,8 +3207,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeViewportStableReorderPlainAdd",
 			"assertion": "themed release",
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "if(Array.isArray(current.props?.children))after.wrappers[0]=current.props.children[0];return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "if(Array.isArray(current.props?.children))after.wrappers[0]=current.props.children[0];return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
 			"round": 40
 		},
 		{
@@ -3240,8 +3262,8 @@
 			"check": "cropThemeResolvedHostScopeRootDepthInsert",
 			"assertion": "themed release",
 			"round": 41,
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, true), after.wrappers);"
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "return before.replace(host, after.wrappers);"
 		},
 		{
 			"file": "packages/react/src/parts/crop-release-slot.ts",
@@ -3249,8 +3271,8 @@
 			"check": "cropThemeResolvedHostScopeViewportDepthDrop",
 			"assertion": "themed release",
 			"round": 41,
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, true), after.wrappers);"
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "return before.replace(host, after.wrappers);"
 		},
 		{
 			"file": "packages/react/src/parts/crop-release-slot.ts",
@@ -3258,8 +3280,8 @@
 			"check": "cropThemeResolvedHostScopeSelectionDepthGroupInsert",
 			"assertion": "themed release",
 			"round": 41,
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, true), after.wrappers);"
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "return before.replace(host, after.wrappers);"
 		},
 		{
 			"file": "packages/react/src/parts/crop-release-slot.ts",
@@ -3267,8 +3289,8 @@
 			"check": "cropThemeResolvedHostScopeHandleDepthSameInsert",
 			"assertion": "themed release",
 			"round": 41,
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, true), after.wrappers);"
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "return before.replace(host, after.wrappers);"
 		},
 		{
 			"file": "packages/react/src/parts/crop-release-slot.ts",
@@ -3276,8 +3298,8 @@
 			"check": "cropThemeResolvedHostScopeRootDepthReorderDrop",
 			"assertion": "themed release",
 			"round": 41,
-			"find": "return before.replace(merge(before.host, after.host, true), matchWrappers(before.wrappers, after.wrappers));",
-			"replace": "return before.replace(merge(before.host, after.host, true), after.wrappers);"
+			"find": "return before.replace(host, matchWrappers(before.wrappers, after.wrappers));",
+			"replace": "return before.replace(host, after.wrappers);"
 		},
 		{
 			"file": "packages/react/src/parts/crop-release-slot.ts",
@@ -3367,6 +3389,96 @@
 			"assertion": "themed release",
 			"find": "if (match) return match.props;",
 			"replace": "return delivery.replacement?.[mounted.indexOf(part)]?.props;",
+			"round": 41
+		},
+		{
+			"id": "lose-handle-public-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicReplace",
+			"find": "const role = publicSlot(part);",
+			"replace": "const role = undefined;",
+			"assertion": "themed release",
+			"round": 41
+		},
+		{
+			"id": "lose-handle-public-multiple-add",
+			"file": "packages/react/src/parts/crop-release-tree.tsx",
+			"check": "cropThemeResolvedHostScopeHandlePublicMultipleAdd",
+			"find": "const match = findSibling(child);",
+			"replace": "const match = undefined;",
+			"assertion": "themed release",
+			"round": 41
+		},
+		{
+			"id": "lose-selection-public-depth-remove",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeSelectionPublicDepthRemove",
+			"find": "const role = publicSlot(part);",
+			"replace": "const role = undefined;",
+			"assertion": "themed release",
+			"round": 41
+		},
+		{
+			"id": "lose-viewport-public-depth-replace",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeViewportPublicDepthReplace",
+			"find": "const role = publicSlot(part);",
+			"replace": "const role = undefined;",
+			"assertion": "themed release",
+			"round": 41
+		},
+		{
+			"id": "lose-crop-default-root",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropDefaultRoot",
+			"find": "...(onPointerUp && { onPointerUp: withRelease(onPointerUp) }),",
+			"replace": "onPointerUp: withRelease(onPointerUp),",
+			"assertion": "default release handlers",
+			"round": 41
+		},
+		{
+			"id": "lose-crop-function-root",
+			"file": "packages/react/src/parts/crop-frame.ts",
+			"check": "cropFunctionRoot",
+			"find": "...(onPointerUpCapture && { onPointerUpCapture: withRelease(onPointerUpCapture) }),",
+			"replace": "onPointerUpCapture: withRelease(onPointerUpCapture),",
+			"assertion": "default release handlers",
+			"round": 41
+		},
+		{
+			"id": "lose-crop-grid-box",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropGridBox",
+			"find": "handleCommit(accepted ? current : next, details);",
+			"replace": "handleCommit(accepted && handle.instance.get().mode!==\"box\" ? current:next,details);",
+			"assertion": "grid commit",
+			"round": 41
+		},
+		{
+			"id": "lose-crop-grid-frame",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropGridFrame",
+			"find": "handleCommit(accepted ? current : next, details);",
+			"replace": "handleCommit(accepted && handle.instance.get().mode!==\"frame\" ? current:next,details);",
+			"assertion": "grid commit",
+			"round": 41
+		},
+		{
+			"id": "skip-fixed-public-layout",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicFixedAdd",
+			"assertion": "themed release",
+			"find": "part.props.children == null &&",
+			"replace": "false &&",
+			"round": 41
+		},
+		{
+			"id": "ignore-forwarded-position",
+			"file": "packages/react/src/parts/crop-release-slot.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace",
+			"assertion": "themed release",
+			"find": "const edge = position(slot, scope);",
+			"replace": "const edge = undefined;",
 			"round": 41
 		}
 	],
