@@ -12,7 +12,7 @@ function Wrap({ children, adjust }: Controls) {
 function Clone({ children, adjust }: Controls) {
 	return <div>{children.map((child) => cloneElement(child, { onPointerUp: adjust }))}</div>;
 }
-function Theme({ children }: { children: ReactElement }) {
+function Theme({ children }: { children: React.ReactNode }) {
 	return (
 		<PartAttributesProvider primitive={imageCropper} attributes={(name, props) => ({ ...props, "data-theme": name })}>
 			{children}
@@ -46,6 +46,60 @@ export function BoundaryGroup({
 	);
 	const south = <Edge key="edge" position="s" onPointerUp={stale} />;
 	const west = <Edge key="west" position="w" />;
+	if (fixture.includes("BoundaryPath")) {
+		const member = fixture.includes("PathMember");
+		const subgroup = fixture.includes("PathSubgroup");
+		const edge = (
+			<Edge key="n" position="n" onPointerUp={member && changed ? () => window.cropEvents.push("edge") : undefined} />
+		);
+		const sibling = cloneElement(west, { onPointerUp: stale });
+		if (subgroup)
+			return (
+				<Theme>
+					{changed ? (
+						<Wrap adjust={bubble}>
+							<div>
+								{edge}
+								{sibling}
+							</div>
+							{south}
+						</Wrap>
+					) : (
+						<>
+							{edge}
+							{sibling}
+							{south}
+						</>
+					)}
+				</Theme>
+			);
+		const body = member ? (
+			<article onPointerUp={bubble}>
+				<Exterior adjust={() => window.cropEvents.push("member")}>{edge}</Exterior>
+				{sibling}
+			</article>
+		) : (
+			<article>
+				<Clone adjust={bubble}>
+					{edge}
+					{sibling}
+				</Clone>
+			</article>
+		);
+		return (
+			<Theme>
+				{south}
+				{changed ? (
+					body
+				) : (
+					<>
+						{edge}
+						{sibling}
+					</>
+				)}
+			</Theme>
+		);
+	}
 	if (fixture.includes("BoundaryAside"))
 		return (
 			<Theme>

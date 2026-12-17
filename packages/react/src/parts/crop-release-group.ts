@@ -43,7 +43,10 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 				(w) => !covered.includes(w) && typeof w.type === "string" && w.props.onPointerUp,
 			);
 			const leaves = expand(group.children).map((node) => inheritGroup(node, added, scope));
-			if (isValidElement(child) && child.type === scope) for (const leaf of leaves) candidates.set(leaf, child);
+			for (const leaf of leaves) {
+				if (group.wrappers.some(isCustom) || renderedSlot(leaf, scope)?.wrappers.some(isCustom))
+					candidates.set(leaf, child);
+			}
 			return leaves;
 		});
 	}
@@ -107,17 +110,29 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 // Resolve only the requested edge from the layout's output. Other siblings
 // may use the same React key in a different group.
 export const GroupParents = /* @__PURE__ */ createContext<Part[]>([]);
-export function groupListener(output: ReactNode, source: ReactNode, scope: Part["type"], parents: Part[]) {
+function nestedLayout(node: ReactNode, wrappers: Part[], parents: Part[]) {
+	let index = wrappers.length - 1;
+	while (index >= 0 && !isCustom(wrappers[index]!)) index--;
+	if (index >= 0) return { node, parents: [...wrappers.slice(index + 1), ...parents] };
+}
+type Member = { node: ReactNode; parents: Part[] };
+export function groupListener(
+	output: ReactNode,
+	source: ReactNode,
+	scope: Part["type"],
+	parents: Part[],
+): Member | undefined {
 	const group = groupPath(output, scope);
-	if (!group) return;
-	// Let React resolve a nested layout before selecting its member.
-	let index = group.wrappers.length - 1;
-	while (index >= 0 && !isCustom(group.wrappers[index]!)) index--;
-	if (index >= 0) return { node: output, parents: [...group.wrappers.slice(index + 1), ...parents] };
-	const child = matchSiblings(group.children, scope)(source);
-	const path = renderedSlot(child, scope);
+	if (group) {
+		const layout = nestedLayout(output, group.wrappers, parents);
+		if (layout) return layout;
+		const child = matchSiblings(group.children, scope)(source);
+		if (!child) return;
+		return groupListener(child, source, scope, [...group.wrappers, ...parents]);
+	}
+	const path = renderedSlot(output, scope);
 	if (!path) return;
-	// Resolve the selected member through the SDK so its render props and
-	// default listeners participate, even under a per-edge container.
-	return { node: inheritGroup(path.host, [...path.wrappers, ...group.wrappers, ...parents], scope), parents: [] };
+	const layout = nestedLayout(output, path.wrappers, parents);
+	if (layout) return layout;
+	return { node: inheritGroup(path.host, [...path.wrappers, ...parents], scope), parents: [] };
 }

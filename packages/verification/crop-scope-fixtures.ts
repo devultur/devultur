@@ -1,4 +1,10 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace: "Add a cloning group under a native container.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace:
+		"Bubble from the selected edge through its own layout to the group.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace:
+		"Resolve the northern edge inside a subgroup without calling the southern edge.",
+
 	cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace: "Add a new edge inside a listening native container.",
 	cropThemeResolvedHostScopeHandlePublicBoundaryExteriorCloneReplace:
 		"Deliver a cloned edge callback and its outer listener.",
@@ -159,6 +165,10 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace",
+
 	"cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundaryExteriorCloneReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundaryExteriorContainerReplace",

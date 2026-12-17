@@ -60,6 +60,12 @@ export function pressFeature(
 	};
 }
 
+// The SDK rolls a cancelled pan back to its pointer-down crop. An
+// unmoved contact has no preview to undo, even after an independent zoom.
+export function stationaryPan(starts: Map<string, PointerStart>) {
+	const owner = Array.from(starts.values()).at(-1);
+	return owner?.contacts && !owner.moved ? owner : undefined;
+}
 export function markPinch(starts: Map<string, PointerStart>) {
 	for (const start of starts.values()) {
 		if (!start.contacts) continue;

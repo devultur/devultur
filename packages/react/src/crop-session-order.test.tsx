@@ -252,3 +252,38 @@ it.each(
 	expect(controller.getCrop()).toMatchObject(snapped);
 	expect(events).toEqual([]);
 });
+const ends = ["same", "cancel", "escape", "blur"] as const;
+it.each(
+	controls.flatMap((controlled) =>
+		["wheel", "slider"].flatMap((kind) =>
+			ends.flatMap((end) =>
+				controls.flatMap((pair) => controls.map((settled) => ({ controlled, kind, end, pair, settled }))),
+			),
+		),
+	),
+)("stationary $end after $kind control=$controlled pair=$pair settled=$settled", async ({
+	controlled,
+	kind,
+	end,
+	pair,
+	settled,
+}) => {
+	const { controller, events, target, zoom, finish } = await editor("frame", controlled);
+	fireEvent.pointerDown(target, down);
+	if (pair) fireEvent.pointerDown(target, second);
+	await zoom(kind);
+	const active = controller.getCrop()!;
+	if (settled) await finish(kind);
+	if (end === "same") {
+		fireEvent.pointerMove(target, pair ? second : down);
+		if (pair) fireEvent.pointerUp(target, { ...second, buttons: 0 });
+		fireEvent.pointerUp(target, { ...down, buttons: 0 });
+	}
+	if (end === "cancel") fireEvent.pointerCancel(target, { ...down, buttons: 0 });
+	if (end === "escape") fireEvent.keyDown(document, { key: "Escape" });
+	if (end === "blur") window.dispatchEvent(new Event("blur"));
+	if (!settled) await finish(kind);
+	await act(settle);
+	expect(controller.getCrop()).toEqual(active);
+	expect(events).toEqual([`a:${kind === "wheel" ? "wheel" : "zoom-input"}:${active.width}:${active.y}`]);
+});

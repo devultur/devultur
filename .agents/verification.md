@@ -320,6 +320,14 @@ containers. Check the order of both callbacks, the stopped variant and the first
 For session fixtures the blue channel combines a photo marker and a 256-pixel tile index.
 Decode the source coordinates from all three color channels. Shift x or y by 256 within the
 source image and check that the PNG assertion detects the offset at the original dimensions.
+A pressure-only move, cancellation, Escape or blur on a stationary contact must preserve an
+accepted zoom. Check the selection before and after the zoom commits. Decline the following
+command by returning a copy of the accepted crop as well as by calling cancel. Run a translation
+and flip from scroll, wheel and pointer movement, including a replacement from inside the handler.
+Change the photo again during an image-load proposal and let the replacement decode. Wait for
+the image itself, then compare the exact source, proposal and commit sequence. Changing the ratio
+alone must keep confirmation disabled after a declined replacement. Reconcile groups through
+native and custom parents and require the selected edge, its container and its group in order.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

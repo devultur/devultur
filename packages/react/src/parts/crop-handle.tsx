@@ -1,7 +1,8 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import { ImageCropperHandle as Handle } from "@ui-sdk/react/image-cropper";
 import { mergeProps } from "@ui-sdk/react/primitive";
-import { CropperContext, handleMinimum } from "./crop-bounds";
+import { CropperContext } from "./crop-bounds";
+import { handleMinimum } from "./crop-geometry";
 
 const subscribeToNothing = () => () => {};
 

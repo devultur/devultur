@@ -29,7 +29,7 @@ export type ProposedEdit = {
 	reason: Reason;
 	photo: CommandPhoto;
 	event?: Event;
-	deferred?: boolean;
+	pendingZoom?: ProposedEdit;
 };
 // The slider and wheel coalesce several changes. Keep their first accepted
 // rectangle so a return to it will not trigger a redundant save.
@@ -43,7 +43,11 @@ export function proposedEdit(
 	const { reason, event } = details;
 	const series = reason === "wheel" || reason === "zoom-input";
 	const origin = series && prior?.reason === reason && prior.photo === photo ? prior.origin : previous;
-	return { next, previous, origin, reason, photo, event };
+	const pendingZoom =
+		prior?.photo === photo && (prior.reason === "wheel" || prior.reason === "zoom-input") && !series
+			? prior
+			: undefined;
+	return { next, previous, origin, reason, photo, event, pendingZoom };
 }
 
 // Keyboard and button actions run in an event. A controller command
@@ -91,17 +95,13 @@ export function useCommandTracking(
 				// scope, including nested commands, rather than classifying by the label.
 				function track<Args extends unknown[]>(write: (...args: Args) => boolean) {
 					return (...args: Args) => {
-						// A second command in the same DOM event reads the crop accepted
-						// for the first one. A nested command still belongs to its caller.
-						if (
-							!issuing.current &&
-							proposal.current?.deferred &&
-							instance.part("root").el?.ownerDocument.defaultView?.event?.eventPhase
-						)
-							flushSync(() => {});
+						// Schedule the owner update synchronously inside the event. An
+						// empty flush after continuous input cannot promote an earlier update.
+						const event = instance.part("root").el?.ownerDocument.defaultView?.event;
 						const previous = issuing.current;
 						issuing.current = true;
 						try {
+							if (!previous && event?.eventPhase) return flushSync(() => write(...args));
 							return write(...args);
 						} finally {
 							issuing.current = previous;
@@ -189,12 +189,10 @@ export function useControllerCompletion(
 		const { edit, details } = pending;
 		const { src, crop } = instance.get();
 		if (proposal.current !== edit) return;
-		proposal.current = null;
+		proposal.current =
+			edit.photo === photo && crop && sameCrop(crop, edit.previous) ? (edit.pendingZoom ?? null) : null;
 		if (edit.photo !== photo || src !== photo.src || !crop || sameCrop(crop, edit.previous)) return;
 		commit(crop, details);
 	}, [pending, instance, proposal, commit, photo]);
-	return (pending: { edit: ProposedEdit; details: ImageCropperCropCommitDetails }) => {
-		pending.edit.deferred = true;
-		setPending(pending);
-	};
+	return setPending;
 }

@@ -47,7 +47,8 @@ selection accepted by the editor at the end of the gesture is saved once. Changi
 discards a pending save from the old photo, even if you return to its URL. Starting a pan or pinch
 finishes a pending zoom first, so cancelling the new gesture preserves that zoom. If you zoom
 while holding a finger still, lifting that finger also preserves the zoom. Cancelling a separate
-edit leaves the accepted zoom pending until its normal commit.
+edit leaves the accepted zoom pending until its normal commit. This also applies when the
+owner declines the edit by passing the previous selection back as a new object.
 
 For a controlled command issued from a React effect, wait for the owner to render the new
 selection before relying on the commit. The owner can still adjust or reject the proposal.

@@ -182,3 +182,83 @@ it.each(
 		return <Theme>{changed ? body : top}</Theme>;
 	});
 });
+it.each(
+	["article", "member", "subgroup", "stop"].flatMap((shape) => phases.map((phase) => ({ shape, phase }))),
+)("preserves path through $shape in $phase", async ({ shape, phase }) => {
+	const order: string[] = [];
+	function Wrapper({ children, adjust }: { children: React.ReactNode; adjust: (event: React.PointerEvent) => void }) {
+		return <aside onPointerUp={adjust}>{children}</aside>;
+	}
+	await checkRelease(phase, (changed, bubble, stale) => {
+		const north = (
+			<SdkHandle
+				position="n"
+				key="n"
+				onPointerUp={changed && (shape === "member" || shape === "stop") ? () => order.push("north") : undefined}
+			/>
+		);
+		const west = <SdkHandle position="w" key="w" onPointerUp={stale} />;
+		const south = <SdkHandle position="s" key="s" onPointerUp={stale} />;
+		function group() {
+			order.push("group");
+			bubble();
+		}
+		function member(event: React.PointerEvent) {
+			order.push("member");
+			if (shape === "stop") {
+				event.stopPropagation();
+				bubble();
+			}
+		}
+		if (shape === "subgroup")
+			return (
+				<Theme>
+					{changed ? (
+						<Wrapper adjust={group}>
+							<div>
+								{north}
+								{west}
+							</div>
+							{south}
+						</Wrapper>
+					) : (
+						<>
+							{north}
+							{west}
+							{south}
+						</>
+					)}
+				</Theme>
+			);
+		const body =
+			shape === "article" ? (
+				<article>
+					<CloneGroup adjust={group}>
+						{north}
+						{west}
+					</CloneGroup>
+				</article>
+			) : (
+				<article onPointerUp={group}>
+					<Wrapper adjust={member}>{north}</Wrapper>
+					{west}
+				</article>
+			);
+		return (
+			<Theme>
+				{south}
+				{changed ? (
+					body
+				) : (
+					<>
+						{north}
+						{west}
+					</>
+				)}
+			</Theme>
+		);
+	});
+	expect(order).toEqual(
+		shape === "member" ? ["north", "member", "group"] : shape === "stop" ? ["north", "member"] : ["group"],
+	);
+});

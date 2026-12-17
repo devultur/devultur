@@ -1,4 +1,18 @@
 export const sessionFixtures = {
+	cropSessionOrderFrameStillWheelPressure: "Vary pressure without moving after wheel zoom.",
+	cropSessionOrderFreeFrameStillSliderPairEscape: "Press Escape after zoom with two unmoved contacts.",
+	cropSessionOrderFrameStillWheelSavedAbort: "Cancel the contact after wheel zoom commits.",
+	cropSessionOrderFreeFrameStillSliderBlur: "Blur during a slider change with a stationary contact.",
+	cropSessionOrderFrameDeclineWheelKey:
+		"Keep the wheel series when an owner declines a key by returning its previous selection.",
+	cropSessionOrderFrameDeclineSliderController: "Decline a translation by returning the prior slider crop.",
+	cropSessionOrderBoxContinuousMove: "Translate and flip in a single pointer move.",
+	cropSessionOrderFrameContinuousNestedWheelEvent: "Replace a translation in a wheel handler before flipping.",
+	cropSessionOrderBoxContinuousScroll: "Translate and flip in the same scroll handler.",
+	cropSessionOrderBoxDuringLoadBack: "Return to the replacement URL inside its first load proposal.",
+	cropSessionOrderFrameDuringLoad: "Replace a source while its first proposal is being handled.",
+	cropSessionOrderFreeBoxUndoRatio: "Decline a replacement selection and then change the aspect ratio.",
+
 	cropSessionOrderFrameReload: "Swap sources twice on pan release and immediately reload the first photo.",
 	cropSessionOrderBoxReloadKey: "Return to the first source after resizing and stepping by keyboard.",
 	cropSessionOrderBoxLabelKey: "Forward a real handle keyboard event to a controller translation.",
