@@ -222,6 +222,9 @@ handlers before release. The Suspense boundary must defer mount effects until th
 The root cases change the tag, key or rendering component while adding, replacing or removing
 the handle callback. A removed callback leaves the green pixel at row 44. An added or updated
 callback commits row 45 once and exports the yellow pixel. A stale callback would move to row 46.
+The scope fixtures nest a host inside HTML containers in both directions. They also switch the
+outer and inner components together under a fragment or provider. Only the matching slot can
+supply its handler. Check connection and uniqueness during the release and inspect the first PNG pixel.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

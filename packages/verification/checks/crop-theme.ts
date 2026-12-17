@@ -34,21 +34,27 @@ function themedRelease(fixture: OwnerFixture) {
 				before.crop?.y === (preview ? 39 : 41) && before.events.join() === "step-key:41:499",
 			);
 			const path = await edge.evaluate(
-				(node, { input, preview }) => {
+				(node, { input, preview, checkUnique }) => {
 					if (!preview) node.dispatchEvent(new PointerEvent("pointermove", input));
 					const phases: boolean[] = [];
 					const release = new AbortController();
 					document.addEventListener(
 						"pointerup",
 						() => {
-							phases.push(node.isConnected);
+							phases.push(
+								node.isConnected &&
+									(!checkUnique || document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 1),
+							);
 						},
 						{ signal: release.signal, capture: true },
 					);
 					document.addEventListener(
 						"pointerup",
 						() => {
-							phases.push(node.isConnected);
+							phases.push(
+								node.isConnected &&
+									(!checkUnique || document.querySelectorAll('[data-slot="image-cropper-handle"]').length === 1),
+							);
 						},
 						{ signal: release.signal },
 					);
@@ -59,11 +65,16 @@ function themedRelease(fixture: OwnerFixture) {
 					}
 					return phases;
 				},
-				{ input: { ...pointer, clientY: 79, bubbles: true }, preview },
+				{
+					input: { ...pointer, clientY: 79, bubbles: true },
+					preview,
+					checkUnique: fixture.startsWith("cropThemeResolvedHostScope"),
+				},
 			);
 			await settle(page);
 			const after = await snapshot(page);
-			const isRoot = fixture.startsWith("cropThemeResolvedHostRoot");
+			const isRoot =
+				fixture.startsWith("cropThemeResolvedHostRoot") || fixture.startsWith("cropThemeResolvedHostScope");
 			const removed = isRoot && fixture.endsWith("Remove");
 			const expected = removed ? "step-key:41:499,capture,drag:44:496" : "step-key:41:499,capture,bubble,drag:45:495";
 			verify(
@@ -106,6 +117,25 @@ export const themeChecks = {
 	cropThemeResolvedHostRootToComponentReplace: { run: themedRelease("cropThemeResolvedHostRootToComponentReplace") },
 	cropThemeResolvedHostRootToNativeRemove: { run: themedRelease("cropThemeResolvedHostRootToNativeRemove") },
 	cropThemeResolvedHostRootComponentReplace: { run: themedRelease("cropThemeResolvedHostRootComponentReplace") },
+	cropThemeResolvedHostScopeRootHtmlAdd: { run: themedRelease("cropThemeResolvedHostScopeRootHtmlAdd") },
+	cropThemeResolvedHostScopeSelectionHtmlReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionHtmlReplace"),
+	},
+	cropThemeResolvedHostScopeViewportHtmlRemove: { run: themedRelease("cropThemeResolvedHostScopeViewportHtmlRemove") },
+	cropThemeResolvedHostScopeHandleHtmlReplace: { run: themedRelease("cropThemeResolvedHostScopeHandleHtmlReplace") },
+	cropThemeResolvedHostScopeHandleIncomingAdd: { run: themedRelease("cropThemeResolvedHostScopeHandleIncomingAdd") },
+	cropThemeResolvedHostScopeRootFragmentReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeRootFragmentReplace"),
+	},
+	cropThemeResolvedHostScopeViewportProviderReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportProviderReplace"),
+	},
+	cropThemeResolvedHostScopeSelectionFragmentRemove: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionFragmentRemove"),
+	},
+	cropThemeResolvedHostScopeSelectionProviderAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionProviderAdd"),
+	},
 	cropThemeResolvedHostMeasure: { run: themedRelease("cropThemeResolvedHostMeasure") },
 	cropThemeResolvedHostSelection: { run: themedRelease("cropThemeResolvedHostSelection") },
 	cropThemeResolvedHostViewport: { run: themedRelease("cropThemeResolvedHostViewport") },

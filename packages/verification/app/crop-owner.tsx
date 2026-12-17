@@ -19,6 +19,7 @@ import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
 import { rootElement } from "./crop-host";
 import { markedPhoto, parentAdjusts } from "./crop-resolved";
+import { scopeRoot } from "./crop-scope";
 import { themePanel } from "./crop-theme";
 
 const MemoHandle = memo(DevulturHandle);
@@ -99,7 +100,9 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 		fixture.startsWith("cropRemove");
 	const swapped = crop.y === 44;
 	const [pendingRoot, setPendingRoot] = useState(false);
-	const changeRoot = fixture.startsWith("cropThemeResolvedHostRoot");
+	const changeRoot =
+		fixture.startsWith("cropThemeResolvedHostRoot") || fixture.startsWith("cropThemeResolvedHostScope");
+	const rootChanged = swapped || (pendingRoot && crop.y === 39);
 	const dropHandler = changeRoot && fixture.endsWith("Remove");
 	const handleRelease: PointerEventHandler<HTMLElement> = (event) => {
 		if (!(event.target as Element).closest('[data-slot="image-cropper-handle"]')) return;
@@ -267,7 +270,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				onCropChange={setCrop}
 				outputFormat="png"
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
-				render={rootElement(fixture, swapped || (pendingRoot && crop.y === 39))}
+				render={scopeRoot(fixture, rootChanged, handleBubble, stale) ?? rootElement(fixture, rootChanged)}
 				{...nextHandlers}
 				onDoubleClick={subsequent ? handleEdit : undefined}
 				onPointerUpCapture={capture ? handleRelease : captureHandler}

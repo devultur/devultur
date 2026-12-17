@@ -21,6 +21,7 @@ import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 type ReleaseProps = {
 	part?: Part;
+	delivery?: Delivery;
 	"data-slot"?: string;
 	children?: ReactNode;
 	onPointerUp?: PointerEventHandler;
@@ -112,12 +113,14 @@ function UntilReleased({ done }: { done: Promise<void> }) {
 
 function withHandlers(node: ReactNode, delivery: Delivery, resolve: boolean): ReactNode {
 	if (Array.isArray(node)) return node.map((child) => withHandlers(child, delivery, resolve));
-	if (!isValidElement<ReleaseProps>(node) || node.type === ScopedPart) return node;
-	if (typeof node.type !== "string") {
+	if (!isValidElement<ReleaseProps>(node)) return node;
+	if (node.type === ScopedPart) return resolve ? node : cloneElement(node, { delivery });
+	// A wrapper can be ordinary HTML, a fragment, or a context provider.
+	// Stop at the matching slot so descendants resolve their own handlers.
+	if (typeof node.type !== "string" || node.props["data-slot"] !== delivery.props["data-slot"]) {
 		if (typeof node.props.children === "function") return node;
 		return clonePart(node, { children: withHandlers(node.props.children, delivery, resolve) });
 	}
-	if (node.props["data-slot"] !== delivery.props["data-slot"]) return resolve ? null : node;
 	if (resolve) {
 		delivery.props = node.props;
 		return null;
@@ -147,12 +150,9 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 		return retained ? releaseTree(committed.current, output, true) : output;
 	}
 	const replacement = change && isValidElement(output) && output.type === ScopedPart;
-	const host = isValidElement<ReleaseProps>(target) && typeof target.type === "string";
 	return (
 		<>
-			<Deliver.Provider value={host ? null : (delivery ?? null)}>
-				{delivery ? withHandlers(target, delivery, false) : target}
-			</Deliver.Provider>
+			{delivery ? withHandlers(target, delivery, false) : target}
 			{replacement && retained && (
 				<Suspense fallback={null}>
 					<Resolve.Provider value={change}>
@@ -228,11 +228,12 @@ function observeComponent(type: Part["type"]): Part["type"] {
 	if (wrapper.$$typeof === Symbol.for("react.forward_ref")) return forwardRef(observedRender(wrapper.render));
 	return type;
 }
-function ScopedPart({ part }: { part: Part }) {
+function ScopedPart({ part, delivery }: { part: Part; delivery?: Delivery }) {
 	const Component = useMemo(() => observeComponent(part.type), [part.type]);
-	return useMemo(() => {
+	const element = useMemo(() => {
 		return Component === part.type ? part : createElement(Component, part.props);
 	}, [Component, part]);
+	return <Deliver.Provider value={delivery ?? null}>{element}</Deliver.Provider>;
 }
 const consumers = new WeakMap<Part, Part>();
 function guardRender(node: ReactNode): ReactNode {
