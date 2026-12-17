@@ -211,3 +211,22 @@ it("leaves a muted player muted after a canceled volume request", () => {
 		view.unmount();
 	}
 });
+
+it("keeps controlled sound muted until a volume request is accepted", () => {
+	const { view, video } = mountPlayer({ defaultMuted: true, volume: 1 });
+	try {
+		view.api.setVolume(0.1);
+		expect([video.volume, video.muted]).toEqual([1, true]);
+	} finally {
+		view.unmount();
+	}
+});
+it("keeps sound muted when lowering the level by keyboard", () => {
+	const { view, video } = mountPlayer({ defaultMuted: true, defaultVolume: 1 });
+	try {
+		view.api.setVolume(0.9, { reason: "shortcut" });
+		expect([video.volume, video.muted]).toEqual([0.9, true]);
+	} finally {
+		view.unmount();
+	}
+});

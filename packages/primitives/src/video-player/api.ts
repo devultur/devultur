@@ -12,6 +12,7 @@ import { createScrub, type ScrubGesture } from "./scrub";
 import { isHeldToggle, type Shortcut, shortcutFor } from "./shortcuts";
 import { createSourceLoading } from "./source-loading";
 import {
+	clampVolume,
 	VIDEO_PLAYBACK_RATES,
 	type VideoPlayerChangeOptions,
 	type VideoPlayerOptions,
@@ -89,7 +90,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const idle = createIdleTimer(store);
 	// First: its listener sets the cues of a new caption before any other hears of it.
 	const captions = createCaptionControl(context);
-	const settings = createPlaybackSettings(context);
+	const settings = createPlaybackSettings(context, () => root !== null);
 	const previews = createStoryboardPreviews(context);
 	const metrics = createMetricsControl(context.options);
 	const scrub = createScrub(
@@ -196,7 +197,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			const target = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
 			store.set({ currentTime: source.seek(video, target) });
 		},
-		setVolume: (volume, options) => settings.setVolume(requireNumber("setVolume", volume), options),
+		setVolume: (volume, options) => settings.setVolume(clampVolume(requireNumber("setVolume", volume)), options),
 		setMuted: (muted, options) => settings.setMuted(requireBoolean("setMuted", muted), options),
 		toggleMuted: settings.toggleMuted,
 		setPlaybackRate: (rate, options) => {
@@ -242,6 +243,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			},
 			attachRoot: (element) => {
 				root = element;
+				settings.handleRootBound();
 				const handleFullscreenChange = () => store.set({ fullscreen: document.fullscreenElement === element });
 				document.addEventListener("fullscreenchange", handleFullscreenChange);
 				return () => {
