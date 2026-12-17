@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
 	createImageCropperController,
@@ -25,6 +25,20 @@ function photo() {
 	return canvas.toDataURL();
 }
 
+function Follow({
+	controller,
+	ready,
+	vertical = false,
+}: {
+	controller: ReturnType<typeof createImageCropperController>;
+	ready: boolean;
+	vertical?: boolean;
+}) {
+	useLayoutEffect(() => {
+		if (ready) controller.flip(vertical ? "vertical" : "horizontal");
+	}, [controller, ready, vertical]);
+	return null;
+}
 export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 	const [controller] = useState(createImageCropperController);
 	const [source] = useState(photo);
@@ -81,12 +95,32 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			<button type="button" onClick={readSelection}>
 				Read selection
 			</button>
+			<button
+				type="button"
+				onClick={() => {
+					correct.current = false;
+					controller.setCrop({ x: 100, y: 44, width: 800, height: 480 });
+				}}
+			>
+				Decline follow-up
+			</button>
+			<button
+				type="button"
+				onClick={() => {
+					controller.setCrop({ x: 100, y: 36, width: 800, height: 480 });
+				}}
+			>
+				Both siblings
+			</button>
+			<Follow controller={controller} ready={crop?.y === 44} />
+			<Follow controller={controller} ready={crop?.y === 36} />
 			<ImageCropper
 				src={source}
 				controller={controller}
 				mode={mode}
 				crop={crop}
 				onCropChange={(next, details) => {
+					if (next.y === 44 && next.flipX) return setCrop({ ...crop! });
 					if (redirect.current && next.flipX) {
 						redirect.current = false;
 						details.cancel();
@@ -105,6 +139,7 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 					Encode
 				</ImageCropperConfirm>
 			</ImageCropper>
+			<Follow controller={controller} vertical ready={crop?.y === 36} />
 			<output
 				data-observed={observed}
 				data-result={result}

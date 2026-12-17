@@ -5,7 +5,7 @@ import { usePrimitive } from "@ui-sdk/react/primitive";
 type Instance = ReturnType<typeof imageCropper>;
 type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
-type Step = { crop?: Crop; from?: Crop; previous?: Crop | null };
+type Step = { preview?: boolean; crop?: Crop; from?: Crop; previous?: Crop | null };
 
 // Core beta.25 reads the rendered crop for every command in a controlled batch.
 // Only the next synchronous command may use an unrendered proposal. Reads,
@@ -31,10 +31,11 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 	useInsertionEffect(() => {
 		current.current = input;
 		const next = input.crop && instance.preview({ ...input, id: instance.id });
-		pending.current = next?.crop ? { crop: next.crop } : null;
+		pending.current = next?.crop ? { crop: next.crop, previous: next.crop, preview: true } : null;
 	});
 	useLayoutEffect(() => {
-		pending.current = null;
+		// Keep a new command issued by a preceding sibling during this commit.
+		if (pending.current?.preview) pending.current = null;
 	});
 
 	const feature = useMemo<Parameters<Instance["use"]>[0]>(
@@ -48,7 +49,7 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 						if (!owner.crop) return original(...args);
 						const prior = pending.current;
 						const outer = writing.current;
-						const step: Step = { from: prior?.crop, previous: instance.get().crop };
+						const step: Step = { from: prior?.crop, previous: prior?.previous ?? instance.get().crop };
 						writing.current = step;
 						try {
 							const accepted = prior?.crop

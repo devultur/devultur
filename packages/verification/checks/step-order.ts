@@ -45,4 +45,23 @@ export async function stepOrder({ open, page, verify }: Context, fixture: "stepB
 	await page.waitForFunction(() => Boolean(document.querySelector("output")?.textContent));
 	const pixel = await output.textContent();
 	verify("accepted correction row", pixel, pixel === "800,480,0,187,102,255");
+
+	await page.getByRole("button", { name: "Decline follow-up" }).click();
+	await settle(page);
+	const rejected = await output.evaluate((node) => ({ ...node.dataset }));
+	verify(
+		"declined sibling change",
+		rejected,
+		rejected.crop === "44,false" && rejected.events?.endsWith("35:true,44:false") === true,
+	);
+	await page.getByRole("button", { name: "Both siblings" }).click();
+	await settle(page);
+	const siblings = await output.evaluate((node) => ({ ...node.dataset }));
+	verify(
+		"sibling composition",
+		siblings,
+		siblings.crop === "84,true" &&
+			siblings.vertical === "true" &&
+			siblings.events?.endsWith("36:false,36:true,84:true") === true,
+	);
 }
