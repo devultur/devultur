@@ -6,6 +6,8 @@ export function markedPhoto() {
 	// selections without changing the red/blue boundary used to check x.
 	for (const [row, color] of [
 		[30, "#f0f"],
+		[32, "#204060"],
+		[48, "#306090"],
 		[39, "#010203"],
 		[60, "#040506"],
 		[88, "#070809"],

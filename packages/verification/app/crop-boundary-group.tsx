@@ -1,5 +1,7 @@
 import { cloneElement, type PointerEventHandler, type ReactElement } from "react";
+import { imageCropper } from "@ui-sdk/core/image-cropper";
 import { ImageCropperHandle as Edge } from "@ui-sdk/react/image-cropper";
+import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import type { OwnerFixture } from "../fixtures";
 
 type Action = PointerEventHandler<HTMLElement>;
@@ -9,6 +11,16 @@ function Wrap({ children, adjust }: Controls) {
 }
 function Clone({ children, adjust }: Controls) {
 	return <div>{children.map((child) => cloneElement(child, { onPointerUp: adjust }))}</div>;
+}
+function Theme({ children }: { children: ReactElement }) {
+	return (
+		<PartAttributesProvider primitive={imageCropper} attributes={(name, props) => ({ ...props, "data-theme": name })}>
+			{children}
+		</PartAttributesProvider>
+	);
+}
+function Shell({ children }: { children: ReactElement }) {
+	return <aside>{children}</aside>;
 }
 export function BoundaryGroup({
 	fixture,
@@ -31,6 +43,84 @@ export function BoundaryGroup({
 	);
 	const south = <Edge key="edge" position="s" onPointerUp={stale} />;
 	const west = <Edge key="west" position="w" />;
+	if (fixture.includes("BoundaryCreate"))
+		return (
+			<Theme>
+				{changed ? (
+					<div onPointerUp={bubble}>
+						{north}
+						{west}
+					</div>
+				) : (
+					north
+				)}
+			</Theme>
+		);
+	if (fixture.includes("BoundaryMigrate"))
+		return (
+			<>
+				<div key="left" onPointerUp={stale}>
+					{!changed && north}
+					{west}
+					<Edge position="e" />
+				</div>
+				<div key="right" onPointerUp={bubble}>
+					{south}
+					{changed && north}
+					<Edge position="ne" />
+				</div>
+			</>
+		);
+	if (fixture.includes("BoundaryShell"))
+		return (
+			<>
+				{south}
+				{changed ? (
+					<Shell>
+						<Clone adjust={bubble}>
+							{north}
+							{west}
+						</Clone>
+					</Shell>
+				) : (
+					<>
+						{north}
+						{west}
+					</>
+				)}
+			</>
+		);
+	if (fixture.includes("SoloMember")) {
+		const nested = fixture.includes("Wrapped");
+		const adjust = changed ? bubble : stale;
+		const control = (
+			<Edge
+				position="n"
+				render={
+					nested ? undefined : fixture.includes("Function") ? (
+						(props) => <div {...props} onPointerUp={adjust} />
+					) : (
+						<div onPointerUp={adjust} />
+					)
+				}
+			/>
+		);
+		const first = nested ? <aside>{control}</aside> : control;
+		const last = nested ? <aside>{west}</aside> : west;
+		if (!changed)
+			return (
+				<>
+					{first}
+					{last}
+				</>
+			);
+		return (
+			<Wrap adjust={nested ? bubble : () => {}}>
+				{first}
+				{last}
+			</Wrap>
+		);
+	}
 	if (fixture.includes("Solo")) {
 		if (!changed)
 			return (

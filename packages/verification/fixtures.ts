@@ -2,6 +2,7 @@ import { decisionFixtures } from "./crop-decision-fixtures";
 import { finalFixtures } from "./crop-final-fixtures";
 import { scopeFixtures } from "./crop-scope-fixtures";
 import { seriesFixtures } from "./crop-series-fixtures";
+import { sessionFixtures } from "./crop-session-fixtures";
 
 export const soundFixtures = {
 	soundActivityCap: "An app hides Activity and caps a nested volume request.",
@@ -159,6 +160,7 @@ const ownerFixtures = {
 
 export const fixtures = {
 	seekPortal: "Only the seek control is in a separate document.",
+	...sessionFixtures,
 	...seriesFixtures,
 	...finalFixtures,
 	...decisionFixtures,

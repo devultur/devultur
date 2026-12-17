@@ -235,3 +235,39 @@ it.each(
 		);
 	});
 });
+it.each(
+	["jsx", "function", "container", "composed"].flatMap((shape) => phases.map((phase) => ({ shape, phase }))),
+)("shared listener $shape in $phase", async ({ shape, phase }) => {
+	function Parent({ children, adjust }: { children: ReactElement[]; adjust?: () => void }) {
+		return <div onPointerUp={adjust}>{children}</div>;
+	}
+	await checkRelease(phase, (changed, bubble, stale) => {
+		const nested = shape === "container";
+		const render =
+			shape === "function" ? (
+				(props: React.ComponentProps<"div">) => <div {...props} onPointerUp={changed ? bubble : stale} />
+			) : (
+				<div onPointerUp={changed ? bubble : stale} />
+			);
+		const top = <SdkHandle key="n" position="n" render={nested ? undefined : render} />;
+		const north = nested ? <aside>{top}</aside> : top;
+		const west = <SdkHandle key="w" position="w" />;
+		const group = changed ? (
+			<Parent adjust={nested ? bubble : undefined}>
+				{north}
+				{west}
+			</Parent>
+		) : (
+			<>
+				{north}
+				{west}
+			</>
+		);
+		return (
+			<Theme>
+				{shape === "composed" ? <SdkHandle position="s" /> : null}
+				{group}
+			</Theme>
+		);
+	});
+});

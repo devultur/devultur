@@ -110,7 +110,7 @@ function openRelease(
 		const top = await pressToResize(context, stop ? "cropStoppedOpen" : "cropOpenRelease", contact);
 		const before = await snapshot(page);
 		verify("keyboard before stop", before, before.crop?.y === 41 && before.events.at(-1) === "step-key:41");
-		const clicks = await top.evaluate(
+		const observed = await top.evaluate(
 			(node, { action, input, controllerHeight }) => {
 				let count = 0;
 				if (action === "click") node.parentElement!.addEventListener("click", () => count++);
@@ -127,14 +127,16 @@ function openRelease(
 				}
 				if (action === "hover")
 					node.dispatchEvent(new PointerEvent("pointermove", { ...input, clientY: 93, buttons: 0 }));
-				if (action === "controller")
+				if (action === "controller") {
 					window.cropper.setCrop({ x: 100, y: 20, width: 800, height: controllerHeight, rotation: 0 });
+					return { atReturn: [...window.cropEvents] };
+				}
 				if (action !== "click") return;
 				const click = { bubbles: true, detail: 1, cancelable: true };
 				node.dispatchEvent(new MouseEvent("click", click));
 				const first = count;
 				node.dispatchEvent(new MouseEvent("click", click));
-				return [first, count];
+				return { clicks: [first, count] };
 			},
 			{ action, controllerHeight, input: { ...contact, bubbles: true } },
 		);
@@ -145,11 +147,12 @@ function openRelease(
 		if (action === "controller") expected.push("imperative:20");
 		verify(
 			`${stop ? "stopped" : "released"} before ${action}`,
-			{ after, clicks },
+			{ after, observed },
 			after.crop?.y === (action === "key" ? 38 : action === "controller" ? 20 : 39) &&
 				after.events.join() === expected.join() &&
-				(action !== "controller" || after.crop.height === controllerHeight) &&
-				(action !== "click" || clicks?.join() === "0,1"),
+				(action !== "controller" ||
+					(after.crop.height === controllerHeight && !!observed?.atReturn?.includes("drag:39"))) &&
+				(action !== "click" || observed?.clicks?.join() === "0,1"),
 		);
 	};
 }

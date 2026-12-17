@@ -1,9 +1,11 @@
 import { isDecisionFixture } from "../crop-decision-fixtures";
 import { isFinalFixture } from "../crop-final-fixtures";
 import { isSeriesFixture } from "../crop-series-fixtures";
+import { isSessionFixture } from "../crop-session-fixtures";
 import { Decision } from "./crop-decision";
 import { FinalGesture } from "./crop-final";
 import { earlierListeners, Series } from "./crop-series";
+import { Session } from "./crop-session";
 import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
@@ -147,6 +149,7 @@ function App() {
 		fixture === "cropReadCapture"
 	)
 		return <RenderInputs fixture={fixture} />;
+	if (isSessionFixture(fixture)) return <Session fixture={fixture} />;
 	if (isSeriesFixture(fixture)) return <Series fixture={fixture} />;
 	if (isDecisionFixture(fixture)) return <Decision fixture={fixture} />;
 	if (isFinalFixture(fixture)) return <FinalGesture fixture={fixture} />;
