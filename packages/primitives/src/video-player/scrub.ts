@@ -64,8 +64,30 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		// Both paths schedule the same deferred end after the slider settles.
 		const ends: EventTarget = doc.defaultView ?? doc;
 		const phases = how.input === "pointer" ? [true, false] : [true];
+		let frame: number | undefined;
 		const handleEnd = (event: Event) => {
-			if (isEnd(event, how)) end();
+			// The slider batches moves in a frame. A stopped pointerup cannot
+			// flush that frame from its document listener. Wait for the sample
+			// before committing, even when it is the first move on the thumb.
+			if (
+				event.type === "pointermove" &&
+				how.input === "pointer" &&
+				(event as PointerEvent).pointerId === how.pointerId &&
+				!isEnd(event, how)
+			) {
+				if (frame === undefined)
+					frame = doc.defaultView?.requestAnimationFrame(() => {
+						frame = undefined;
+					});
+				return;
+			}
+			if (!isEnd(event, how)) return;
+			if (frame === undefined || event.eventPhase === event.BUBBLING_PHASE) return end();
+			doc.defaultView?.cancelAnimationFrame(frame);
+			frame = doc.defaultView?.requestAnimationFrame(() => {
+				frame = undefined;
+				end();
+			});
 		};
 		// The slider stops Escape from going further: it's heard on the way down.
 		const handleEscape = (event: KeyboardEvent) => {
@@ -82,6 +104,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			how,
 			isCanceled: false,
 			stopListening: () => {
+				if (frame !== undefined) doc.defaultView?.cancelAnimationFrame(frame);
 				doc.removeEventListener("keydown", handleEscape, true);
 				for (const type of ENDS[how.input]) {
 					for (const capture of phases) ends.removeEventListener(type, handleEnd, capture);
@@ -92,6 +115,13 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 	};
 
 	return {
+		// A press on the thumb can start and finish before the slider sends a value.
+		beginPointer(pointerId: number) {
+			const doc = documentOf();
+			if (!doc || gesture?.how.input === "pointer") return;
+			if (gesture) finish();
+			gesture = start(doc, { input: "pointer", pointerId });
+		},
 		/** The seek bar is moved to `seconds`. */
 		to: (seconds: number, how: ScrubGesture) => {
 			// Another input or pointer moves it: the gesture before lost its end, like a keyup that never came.

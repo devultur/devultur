@@ -161,7 +161,12 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 						api.internal.scrub(seconds as number, scrubGesture(input, event));
 					}}
 				>
-					<SliderControl>
+					<SliderControl
+						onPointerDownCapture={(event) => {
+							if (duration > 0 && event.button === 0 && event.isPrimary !== false)
+								api.internal.beginScrub(event.pointerId);
+						}}
+					>
 						<SliderTrack>
 							<span data-name="video-player-buffered" style={{ width: `${buffered}%` }} />
 							<SliderIndicator />

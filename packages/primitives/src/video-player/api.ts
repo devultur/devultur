@@ -62,6 +62,7 @@ export interface VideoPlayerApi {
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
 		/** The seek bar is moved to `seconds` by a pointer or a held key: the bar and the time show it until it ends. */
+		beginScrub: (pointerId: number) => void;
 		scrub: (seconds: number, gesture: ScrubGesture) => void;
 	};
 }
@@ -251,6 +252,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			wake: idle.wake,
 			sleep: idle.sleep,
 			preview: previews.preview,
+			beginScrub: scrub.beginPointer,
 			scrub: scrub.to,
 			handleKey: (event) => {
 				idle.wake();

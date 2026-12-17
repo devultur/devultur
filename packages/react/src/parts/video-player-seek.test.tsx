@@ -92,6 +92,26 @@ it.each(["mouse", "touch", "pen"])("ends a %s seek even when an ancestor stops r
 	expect(time()).toBe("0:22 / 2:00");
 });
 
+it.each(
+	["mouse", "touch", "pen"].flatMap((pointerType) => ["thumb", "track"].map((origin) => ({ origin, pointerType }))),
+)("keeps the final $pointerType sample from the $origin on stopped release", async ({ origin, pointerType }) => {
+	const { video, control, thumb, playTo } = await renderSeekBar();
+	const target = origin === "thumb" ? thumb : control;
+	const move = { ...pointer(70), isPrimary: true, pointerType };
+	target
+		.closest("[data-slot=video-player]")!
+		.addEventListener("pointerup", (event) => event.stopPropagation(), { once: true });
+	await act(async () => fireEvent.pointerDown(target, { ...move, clientX: origin === "thumb" ? 8.333 : 50 }));
+	await act(async () => {
+		fireEvent.pointerMove(target, move);
+		fireEvent.pointerUp(target, { ...move, buttons: 0 });
+		await settle();
+	});
+	expect(video.currentTime).toBe(84);
+	await playTo(22);
+	expect(time()).toBe("0:22 / 2:00");
+});
+
 describe("the seek bar's drag", () => {
 	it("shows where it's dragged on the bar and in the time, and seeks there once it's let go", async () => {
 		const { video, control, seek } = await renderSeekBar();
