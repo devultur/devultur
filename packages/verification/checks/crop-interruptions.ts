@@ -2,6 +2,7 @@ import { settle } from "../server";
 import type { Context } from "./context";
 import { nativeScale } from "./crop-boundary";
 import { down, waitForTopResize } from "./crop-commit";
+import { finalChecks } from "./crop-final";
 import { checkExport, snapshot } from "./crop-lifecycle";
 
 function interrupted(fixture: "cropPlainStop" | "cropCancelledStep" | "cropInterruptedZoom" | "cropInterruptedPan") {
@@ -57,6 +58,7 @@ function interrupted(fixture: "cropPlainStop" | "cropCancelledStep" | "cropInter
 	};
 }
 export const interruptionChecks = {
+	...finalChecks,
 	cropPlainStop: { run: interrupted("cropPlainStop") },
 	cropCancelledStep: { run: interrupted("cropCancelledStep") },
 	cropInterruptedZoom: { run: interrupted("cropInterruptedZoom") },

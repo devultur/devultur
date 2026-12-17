@@ -1,3 +1,4 @@
+import { finalFixtures } from "./crop-final-fixtures";
 import { scopeFixtures } from "./crop-scope-fixtures";
 
 export const soundFixtures = {
@@ -155,6 +156,7 @@ const ownerFixtures = {
 } as const;
 
 export const fixtures = {
+	...finalFixtures,
 	...ownerFixtures,
 	cropInitial: "Load a picked file with a custom initial selection and switch its labels to English.",
 	cropCancelled: "Cancel initial, equal-sized and larger photos, accepting only the second selection.",

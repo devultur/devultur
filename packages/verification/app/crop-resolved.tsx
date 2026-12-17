@@ -22,7 +22,6 @@ import {
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import type { OwnerFixture } from "../fixtures";
 import { HostChange } from "./crop-host";
-import { photo } from "./cropper";
 
 type Action = PointerEventHandler<HTMLElement>;
 type HandleProps = ComponentProps<typeof Handle>;
@@ -280,22 +279,4 @@ export function ResolvedControls({
 	);
 }
 
-export function markedPhoto() {
-	const canvas = photo(1000, 600);
-	const context = canvas.getContext("2d")!;
-	// The first pixel at x=100 distinguishes capture, bubble and keyboard
-	// selections without changing the red/blue boundary used to check x.
-	for (const [row, color] of [
-		[30, "#f0f"],
-		[70, "#fff"],
-		[64, "#e0f"],
-		[77, "#f80"],
-		[44, "#0f0"],
-		[45, "#ff0"],
-		[58, "#0ff"],
-	] as const) {
-		context.fillStyle = color;
-		context.fillRect(100, row, 1, 1);
-	}
-	return canvas.toDataURL();
-}
+export { markedPhoto } from "./crop-final-photo";

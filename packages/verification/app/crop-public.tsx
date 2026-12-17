@@ -102,6 +102,38 @@ export function PublicControls({
 			);
 		return <Edge position="n" onPointerUp={handler} />;
 	}
+	if (fixture.includes("PublicStatic"))
+		return (
+			<>
+				{part()}
+				<div>
+					<Edge position="s" onPointerUp={stale} />
+					{fixture.includes("Icon") ? <Icon /> : <Edge position="w" onPointerUp={stale} />}
+				</div>
+			</>
+		);
+	if (fixture.includes("PublicSplit") || fixture.includes("PublicJoin")) {
+		const separate = fixture.includes("PublicSplit") === changed;
+		const keyed = fixture.includes("Keyed");
+		const north = <Edge key={keyed ? "n" : undefined} position="n" onPointerUp={handler} />;
+		const south = <Edge key={keyed ? "s" : undefined} position="s" onPointerUp={stale} />;
+		const west = <Edge key={keyed ? "w" : undefined} position="w" onPointerUp={stale} />;
+		return separate ? (
+			<>
+				<aside>
+					{south}
+					{west}
+				</aside>
+				{north}
+			</>
+		) : (
+			<>
+				{north}
+				{south}
+				{west}
+			</>
+		);
+	}
 	if (attach || detach) {
 		const element = wrapped ? (
 			<Attach adjust={changed ? bubble : stale} compose={compose}>
@@ -110,6 +142,21 @@ export function PublicControls({
 		) : (
 			part()
 		);
+		if (fixture.includes("Adjacent")) {
+			const pair = (
+				<>
+					{element}
+					{fixture.includes("AdjacentSelection") ? (
+						<ImageCropperSelection onPointerUp={stale} />
+					) : fixture.includes("AdjacentIcon") ? (
+						<Icon />
+					) : (
+						<ImageCropperHandle position="s" onPointerUp={stale} />
+					)}
+				</>
+			);
+			return detach ? <Layout>{pair}</Layout> : pair;
+		}
 		return detach ? <Layout>{element}</Layout> : element;
 	}
 	if (fixture.includes("MultipleNested")) {

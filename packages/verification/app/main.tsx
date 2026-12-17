@@ -1,3 +1,5 @@
+import { isFinalFixture } from "../crop-final-fixtures";
+import { FinalGesture } from "./crop-final";
 import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
@@ -129,6 +131,7 @@ function App() {
 		fixture === "cropReadCapture"
 	)
 		return <RenderInputs fixture={fixture} />;
+	if (isFinalFixture(fixture)) return <FinalGesture fixture={fixture} />;
 	if (isOwnerFixture(fixture)) return ownerTheme(fixture, <CropOwner fixture={fixture} />);
 	if (
 		fixture === "cropAncestorUnmountedHandle" ||

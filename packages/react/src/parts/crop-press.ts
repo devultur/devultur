@@ -1,7 +1,5 @@
-import { sourceOf } from "@ui-sdk/core";
 import type { imageCropper } from "@ui-sdk/core/image-cropper";
 import { cropFrame } from "./crop-frame";
-import { sameCrop } from "./crop-geometry";
 import type { PointerStart, useCropGesture } from "./crop-gesture";
 
 type Instance = ReturnType<typeof imageCropper>;
@@ -27,23 +25,7 @@ export function pressFeature(
 	return {
 		slots: {},
 		extend({ internal }) {
-			const { selectionPointerdown, viewportPointerdown, keydown } = internal;
-			internal.keydown = (event, edge) => {
-				const { dragging, crop, src } = instance.get();
-				const handled = event.defaultPrevented;
-				keydown(event, edge);
-				// beta.25 also consumes the pending drag when a key is cancelled or clamped.
-				if (!dragging || !crop || handled || !event.defaultPrevented || afterKey.current) return;
-				afterKey.current = {
-					controlled: isControlled.current,
-					finish(up, commit, selection) {
-						const current = instance.get();
-						const released = selection === undefined ? current.crop : selection;
-						if (current.src === src && released && !sameCrop(crop, released))
-							commit(released, { reason: "drag", event: up, source: sourceOf(up) });
-					},
-				};
-			};
+			const { selectionPointerdown, viewportPointerdown } = internal;
 			internal.selectionPointerdown = (event, element, handle) => {
 				// A nested handle's press also reaches the surrounding selection.
 				const target = event.target as Element | null;
@@ -57,8 +39,19 @@ export function pressFeature(
 				selectionPointerdown(event, frame?.element ?? element, handle);
 			};
 			internal.viewportPointerdown = (event, element) => {
-				if (instance.get().mode === "frame") capture(event);
-				viewportPointerdown(event, element);
+				const { mode, dragging } = instance.get();
+				if (mode !== "frame") return viewportPointerdown(event, element);
+				// The SDK owns a multi-contact session until the final pointer lifts,
+				// even if the first finger leaves before a pinch move is emitted.
+				if (dragging === "pan") {
+					for (const contact of pointer.current.values()) contact.pinch = true;
+					return viewportPointerdown(event, element);
+				}
+				capture(event);
+				const start = pointer.current.get(event.pointerType);
+				if (!start || start.pointerId !== event.pointerId) return viewportPointerdown(event, element);
+				start.frame = cropFrame(element, () => isControlled.current, true);
+				viewportPointerdown(event, start.frame?.element ?? element);
 			};
 		},
 	};

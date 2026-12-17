@@ -10,6 +10,7 @@ export type ReleaseProps = {
 	position?: string;
 	part?: Part;
 	delivery?: Delivery;
+	candidate?: ReactNode;
 	retired?: boolean;
 	"data-slot"?: string;
 	children?: ReactNode;
@@ -186,12 +187,17 @@ function wrap(node: Part, part: Part, slot: Pick<Slot, "wrappers" | "replace">):
 // the mounted path down to the sibling list and reconcile the list itself.
 
 type GroupPath = Pick<Slot, "wrappers" | "replace"> & { children: ReactNode[] };
-function groupPath(node: ReactNode, scope: Part["type"]): GroupPath | undefined {
+export function groupPath(node: ReactNode, scope: Part["type"]): GroupPath | undefined {
 	if (Array.isArray(node)) {
 		const groups = node.map((child) => groupPath(child, scope));
 		const index = groups.findIndex(Boolean);
 		const nested = groups[index];
-		if (nested && groups.filter(Boolean).length === 1) {
+		const separate = node.some(
+			(child, i) =>
+				i !== index &&
+				rolesIn(child, scope).some((slot) => typeof slot.name === "string" || position(slot, scope) !== undefined),
+		);
+		if (nested && !separate && groups.filter(Boolean).length === 1) {
 			return {
 				...nested,
 				replace(items, matches) {

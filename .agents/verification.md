@@ -251,6 +251,15 @@ Repeat grid snapping with two moves in one cell, reusing the same selection. A r
 origin that snaps to row 64 must commit that row and export the marked pixel.
 After a cancelled arrow, zoom or imperative change, move again and verify a single final drag commit.
 A stopped release without any key must also clear the dragging state.
+Split a group of three handles, then bring keyed controls back together. Add or remove a layout
+that clones a public part next to a sibling icon or handle. Require the upper edge to receive the
+current listener exactly once and check the first exported pixel.
+In box and frame modes, reject an arrow after moving the pointer. Release in place and on the initial
+row. Only the former should save. Check pending grid proposals in one cell, an adjusted return to
+row 64 and a snap back to the unchanged origin. A stopped pan must ignore subsequent hover. With two contacts, lift the first before moving the second and require exactly one save at the final release.
+Apply an independent owner edit immediately after release. The saved value belongs to the gesture
+while the next export reflects the owner's new crop. For rotate, flip, slider and wheel changes,
+release both with and without another move. Also move after an identical or rejected controller write.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

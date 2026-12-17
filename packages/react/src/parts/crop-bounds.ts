@@ -87,7 +87,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
 	const gesture = useCropGesture();
 	const committed = useRef<Crop | null>(null);
-	const proposal = useRef<{ next: Crop; previous: Crop | null; settled: boolean } | null>(null);
+	const proposal = useRef<{ next: Crop; previous: Crop | null } | null>(null);
 	const { dragStart, pointer, lastMoves } = gesture;
 	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
 		let cancelled = false;
@@ -180,26 +180,22 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			onCropChange?.(crop, details);
-			if (options.crop && !details.canceled) {
-				const edit = { next: crop, previous, settled: false };
-				proposal.current = edit;
-				if (dragging && details.reason === "drag") {
-					// A later move can snap to the same object, without a new React render.
-					queueMicrotask(() => {
-						edit.settled = true;
-					});
-					if (start) start.preview = crop;
-				}
-			}
+			if (options.crop && !details.canceled) proposal.current = { next: crop, previous };
+			if (start && dragging && !details.canceled) start.moved = true;
 			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
 		onCropCommit(next, details) {
+			if (
+				details.reason === "drag" &&
+				details.event &&
+				pointer.current.get(details.event.pointerType)?.released === details.event
+			)
+				return;
 			const current = handle.instance.get().crop;
 			const edit = proposal.current;
-			// Synchronous edits may still be waiting for the owner's render.
-			// A completed preview already has an authoritative controlled value.
-			const accepted = options.crop && current && edit?.next === next && (current !== edit.previous || edit.settled);
+			// A synchronous command can render a correction before the SDK commits.
+			const accepted = options.crop && current && edit?.next === next && current !== edit.previous;
 			handleCommit(accepted ? current : next, details);
 		},
 	});
@@ -207,14 +203,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		const state = handle.instance.get();
 		const { natural, src } = state;
 		// Each SDK step consumes the drag commit and sets the baseline for further moves.
-		if (
-			state.dragging &&
-			(details.reason === "step-key" ||
-				details.reason === "zoom-key" ||
-				details.reason === "rotate-key" ||
-				details.reason === "imperative" ||
-				gesture.afterKey.current)
-		) {
+		if (state.dragging && details.reason !== "drag" && details.reason !== "pinch" && details.reason !== "image-load") {
 			lastMoves.current.clear();
 			gesture.afterKey.current = {
 				controlled: options.crop !== undefined,
