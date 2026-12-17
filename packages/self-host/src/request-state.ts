@@ -53,8 +53,12 @@ export interface WebhookConfig {
 	scope?: string;
 	/** An `https` URL on a public host. */
 	url: string;
-	/** Signing secret (`whsec_<base64>` or any string). Several during a rotation: each one signs. */
-	secret: string | string[];
+	/**
+	 * Signing secret (`whsec_<base64>` or any string). Several during a rotation: each one signs. A per-request webhook
+	 * may leave it out: its scope's `resolveWebhookTarget` then supplies it only when a delivery is signed, so it's never
+	 * in the request state. The `env` and `config` scopes need it inline.
+	 */
+	secret?: string | string[];
 	/**
 	 * Events sent. Default `media.deleted` and `media.changed`; list `transcode.*` or `captions.*` types to get those
 	 * too, in the same envelope.

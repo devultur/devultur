@@ -116,6 +116,18 @@ export async function deliverOnce(env: DeliveryEnv, event: WebhookEvent, target:
 	return result.ok;
 }
 
+/** An event whose target can't be signed or reached (no secret resolves, an unsafe URL): never attempted. */
+export async function logUndeliverable(
+	env: DeliveryEnv,
+	event: WebhookEvent,
+	target: WebhookTarget,
+	reason: string,
+): Promise<void> {
+	const result: AttemptResult = { ok: false, error: reason };
+	const entry: LogEntry = { attempts: 0, status: "undeliverable", result, url: target.url };
+	await logDelivery(env, { event, scope: target.scope }, entry);
+}
+
 /** An event past the direct-delivery cap: never attempted, recorded as `dropped`. */
 export async function logDropped(env: DeliveryEnv, event: WebhookEvent, target: WebhookTarget): Promise<void> {
 	const result: AttemptResult = { ok: false, error: "over the direct-delivery cap: bind WEBHOOK_QUEUE" };

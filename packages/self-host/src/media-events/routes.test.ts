@@ -356,6 +356,71 @@ describe("a per-request webhook in the routes", () => {
 	});
 });
 
+describe("a per-request webhook without its secret", () => {
+	const APP_URL = "https://app-one.example.com/hooks";
+	const leavesSecretOut = (resolves: boolean): WorkerPlugin => ({
+		name: "per-request-webhook-no-secret",
+		middleware: {
+			afterAuth: [
+				async (context, next) => {
+					updateRequestState(context, { config: { webhooks: { scope: "app:1", url: APP_URL } } });
+					await next();
+				},
+			],
+		},
+		...(resolves
+			? { resolveWebhookTarget: (_env, scope) => (scope === "app:1" ? { url: APP_URL, secret: SECRET } : null) }
+			: {}),
+	});
+	let signedUrls: Array<{ url: string; isSigned: boolean }>;
+
+	beforeEach(() => {
+		signedUrls = [];
+		vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+			const payload = String(init.body);
+			const verification = await verifyWebhookSignature({ payload, headers: init.headers as never, secret: SECRET });
+			signedUrls.push({ url, isSigned: verification.ok });
+			return new Response(null, { status: 204 });
+		});
+	});
+
+	it("is signed with the secret its scope resolves to when delivered, direct or queued", async () => {
+		const plugin = leavesSecretOut(true);
+		const direct = fixtureWith({ plugins: [plugin] });
+		await direct.send(`/v1/media/${IMAGE_KEY}`, { method: "DELETE" });
+		await direct.settle();
+
+		const queued = fixtureWith({ plugins: [plugin] });
+		const queue = { sendBatch: vi.fn(async (_messages: { body: WebhookMessage }[]) => {}) };
+		Object.assign(queued.env, { WEBHOOK_QUEUE: queue });
+		await queued.send(`/v1/media/${IMAGE_KEY}`, { method: "DELETE" });
+		await queued.settle();
+		const messages = queue.sendBatch.mock.calls[0][0].map(({ body }) => queueMessage(body));
+		expect(JSON.stringify(messages)).not.toContain(SECRET);
+		const consumer = createWebhookConsumer({ plugins: [...defaultPlugins(config), plugin] });
+		await consumer({ queue: "q", messages } as unknown as MessageBatch<WebhookMessage>, queued.env as never);
+
+		expect(signedUrls).toEqual([
+			{ url: APP_URL, isSigned: true },
+			{ url: APP_URL, isSigned: true },
+		]);
+	});
+
+	it("sends nothing when no resolver knows its scope, and logs the event as undeliverable", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const fixture = fixtureWith({ plugins: [leavesSecretOut(false)] });
+
+		await fixture.send(`/v1/media/${IMAGE_KEY}`, { method: "DELETE" });
+		await fixture.settle();
+
+		expect(signedUrls).toEqual([]);
+		const records = [...fixture.kv.entries()].filter(([key]) => key.startsWith("webhook-delivery:"));
+		expect(records.map(([, value]) => JSON.parse(value))).toEqual([
+			expect.objectContaining({ type: "media.deleted", scope: "app:1", status: "undeliverable", attempts: 0 }),
+		]);
+	});
+});
+
 describe("onMediaEvent", () => {
 	it("replaces the built-in delivery: the hook gets the event, the webhook nothing", async () => {
 		const seen: WebhookEvent[] = [];

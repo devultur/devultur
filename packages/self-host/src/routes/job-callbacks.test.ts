@@ -137,6 +137,33 @@ describe("a transcode job's callback", () => {
 });
 
 describe("a captions job's callback", () => {
+	it("is signed with the secret the request's scope resolves to when the request state leaves it out", async () => {
+		const leavesSecretOut: WorkerPlugin = {
+			name: "per-request-webhook-no-secret",
+			middleware: {
+				afterAuth: [
+					async (context, next) => {
+						updateRequestState(context, { config: { webhooks: { scope: "project-1", url: webhook.url } } });
+						await next();
+					},
+				],
+			},
+			resolveWebhookTarget: (_env, scope) => (scope === "project-1" ? webhook : null),
+		};
+		const fixture = lockedFixture({ plugins: [leavesSecretOut] });
+		Object.assign(fixture.env, { GROQ_API_KEY: "g", MISTRAL_API_KEY: "m" });
+
+		await fixture.send("/v1/captions", {
+			method: "POST",
+			body: JSON.stringify({ key: "private/video/vid1/raw/clip.mp4", locales: ["es-CO"], callbackUrl: CALLBACK_URL }),
+			headers: { "Content-Type": "application/json" },
+		});
+		await fixture.settle();
+
+		expect(JSON.parse(callbacks[0]?.body ?? "")).toMatchObject({ event: "captions.failed", videoId: "vid1" });
+		expect(await isSignedWith(callbacks[0], SECRET)).toBe(true);
+	});
+
 	const env = {
 		MEDIA_BUCKET: {
 			get: async () => ({ body: new Response("audio").body, customMetadata: {} }),

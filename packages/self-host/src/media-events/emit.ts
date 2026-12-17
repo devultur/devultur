@@ -14,11 +14,17 @@ import { inBackground } from "../background";
 import { getPluginHooks } from "../plugin-hooks";
 import { getRequestState, type WebhookConfig } from "../request-state";
 import type { WorkerApp, WorkerEnv } from "../types";
-import { deliverOnce, logDropped, type WebhookMessage } from "./delivery";
-import { toWebhookTarget, unsafeUrlReason, type WebhookTarget, webhookTargetOf } from "./target";
+import { deliverOnce, logDropped, logUndeliverable, type WebhookMessage } from "./delivery";
+import {
+	toWebhookTarget,
+	unsafeUrlReason,
+	type WebhookTarget,
+	type WebhookTargetResolver,
+	webhookTargetOf,
+	withSigningSecrets,
+} from "./target";
 
 type EmitContext = Context<WorkerApp>;
-type DeliveryEnv = Pick<WorkerEnv, "MEDIA_KV" | "WEBHOOK_QUEUE" | "WEBHOOK_DLQ">;
 
 /** Messages per `sendBatch` (the Queues limit). */
 const QUEUE_BATCH_LIMIT = 100;
@@ -46,13 +52,23 @@ interface DirectBudget {
 	remaining: number;
 }
 
-/** Hands `events` to `target`: queued (by scope) with `WEBHOOK_QUEUE`, otherwise one attempt each, within `budget`. */
+interface SendOptions {
+	budget?: DirectBudget;
+	/** Resolve the secrets of a target that has none yet (a per-request webhook that left them out). */
+	resolvers?: readonly WebhookTargetResolver[];
+}
+
+/**
+ * Hands `events` to `target`: queued (by scope) with `WEBHOOK_QUEUE`, otherwise one attempt each, within the budget,
+ * signed with the secrets its scope resolves to then when it carries none.
+ */
 export async function sendToTarget(
-	env: DeliveryEnv,
+	env: WorkerEnv,
 	target: WebhookTarget,
 	events: WebhookEvent[],
-	budget: DirectBudget = { remaining: MAX_DIRECT_DELIVERIES },
+	options: SendOptions = {},
 ): Promise<void> {
+	const budget = options.budget ?? { remaining: MAX_DIRECT_DELIVERIES };
 	const unsafe = unsafeUrlReason(target.url, target.allowUnsafeUrl);
 	if (unsafe) {
 		console.error(`[media-webhook] not sent to ${target.url}: ${unsafe}`);
@@ -74,8 +90,17 @@ export async function sendToTarget(
 			`[media-webhook] ${dropped.length} events to ${target.url} dropped: bind WEBHOOK_QUEUE for bulk changes`,
 		);
 	}
+	const signing = now.length > 0 ? await withSigningSecrets(env, target, options.resolvers ?? []) : target;
+	const unsendable = signing
+		? unsafeUrlReason(signing.url, signing.allowUnsafeUrl)
+		: "no secret resolves for its scope";
+	if (unsendable) console.error(`[media-webhook] ${now.length} events (scope ${target.scope}) dropped: ${unsendable}`);
 	await Promise.all([
-		...now.map((event) => deliverOnce(env, event, target)),
+		...now.map((event) =>
+			signing && !unsendable
+				? deliverOnce(env, event, signing)
+				: logUndeliverable(env, event, target, unsendable ?? ""),
+		),
 		...dropped.map((event) => logDropped(env, event, target)),
 	]);
 }
@@ -108,7 +133,10 @@ async function deliver(context: EmitContext, pending: PendingMediaEvent[]): Prom
 			return;
 		}
 		const budget = { remaining: MAX_DIRECT_DELIVERIES };
-		for (const { target, events } of byTarget(pending)) await sendToTarget(context.env, target, events, budget);
+		const resolvers = getPluginHooks(context).resolveWebhookTarget;
+		for (const { target, events } of byTarget(pending)) {
+			await sendToTarget(context.env, target, events, { budget, resolvers });
+		}
 	} catch (error) {
 		console.error("[media-webhook] delivery failed:", error);
 	}
@@ -130,6 +158,19 @@ export interface EmitOptions {
 /** The webhook a request's events go to: `target` when given (null: none), else the request scope's. */
 export function webhookTargetFor(context: EmitContext, target?: WebhookTarget | null): WebhookTarget | null {
 	return target !== undefined ? target : webhookTargetOf(getRequestState(context).config, context.env);
+}
+
+/**
+ * The webhook a request's job callbacks are signed with (as `webhookTargetFor`), its secrets resolved now when the
+ * request state left them out. Null without one, or when its scope no longer resolves: then they go unsigned.
+ */
+export async function signingTargetFor(
+	context: EmitContext,
+	target?: WebhookTarget | null,
+): Promise<WebhookTarget | null> {
+	const unresolved = webhookTargetFor(context, target);
+	if (!unresolved) return null;
+	return withSigningSecrets(context.env, unresolved, getPluginHooks(context).resolveWebhookTarget);
 }
 
 /** Emits `events`: collected until the route is done (outside `createWorker()`, handed off right away). */
@@ -164,7 +205,9 @@ export function emitProcessingEvent(context: EmitContext, event: MediaEvent, opt
 
 /**
  * Sends events from the Worker's own code, outside a request (the `onDeleted` of `deletePrefixRespectingLocks`, a
- * sweeper): to `webhooks` (with its `scope`: it throws without one), else the `MEDIA_WEBHOOK_*` vars. Plugin hooks don't run here: call your own instead. Without
+ * sweeper): to `webhooks` (with its `scope`: it throws without one), else the `MEDIA_WEBHOOK_*` vars. Plugin hooks
+ * don't run here, so `webhooks` needs its `secret`: without one, direct delivery logs the events as undeliverable (a
+ * queued event still resolves its scope in the consumer). Call your own hooks instead. Without
  * `WEBHOOK_QUEUE`, at most `MAX_DIRECT_DELIVERIES` per call are delivered. Await it, or hand it to `ctx.waitUntil`.
  */
 export async function sendMediaEvents(

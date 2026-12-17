@@ -337,9 +337,14 @@ describe("webhookTargetOf", () => {
 		});
 	});
 
-	it("is none without a secret", () => {
-		expect(toWebhookTarget({ scope: "app:1", url: URL, secret: [] })).toBeNull();
+	it("is none without a secret its scope could resolve later: the env and config scopes, or a resolved webhook", () => {
 		expect(webhookTargetOf(undefined, { MEDIA_WEBHOOK_URL: URL })).toBeNull();
+		expect(toWebhookTarget({ scope: "config", url: URL })).toBeNull();
+		expect(toWebhookTarget({ scope: "app:1", url: URL, secret: [] }, { requireSecrets: true })).toBeNull();
+	});
+
+	it("leaves a per-request webhook's secrets out for its scope to resolve when signing", () => {
+		expect(toWebhookTarget({ scope: "app:1", url: URL })).toMatchObject({ scope: "app:1", url: URL, secrets: [] });
 	});
 });
 
