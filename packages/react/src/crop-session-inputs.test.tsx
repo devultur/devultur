@@ -18,8 +18,10 @@ afterEach(() => {
 const modes = ["frame", "box"] as const;
 const both = [false, true];
 it.each(
-	modes.flatMap((mode) => both.flatMap((back) => both.map((cancel) => ({ mode, back, cancel })))),
-)("source changed on load $mode back=$back cancel=$cancel", async ({ mode, back, cancel }) => {
+	modes.flatMap((mode) =>
+		both.flatMap((back) => both.flatMap((cancel) => [1000, 1200].map((size) => ({ mode, back, cancel, size })))),
+	),
+)("source changed on load $mode back=$back cancel=$cancel size=$size", async ({ mode, back, cancel, size }) => {
 	const controller = createImageCropperController();
 	const events: string[] = [];
 	let swap!: () => void;
@@ -57,11 +59,11 @@ it.each(
 	await ready(1000);
 	events.length = 0;
 	act(swap);
-	await ready(1200);
-	const width = mode === "box" ? 960 : 1200;
+	await ready(size);
+	const width = mode === "box" ? size * 0.8 : size;
 	expect(events).toEqual([`ask:b:${width}`]);
 	expect(screen.getByRole("button", { name: "Crop image" })).toHaveProperty("disabled", true);
-	await ready(back ? 1200 : 1400);
+	await ready(back ? size : 1400);
 	const current = back ? width : mode === "box" ? 1120 : 1400;
 	const name = back ? "b" : "c";
 	expect(events.slice(1)).toEqual([`ask:${name}:${current}`, `save:${name}:${current}`]);

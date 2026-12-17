@@ -328,6 +328,23 @@ Change the photo again during an image-load proposal and let the replacement dec
 the image itself, then compare the exact source, proposal and commit sequence. Changing the ratio
 alone must keep confirmation disabled after a declined replacement. Reconcile groups through
 native and custom parents and require the selected edge, its container and its group in order.
+Repeat the source interruption at equal dimensions. The SDK can skip its change callback in
+that case. The returning image still needs a fresh proposal, one commit and the correct PNG marker.
+Reject a zoom-labelled controller command or a pan and pinch by returning the same selection.
+Before ending the zoom, release a stationary contact after a step or a flip. The release cannot
+claim a pending zoom. Check the exact save reason and snapshot before and after its completion.
+Inside a click, synchronously render the owner and issue commands from both effect phases.
+Fail on a React flush warning. Shrink each axis separately before maximum free zoom and compare the
+announced minimum with the current value and the next inward key. Cancel the first selection and
+check focus recovery on a fresh photo. Exercise functional edge renderers that replace the handle
+listener while the new group still requires its own callback.
+Repeat a declined replacement after remounting only the image node. A new natural-size object
+for the same source cannot re-enable a save. For every load notification check the phase, source,
+reason, coordinates, dimensions, rotation and flips. Change the reported origin or reason without
+touching the file to test those checks.
+Run click, wheel, scroll and pointer movement on the command button inside a shadow tree. Check
+the accepted translation before the flip, and inspect the reflected first pixel. For maximum free
+zoom, start with a square crop on a wide photo and check the next inward key at the default limit.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

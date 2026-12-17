@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
 import type {
@@ -38,10 +38,10 @@ export function proposedEdit(
 	previous: Crop | null,
 	next: Crop,
 	details: ImageCropperCropChangeDetails,
-	photo: CommandPhoto,
+	{ photo, controller }: { photo: CommandPhoto; controller: boolean },
 ): ProposedEdit {
 	const { reason, event } = details;
-	const series = reason === "wheel" || reason === "zoom-input";
+	const series = !controller && (reason === "wheel" || reason === "zoom-input");
 	const origin = series && prior?.reason === reason && prior.photo === photo ? prior.origin : previous;
 	const pendingZoom =
 		prior?.photo === photo && (prior.reason === "wheel" || prior.reason === "zoom-input") && !series
@@ -64,6 +64,62 @@ export function isCommand(reason: Reason) {
 }
 type Instance = ReturnType<typeof imageCropper>;
 type Commit = NonNullable<ImageCropperOptions["onCropCommit"]>;
+// Events originating in a shadow tree can be absent from window.event.
+// Observe the owning tree in capture so a sibling can issue commands too.
+const commandInputs = [
+	"click",
+	"dblclick",
+	"contextmenu",
+	"keydown",
+	"keyup",
+	"keypress",
+	"beforeinput",
+	"input",
+	"change",
+	"submit",
+	"pointerdown",
+	"pointermove",
+	"pointerup",
+	"pointercancel",
+	"pointerover",
+	"pointerout",
+	"mousedown",
+	"mousemove",
+	"mouseup",
+	"touchstart",
+	"touchmove",
+	"touchend",
+	"wheel",
+	"scroll",
+	"focusin",
+	"focusout",
+	"focus",
+	"blur",
+	"drag",
+	"dragover",
+	"drop",
+];
+function useCommandEvent(instance: Instance) {
+	const shadowEvent = useRef<WeakRef<Event> | undefined>(undefined);
+	useLayoutEffect(() => {
+		const root = instance.part("root").el?.getRootNode();
+		if (root?.nodeType !== 11 || !("host" in root)) return;
+		const capture = (event: Event) => {
+			// A native event may run microtasks between capture and the owner.
+			// Read the active dispatch without keeping its target alive afterwards.
+			shadowEvent.current = new WeakRef(event);
+		};
+		for (const type of commandInputs) root.addEventListener(type, capture, true);
+		return () => {
+			for (const type of commandInputs) root.removeEventListener(type, capture, true);
+		};
+	}, [instance]);
+	return useCallback(() => {
+		const captured = shadowEvent.current?.deref();
+		return captured?.eventPhase ? captured : instance.part("root").el?.ownerDocument.defaultView?.event;
+	}, [instance]);
+}
+
 // beta.25 omits commit when the raw final proposal equals the press.
 // End the series even then, using the actual controlled selection.
 export function useCommandTracking(
@@ -73,7 +129,14 @@ export function useCommandTracking(
 	pointer: RefObject<Map<string, PointerStart>>,
 ) {
 	const latest = useRef(commit);
+	const commandEvent = useCommandEvent(instance);
 	const issuing = useRef(false);
+	const ownerEvent = useRef<Event | undefined>(undefined);
+	// React can run effects before the native handler returns. In that case
+	// let the owner render the correction through the regular layout effect.
+	useLayoutEffect(() => {
+		if (!issuing.current) ownerEvent.current = commandEvent();
+	});
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	useLayoutEffect(() => {
 		latest.current = commit;
@@ -95,13 +158,12 @@ export function useCommandTracking(
 				// scope, including nested commands, rather than classifying by the label.
 				function track<Args extends unknown[]>(write: (...args: Args) => boolean) {
 					return (...args: Args) => {
-						// Schedule the owner update synchronously inside the event. An
-						// empty flush after continuous input cannot promote an earlier update.
-						const event = instance.part("root").el?.ownerDocument.defaultView?.event;
+						const event = commandEvent();
 						const previous = issuing.current;
 						issuing.current = true;
 						try {
-							if (!previous && event?.eventPhase) return flushSync(() => write(...args));
+							if (!previous && event?.eventPhase && ownerEvent.current !== event)
+								return flushSync(() => write(...args));
 							return write(...args);
 						} finally {
 							issuing.current = previous;
@@ -148,7 +210,7 @@ export function useCommandTracking(
 				};
 			},
 		};
-	}, [instance, proposal]);
+	}, [instance, proposal, commandEvent]);
 	useLayoutEffect(() => {
 		instance.use(feature);
 		// beta.25 has one shared commit slot for pointer and zoom. A source
@@ -195,4 +257,25 @@ export function useControllerCompletion(
 		commit(crop, details);
 	}, [pending, instance, proposal, commit, photo]);
 	return setPending;
+}
+
+export function proposeCrop(
+	onCropChange: ImageCropperOptions["onCropChange"],
+	crop: Crop,
+	details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>,
+) {
+	let cancelled = false;
+	onCropChange?.(
+		{ ...crop },
+		{
+			...details,
+			cancel: () => {
+				cancelled = true;
+			},
+			get canceled() {
+				return cancelled;
+			},
+		},
+	);
+	return !cancelled;
 }

@@ -1,4 +1,35 @@
 export const sessionFixtures = {
+	cropSessionOrderFreeBoxRemountUndoRatio: "Remount a declined box and change its aspect ratio.",
+	cropSessionOrderFreeFrameLargerRemountUndoRatio:
+		"Remount a declined frame on a larger image before changing its ratio.",
+	cropSessionOrderShadowBoxSequence: "Translate then flip inside a shadow tree on click.",
+	cropSessionOrderShadowFrameContinuousMove: "Translate then flip inside a shadow tree on pointer movement.",
+	cropSessionOrderShadowBoxContinuousScroll: "Translate then flip inside a shadow tree on scroll.",
+	cropSessionOrderShadowFrameContinuousWheelEvent: "Translate then flip inside a shadow tree on wheel.",
+	cropSessionAcceptBoxLimitSquareRight:
+		"Zoom a free square with the keyboard to the default maximum and reduce its width.",
+
+	cropSessionAcceptBoxSyncWheelEffect: "Run a command in an owner effect before the continuous event returns.",
+	cropSessionAcceptFrameSyncPointerLayout: "Run a command in an owner effect before the continuous event returns.",
+
+	cropSessionAcceptRetainWheelLabel: "Reject a translation labelled zoom-input after wheel zoom.",
+	cropSessionAcceptRetainSliderLabel: "Reject a translation labelled wheel after slider input.",
+	cropSessionAcceptRetainWheelPan: "Reject a pan after wheel zoom, then release.",
+	cropSessionAcceptRetainSliderPinchCancel: "Reject a pinch after slider input and press Escape.",
+	cropSessionAcceptRetainWheelArrow: "Use an arrow with a stationary finger before wheel zoom.",
+	cropSessionAcceptFreeRetainSliderFlip: "Flip with an unmoved contact before changing the slider.",
+	cropSessionAcceptBoxSyncEffect: "Write from an effect triggered by a synchronous click update.",
+	cropSessionAcceptFrameSyncLayout: "Write from a layout effect during a click.",
+	cropSessionAcceptBoxLimitRight: "Reduce width then zoom to the limit before pressing ArrowLeft.",
+	cropSessionAcceptBoxLimitBottom: "Reduce height then zoom to the limit before pressing ArrowUp.",
+	cropSessionAcceptBoxEmpty: "Cancel the first box proposal and inspect the focus order.",
+	cropSessionAcceptFrameEmpty: "Cancel the first frame proposal and inspect the focus order.",
+
+	cropSessionOrderBoxDuringLoadEqualBack:
+		"Return to a same-size box after interrupting the first replacement proposal.",
+	cropSessionOrderFrameDuringLoadEqualCancelBack:
+		"Cancel a replacement proposal in frame mode and return to the same URL at equal dimensions.",
+
 	cropSessionOrderFrameStillWheelPressure: "Vary pressure without moving after wheel zoom.",
 	cropSessionOrderFreeFrameStillSliderPairEscape: "Press Escape after zoom with two unmoved contacts.",
 	cropSessionOrderFrameStillWheelSavedAbort: "Cancel the contact after wheel zoom commits.",

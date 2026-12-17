@@ -31,13 +31,15 @@ function marked(tag: number, width = 1000) {
 const initial = { x: 100, y: 60, width: 800, height: 480 };
 const replacement = { x: 200, y: 120, width: 600, height: 360 };
 export function Session({ fixture }: { fixture: SessionFixture }) {
-	const [sources] = useState(() => [marked(31), marked(67)] as const);
+	const [sources] = useState(() => [marked(31), marked(67, fixture.includes("Larger") ? 1200 : 1000)] as const);
+	const [revision, remount] = useState(0);
 	const [second, setSecond] = useState(false);
 	const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
 	const [ready, setReady] = useState(false);
 	const [controller] = useState(createImageCropperController);
+	const empty = fixture.includes("Empty") && second;
 	const free = fixture.includes("Free");
 	const box = fixture.includes("Box");
 	window.cropEvents = events;
@@ -63,6 +65,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 		controller.flip();
 	}
 	function apply() {
+		if (fixture.includes("Sync")) return flushSync(() => setReady(true));
 		if (fixture.endsWith("Sequence")) {
 			pair();
 			return;
@@ -75,32 +78,50 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 	}
 	return (
 		<>
+			{fixture.includes("Remount") && (
+				<button type="button" onClick={() => remount(1)}>
+					Remount
+				</button>
+			)}
 			<button type="button" onClick={replace}>
 				Swap
 			</button>
 			<button
 				type="button"
 				onClick={apply}
-				onPointerMove={fixture.endsWith("Move") ? pair : undefined}
-				onWheel={fixture.endsWith("WheelEvent") ? pair : undefined}
+				onPointerMove={fixture.includes("SyncPointer") ? apply : fixture.endsWith("Move") ? pair : undefined}
+				onWheel={fixture.includes("SyncWheel") ? apply : fixture.endsWith("WheelEvent") ? pair : undefined}
 				onScroll={fixture.endsWith("Scroll") ? pair : undefined}
 			>
 				Apply
 			</button>
 			<ImageCropper
+				key={empty ? "empty" : "ready"}
 				src={sources[second ? 1 : 0]}
+				maxZoom={fixture.includes("Limit") ? (fixture.includes("Square") ? 10 : 3) : undefined}
 				controller={controller}
 				onPointerUpCapture={fixture.includes("Reload") ? reload : undefined}
 				mode={box ? "box" : "frame"}
 				aspectRatio={ready && fixture.endsWith("Ratio") ? 1 : undefined}
-				crop={free ? undefined : crop}
-				defaultCrop={free ? initial : undefined}
+				crop={free || empty ? undefined : crop}
+				defaultCrop={free && !fixture.includes("Remount") ? initial : undefined}
 				outputFormat="png"
 				onCrop={(file) => {
 					files.push(file);
 				}}
 				onCropChange={(next, details) => {
-					if (fixture.endsWith("UndoRatio") && details.reason === "image-load") return details.cancel();
+					if (empty && details.reason === "image-load") {
+						events.push("cancel");
+						return details.cancel();
+					}
+					if (
+						fixture.includes("Retain") &&
+						(details.reason === "pinch" ||
+							details.reason === "drag" ||
+							(next.width === 600 && fixture.includes("Label")))
+					)
+						return setCrop({ ...crop! });
+					if (fixture.endsWith("UndoRatio") && second && details.reason === "image-load") return details.cancel();
 					if (fixture.includes("Order")) {
 						if (fixture.includes("Decline") && (details.reason === "imperative" || details.reason === "step-key"))
 							return setCrop({ ...crop! });
@@ -120,7 +141,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 						return;
 					}
 					if (fixture.includes("Reason")) return setCrop({ ...next, y: 44 });
-					if (fixture.endsWith("Cancel")) {
+					if (fixture === "cropSessionBoxCancel") {
 						details.cancel();
 						return replace();
 					}
@@ -136,8 +157,13 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 				onCropCommit={(next, details) => events.push(`${second ? "b" : "a"}:${details.reason}:${next.width}:${next.y}`)}
 			>
 				<ImageCropperViewport>
-					{(!fixture.endsWith("Loading") || !second || ready) && <ImageCropperImage alt="Photo" />}
+					{(!fixture.endsWith("Loading") || !second || ready) && (
+						<ImageCropperImage key={revision} data-revision={revision} alt="Photo" />
+					)}
 					<ImageCropperSelection aria-label="Selection">
+						{fixture.includes("Limit") && (
+							<ImageCropperHandle position={fixture.endsWith("Right") ? "e" : "s"} aria-label="Boundary" />
+						)}
 						{box && <ImageCropperHandle position="n" aria-label="Top edge" />}
 					</ImageCropperSelection>
 				</ImageCropperViewport>
@@ -150,7 +176,9 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 
 // The first proposal for B swaps sources before the SDK returns from loading B.
 export function SourceChange({ fixture }: { fixture: SessionFixture }) {
-	const [sources] = useState(() => [marked(31), marked(67, 1200), marked(101, 1400)] as const);
+	const [sources] = useState(
+		() => [marked(31), marked(67, fixture.includes("Equal") ? 1000 : 1200), marked(101, 1400)] as const,
+	);
 	const [step, setStep] = useState(0);
 	const [events] = useState<string[]>([]);
 	const [files] = useState<File[]>([]);
@@ -178,13 +206,20 @@ export function SourceChange({ fixture }: { fixture: SessionFixture }) {
 				onCrop={(file) => {
 					files.push(file);
 				}}
-				onCropChange={(next) => {
-					events.push(`ask:${current}:${next.width}`);
+				onCropChange={(next, details) => {
+					events.push(
+						`ask:${current}:${details.reason}:${next.x}:${next.y}:${next.width}:${next.height}:${next.rotation}:${next.flipX}:${next.flipY}`,
+					);
 					if (step !== 1) return;
+					if (fixture.includes("Cancel")) details.cancel();
 					flushSync(() => setStep(2));
 					if (fixture.endsWith("Back")) flushSync(() => setStep(3));
 				}}
-				onCropCommit={(next) => events.push(`save:${current}:${next.width}`)}
+				onCropCommit={(next, details) =>
+					events.push(
+						`save:${current}:${details.reason}:${next.x}:${next.y}:${next.width}:${next.height}:${next.rotation}:${next.flipX}:${next.flipY}`,
+					)
+				}
 			>
 				<ImageCropperViewport>
 					<ImageCropperImage key={step} data-phase={step} alt="Photo" />

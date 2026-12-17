@@ -76,15 +76,17 @@ function themedRelease(fixture: OwnerFixture) {
 			const isHostChange =
 				fixture.startsWith("cropThemeResolvedHostRoot") || fixture.startsWith("cropThemeResolvedHostScope");
 			const removed = isHostChange && fixture.endsWith("Remove");
-			const expected = fixture.includes("BoundaryPathMember")
-				? "step-key:41:499,capture,edge,member,bubble,drag:45:495"
-				: fixture.includes("BoundaryExterior")
-					? "step-key:41:499,capture,inner,bubble,drag:45:495"
-					: fixture.includes("PublicCompose")
-						? "step-key:41:499,capture,child,bubble,drag:45:495"
-						: removed
-							? "step-key:41:499,capture,drag:44:496"
-							: "step-key:41:499,capture,bubble,drag:45:495";
+			const expected = fixture.includes("SoloRenderEdge")
+				? "step-key:41:499,capture,edge,bubble,drag:45:495"
+				: fixture.includes("BoundaryPathMember")
+					? "step-key:41:499,capture,edge,member,bubble,drag:45:495"
+					: fixture.includes("BoundaryExterior")
+						? "step-key:41:499,capture,inner,bubble,drag:45:495"
+						: fixture.includes("PublicCompose")
+							? "step-key:41:499,capture,child,bubble,drag:45:495"
+							: removed
+								? "step-key:41:499,capture,drag:44:496"
+								: "step-key:41:499,capture,bubble,drag:45:495";
 			verify(
 				"themed release",
 				{ phase, path, after },

@@ -34,11 +34,14 @@ limit is 10×. Set `maxZoom` to choose a different limit.
 Pass `defaultCrop` for an initial selection in image pixels or `crop` to control it. A file and a Blob
 use the same coordinates as a URL. If you call `details.cancel()` in `onCropChange` during `image-load`,
 the cancelled selection does not trigger `onCropCommit` and confirmation stays disabled until a selection
-is accepted for that photo. Replacing an image offers a fresh initial selection even if its coordinates
+is accepted for that photo. When the first load is cancelled without an existing crop, the
+editor disables the selection and zoom controls. Provide a controlled crop or load another photo
+to enable editing. Replacing an image offers a fresh initial selection even if its coordinates
 match the previous one. If you cancel a replacement's proposed selection and immediately supply a
 different one with `controller.setCrop`, the accepted alternative can be confirmed. If the original selection no longer fits
 the new photo, returning a handle to its starting point or cancelling a drag restores the last accepted
-selection on the new photo.
+selection on the new photo. If you remount the image element after rejecting a selection,
+confirmation stays disabled.
 
 To snap a selection to a grid, adjust the coordinates in `onCropChange` and pass them back as `crop`.
 In box and frame modes, `onCropCommit` uses the adjustment once the editor has received it.

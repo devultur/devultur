@@ -1,4 +1,9 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace:
+		"Bubble from a functional edge renderer to its newly inserted parent.",
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace:
+		"Bubble from a functional edge renderer to its newly inserted parent.",
+
 	cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace: "Add a cloning group under a native container.",
 	cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace:
 		"Bubble from the selected edge through its own layout to the group.",
@@ -165,6 +170,9 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace",
+
 	"cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace",

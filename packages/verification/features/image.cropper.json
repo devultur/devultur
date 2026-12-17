@@ -448,7 +448,32 @@
 		"cropSessionOrderFreeBoxUndoRatio",
 		"cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
 		"cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
-		"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace"
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace",
+		"cropSessionOrderBoxDuringLoadEqualBack",
+		"cropSessionOrderFrameDuringLoadEqualCancelBack",
+		"cropSessionAcceptRetainWheelLabel",
+		"cropSessionAcceptRetainSliderLabel",
+		"cropSessionAcceptRetainWheelPan",
+		"cropSessionAcceptRetainSliderPinchCancel",
+		"cropSessionAcceptRetainWheelArrow",
+		"cropSessionAcceptFreeRetainSliderFlip",
+		"cropSessionAcceptBoxSyncEffect",
+		"cropSessionAcceptFrameSyncLayout",
+		"cropSessionAcceptBoxLimitRight",
+		"cropSessionAcceptBoxLimitBottom",
+		"cropSessionAcceptBoxEmpty",
+		"cropSessionAcceptFrameEmpty",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace",
+		"cropSessionAcceptBoxSyncWheelEffect",
+		"cropSessionAcceptFrameSyncPointerLayout",
+		"cropSessionOrderFreeBoxRemountUndoRatio",
+		"cropSessionOrderFreeFrameLargerRemountUndoRatio",
+		"cropSessionOrderShadowBoxSequence",
+		"cropSessionOrderShadowFrameContinuousMove",
+		"cropSessionOrderShadowBoxContinuousScroll",
+		"cropSessionOrderShadowFrameContinuousWheelEvent",
+		"cropSessionAcceptBoxLimitSquareRight"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -560,7 +585,11 @@
 		"Run a nested replacement and a translation followed by a flip in one click. Label a controller write as a pointer gesture while dragging. Add a listening ancestor outside another group.",
 		"Replace the source twice at release and reload it synchronously. Translate during a pan with a load label or forward a keyboard event from a handle. Introduce a listening edge container inside a new group.",
 		"Try pressure-only moves, cancellation, Escape and blur after zoom with stationary contacts. Reject a command by returning the prior controlled selection. Chain commands in continuous input handlers.",
-		"Replace the photo inside an image load, including a return to the same URL. Change the aspect ratio after cancelling a load. Put a cloning component under HTML and move an edge into a nested group."
+		"Replace the photo inside an image load, including a return to the same URL. Change the aspect ratio after cancelling a load. Put a cloning component under HTML and move an edge into a nested group.",
+		"Offer a second image at identical dimensions, switch to a third image during the proposal and return before it loads. Run with and without cancellation.",
+		"Decline an edit labelled as zoom, a pan or a pinch by reusing the accepted crop. Step or flip before zoom with a stationary contact. Render a control with a private handler under a newly inserted group.",
+		"Issue controller commands in layout and passive effects inside a synchronous click. Resize before maximum free zoom. Cancel the first load and replace the photo.",
+		"Remount the image after declining a replacement and change the aspect ratio. Translate and flip from within a shadow tree using discrete and continuous inputs. Zoom a square to the default maximum with the keyboard."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -669,7 +698,11 @@
 		"Dispatch inside out, stopping at the member when requested. Compare the resulting crop and encoded first pixel with the active selection and photo.",
 		"A return to the same URL begins a new photo. A command with a supplied label commits once. The PNG stores the low bytes of x and y and a unique tile in the photo channel. Shifting either source coordinate 256 pixels must fail even if size and low bytes agree.",
 		"Only the new source can initialize the selection. Match the exact load notification sequence for each source. A ratio change alone cannot enable confirmation after a cancelled replacement.",
-		"Check the geometry, save count and encoded pixels after stationary contacts and consecutive edits. Only the selected edge and its current ancestors can receive the release, in order."
+		"Check the geometry, save count and encoded pixels after stationary contacts and consecutive edits. Only the selected edge and its current ancestors can receive the release, in order.",
+		"The returning image gets its own proposal and exactly one save. The encoded pixels carry the second source marker even when the crop size matches the first.",
+		"The last accepted zoom saves once with its original reason. The member callback precedes the group unless propagation stops. Compare the PNG marker and dimensions with the accepted selection.",
+		"No lifecycle flush warning. The current edge is in range and an inward arrow cannot enlarge it. No focusable sliders without a selection. A new photo restores keyboard access.",
+		"Check the exact source, reason, x, y, width, height, rotation and flips for every load proposal and save. An image remount cannot undo the rejection. Shadow commands must preserve the accepted translation when flipping."
 	],
 	"checks": [
 		"cropBox",
@@ -1138,7 +1171,32 @@
 		"cropSessionOrderFreeBoxUndoRatio",
 		"cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
 		"cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
-		"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace"
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace",
+		"cropSessionOrderBoxDuringLoadEqualBack",
+		"cropSessionOrderFrameDuringLoadEqualCancelBack",
+		"cropSessionAcceptRetainWheelLabel",
+		"cropSessionAcceptRetainSliderLabel",
+		"cropSessionAcceptRetainWheelPan",
+		"cropSessionAcceptRetainSliderPinchCancel",
+		"cropSessionAcceptRetainWheelArrow",
+		"cropSessionAcceptFreeRetainSliderFlip",
+		"cropSessionAcceptBoxSyncEffect",
+		"cropSessionAcceptFrameSyncLayout",
+		"cropSessionAcceptBoxLimitRight",
+		"cropSessionAcceptBoxLimitBottom",
+		"cropSessionAcceptBoxEmpty",
+		"cropSessionAcceptFrameEmpty",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace",
+		"cropSessionAcceptBoxSyncWheelEffect",
+		"cropSessionAcceptFrameSyncPointerLayout",
+		"cropSessionOrderFreeBoxRemountUndoRatio",
+		"cropSessionOrderFreeFrameLargerRemountUndoRatio",
+		"cropSessionOrderShadowBoxSequence",
+		"cropSessionOrderShadowFrameContinuousMove",
+		"cropSessionOrderShadowBoxContinuousScroll",
+		"cropSessionOrderShadowFrameContinuousWheelEvent",
+		"cropSessionAcceptBoxLimitSquareRight"
 	],
 	"mutations": [
 		{
@@ -1289,8 +1347,8 @@
 			"file": "packages/react/src/parts/image-cropper.tsx",
 			"assertion": "cancel initial",
 			"check": "cropCancelled",
-			"find": "isReady={hasSelection && !state.loading && !state.error}",
-			"replace": "isReady={!state.loading && !state.error}",
+			"find": "isReady={hasSelection && !state.loading && !state.error}\n\t\t\tisDisabled={state.disabled}",
+			"replace": "isReady={!state.loading && !state.error} isDisabled={false}",
 			"round": 1
 		},
 		{
@@ -1298,7 +1356,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "cancel replacement",
 			"check": "cropCancelled",
-			"find": "options.src !== cancelledSource",
+			"find": "options.src !== cancelledSource?.src",
 			"replace": "true",
 			"round": 1
 		},
@@ -1316,7 +1374,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "cancelled commit",
 			"check": "cropCancelled",
-			"find": "if (load.current?.image === natural && load.current.cancelled) return;",
+			"find": "if (load.current?.photo === photo && load.current.cancelled) return;",
 			"replace": "",
 			"round": 2
 		},
@@ -5402,7 +5460,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxSequence",
 			"assertion": "command sequence",
-			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
 			"replace": "",
 			"round": 47
 		},
@@ -5411,7 +5469,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameSequence",
 			"assertion": "command sequence",
-			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
 			"replace": "",
 			"round": 47
 		},
@@ -5600,8 +5658,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxContinuousMove",
 			"assertion": "continuous commands",
-			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
-			"replace": "if(!previous&&event?.eventPhase)flushSync(()=>{});",
+			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
+			"replace": "",
 			"round": 48
 		},
 		{
@@ -5609,8 +5667,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameContinuousNestedWheelEvent",
 			"assertion": "continuous commands",
-			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
-			"replace": "if(!previous&&event?.eventPhase)flushSync(()=>{});",
+			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
+			"replace": "",
 			"round": 48
 		},
 		{
@@ -5618,8 +5676,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxContinuousScroll",
 			"assertion": "continuous commands",
-			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
-			"replace": "if(!previous&&event?.eventPhase)flushSync(()=>{});",
+			"find": "if (!previous && event?.eventPhase && ownerEvent.current !== event)\n\t\t\t\t\t\t\t\treturn flushSync(() => write(...args));",
+			"replace": "",
 			"round": 48
 		},
 		{
@@ -5627,7 +5685,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSessionOrderBoxDuringLoadBack",
 			"assertion": "active load",
-			"find": "if (!now.natural && now.cropFor === photo.src) handle.instance.part(\"root\").store.set({ cropFor: undefined });",
+			"find": "if (!current.natural && current.cropFor === photo.src)\n\t\t\t\thandle.instance.part(\"root\").store.set({ cropFor: undefined });",
 			"replace": "",
 			"round": 48
 		},
@@ -5702,6 +5760,267 @@
 			"find": "const { onCropChange } = options;",
 			"replace": "const {onCropChange}=options; const initialCommit=useRef(options.onCropCommit); options = {...options,onCropCommit:initialCommit.current};",
 			"round": 48
+		},
+		{
+			"id": "skip-equal-load-box",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderBoxDuringLoadEqualBack",
+			"assertion": "active load",
+			"find": "if (!current.natural && current.cropFor === photo.src)\n\t\t\t\thandle.instance.part(\"root\").store.set({ cropFor: undefined });",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "skip-equal-load-frame",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFrameDuringLoadEqualCancelBack",
+			"assertion": "active load",
+			"find": "if (!current.natural && current.cropFor === photo.src)\n\t\t\t\thandle.instance.part(\"root\").store.set({ cropFor: undefined });",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "label-overwrites-wheel",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionAcceptRetainWheelLabel",
+			"assertion": "retained series",
+			"find": "const series = !controller && (reason === \"wheel\" || reason === \"zoom-input\");",
+			"replace": "const series = reason === \"wheel\" || reason === \"zoom-input\";",
+			"round": 49
+		},
+		{
+			"id": "label-overwrites-slider",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionAcceptRetainSliderLabel",
+			"assertion": "retained series",
+			"find": "const series = !controller && (reason === \"wheel\" || reason === \"zoom-input\");",
+			"replace": "const series = reason === \"wheel\" || reason === \"zoom-input\";",
+			"round": 49
+		},
+		{
+			"id": "accept-rejected-pan",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionAcceptRetainWheelPan",
+			"assertion": "retained series",
+			"find": "if (pendingPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "accept-rejected-pinch",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionAcceptRetainSliderPinchCancel",
+			"assertion": "retained series",
+			"find": "if (pendingPan && options.crop && accepted && sameCrop(accepted, previous)) return details.cancel();",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "repeat-after-arrow",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionAcceptRetainWheelArrow",
+			"assertion": "retained series",
+			"find": "gesture.afterKey.current = null;",
+			"replace": "void 0;",
+			"round": 49
+		},
+		{
+			"id": "repeat-after-flip",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionAcceptFreeRetainSliderFlip",
+			"assertion": "retained series",
+			"find": "gesture.afterKey.current = null;",
+			"replace": "void 0;",
+			"round": 49
+		},
+		{
+			"id": "flush-in-effect",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionAcceptBoxSyncEffect",
+			"assertion": "synchronous effect",
+			"find": " && ownerEvent.current !== event",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "flush-in-layout",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionAcceptFrameSyncLayout",
+			"assertion": "synchronous effect",
+			"find": " && ownerEvent.current !== event",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "ignore-max-zoom-width",
+			"file": "packages/react/src/parts/crop-geometry.ts",
+			"check": "cropSessionAcceptBoxLimitRight",
+			"assertion": "zoom boundary",
+			"find": "if (factor > 1) {",
+			"replace": "if (false) {",
+			"round": 49
+		},
+		{
+			"id": "ignore-max-zoom-height",
+			"file": "packages/react/src/parts/crop-geometry.ts",
+			"check": "cropSessionAcceptBoxLimitBottom",
+			"assertion": "zoom boundary",
+			"find": "if (factor > 1) {",
+			"replace": "if (false) {",
+			"round": 49
+		},
+		{
+			"id": "focus-empty-box",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionAcceptBoxEmpty",
+			"assertion": "empty focus",
+			"find": "disabled: options.disabled || (!options.crop && cancelledSource?.empty && cancelledSource.src === options.src),",
+			"replace": "disabled:options.disabled,",
+			"round": 49
+		},
+		{
+			"id": "focus-empty-frame",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionAcceptFrameEmpty",
+			"assertion": "empty focus",
+			"find": "disabled: options.disabled || (!options.crop && cancelledSource?.empty && cancelledSource.src === options.src),",
+			"replace": "disabled:options.disabled,",
+			"round": 49
+		},
+		{
+			"id": "omit-native-render-group",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeNativeReplace",
+			"assertion": "themed release",
+			"find": "(added.length && hasRenderer(leaf, scope))",
+			"replace": "false",
+			"round": 49
+		},
+		{
+			"id": "omit-custom-render-group",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloRenderEdgeCustomReplace",
+			"assertion": "themed release",
+			"find": "if (path.host.type === scope) return { node: path.host, parents: [...path.wrappers, ...parents] };",
+			"replace": "",
+			"round": 49
+		},
+		{
+			"id": "flush-in-wheel-effect",
+			"check": "cropSessionAcceptBoxSyncWheelEffect",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"round": 49,
+			"assertion": "synchronous effect",
+			"find": " && ownerEvent.current !== event",
+			"replace": ""
+		},
+		{
+			"id": "flush-in-pointer-effect",
+			"check": "cropSessionAcceptFrameSyncPointerLayout",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"round": 49,
+			"assertion": "synchronous effect",
+			"find": " && ownerEvent.current !== event",
+			"replace": ""
+		},
+		{
+			"id": "forget-remount-box",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeBoxRemountUndoRatio",
+			"assertion": "declined after ratio",
+			"find": "if (load.current?.photo === photo && load.current.cancelled) return;",
+			"replace": "if (load.current?.image === natural && load.current.cancelled) return;",
+			"round": 49
+		},
+		{
+			"id": "forget-remount-frame",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeFrameLargerRemountUndoRatio",
+			"assertion": "declined after ratio",
+			"find": "if (load.current?.photo === photo && load.current.cancelled) return;",
+			"replace": "if (load.current?.image === natural && load.current.cancelled) return;",
+			"round": 49
+		},
+		{
+			"id": "miss-shadow-click",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderShadowBoxSequence",
+			"assertion": "command sequence",
+			"find": "captured?.eventPhase",
+			"replace": "false",
+			"round": 49
+		},
+		{
+			"id": "miss-shadow-move",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderShadowFrameContinuousMove",
+			"assertion": "continuous commands",
+			"find": "captured?.eventPhase",
+			"replace": "false",
+			"round": 49
+		},
+		{
+			"id": "miss-shadow-scroll",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderShadowBoxContinuousScroll",
+			"assertion": "continuous commands",
+			"find": "captured?.eventPhase",
+			"replace": "false",
+			"round": 49
+		},
+		{
+			"id": "miss-shadow-wheel",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderShadowFrameContinuousWheelEvent",
+			"assertion": "continuous commands",
+			"find": "captured?.eventPhase",
+			"replace": "false",
+			"round": 49
+		},
+		{
+			"id": "ignore-square-zoom-floor",
+			"file": "packages/react/src/parts/crop-geometry.ts",
+			"check": "cropSessionAcceptBoxLimitSquareRight",
+			"assertion": "zoom boundary",
+			"find": "if (factor > 1) {",
+			"replace": "if(false){",
+			"round": 49
+		},
+		{
+			"id": "change-box-load-x",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderBoxDuringLoadBack",
+			"assertion": "active load",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "options.onCropCommit?.({...crop,x:crop.x+1},details);",
+			"round": 49
+		},
+		{
+			"id": "change-box-load-reason",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderBoxDuringLoadBack",
+			"assertion": "active load",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "options.onCropCommit?.(crop,{...details,reason:\"imperative\"});",
+			"round": 49
+		},
+		{
+			"id": "change-frame-load-x",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFrameDuringLoad",
+			"assertion": "active load",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "options.onCropCommit?.({...crop,x:crop.x+1},details);",
+			"round": 49
+		},
+		{
+			"id": "change-frame-load-reason",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFrameDuringLoad",
+			"assertion": "active load",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "options.onCropCommit?.(crop,{...details,reason:\"imperative\"});",
+			"round": 49
 		}
 	],
 	"limits": [
