@@ -71,7 +71,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		onCropChange(crop, details) {
 			finishPreviousRelease();
 			const state = handle.instance.get();
-			const { natural, crop: previous } = state;
+			const { natural } = state;
+			const previous = writing.current?.previous ?? state.crop;
 			const dragging = issuing.current ? null : state.dragging;
 			if (
 				dragging &&
