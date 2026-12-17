@@ -1,3 +1,5 @@
+import { scopeFixtures } from "./crop-scope-fixtures";
+
 export const soundFixtures = {
 	soundActivityCap: "An app hides Activity and caps a nested volume request.",
 	soundActivityUnmuteZero: "A controlled mute callback hides the player while restoring volume from zero.",
@@ -28,15 +30,7 @@ const ownerFixtures = {
 	cropThemeResolvedHostRootToComponentReplace: "Update the handle when the native root becomes a component.",
 	cropThemeResolvedHostRootToNativeRemove: "Retire the handle callback when the component becomes a native root.",
 	cropThemeResolvedHostRootComponentReplace: "Change root components as the child release callback changes.",
-	cropThemeResolvedHostScopeRootHtmlAdd: "Add the root callback while leaving a nested HTML host.",
-	cropThemeResolvedHostScopeSelectionHtmlReplace: "Change the selection callback while leaving an HTML wrapper.",
-	cropThemeResolvedHostScopeViewportHtmlRemove: "Retire the viewport callback below two HTML containers.",
-	cropThemeResolvedHostScopeHandleHtmlReplace: "Replace a wrapped handle callback with a direct one.",
-	cropThemeResolvedHostScopeHandleIncomingAdd: "Resolve a newly wrapped handle callback.",
-	cropThemeResolvedHostScopeRootFragmentReplace: "Switch a fragment root and handle components together.",
-	cropThemeResolvedHostScopeViewportProviderReplace: "Switch a provider viewport and handle components together.",
-	cropThemeResolvedHostScopeSelectionFragmentRemove: "Retire the child handler while replacing a fragment selection.",
-	cropThemeResolvedHostScopeSelectionProviderAdd: "Add a child handler under a replacement selection.",
+	...scopeFixtures,
 	cropThemeResolvedHostMeasure: "Measure a stable context consumer after a parent update.",
 	cropThemeResolvedHostSelection: "Replace the selection and update its child handler on release.",
 	cropThemeResolvedHostViewport: "Replace the viewport and update its child handler on release.",

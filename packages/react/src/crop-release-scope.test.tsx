@@ -128,3 +128,106 @@ it.each(cases)("resolves $edit in $shape around $location at $phase", async ({
 		root,
 	);
 });
+
+const transitions = [
+	"fragment-tag",
+	"provider-tag",
+	"html-tag",
+	"fragment-key",
+	"provider-key",
+	"nested-key",
+	"adjacent-tag",
+	"adjacent-key",
+	"decorated-key",
+	"add-adjacent",
+	"remove-adjacent",
+	"add-fragment",
+	"remove-fragment",
+	"add-provider",
+	"remove-provider",
+	"add-html",
+	"remove-html",
+] as const;
+type Transition = (typeof transitions)[number];
+function Stable({
+	transition,
+	changed,
+	adjust,
+	onPointerUp,
+	...props
+}: Props & { transition: Transition; changed: boolean }) {
+	const Tag = changed && transition.endsWith("-tag") ? "article" : "section";
+	const key = transition.endsWith("-key") ? String(changed) : "host";
+	const control = (
+		<Tag
+			{...props}
+			key={key}
+			onPointerUp={(event) => {
+				adjust?.();
+				onPointerUp?.(event);
+			}}
+		/>
+	);
+	if ((transition.startsWith("add-") && !changed) || (transition.startsWith("remove-") && changed)) return control;
+	if (transition.includes("adjacent"))
+		return (
+			<>
+				<span aria-hidden="true" />
+				{control}
+				<span aria-hidden="true" />
+			</>
+		);
+	if (transition === "decorated-key") return <div data-slot="decoration">{control}</div>;
+	if (transition.includes("fragment")) return <Fragment>{control}</Fragment>;
+	if (transition.includes("provider")) return <Layer.Provider value>{control}</Layer.Provider>;
+	if (transition === "nested-key")
+		return (
+			<Layer.Provider value>
+				<Fragment key="group">
+					<div>{control}</div>
+				</Fragment>
+			</Layer.Provider>
+		);
+	return <div>{control}</div>;
+}
+const stableCases = transitions.flatMap((transition) =>
+	locations.flatMap((location) =>
+		phases.flatMap((phase) => ["add", "remove", "replace"].map((edit) => ({ transition, location, phase, edit }))),
+	),
+);
+it.each(stableCases)("tracks $edit through $transition on $location at $phase", async ({
+	transition,
+	location,
+	phase,
+	edit,
+}) => {
+	function host(changed: boolean, bubble: () => void, stale: () => void) {
+		const initial = edit === "add" ? undefined : stale;
+		const active = edit === "remove" ? undefined : bubble;
+		return <Stable transition={transition} changed={changed} adjust={changed ? active : initial} />;
+	}
+	await checkRelease(
+		phase,
+		(changed, bubble, stale) => {
+			const Handle = phase === "capture" ? ImageCropperHandle : SdkHandle;
+			const edge = <Handle position="n" />;
+			if (location === "root") return <Theme>{edge}</Theme>;
+			const template = host(changed, bubble, stale);
+			if (location === "handle")
+				return (
+					<Theme>
+						<Handle position="n" render={template} />
+					</Theme>
+				);
+			const Frame = location === "selection" ? ImageCropperSelection : ImageCropperViewport;
+			return (
+				<Theme>
+					<Frame render={template}>{edge}</Frame>
+				</Theme>
+			);
+		},
+		edit === "remove" ? "parent" : "handle",
+		false,
+		location === "root" ? host : undefined,
+	);
+});

@@ -225,6 +225,9 @@ callback commits row 45 once and exports the yellow pixel. A stale callback woul
 The scope fixtures nest a host inside HTML containers in both directions. They also switch the
 outer and inner components together under a fragment or provider. Only the matching slot can
 supply its handler. Check connection and uniqueness during the release and inspect the first PNG pixel.
+Repeat with a stable renderer that changes its host tag or key, adds or removes a fragment
+or provider, or includes decorative siblings. The wrapper itself must never receive the slot's
+handler. Select only an unambiguous cropper slot and preserve the original path during dispatch.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.
 Read the controlled selection at the end of the React handler and the commit after dispatch. For a previously installed document listener, read

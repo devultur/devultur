@@ -117,6 +117,36 @@ export const themeChecks = {
 	cropThemeResolvedHostRootToComponentReplace: { run: themedRelease("cropThemeResolvedHostRootToComponentReplace") },
 	cropThemeResolvedHostRootToNativeRemove: { run: themedRelease("cropThemeResolvedHostRootToNativeRemove") },
 	cropThemeResolvedHostRootComponentReplace: { run: themedRelease("cropThemeResolvedHostRootComponentReplace") },
+	cropThemeResolvedHostScopeRootStableFragmentTagReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeRootStableFragmentTagReplace"),
+	},
+	cropThemeResolvedHostScopeViewportStableProviderTagAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportStableProviderTagAdd"),
+	},
+	cropThemeResolvedHostScopeSelectionStableFragmentKeyRemove: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionStableFragmentKeyRemove"),
+	},
+	cropThemeResolvedHostScopeHandleStableProviderKeyReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleStableProviderKeyReplace"),
+	},
+	cropThemeResolvedHostScopeRootStableDropFragmentReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeRootStableDropFragmentReplace"),
+	},
+	cropThemeResolvedHostScopeSelectionStableInsertFragmentAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionStableInsertFragmentAdd"),
+	},
+	cropThemeResolvedHostScopeHandleStableDropProviderRemove: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleStableDropProviderRemove"),
+	},
+	cropThemeResolvedHostScopeViewportStableInsertProviderReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeViewportStableInsertProviderReplace"),
+	},
+	cropThemeResolvedHostScopeHandleStableAdjacentKeyReplace: {
+		run: themedRelease("cropThemeResolvedHostScopeHandleStableAdjacentKeyReplace"),
+	},
+	cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd: {
+		run: themedRelease("cropThemeResolvedHostScopeSelectionStableDecoratedKeyAdd"),
+	},
 	cropThemeResolvedHostScopeRootHtmlAdd: { run: themedRelease("cropThemeResolvedHostScopeRootHtmlAdd") },
 	cropThemeResolvedHostScopeSelectionHtmlReplace: {
 		run: themedRelease("cropThemeResolvedHostScopeSelectionHtmlReplace"),
