@@ -144,6 +144,20 @@ describe("the queue consumer", () => {
 		expect(await signedWith(NEW_SECRET)).toEqual([true]);
 	});
 
+	it("records an invalid signing key without sending or retrying the message", async () => {
+		const { env } = envWith({ MEDIA_WEBHOOK_SECRET: "whsec_!" });
+		const queued = queueMessage(1);
+		await deliverWebhooks(batchOf(queued), env);
+		expect(fetch).not.toHaveBeenCalled();
+		expect(queued.ack).toHaveBeenCalledOnce();
+		expect(queued.retry).not.toHaveBeenCalled();
+		expect(await readDeliveryRecord(env.MEDIA_KV, event.id)).toMatchObject({
+			status: "undeliverable",
+			attempts: 0,
+			error: "invalid webhook signing secret",
+		});
+	});
+
 	it("drops a message whose scope no longer resolves", async () => {
 		const { env } = envWith();
 		const queued = queueMessage(1, { event, scope: "removed-scope" });

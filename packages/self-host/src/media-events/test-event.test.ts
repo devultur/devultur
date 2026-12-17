@@ -168,4 +168,12 @@ describe("sendTestWebhook", () => {
 		expect(records).toEqual([record]);
 		expect(JSON.parse(fixture.kv.get(`webhook-delivery:${record.eventId}`) ?? "null")).toEqual(record);
 	});
+
+	it.each(["whsec_!", "whsec_"])("records a malformed signing secret without delivering (%s)", async (secret) => {
+		const { fixture, response, record } = await sendTest({ webhooks: { url: WEBHOOK_URL, secret } });
+		expect(received).toHaveLength(0);
+		expect(response.status).toBe(200);
+		expect(record).toMatchObject({ status: "undeliverable", attempts: 0, error: "invalid webhook signing secret" });
+		expect(JSON.parse(fixture.kv.get(`webhook-delivery:${record?.eventId}`) ?? "null")).toEqual(record);
+	});
 });

@@ -51,9 +51,17 @@ type AttemptResult = { ok: true; responseStatus: number } | { ok: false; respons
 
 type DeliveryEnv = Pick<WorkerEnv, "MEDIA_KV" | "WEBHOOK_DLQ">;
 
-async function postSigned(event: WebhookEvent, target: WebhookTarget): Promise<AttemptResult> {
+async function postSigned(event: WebhookEvent, target: WebhookTarget): Promise<AttemptResult | null> {
 	const body = JSON.stringify(event);
-	const signature = await signWebhook({ id: event.id, payload: body, secret: target.secrets });
+	const signature = await signWebhook({ id: event.id, payload: body, secret: target.secrets }).catch(
+		(error: unknown) => {
+			// Invalid base64 and empty HMAC keys fail before any request. Never log key material.
+			if (error instanceof DOMException && (error.name === "InvalidCharacterError" || error.name === "DataError"))
+				return null;
+			throw error;
+		},
+	);
+	if (!signature) return null;
 	try {
 		const response = await fetch(target.url, {
 			method: "POST",
@@ -143,6 +151,7 @@ export async function deliverOnce(
 	report?: DeliveryReporter,
 ): Promise<DeliveryRecord> {
 	const result = await postSigned(event, target);
+	if (!result) return logUndeliverable(env, event, target, "invalid webhook signing secret", report);
 	if (!result.ok) console.error(`[media-webhook] ${event.id} to ${target.url} failed: ${result.error}`);
 	const status = result.ok ? "delivered" : "failed";
 	return logDelivery(env, { event, scope: target.scope }, { attempts: 1, status, result, url: target.url }, report);
@@ -199,6 +208,11 @@ async function handleMessage(
 		return;
 	}
 	const result = await postSigned(event, target);
+	if (!result) {
+		await logUndeliverable(env, event, target, "invalid webhook signing secret", report);
+		message.ack();
+		return;
+	}
 	const logged = (status: DeliveryStatus) =>
 		logDelivery(env, message.body, { attempts: attempt, status, result, url: target.url }, report);
 	if (result.ok) {
