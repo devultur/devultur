@@ -101,6 +101,9 @@ selection press. The gesture still starts at x=100, and the PNG boundary stays b
 The crop must return to x=100 even if a keyboard edit intervenes and the dimensions stay the same.
 `cropResizeAfterKey` applies the same two moves together and in separate frames after ArrowUp.
 Both paths must commit x=100 and export the same 800×481 region.
+For a completed resize followed by a key, wait for the controller to show the movement.
+`cropDelayedResize` defers the first preview for five animation frames. The key must see row 42
+and commit row 41 once. The interleaved cases deliberately send inputs without that wait.
 `cropInterleavedKey` presses ArrowUp between two moves in the same frame. `cropKeyedReturn` presses
 ArrowDown after a resize and then returns through a clamped position. Both compare the final commit
 with the exported region. `cropRejectOnce` counts restoration requests. `cropCancelAtAccepted`

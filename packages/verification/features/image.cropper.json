@@ -256,7 +256,8 @@
 		"cropGridBox",
 		"cropGridFrame",
 		"cropThemeResolvedHostScopeHandlePublicFixedAdd",
-		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace"
+		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace",
+		"cropDelayedResize"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -341,7 +342,8 @@
 		"Drop a same-tag wrapper, reorder a wrapper and decoration with and without keys, and toggle transparent components and overlays.",
 		"Insert or remove a level inside a retained keyed or unkeyed ancestor. Reorder that branch and replace wrappers that clone, compose or create release handlers.",
 		"Snap a controlled step to row 44, then release without moving, return to row 41 or move elsewhere. Apply a rendered correction before an ordinary drag commit.",
-		"Reorder an unkeyed branch containing a public control and alter its depth outside the render prop. Move both handles at once. Click a root with default JSX or function release handlers. Snap an ordinary drag in box and frame modes."
+		"Reorder an unkeyed branch containing a public control and alter its depth outside the render prop. Move both handles at once. Click a root with default JSX or function release handlers. Snap an ordinary drag in box and frame modes.",
+		"Defer the controlled top-edge preview past two animation frames before pressing ArrowUp."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -426,7 +428,8 @@
 		"The rendered control and handle remain unique. No release reaches the decorative sibling. Each adjustment runs once and the first pixel of the PNG matches the committed row.",
 		"Exactly the active adjustment reaches the connected target and yellow row 45. No callback from a removed wrapper runs.",
 		"The keyboard commit uses the accepted row 44. Release there adds no save. Actual movement, including back to 41, produces one drag commit matching the PNG. An ordinary snapped drag saves green row 44 once.",
-		"Only the current release handler runs for the matching part. Root defaults run once in capture and once in bubble. The grid crop is committed at the rendered row and exports the magenta or white starting pixel."
+		"Only the current release handler runs for the matching part. Root defaults run once in capture and once in bubble. The grid crop is committed at the rendered row and exports the magenta or white starting pixel.",
+		"The keyboard edit sees the accepted resize at row 42 and commits row 41 exactly once. The PNG is 800×499."
 	],
 	"checks": [
 		"cropBox",
@@ -707,7 +710,8 @@
 		"cropGridBox",
 		"cropGridFrame",
 		"cropThemeResolvedHostScopeHandlePublicFixedAdd",
-		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace"
+		"cropThemeResolvedHostScopeHandlePublicMultipleForwardReplace",
+		"cropDelayedResize"
 	],
 	"mutations": [
 		{
@@ -3479,6 +3483,15 @@
 			"assertion": "themed release",
 			"find": "const edge = position(slot, scope);",
 			"replace": "const edge = undefined;",
+			"round": 41
+		},
+		{
+			"id": "drop-step-after-delayed-resize",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropDelayedResize",
+			"assertion": "key after delayed resize",
+			"find": "onCropChange?.(crop, details);",
+			"replace": "if (details.reason === \"step-key\" && dragging) return details.cancel(); onCropChange?.(crop, details);",
 			"round": 41
 		}
 	],
