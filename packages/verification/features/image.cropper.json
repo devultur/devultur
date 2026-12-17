@@ -1632,8 +1632,8 @@
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropSecondPress",
 			"assertion": "separate press edits",
-			"find": "doc.addEventListener(\"pointerdown\", finishBeforePress, true);",
-			"replace": "doc.addEventListener(\"pointerdown\", finishBeforePress);",
+			"find": "function finishBeforePress() {",
+			"replace": "function finishBeforePress() { return;",
 			"round": 23
 		},
 		{
@@ -1800,11 +1800,11 @@
 		},
 		{
 			"id": "skip-drag-before-key",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropOpenKey",
 			"assertion": "released before key",
-			"find": "finishPreviousRelease();",
-			"replace": "",
+			"find": "release.resume?.();\n\t\trelease.gesture.finish(release.event, latest.current, release.selection);",
+			"replace": "release.resume?.();\n\t\tqueueMicrotask(() => release.gesture.finish(release.event, latest.current, release.selection));",
 			"round": 25
 		},
 		{
@@ -1836,20 +1836,20 @@
 		},
 		{
 			"id": "defer-stopped-owner",
-			"file": "packages/react/src/parts/crop-frame.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropStoppedOwner",
 			"assertion": "drag before parent edit",
-			"find": "detach();\n\t\tfinish();",
-			"replace": "detach();\n\t\tsetTimeout(finish, 0);",
+			"find": "release.resume?.();\n\t\trelease.gesture.finish(release.event, latest.current, release.selection);",
+			"replace": "release.resume?.();\n\t\tif (release.event.cancelBubble) queueMicrotask(() => release.gesture.finish(release.event, latest.current, release.selection)); else release.gesture.finish(release.event, latest.current, release.selection);",
 			"round": 25
 		},
 		{
 			"id": "read-later-owner-selection",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-gesture.ts",
 			"check": "cropOpenOwner",
 			"assertion": "drag before parent edit",
-			"find": "const released = selection === undefined ? current.crop : selection;",
-			"replace": "const released = current.crop;",
+			"find": "release.resume?.();\n\t\trelease.gesture.finish(release.event, latest.current, release.selection);",
+			"replace": "release.resume?.();\n\t\tsetTimeout(() => release.gesture.finish(release.event, latest.current), 0);",
 			"round": 25
 		},
 		{
