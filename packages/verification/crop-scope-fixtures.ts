@@ -1,4 +1,15 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicBoundaryCreateReplace: "Add a new shared group around a single edge.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryMigrateReplace:
+		"Move one edge between existing groups with independent listeners.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryShellReplace: "Resolve a new edge-cloning group beneath a layout.",
+
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberElementReplace:
+		"Preserve a top edge's rendered handler when introducing a shared layout.",
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberFunctionReplace:
+		"Preserve a functional top edge render under a new shared layout.",
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberWrappedReplace:
+		"Resolve the shared handler through a container around each edge.",
 	cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace:
 		"Introduce a listening div around the only two public handles.",
 	cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace:
@@ -140,6 +151,13 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicBoundaryCreateReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryMigrateReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryShellReplace",
+
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberElementReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberFunctionReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberWrappedReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace",
 	"cropThemeResolvedHostScopeHandlePublicBoundarySoloWrapReplace",
@@ -187,6 +205,8 @@ export const layoutChecks = [
 ] as const;
 
 export function handleCount(fixture: string) {
+	if (fixture.includes("BoundaryCreate")) return 1;
+	if (fixture.includes("BoundaryMigrate")) return 5;
 	if (fixture.includes("BoundarySolo")) return 2;
 	if (fixture.includes("BoundaryLocal")) return 4;
 	if (fixture.includes("PublicBoundary")) return 3;

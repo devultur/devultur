@@ -1,44 +1,27 @@
-import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { type Context, createContext, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { sourceOf } from "@ui-sdk/core";
 import { type ImageCropperCropCommitDetails, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
-import { isCommand, type ProposedEdit, proposedEdit, useZoomCompletion } from "./crop-command";
-import { bounds, type Crop, fitsPhoto, type Size, sameCrop, sameDimensions, sameTransform } from "./crop-geometry";
+import {
+	isCommand,
+	type ProposedEdit,
+	proposedEdit,
+	useCommandTracking,
+	useControllerCompletion,
+} from "./crop-command";
+import {
+	bounds,
+	type Crop,
+	fitProposal,
+	fitsPhoto,
+	type Size,
+	sameCrop,
+	sameDimensions,
+	sameTransform,
+} from "./crop-geometry";
 import { type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
 import { isHandleResize, markPinch } from "./crop-press";
-
-// UI SDK beta.25 can expand a turn or aspect change past the new image bounds when
-// a minimum is impossible. Fit the freshly proposed rectangle before the SDK passes
-// that same object to the change handler, store and commit. Leave owner props alone.
-function fitProposal(crop: Crop, natural: Size, options: ImageCropperOptions) {
-	const { aspectRatio: aspect, minWidth = 1, minHeight = 1 } = options;
-	const { width, height, maxWidth, maxHeight } = bounds(natural, crop.rotation, aspect);
-	// A free turn swaps the dimensions, but the requested minima still apply to
-	// their original axes. With a fixed ratio, grow both axes together.
-	let newWidth = Math.max(minWidth, crop.width);
-	let newHeight = Math.max(minHeight, crop.height);
-	if (
-		aspect &&
-		aspect > 0 &&
-		(newWidth !== crop.width || newHeight !== crop.height || crop.width > width || crop.height > height)
-	) {
-		newWidth = Math.max(newWidth, newHeight * aspect);
-		newHeight = newWidth / aspect;
-	}
-	newWidth = Math.max(1, Math.round(Math.min(maxWidth, newWidth)));
-	newHeight = Math.max(1, Math.round(Math.min(maxHeight, newHeight)));
-	// When restoring a fixed-ratio minimum after a turn, setCrop has already
-	// positioned the top-left corner. Preserve it wherever the new box fits.
-	if (!aspect || newWidth < crop.width || newHeight < crop.height) {
-		crop.x += Math.round((crop.width - newWidth) / 2);
-		crop.y += Math.round((crop.height - newHeight) / 2);
-	}
-	crop.width = newWidth;
-	crop.height = newHeight;
-	crop.x = Math.max(0, Math.min(crop.x, width - crop.width));
-	crop.y = Math.max(0, Math.min(crop.y, height - crop.height));
-}
 
 type CropperInstance = ReturnType<typeof imageCropper>;
 type CropperState = ReturnType<CropperInstance["get"]>;
@@ -89,6 +72,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const [cancelledSource, setCancelledSource] = useState<string>();
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
 	const gesture = useCropGesture();
+	// A URL can become active again after the owner switched photos.
+	const photo = useMemo(() => ({ src: options.src }), [options.src]);
 
 	const proposal = useRef<ProposedEdit | null>(null);
 	const { dragStart, pointer, lastMoves, committed } = gesture;
@@ -191,17 +176,22 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const apply = () => {
 				onCropChange?.(crop, details);
 			};
-			if (options.crop && isCommand(details.reason)) flushSync(apply);
+			if (options.crop && !issuing.current && details.event && isCommand(details.reason)) flushSync(apply);
 			else apply();
-			if (options.crop && !details.canceled)
-				proposal.current = proposedEdit(proposal.current, previous, crop, details.reason, state.src);
-			if (details.reason === "pinch" && !details.canceled) markPinch(pointer.current);
+			if (
+				(options.crop || details.reason === "wheel" || details.reason === "zoom-input") &&
+				(!details.canceled || issuing.current || isCommand(details.reason))
+			)
+				proposal.current = proposedEdit(proposal.current, previous, crop, details, photo);
+			if (!issuing.current && details.reason === "pinch" && !details.canceled) markPinch(pointer.current);
 			if (start && dragging && !details.canceled) start.moved = true;
 			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
 		onCropCommit(next, details) {
-			const pointerCommit = details.reason === "drag" || details.reason === "pinch";
+			const edit = proposal.current;
+			const command = issuing.current || details.reason === "aspect-ratio-change";
+			const pointerCommit = !command && (details.reason === "drag" || details.reason === "pinch");
 			if (pointerCommit && gesture.photo.current && gesture.photo.current.src !== handle.instance.get().src) return;
 			if (
 				pointerCommit &&
@@ -210,12 +200,15 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			)
 				return;
 			const current = handle.instance.get().crop;
-			const edit = proposal.current;
 			// A synchronous command can render a correction before the SDK commits.
-			const series = details.reason === "wheel" || details.reason === "zoom-input";
-			const zoom = series || isCommand(details.reason);
+			const series = !command && (details.reason === "wheel" || details.reason === "zoom-input");
+			const zoom = command || series || isCommand(details.reason);
+			if (series && edit?.reason !== details.reason) return;
 			if (series) proposal.current = null;
-			if (series && options.crop && edit?.src !== handle.instance.get().src) return;
+			if ((command || isCommand(details.reason)) && edit?.reason === details.reason && edit.photo !== photo) return;
+			if (options.crop && command && edit?.next === next && current === edit.previous)
+				return deferCommand({ edit, details });
+			if (command) proposal.current = null;
 			const accepted = options.crop && current && edit?.next === next && (zoom || current !== edit.previous);
 			if (accepted && zoom && sameCrop(current, edit.origin)) return;
 			handleCommit(accepted ? current : next, details);
@@ -288,7 +281,8 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		options.onCropCommit?.(crop, details);
 	}
 	const { instance } = handle;
-	useZoomCompletion(instance, proposal, handleCommit);
+	const issuing = useCommandTracking(instance, proposal, handleCommit);
+	const deferCommand = useControllerCompletion(instance, proposal, handleCommit, photo);
 	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
 	const readSelection = () => instance.get().crop !== null;
 	const hasCrop = useSyncExternalStore(instance.subscribe, readSelection, () => false);

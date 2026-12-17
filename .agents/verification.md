@@ -290,6 +290,19 @@ Stop the release in document capture and check the save before hovering. Also in
 click, keyup and mouseup listeners before mount. An earlier window capture can run first. Its
 separate edit must not replace the release coordinates. Change a local key reused by another
 group and test insertion or replacement of a shared cloning or listening layout.
+Change photos during a command, including a cancelled proposal and a round trip to the
+same URL. Check the exported photo and coordinates against independent PNG channel markers.
+With an uncontrolled selection, finish a pending slider or wheel change both before the new
+image loads and after both loads. Count image-load notifications separately from old gestures.
+The first pixel at x=100 marks row 32 for translations and row 48 for arrow keys. Shift only
+the encoded origin down by one row in each mode and require the pixel check to fail.
+Run controller commands in both React effect phases. Interleave a pan with the slider and
+wheel in both orders and check which interaction saves before cancelling or releasing.
+When a shared parent appears during release, also check callbacks from the member renderer
+and from the enclosing group through separate containers. Add a sibling to a single control,
+move an edge between two live groups, and resolve a cloning layout nested under another layout.
+Exercise controller-supplied reasons and aspect ratio changes. Follow a pending wheel input with
+a pinch that continues past the wheel pause. Alternate the slider and wheel in both orders.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

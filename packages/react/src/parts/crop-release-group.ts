@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, type ReactNode } from "react";
+import { isCustom } from "./crop-observe";
 import {
 	groupPath,
 	matchSiblings,
@@ -25,6 +26,13 @@ export function inheritGroup(node: ReactNode, parents: Part[], scope: Part["type
 	return part === node ? next : cloneElement(node, { part: next });
 }
 
+// Only enter the group at the mounted member. A provider or other
+// stable ancestor must still render its own children first.
+export function joinsGroup(held: ReactNode, current: ReactNode, scope: Part["type"]) {
+	if (!isValidElement(held) || renderedSlot(held, scope)?.host !== held || !groupPath(current, scope)) return false;
+	return !!matchSiblings([current], scope)(held);
+}
+
 export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: Part[]) {
 	const candidates = new Map<ReactNode, ReactNode>();
 	function expand(nodes: ReactNode[]): ReactNode[] {
@@ -46,9 +54,24 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 		merge: (before: ReactNode[], after: ReactNode[], covered: Part[]) => ReactNode[],
 	) {
 		const group = groupPath(child, scope);
-		if (!group) return;
 		const branch = findBranch(child);
-		const next = groupPath(branch, scope);
+		if (!group) {
+			if (
+				isValidElement<ReleaseProps>(child) &&
+				isValidElement<ReleaseProps>(branch) &&
+				child.type === branch.type &&
+				child.key === branch.key &&
+				child.props.part?.type === branch.props.part?.type &&
+				groupPath(branch, scope) &&
+				(child.type === scope || isCustom(child))
+			)
+				return branch;
+			return;
+		}
+		// If a member moved, its old parent is no longer on its path. In
+		// that case deliver the current parent listeners per member.
+		const split = group.children.some((member) => findBranch(member) && findBranch(member) !== branch);
+		const next = split ? undefined : groupPath(branch, scope);
 		if (
 			next &&
 			isValidElement<ReleaseProps>(child) &&
@@ -71,8 +94,12 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 export function groupListener(output: ReactNode, source: ReactNode, scope: Part["type"]) {
 	const group = groupPath(output, scope);
 	if (!group) return;
+	// Let React resolve a nested layout before selecting its member.
+	if (group.wrappers.some(isCustom)) return output;
 	const child = matchSiblings(group.children, scope)(source);
-	const selected = inheritGroup(child, group.wrappers, scope);
-	const host = renderedSlot(selected, scope)?.host;
-	return (host?.type === scope ? host.props.part : host)?.props;
+	const path = renderedSlot(child, scope);
+	if (!path) return;
+	// Resolve the selected member through the SDK so its render props and
+	// default listeners participate, even under a per-edge container.
+	return inheritGroup(path.host, [...path.wrappers, ...group.wrappers], scope);
 }

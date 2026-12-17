@@ -134,11 +134,13 @@ async function gesture(context: Context, fixture: SeriesFixture) {
 		? "255,0,0,255"
 		: follow
 			? "0,255,0,255"
-			: key || translate
-				? "255,0,0,255"
-				: box
-					? "1,2,3,255"
-					: "255,136,0,255";
+			: key
+				? "48,96,144,255"
+				: translate
+					? "32,64,96,255"
+					: box
+						? "1,2,3,255"
+						: "255,136,0,255";
 	verify("gesture row", file, file.topLeft.join() === pixel);
 }
 async function pinch(context: Context, fixture: SeriesFixture) {

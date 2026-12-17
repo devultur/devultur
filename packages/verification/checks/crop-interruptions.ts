@@ -6,6 +6,7 @@ import { decisionChecks } from "./crop-decision";
 import { finalChecks } from "./crop-final";
 import { checkExport, snapshot } from "./crop-lifecycle";
 import { seriesChecks } from "./crop-series";
+import { sessionChecks } from "./crop-session";
 
 function interrupted(fixture: "cropPlainStop" | "cropCancelledStep" | "cropInterruptedZoom" | "cropInterruptedPan") {
 	return async (context: Context) => {
@@ -63,6 +64,7 @@ export const interruptionChecks = {
 	...finalChecks,
 	...decisionChecks,
 	...seriesChecks,
+	...sessionChecks,
 	cropPlainStop: { run: interrupted("cropPlainStop") },
 	cropCancelledStep: { run: interrupted("cropCancelledStep") },
 	cropInterruptedZoom: { run: interrupted("cropInterruptedZoom") },

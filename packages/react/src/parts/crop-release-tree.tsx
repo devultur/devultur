@@ -15,7 +15,7 @@ import {
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import { releaseHandlers } from "./crop-frame";
 import { isCustom, observeLayouts } from "./crop-observe";
-import { groupListener, siblingGroups } from "./crop-release-group";
+import { groupListener, joinsGroup, siblingGroups } from "./crop-release-group";
 import {
 	type Delivery,
 	groupPath,
@@ -77,6 +77,8 @@ function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false):
 		held.key === current.key
 	)
 		return current;
+
+	if (joinsGroup(held, current, ScopedPart)) return releaseChildren([held], [current])[0];
 	const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree, (before, after, added) => {
 		const listener = added
 			.slice()
@@ -211,11 +213,8 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
 	if (resolve?.member) {
-		const props = groupListener(output, resolve.member, ScopedPart);
-		if (props) {
-			resolve.props = props;
-			return null;
-		}
+		const member = groupListener(output, resolve.member, ScopedPart);
+		if (member) return withHandlers(member, resolve, true);
 	}
 	if (resolve?.replacement) resolve.replacement = renderedSlot(output, ScopedPart)?.wrappers ?? [];
 	if (resolve) return withHandlers(output, resolve, true);
