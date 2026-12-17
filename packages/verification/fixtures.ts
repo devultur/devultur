@@ -22,6 +22,8 @@ export const soundFixtures = {
 };
 
 export const fixtures = {
+	stepBox: "Move and flip a controlled box.",
+	stepFrame: "Move and flip a controlled frame.",
 	linkedTracks: "Transcript linked to a player with replaceable tracks and synthetic credentials.",
 	keyedTracks: "Use each cue's start time as the React key when switching between five-line tracks.",
 	sharedTracks: "Two caption locales share the same WebVTT URL and rendered lines.",
