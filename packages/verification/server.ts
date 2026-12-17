@@ -193,6 +193,14 @@ export async function openFixture(page: Page, fixture: Fixture, width: number, h
 		await settle(page);
 		return;
 	}
+	if (fixture === "stepBatch") {
+		await page.locator("[data-batch]").last().waitFor({ state: "attached" });
+		await page
+			.locator("img")
+			.evaluateAll((images) => Promise.all(images.map((img) => (img as HTMLImageElement).decode())));
+		await settle(page);
+		return;
+	}
 	if (fixture === "stepBox" || fixture === "stepFrame") {
 		await page.getByRole("button", { name: "Encode", disabled: false }).waitFor();
 		return;

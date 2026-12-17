@@ -3,27 +3,21 @@
 	"sources": [
 		"packages/react/src/parts/crop-steps.ts",
 		"packages/react/src/parts/image-cropper.tsx",
-		"packages/react/src/parts/controlled-crop.ts",
-		"packages/react/src/parts/crop-layout.ts"
+		"packages/react/src/parts/crop-bounds.ts",
+		"packages/react/src/parts/crop-command.ts"
 	],
-	"fixtures": ["stepBox", "stepFrame"],
-	"checks": ["stepBox", "stepFrame"],
+	"fixtures": ["stepBox", "stepFrame", "stepBatch"],
+	"checks": ["stepBox", "stepFrame", "stepBatch"],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
 		"Move a controlled selection to row 43 and flip it in one click. Encode the result.",
 		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback.",
-		"Correct the second command to row 35 in a synchronous owner render and encode both modes.",
-		"Reject a sibling edit and compose horizontal and vertical flips from separate layout effects.",
-		"Correct the first step synchronously and issue another step from a preceding layout effect. Change the zoom limit and disable editing.",
-		"Keep the last of two matching rectangles, then reject a layout command after a corrected batch."
+		"Zoom after resizing, accept a second step synchronously, ignore both or just the second, and flip from a sibling effect."
 	],
 	"observations": [
 		"Two successful writes keep row 43. The left corner of the 800 by 480 PNG is blue after the flip and yellow before it.",
 		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit.",
-		"Selection, controller and both notifications agree with the two steps. The final PNG begins at the green marker.",
-		"A rejected follow-up produces no save. Both flips are present after the next pair of effects.",
-		"Save row 34 before its flip. The zoom stops at width 500 and a disabled editor ignores the flip.",
-		"A repeated row preserves the intermediate move. A rejected flip preserves both earlier saves and their order."
+		"A square stays square after zoom. Only accepted steps commit with their own reasons, including synchronous and sibling updates."
 	],
 	"limits": ["Synthetic photo and consecutive controller writes."],
 	"manual": ["Try a camera photo with orientation metadata."],
@@ -53,100 +47,44 @@
 			"replace": "prior?.crop && !outer\n"
 		},
 		{
-			"id": "raw-correction-stepbox",
-			"check": "stepBox",
-			"assertion": "accepted correction",
-			"file": "packages/react/src/parts/controlled-crop.ts",
-			"find": "commit(accepted, entries[end]!.details);",
-			"replace": "commit(last.next, entries[end]!.details);"
+			"id": "break-batch-zoom",
+			"check": "stepBatch",
+			"assertion": "batch zoom",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"find": "writing.current?.from ?? previous",
+			"replace": "previous"
 		},
 		{
-			"id": "raw-correction-stepframe",
-			"check": "stepFrame",
-			"assertion": "accepted correction",
-			"file": "packages/react/src/parts/controlled-crop.ts",
-			"find": "commit(accepted, entries[end]!.details);",
-			"replace": "commit(last.next, entries[end]!.details);"
-		},
-		{
-			"id": "stale-layout-previous",
-			"check": "stepBox",
-			"assertion": "declined sibling change",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "previous: prior?.previous ?? instance.get().crop",
-			"replace": "previous: instance.get().crop"
-		},
-		{
-			"id": "stale-layout-cross",
-			"check": "stepFrame",
-			"assertion": "sibling composition",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "if (pending.current?.preview) pending.current = null;",
-			"replace": "pending.current = null;"
-		},
-		{
-			"id": "notify-layout-first",
-			"check": "stepBox",
-			"assertion": "layout commit order",
-			"file": "packages/react/src/parts/crop-layout.ts",
-			"find": "followups.push(() => notify(crop, details));",
-			"replace": "notify(crop, details);"
-		},
-		{
-			"id": "use-stale-layout-limit",
-			"check": "stepFrame",
-			"assertion": "layout zoom limit",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "const state = instance.preview({ ...owner, id: instance.id }) ?? instance.get();",
-			"replace": "const state = prior.preview ?? instance.get();"
-		},
-		{
-			"id": "drop-disabled-preview",
-			"check": "stepBox",
-			"assertion": "disabled layout",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "step.view({ ...state, crop }",
-			"replace": "step.view({ ...state, disabled:false, crop }"
-		},
-		{
-			"id": "save-rejected-layout-change",
-			"check": "stepBox",
-			"assertion": "rejected initial step",
-			"file": "packages/react/src/parts/image-cropper.tsx",
-			"find": "sameCrop(writing.current.rendered, writing.current.previous)",
+			"id": "break-batch-flush",
+			"check": "stepBatch",
+			"assertion": "batch flush",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "writing.current?.from === edit.next",
 			"replace": "false"
 		},
 		{
-			"id": "repeat-kept-crop",
-			"check": "stepBox",
-			"assertion": "retained first step",
-			"file": "packages/react/src/parts/crop-layout.ts",
-			"find": "step.matched = match >= 0;",
-			"replace": "step.matched = false;"
+			"id": "break-batch-ignore",
+			"check": "stepBatch",
+			"assertion": "batch ignore",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "sameCrop(crop, edit.previous) && controlled !== edit.next",
+			"replace": "false"
 		},
 		{
-			"id": "retain-first-match",
-			"check": "stepBox",
-			"assertion": "last matching step",
-			"file": "packages/react/src/parts/crop-layout.ts",
-			"find": "same(entry.next, rendered) ? index : last",
-			"replace": "last < 0 && same(entry.next, rendered) ? index : last"
+			"id": "break-batch-first",
+			"check": "stepBatch",
+			"assertion": "batch first",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "match < 0 ? pending.length - 1 : match",
+			"replace": "pending.length - 1"
 		},
 		{
-			"id": "drop-empty-layout",
-			"check": "stepFrame",
-			"assertion": "declined layout flip",
-			"file": "packages/react/src/parts/controlled-crop.ts",
-			"find": "if (!accepted || src !== last.source || !crop || !notify) return;",
-			"replace": "if (!accepted || src !== last.source || !crop || !notify) return; if (writing.current?.rendered && sameCrop(accepted, writing.current.rendered)) return;"
-		},
-		{
-			"id": "discard-confirmed-return",
-			"check": "stepFrame",
-			"assertion": "accepted return",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "outer.confirmed = owner.crop === outer.request;",
-			"replace": "outer.confirmed = false;"
+			"id": "break-batch-sibling",
+			"check": "stepBatch",
+			"assertion": "batch sibling",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "entries.filter((entry) => !pending.includes(entry))",
+			"replace": "[]"
 		}
 	]
 }

@@ -1329,7 +1329,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "rotated selection",
 			"check": "cropTurn",
-			"find": "if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);",
+			"find": "if (natural && !restoring)\n\t\t\t\tfitProposal(crop, natural, options, zooming ? (writing.current?.from ?? previous) : null);",
 			"replace": "",
 			"round": 1
 		},
@@ -1455,7 +1455,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"assertion": "restored orientation",
 			"check": "cropTurnOdd",
-			"find": "if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);",
+			"find": "if (natural && !restoring)\n\t\t\t\tfitProposal(crop, natural, options, zooming ? (writing.current?.from ?? previous) : null);",
 			"replace": "if (natural) {fitProposal(crop, natural, options); if(previous?.rotation===90 && crop.rotation===0) crop.width=Math.min(crop.width,natural.height);}",
 			"round": 2
 		},
@@ -1617,7 +1617,7 @@
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"check": "cropSaved",
 			"assertion": "published rectangle",
-			"find": "if (natural && !restoring) fitProposal(crop, natural, options, zooming ? previous : null);",
+			"find": "if (natural && !restoring)\n\t\t\t\tfitProposal(crop, natural, options, zooming ? (writing.current?.from ?? previous) : null);",
 			"replace": "if (natural) fitProposal(crop, natural, options);",
 			"round": 7
 		},
@@ -5505,7 +5505,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxSequence",
 			"assertion": "command sequence",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 47
 		},
@@ -5514,7 +5514,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameSequence",
 			"assertion": "command sequence",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 47
 		},
@@ -5703,7 +5703,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxContinuousMove",
 			"assertion": "continuous commands",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 48
 		},
@@ -5712,7 +5712,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameContinuousNestedWheelEvent",
 			"assertion": "continuous commands",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 48
 		},
@@ -5721,7 +5721,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxContinuousScroll",
 			"assertion": "continuous commands",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 48
 		},
@@ -5991,7 +5991,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowBoxSequence",
 			"assertion": "command sequence",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 49
 		},
@@ -6000,7 +6000,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowFrameContinuousMove",
 			"assertion": "continuous commands",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 49
 		},
@@ -6009,7 +6009,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowBoxContinuousScroll",
 			"assertion": "continuous commands",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 49
 		},
@@ -6018,7 +6018,7 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderShadowFrameContinuousWheelEvent",
 			"assertion": "continuous commands",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]",
 			"round": 49
 		},
@@ -6091,7 +6091,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6100,7 +6100,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6109,7 +6109,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6118,7 +6118,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6127,7 +6127,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6136,7 +6136,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6145,7 +6145,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
@@ -6154,7 +6154,7 @@
 			"assertion": "ordered commands",
 			"round": 50,
 			"file": "packages/react/src/parts/crop-command.ts",
-			"find": "pending.slice(0, -1)",
+			"find": "pending.slice(0, accepted)",
 			"replace": "[]"
 		},
 		{
