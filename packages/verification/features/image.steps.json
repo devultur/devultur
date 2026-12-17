@@ -1,0 +1,43 @@
+{
+	"id": "image.steps",
+	"sources": ["packages/react/src/parts/crop-steps.ts", "packages/react/src/parts/image-cropper.tsx"],
+	"fixtures": ["stepBox", "stepFrame"],
+	"checks": ["stepBox", "stepFrame"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Move a controlled selection to row 43 and flip it in one click. Encode the result.",
+		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback."
+	],
+	"observations": [
+		"Two successful writes keep row 43. The left corner of the 800 by 480 PNG is blue after the flip and yellow before it.",
+		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit."
+	],
+	"limits": ["Synthetic photo and consecutive controller writes."],
+	"manual": ["Try a camera photo with orientation metadata."],
+	"mutations": [
+		{
+			"id": "discard-step-stepbox",
+			"check": "stepBox",
+			"assertion": "composed commands",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "const accepted = prior?.crop",
+			"replace": "const accepted = false"
+		},
+		{
+			"id": "discard-step-stepframe",
+			"check": "stepFrame",
+			"assertion": "composed commands",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "const accepted = prior?.crop",
+			"replace": "const accepted = false"
+		},
+		{
+			"id": "forget-nested-origin",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"check": "stepFrame",
+			"assertion": "nested replacement",
+			"find": "prior?.crop\n",
+			"replace": "prior?.crop && !outer\n"
+		}
+	]
+}
