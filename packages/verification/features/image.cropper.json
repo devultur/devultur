@@ -2880,8 +2880,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedHostRootTagRemove",
 			"assertion": "themed release",
-			"find": "return <LayoutOutput value={node} />;",
-			"replace": "return <LayoutOutput value={<>{node}</>} />;",
+			"find": "const children = releaseTree(previous.children, updated.children);",
+			"replace": "const children = held.type !== current.type ? previous.children : releaseTree(previous.children, updated.children);",
 			"round": 38
 		},
 		{
@@ -2889,8 +2889,8 @@
 			"file": "packages/react/src/parts/crop-release-tree.tsx",
 			"check": "cropThemeResolvedHostRootKeyReplace",
 			"assertion": "themed release",
-			"find": "return <LayoutOutput value={node} />;",
-			"replace": "return <LayoutOutput value={<>{node}</>} />;",
+			"find": "const children = releaseTree(previous.children, updated.children);",
+			"replace": "const children = held.key !== current.key ? previous.children : releaseTree(previous.children, updated.children);",
 			"round": 38
 		},
 		{
