@@ -130,7 +130,8 @@ The guides in [`docs/`](docs) cover the Worker and the SDKs:
 
 - [Self-host the media Worker](docs/guides/self-host.md) · [Plugins](docs/guides/plugins.md)
 - [Uploads](docs/guides/uploads.md) · [Media references & delivery](docs/guides/media-references.md)
-- [Video processing](docs/guides/video-processing.md) · [Video player](docs/guides/video-player.md)
+- [Video processing](docs/guides/video-processing.md) · [Video player](docs/guides/video-player.md) ·
+  [Video player parts](docs/guides/video-player-parts.md)
 - [Progress tracking](docs/guides/progress-tracking.md) · [Security](docs/guides/security.md)
 - [Retention and holds](docs/guides/object-lock.md) · [Media webhooks](docs/guides/webhooks.md)
 - [Framework examples](docs/guides/framework-examples.md)

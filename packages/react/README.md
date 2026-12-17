@@ -52,6 +52,14 @@ Every field and when it's sent:
 [docs/guides/video-player.md#playback-metrics](https://github.com/devultur/devultur/blob/main/docs/guides/video-player.md#playback-metrics),
 also shipped with the package as `node_modules/@devultur/react/docs/guides/video-player.md`.
 
+## Parts
+
+`@devultur/react/video-player` is the player as parts you compose and style yourself (`VideoPlayer`,
+`VideoPlayerVideo`, `VideoPlayerPlay`, `VideoPlayerSeek`…), with a default look in `@devultur/react/styles.css` that
+you theme with `--dvltr-*` variables. `@devultur/react/agent` lets an agent read and drive it. See the
+[video player parts guide](https://github.com/devultur/devultur/blob/main/docs/guides/video-player-parts.md), also
+shipped as `node_modules/@devultur/react/docs/guides/video-player-parts.md`.
+
 ## Labels
 
 `<VideoPlayer labels={…}>` replaces any of the player's strings (`VideoPlayerLabels`); the rest stay English.

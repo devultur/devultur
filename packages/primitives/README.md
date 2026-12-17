@@ -19,6 +19,10 @@ await uploadFileWithProgress(uploadUrl, file, { onProgress: (percent) => console
 console.log(formatTime(cues.at(-1)?.end ?? 0)); // "4:05"
 ```
 
+The video player is here too, as a ui-sdk primitive any framework adapter renders: `videoPlayer`, its state and
+actions, `createVideoPlayerController()` to drive it from outside, and `@devultur/primitives/styles.css`, its default
+look. In React, use its parts from `@devultur/react/video-player`, whose guide ships with `@devultur/react`.
+
 ## License
 
 MIT
