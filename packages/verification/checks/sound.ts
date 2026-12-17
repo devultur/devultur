@@ -46,6 +46,14 @@ async function volume(context: Context) {
 	});
 	const zero = await read(context);
 	verify("exact zero", zero, zero.level === 0 && zero.volume === 0);
+	await open("soundStopNative");
+	const native = await page.evaluate(() => {
+		const video = document.querySelector("video")!;
+		video.muted = false;
+		video.dispatchEvent(new Event("volumechange"));
+		return { muted: video.muted, proposals: window.sound.muted.slice() };
+	});
+	verify("immediate mute cancellation", native, native.muted && native.proposals.includes(false));
 	await open("soundCancel");
 	await page.evaluate(() => window.player.setVolume(0.5));
 	const canceled = await read(context);

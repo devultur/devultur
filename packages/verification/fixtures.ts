@@ -7,6 +7,7 @@ export const soundFixtures = {
 	soundLimit: "An app caps level changes at 20% while muted.",
 	soundReaffirm: "The app reaffirms mute and its original volume.",
 	soundEcho: "The app echoes an unmute at zero.",
+	soundStopNative: "Cancel a native unmute while the owner keeps the video muted.",
 	soundCancel: "The app cancels the volume request.",
 	soundControlled: "The owner applies successive requests across renders.",
 	soundReplacement: "The owner accepts a volume while replacing only the video.",

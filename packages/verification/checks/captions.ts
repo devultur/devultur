@@ -126,6 +126,11 @@ async function captionIdle({ page, open, verify }: Context) {
 async function seekTap(context: Context) {
 	for (const width of [312, 352]) {
 		await context.open("split", width);
+		// Simulate a parent that keeps pointerup inside the player.
+		if (width === 352)
+			await context.page.evaluate(() => {
+				document.addEventListener("pointerup", (event) => event.stopPropagation(), { once: true });
+			});
 		await seekAtThreeQuarters(context, "split", width);
 	}
 }

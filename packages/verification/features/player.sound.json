@@ -26,7 +26,8 @@
 		"soundDetachedRoot",
 		"soundDetachedContainer",
 		"soundSource",
-		"soundSourceImmediate"
+		"soundSourceImmediate",
+		"soundStopNative"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -36,7 +37,8 @@
 		"Hide a React Activity during controlled and uncontrolled volume changes, then reveal it",
 		"Advance the clock inside the volume callback and restore an Activity after the deadline",
 		"Press Unmute at zero and reveal the same player",
-		"Cap a volume request inside the callback that hides Activity"
+		"Cap a volume request inside the callback that hides Activity",
+		"Cancel a native unmute before returning from volumechange."
 	],
 	"observations": [
 		"Read mute, volume and speed from both the video and controller",
@@ -46,7 +48,8 @@
 		"The one-second deadline includes the callback",
 		"Restore the last audible level once with its original reason and source",
 		"No automatic unmute while hidden, after expiry or after a source change",
-		"Native speed and controller speed both reach 1.5"
+		"Native speed and controller speed both reach 1.5",
+		"The video is muted again by the end of the event."
 	],
 	"checks": [
 		"activityCap",
@@ -276,6 +279,14 @@
 			"file": "packages/primitives/src/video-player/shortcuts.ts",
 			"find": "case \"ArrowDown\":",
 			"replace": "case \"ArrowDown\": return null;"
+		},
+		{
+			"id": "defer-canceled-unmute",
+			"check": "volume",
+			"assertion": "immediate mute cancellation",
+			"file": "packages/primitives/src/video-player/playback-settings.ts",
+			"find": "rejected.has(setting) || options[setting] === undefined",
+			"replace": "options[setting] === undefined"
 		}
 	],
 	"limits": ["Synthetic state changes without media playback."],
