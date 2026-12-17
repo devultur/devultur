@@ -4,7 +4,8 @@
 		"packages/primitives/src/video-player/controls-reach.ts",
 		"packages/primitives/src/video-player/video-player.ts",
 		"packages/primitives/src/styles.css",
-		"packages/primitives/src/video-player/scrub.ts"
+		"packages/primitives/src/video-player/scrub.ts",
+		"packages/react/src/parts/video-player.tsx"
 	],
 	"fixtures": [
 		"default",
@@ -41,9 +42,10 @@
 		"Move the pointer and keyboard focus into and out of the player",
 		"Grow a neighboring note, adjust its margin and remove it mid-transition",
 		"Stop transition propagation, start animations and inject a stylesheet",
-		"Stop pointerup at the document on the wider split player.",
+		"Stop pointerup at the player root on the wider split player.",
 		"Move a pressed thumb and stop release at the player root in the same frame.",
-		"Follow a stopped mouse release with a pen press halfway along the track."
+		"Follow a stopped mouse release with a pen press halfway along the track.",
+		"Stop a pen release at the player. Before a frame, move outside, press Escape or ArrowRight, or tap with another pointer. Repeat after a missing touch release."
 	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
@@ -55,7 +57,8 @@
 		"Registration order does not change the reach",
 		"The media element and controller both reach the requested time.",
 		"The final pointer sample reaches the video and its controller.",
-		"The thumb leaves its dragging state and a pen can seek immediately."
+		"The thumb leaves its dragging state and a pen can seek immediately.",
+		"The release commits its final time immediately. Hover and Escape leave it there, ArrowRight advances one second, and the next pointer can seek."
 	],
 	"checks": [
 		"geometry",
@@ -74,7 +77,8 @@
 		"scripted",
 		"stylesheet",
 		"endless",
-		"stoppedSeek"
+		"stoppedSeek",
+		"immediateSeek"
 	],
 	"mutations": [
 		{
@@ -333,32 +337,56 @@
 			"check": "seekTap",
 			"assertion": "seek",
 			"file": "packages/primitives/src/video-player/scrub.ts",
-			"find": "if (!ended.isCanceled) seek(scrub);",
-			"replace": "if (!ended.isCanceled) seek(6);"
+			"find": "if (shouldCommit) seek(scrub);",
+			"replace": "if (shouldCommit) seek(6);"
 		},
 		{
 			"id": "miss-stopped-seek",
 			"check": "seekTap",
 			"assertion": "seek",
 			"file": "packages/primitives/src/video-player/scrub.ts",
-			"find": "? [true, false] : [true]",
-			"replace": "? [false] : [true]"
+			"find": "doc.addEventListener(\"pointerup\", release, true);",
+			"replace": "doc.addEventListener(\"pointerup\", release, false);"
 		},
 		{
 			"id": "skip-early-thumb",
 			"file": "packages/primitives/src/video-player/scrub.ts",
 			"check": "stoppedSeek",
 			"assertion": "stopped seek",
-			"find": "gesture = start(doc, { input: \"pointer\", pointerId });",
-			"replace": "return;"
+			"find": "if (!travel) return;",
+			"replace": "if (!travel || travel.thumb) return;"
 		},
 		{
 			"id": "strand-slider",
 			"file": "packages/primitives/src/video-player/scrub.ts",
 			"check": "stoppedSeek",
 			"assertion": "next pointer",
-			"find": "ended?.release?.();",
-			"replace": ""
+			"find": "if (event.pointerId === id) finish();",
+			"replace": "if (event.pointerId === id && event.pointerType !== \"pen\") finish();"
+		},
+		{
+			"id": "delay-pointer-release",
+			"check": "immediateSeek",
+			"assertion": "release time",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (event.pointerId === id) finish();",
+			"replace": "if (event.pointerId === id) setTimeout(() => finish(), 0);"
+		},
+		{
+			"id": "step-from-old-render",
+			"check": "immediateSeek",
+			"assertion": "immediate ArrowRight",
+			"file": "packages/react/src/parts/video-player.tsx",
+			"find": "from === (scrub ?? currentTime)",
+			"replace": "true"
+		},
+		{
+			"id": "retain-old-touch",
+			"check": "immediateSeek",
+			"assertion": "handoff release",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (!travel) return;",
+			"replace": "if (!travel || gesture) return;"
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],

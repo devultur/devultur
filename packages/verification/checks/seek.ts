@@ -95,3 +95,101 @@ export async function stoppedSeek({ page, open, verify }: Context) {
 		!lingering && near(next.video, times.duration / 2, 0.5) && near(next.controller, times.duration / 2, 0.5),
 	);
 }
+
+// No frame or timer between the release and the next input.
+export async function immediateSeek({ page, open, verify }: Context) {
+	await open("split", 352);
+	for (const follow of ["ArrowRight", "hover", "Escape", "touch", "handoff"] as const) {
+		const released = await page.evaluate((action) => {
+			const parent = document.querySelector('[data-slot="video-player"]')!;
+			const control = parent.querySelector('[data-slot="video-player-seek"] [data-slot="slider-control"]')!;
+			const input = control.querySelector('input[type="range"]')!;
+			const rect = control.getBoundingClientRect();
+			parent.addEventListener("pointerup", (ev) => ev.stopPropagation(), { once: true });
+			if (action === "handoff") {
+				control.dispatchEvent(
+					new PointerEvent("pointerdown", {
+						bubbles: true,
+						cancelable: true,
+						button: 0,
+						buttons: 1,
+						pointerId: 11,
+						pointerType: "touch",
+						isPrimary: true,
+						clientX: rect.left + rect.width / 4,
+					}),
+				);
+			}
+			for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+				control.dispatchEvent(
+					new PointerEvent(type, {
+						pointerId: 12,
+						pointerType: action === "handoff" ? "touch" : "pen",
+						isPrimary: true,
+						bubbles: true,
+						cancelable: true,
+						button: type === "pointermove" ? -1 : 0,
+						buttons: type === "pointerup" ? 0 : 1,
+						clientX: rect.left + rect.width * (type === "pointerdown" ? 0.25 : 0.75),
+						clientY: rect.top + rect.height / 2,
+					}),
+				);
+			}
+			const { duration, currentTime } = window.player.getState()!;
+			if (action === "hover")
+				document.body.dispatchEvent(
+					new PointerEvent("pointermove", {
+						pointerId: 12,
+						pointerType: "pen",
+						isPrimary: true,
+						bubbles: true,
+						buttons: 0,
+						button: -1,
+						clientX: rect.right,
+					}),
+				);
+			if (action === "Escape" || action === "ArrowRight") {
+				for (const type of ["keydown", "keyup"])
+					input.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, key: action }));
+			}
+			if (action === "touch" || action === "handoff") {
+				for (const type of ["pointerdown", "pointerup"])
+					control.dispatchEvent(
+						new PointerEvent(type, {
+							pointerId: 13,
+							pointerType: action === "touch" ? "touch" : "mouse",
+							isPrimary: true,
+							bubbles: true,
+							cancelable: true,
+							button: 0,
+							buttons: type === "pointerup" ? 0 : 1,
+							clientX: rect.left + rect.width / 2,
+							clientY: rect.top + rect.height / 2,
+						}),
+					);
+			}
+			return { duration, currentTime };
+		}, follow);
+		const at = Math.round(released.duration * 0.75);
+		verify(
+			follow === "handoff" ? "handoff release" : "release time",
+			{ follow, released },
+			at > 0 && near(released.currentTime, at, 0.5),
+		);
+		await settle(page);
+		const after = await page.evaluate(() => ({
+			video: document.querySelector("video")!.currentTime,
+			controller: window.player.getState()!.currentTime,
+			dragging: !!document.querySelector('[data-slot="video-player-seek"] [data-dragging]'),
+		}));
+		const expected =
+			follow === "touch" || follow === "handoff"
+				? Math.round(released.duration / 2)
+				: at + (follow === "ArrowRight" ? 1 : 0);
+		verify(
+			`immediate ${follow}`,
+			{ expected, after },
+			!after.dragging && near(after.video, expected, 0.5) && near(after.controller, expected, 0.5),
+		);
+	}
+}
