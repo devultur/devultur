@@ -73,7 +73,8 @@ const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => 
 // The preview's frame and place, as CSS variables: every adapter's markup gets them, and styles.css draws the frame.
 // Written with `setProperty`, not ui-sdk's `live()`: its `style` splits on ";", which a sprite's URL may hold.
 function writePreview(el: HTMLElement, { fraction, frame }: VideoPlayerSeekPreviewState) {
-	el.style.setProperty("--dvltr-preview-x", `${fraction * 100}%`);
+	const horizontal = isRTL(el.closest('[data-slot="video-player-seek"]') ?? el) ? 1 - fraction : fraction;
+	el.style.setProperty("--dvltr-preview-x", `${horizontal * 100}%`);
 	if (!frame) return;
 	el.style.setProperty("--dvltr-preview-image", `url(${JSON.stringify(frame.url)})`);
 	el.style.setProperty("--dvltr-preview-position", `${-frame.x}px ${-frame.y}px`);

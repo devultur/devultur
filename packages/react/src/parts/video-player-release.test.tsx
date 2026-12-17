@@ -136,6 +136,9 @@ it.each(["before", "during"])("respects a fieldset disabled %s the drag", async 
 		fieldset.disabled = true;
 		await act(settle);
 		if (when === "before") fireEvent.pointerDown(control, pointer(60));
+		expect(control.hasAttribute("data-dragging")).toBe(false);
+		fieldset.disabled = false;
+		await act(settle);
 		fireEvent.pointerMove(document, pointer(80));
 		fireEvent.pointerUp(document, pointer(80));
 		expect(video.currentTime).toBe(10);
@@ -171,4 +174,45 @@ it("keeps the screen reader adjustment after a held arrow", async () => {
 	fireEvent.change(seek, { target: { value: "42" } });
 	fireEvent.keyUp(seek, { key: "ArrowRight" });
 	expect(video.currentTime).toBe(42);
+});
+
+it("uses the visible thumb when two touches arrive before rendering", async () => {
+	const { control, thumb, video } = await renderSeekBar();
+	const first = { ...pointer(50, 8), pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
+	const second = { ...first, pointerId: 9, clientX: 100 / 12 };
+	await act(async () => {
+		control.dispatchEvent(new PointerEvent("pointerdown", first));
+		thumb.dispatchEvent(new PointerEvent("pointerdown", second));
+		thumb.dispatchEvent(new PointerEvent("pointermove", { ...second, button: -1, clientX: second.clientX + 20 }));
+		thumb.dispatchEvent(new PointerEvent("pointerup", { ...second, buttons: 0, clientX: second.clientX + 20 }));
+		await settle();
+	});
+	expect(video.currentTime).toBe(34);
+});
+
+it.each([true, false])("isolates unrelated pointer IDs during a mouse drag (Escape %s)", async (cancel) => {
+	const { control, video, seek } = await renderSeekBar();
+	fireEvent.pointerDown(control, pointer(30));
+	fireEvent.pointerMove(control, pointer(70));
+	if (cancel) fireEvent.keyDown(seek, { key: "Escape" });
+	const other = { ...pointer(20, 77), pointerType: "touch", isPrimary: true };
+	fireEvent.pointerDown(document.body, other);
+	fireEvent.pointerCancel(document.body, other);
+	fireEvent.pointerUp(control, { ...pointer(70), buttons: 0 });
+	expect(video.currentTime).toBe(cancel ? 10 : 84);
+	expect(fireEvent.click(control, { detail: 1 })).toBe(false);
+});
+
+it.each(["stop", "prevent"])("retires a lost primary before a %s handler on the next press", async (how) => {
+	const { control, playTo } = await renderSeekBar();
+	const touch = { ...pointer(50, 8), pointerType: "touch", isPrimary: true };
+	fireEvent.pointerDown(control, touch);
+	control.addEventListener(
+		"pointerdown",
+		(event) => (how === "stop" ? event.stopPropagation() : event.preventDefault()),
+		{ once: true },
+	);
+	fireEvent.pointerDown(control, { ...touch, pointerId: 9 });
+	await playTo(28);
+	expect(time()).toBe("0:28 / 2:00");
 });

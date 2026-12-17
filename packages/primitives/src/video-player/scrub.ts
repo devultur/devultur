@@ -41,7 +41,10 @@ function suppressDragClick(doc: Document, id: number, waitingForRelease: boolean
 		},
 		options,
 	);
-	doc.addEventListener("pointerdown", clear, options);
+	const clearPointer = (event: PointerEvent) => {
+		if (event.pointerId === id) clear();
+	};
+	doc.addEventListener("pointerdown", clearPointer, options);
 	if (!waitingForRelease) return expire();
 	// A canceled pointer can disappear without a corresponding release.
 	const timeout = view.setTimeout(clear, 5000);
@@ -53,7 +56,7 @@ function suppressDragClick(doc: Document, id: number, waitingForRelease: boolean
 		},
 		options,
 	);
-	doc.addEventListener("pointercancel", clear, options);
+	doc.addEventListener("pointercancel", clearPointer, options);
 	view.addEventListener("blur", clear, options);
 }
 
@@ -90,35 +93,44 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 
 	function watchControl(control: HTMLElement | null) {
 		if (!control) return;
-		const cancel = () => {
-			if (gesture?.control === control) finish(false);
-		};
-		const observer = new MutationObserver(() => {
-			if (isDisabled(control)) cancel();
-		});
-		observer.observe(control, { attributes: true, attributeFilter: ["data-disabled"] });
 		return () => {
-			observer.disconnect();
-			cancel();
+			if (gesture?.control === control) finish(false);
 		};
 	}
 
-	function beginPointer(down: PointerEvent, control: HTMLElement) {
-		const { duration, currentTime, scrub } = store.get();
+	// The form may have changed since the slider mounted. Only observe while an input owns the preview.
+	function watchDisabled(control?: HTMLElement) {
+		if (!control) return;
+		const observer = new MutationObserver(() => {
+			if (gesture?.control === control && isDisabled(control)) finish(false);
+		});
+		observer.observe(control, { attributes: true, attributeFilter: ["data-disabled"] });
+		const input = control.querySelector('input[type="range"]');
+		const disabled = { attributes: true, attributeFilter: ["disabled"] };
+		if (input) observer.observe(input, disabled);
+		for (let field = control.closest("fieldset"); field; field = field.parentElement?.closest("fieldset") ?? null)
+			observer.observe(field, disabled);
+		return () => observer.disconnect();
+	}
+
+	function beginPointer(down: PointerEvent, control: HTMLElement, displayedTime?: number) {
+		const { duration, currentTime } = store.get();
 		if (isDisabled(control)) return;
 		if (!(duration > 0) || down.button !== 0 || (!down.isPrimary && down.pointerType !== "mouse")) return;
-		const visibleTime = scrub ?? currentTime;
+		// Two presses can happen before the framework renders the first preview.
+		const visibleTime = displayedTime ?? currentTime;
 		const travel = position(control, down, duration, visibleTime);
 		if (!travel) return;
 		finish(false);
 		const doc = control.ownerDocument;
 		const view = doc.defaultView;
 		const id = down.pointerId;
+		const unwatch = watchDisabled(control);
 		const clearDrag = markDrag(control);
 		let hasDragged = false;
 		const handlePress = (event: PointerEvent) => {
 			if (event.button !== 0 || (!event.isPrimary && event.pointerType !== "mouse")) return;
-			if (event.composedPath().includes(control) && !isDisabled(control)) return;
+			if (event.pointerType !== down.pointerType) return;
 			finish(false);
 		};
 		const end = () => finish();
@@ -144,6 +156,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 			finish(false);
 		};
 		function stop() {
+			unwatch?.();
 			clearDrag();
 			doc.removeEventListener("pointerdown", handlePress, true);
 			doc.removeEventListener("pointermove", move, true);
@@ -176,6 +189,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 		if (how.input === "pointer" && !gesture) return seek(seconds);
 		if (how.input === "key" && gesture?.input !== "pointer") {
 			gesture?.stop();
+			const unwatch = watchDisabled(control);
 			const doc = documentOf();
 			const target: EventTarget | undefined = doc?.defaultView ?? doc;
 			const endKey = (event: Event) => {
@@ -189,6 +203,7 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 				input: "key",
 				control,
 				stop() {
+					unwatch?.();
 					target?.removeEventListener("keyup", endKey, true);
 					doc?.defaultView?.removeEventListener("blur", end);
 				},

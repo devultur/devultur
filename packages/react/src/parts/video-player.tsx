@@ -183,7 +183,7 @@ function VideoPlayerSeek({ children, ...props }: PartProps<"div", VideoPlayerSee
 							if (event.defaultPrevented || !(duration > 0) || event.button !== 0) return;
 							// One owner for pointer input. The SDK still handles keys and accessibility adjustments.
 							event.preventDefault();
-							api.internal.beginScrub(event.nativeEvent, event.currentTarget);
+							api.internal.beginScrub(event.nativeEvent, event.currentTarget, scrub ?? currentTime);
 						}}
 					>
 						<SliderTrack>
