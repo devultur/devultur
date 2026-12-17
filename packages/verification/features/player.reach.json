@@ -40,7 +40,8 @@
 		"Cross a height media query with the player size unchanged",
 		"Move the pointer and keyboard focus into and out of the player",
 		"Grow a neighboring note, adjust its margin and remove it mid-transition",
-		"Stop transition propagation, start animations and inject a stylesheet"
+		"Stop transition propagation, start animations and inject a stylesheet",
+		"Stop pointerup at the document on the wider split player."
 	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
@@ -49,7 +50,8 @@
 		"Capture and observer checks run with the 500ms fallback disabled",
 		"Eventless movement is reflected within 600ms of settling",
 		"A 75% seek reaches both the controller and video within half a slider step",
-		"Registration order does not change the reach"
+		"Registration order does not change the reach",
+		"The media element and controller both reach the requested time."
 	],
 	"checks": [
 		"geometry",
@@ -328,6 +330,14 @@
 			"file": "packages/primitives/src/video-player/scrub.ts",
 			"find": "if (!ended.isCanceled) seek(scrub);",
 			"replace": "if (!ended.isCanceled) seek(6);"
+		},
+		{
+			"id": "miss-stopped-seek",
+			"check": "seekTap",
+			"assertion": "seek",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "? [true, false] : [true]",
+			"replace": "? [false] : [true]"
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],

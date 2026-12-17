@@ -93,6 +93,7 @@ export function Sound({ mode }: { mode: Mode }) {
 	const handleMutedChange = (next: boolean, details: VideoPlayerChangeDetails) => {
 		changes.push(`muted:${details.source}`);
 		muteRequests.push(next);
+		if (mode === "soundStopNative") return details.cancel();
 		if (restoresVolume)
 			flushSync(() => {
 				if (mode === "soundActivityUnmuteZero") setMuted(next);
@@ -101,7 +102,8 @@ export function Sound({ mode }: { mode: Mode }) {
 		if (mode === "soundEcho") player.setMuted(next);
 		if (replacesPlayer) setMuted(next);
 	};
-	const isMutedControlled = replacesPlayer || mode === "soundNative" || mode === "soundActivityUnmuteZero";
+	const isMutedControlled =
+		mode === "soundStopNative" || replacesPlayer || mode === "soundNative" || mode === "soundActivityUnmuteZero";
 	const videoKey = mode === "soundNative" ? volume : mode === "soundReplacement" ? key : 0;
 	const content = (
 		<VideoPlayer
