@@ -270,7 +270,10 @@ the first controlled render after dispatch. Verify that restoring
 y=41 adds no drag commit, replacing it with y=44 adds exactly one, and both PNGs match the controller.
 `cropNativeCapture` and `cropNativeBubble` exercise both native stop methods. The remaining React handler still
 decides the selection. `cropDocumentNext` and `cropAncestorNext` edit from an independent double-click
-in the same task. The drag must save y=39 before the new edit. `cropFunctionHandler` removes a handle
+in the same task. The drag must save y=39 before the new edit.
+`cropOpenOwner` and `cropStoppedOwner` require that order with and without native propagation.
+`cropSecondPress` and `cropOpenKey` require the same boundary before a new press or key.
+`cropFunctionHandler` removes a handle
 callback from a render function during capture.
 `cropNextInput` stops the native event immediately while the React ancestor only observes the release.
 Send mouseup, keyup, focusin, focusout, pointercancel or contextmenu in the same task. Each case must

@@ -226,7 +226,7 @@ async function releaseBeforeEdit(context: Context, stop = true) {
 		await settle(page);
 		const after = await snapshot(page);
 		const events = after.events.join();
-		const ordered = events === "step-key:41,up,drag:39,parent" || (!stop && events === "step-key:41,up,parent,drag:39");
+		const ordered = events === "step-key:41,up,drag:39,parent";
 		verify("drag before parent edit", { preview, after }, ordered && after.crop?.y === 44);
 	}
 }
