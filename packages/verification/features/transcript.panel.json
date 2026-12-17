@@ -1,38 +1,297 @@
 {
 	"id": "transcript.panel",
 	"sources": [
-		"packages/react/src/transcript-panel.tsx",
-		"packages/react/src/use-vtt-fetch.ts",
+		"packages/react/src/parts/transcript.tsx",
+		"packages/primitives/src/transcript/*.ts",
+		"packages/primitives/src/video-player/captions.ts",
+		"packages/primitives/src/video-player/caption-control.ts",
+		"packages/primitives/src/video-player/origin.ts",
+		"packages/primitives/src/styles.css",
 		"packages/primitives/src/vtt-parser.ts"
 	],
-	"fixtures": ["transcript", "frameTranscript"],
-	"engines": ["chromium", "firefox", "webkit"],
-	"actions": ["Open the 160px panel at 41 seconds", "Render the panel inside an iframe"],
-	"observations": [
-		"Line 42 active, opacity 1 versus 0.6, panel scrolls without page scroll",
-		"The inner document gives the panel vertical scrolling",
-		"Session panel-scroll reads the panel and page in the correct document"
+	"fixtures": [
+		"transcript",
+		"readingPanel",
+		"keyedTracks",
+		"sharedTracks",
+		"localeTracks",
+		"frameTranscript",
+		"linkedTracks",
+		"trackLifecycle",
+		"shorterTrack",
+		"replacedPlayer",
+		"focusTracks"
 	],
-	"checks": ["panel", "framedPanel"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Use ArrowDown to reach the fourth line, then change the locale used in React keys while keeping the same file.",
+		"Switch locales sharing one file, then switch away and back to a cached file in one update.",
+		"Switch asynchronously to a taller preloaded file with five cues. Repeat with React keys shifted by 100ms and one second.",
+		"Focus line four, scroll down 320px, then append or edit the final line after 100ms.",
+		"Reconnect the player during a pending track change. Repeat with focus outside the list.",
+		"Preload three taller lines, focus the fifth original line and switch to the cached track.",
+		"Replace the player during a controlled caption retry, then release both pending HTTP 401 responses",
+		"Open the 160px panel at 41 seconds",
+		"Tab to the active line, move down one line and press Enter. Record every seek callback.",
+		"Replace a focused second option with one delayed line, then repeat while leaving the panel",
+		"Replace a pending track with three lines, then replace a focused line 50 with a 30-line file",
+		"Render the panel inside an iframe",
+		"Load an external caption track, switch locale while a file is pending, replace the lesson with a refused track and renew access",
+		"Remove a pending track during renewal, restore it, rename it and detach the player while another file loads"
+	],
+	"observations": [
+		"With locale and start-time keys, the taller fourth line remains visible, focused and the only tab stop.",
+		"With the original cues still rendered, option four keeps the only tab stop and ArrowUp moves to option three.",
+		"The fourth option retains focus, is the only tab stop and fits inside the panel after the new content renders.",
+		"An unrelated live edit keeps both the reading position and the focused option.",
+		"Reconnection preserves the last available index and ArrowUp navigation unless focus moved outside.",
+		"The cached track loads once. Its third option is focused, tabbable and visible without page scrolling.",
+		"The replacement keeps Spanish selected and its loaded cues intact, with no caption changes from the retired player.",
+		"Line 42 selected and visible with a distinct border, panel scrolls without page scroll",
+		"Only line 42 is initially tabbable. Tab and ArrowDown issue no seek. Enter seeks exactly once to 42 seconds.",
+		"Focus stays in the empty list during replacement and moves to its last remaining line unless the viewer left.",
+		"Only the last remaining option is tabbable and focused. It is visible inside the panel without page scrolling.",
+		"The inner document gives the panel vertical scrolling",
+		"Session panel-scroll reads the panel and page in the correct document",
+		"One current token and session header for the local track, neither for an external track",
+		"Pending and refused tracks have no selectable stale lines. Renewed credentials restore the transcript.",
+		"A delayed old response cannot replace the current lines. Relabeling preserves focus. Detaching clears the loading state."
+	],
+	"checks": [
+		"panel",
+		"framedPanel",
+		"linkedTracks",
+		"trackLifecycle",
+		"shorterTrack",
+		"trackReplacement",
+		"reconnectedFocus",
+		"cachedFocus",
+		"manualScroll",
+		"keyedFocus",
+		"reusedFocus",
+		"localeFocus",
+		"replacedPlayer"
+	],
 	"mutations": [
+		{
+			"id": "stale-rendered-locale",
+			"check": "localeFocus",
+			"assertion": "locale key focus",
+			"file": "packages/react/src/parts/transcript.tsx",
+			"find": "api.internal.linesRendered(rendered, renderedLocale);",
+			"replace": "api.internal.linesRendered(rendered, 'es');"
+		},
+		{
+			"id": "drop-focus-on-reused-cues",
+			"check": "reusedFocus",
+			"assertion": "reused focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);",
+			"replace": "if (rendered === undefined && cues.length && pendingFocus !== undefined) queueMicrotask(restoreLineFocus);"
+		},
+		{
+			"id": "skip-lines-rendered",
+			"check": "keyedFocus",
+			"assertion": "committed cue focus",
+			"file": "packages/react/src/parts/transcript.tsx",
+			"find": "api.internal.linesRendered(rendered, renderedLocale);",
+			"replace": ""
+		},
+		{
+			"id": "scroll-on-unrelated-edit",
+			"check": "manualScroll",
+			"assertion": "manual scroll",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "rendered = { cues, locale };",
+			"replace": "rendered = { cues, locale }; const focused = panel.querySelector<HTMLElement>('[data-slot=transcript-cue]:focus'); if (focused) reveal(panel, 'auto', focused);"
+		},
+		{
+			"id": "drop-focus-on-player-detach",
+			"check": "reconnectedFocus",
+			"assertion": "reconnected focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "shownTrack = undefined;\n\t\t\t\trequest++;",
+			"replace": "shownTrack = undefined; pendingFocus = undefined; request++;"
+		},
+		{
+			"id": "skip-cached-track-focus",
+			"check": "cachedFocus",
+			"assertion": "cached line visible",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (track !== shownTrack && isShowing) holdLineFocus();",
+			"replace": ""
+		},
+		{
+			"id": "late-caption-after-destroy",
+			"check": "replacedPlayer",
+			"assertion": "late caption refusal",
+			"file": "packages/primitives/src/video-player/caption-control.ts",
+			"find": "request++;\n\t\tunsubscribe();",
+			"replace": "unsubscribe();"
+		},
+		{
+			"id": "forget-focus-between-tracks",
+			"check": "trackReplacement",
+			"assertion": "chained focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (!cues.length) holdLineFocus();",
+			"replace": "if (!cues.length) pendingFocus = undefined;"
+		},
+		{
+			"id": "restore-first-line",
+			"check": "trackReplacement",
+			"assertion": "chained focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "const target = lines.filter((line) => line.props.value <= index).at(-1) ?? lines[0];",
+			"replace": "const target = lines[0];"
+		},
+		{
+			"id": "leave-restored-line-hidden",
+			"check": "trackReplacement",
+			"assertion": "visible recovery",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "reveal(panel, \"auto\", target.el);",
+			"replace": "return;"
+		},
+		{
+			"id": "lose-replacement-focus",
+			"check": "shorterTrack",
+			"assertion": "replacement focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "target?.el.focus({ preventScroll: true });",
+			"replace": "return;"
+		},
+		{
+			"id": "steal-replacement-focus",
+			"check": "shorterTrack",
+			"assertion": "replacement focus",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (!panel?.matches(\":focus\")) return;",
+			"replace": ""
+		},
+		{
+			"id": "reuse-withdrawn-request",
+			"check": "trackLifecycle",
+			"assertion": "restore after renewal",
+			"file": "packages/primitives/src/video-player/captions.ts",
+			"find": "if (!file.cues && matches(url)) files.delete(url);",
+			"replace": "continue;"
+		},
+		{
+			"id": "lose-focus-on-rename",
+			"check": "trackLifecycle",
+			"assertion": "retain line focus",
+			"file": "packages/primitives/src/video-player/captions.ts",
+			"find": "originalTracks.set(updated, captionIdentity(track));",
+			"replace": ""
+		},
+		{
+			"id": "detached-transcript-still-busy",
+			"check": "trackLifecycle",
+			"assertion": "detached loading",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "if (store.get().isLoading) store.set({ isLoading: false });",
+			"replace": ""
+		},
+		{
+			"id": "tab-to-scroll-container",
+			"check": "panel",
+			"assertion": "tab entry",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "tabindex: \"-1\",",
+			"replace": "tabindex: \"0\","
+		},
+		{
+			"id": "skip-transcript-tab",
+			"check": "panel",
+			"assertion": "tab entry",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "tabindex: part.api.internal.roving.tabIndex(state, part)",
+			"replace": "tabindex: \"-1\""
+		},
+		{
+			"id": "seek-on-focus",
+			"check": "panel",
+			"assertion": "tab entry",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "on: { keydown: (event, { el, api })",
+			"replace": "on: { focusin: (_event, {api, props, el})=>{if(el?.hasAttribute('data-active'))api.internal.choose(props.value)}, keydown: (event, { el, api })"
+		},
+		{
+			"id": "seek-on-arrow-focus",
+			"check": "panel",
+			"assertion": "move without seeking",
+			"file": "packages/primitives/src/transcript/transcript.ts",
+			"find": "on: { keydown: (event, { el, api })",
+			"replace": "on: { focusin: (_event, {api, props, el})=>{if(!el?.hasAttribute('data-active'))api.internal.choose(props.value)}, keydown: (event, { el, api })"
+		},
+		{
+			"id": "skip-caption-refresh",
+			"check": "linkedTracks",
+			"assertion": "renewed track",
+			"file": "packages/primitives/src/video-player/caption-control.ts",
+			"find": "!cueFiles.hasLoaded(track)",
+			"replace": "false"
+		},
+		{
+			"id": "retain-pending-lines",
+			"check": "linkedTracks",
+			"assertion": "pending lines",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "store.set({ isLoading: true, locale, cues: [], active: -1 });",
+			"replace": "store.set({ isLoading: true, locale });"
+		},
+		{
+			"id": "retain-replaced-cues",
+			"check": "linkedTracks",
+			"assertion": "refused replacement",
+			"file": "packages/primitives/src/video-player/caption-control.ts",
+			"find": "store.set(isNewTracks ? { captions, cues: [] } : { captions });",
+			"replace": "store.set({ captions });"
+		},
+		{
+			"id": "append-stale-token",
+			"check": "linkedTracks",
+			"assertion": "one current token",
+			"file": "packages/primitives/src/video-player/captions.ts",
+			"find": "const retained = fields.filter((field) => !new URLSearchParams(field).has(\"token\"));",
+			"replace": "const retained = fields;"
+		},
+		{
+			"id": "forward-external-access",
+			"check": "linkedTracks",
+			"assertion": "external track",
+			"file": "packages/primitives/src/video-player/caption-control.ts",
+			"find": "src && isSameOrigin(url, src) ? { token, sessionSecret } : {}",
+			"replace": "{ token, sessionSecret }"
+		},
 		{
 			"id": "no-panel-scroll",
 			"check": "panel",
 			"assertion": "active line",
-			"file": "packages/react/src/transcript-panel.tsx",
-			"find": "overflow-y: auto;",
-			"replace": "overflow-y: visible;"
+			"file": "packages/primitives/src/transcript/scroll.ts",
+			"find": "if (Date.now() >= heldUntil) reveal(root, behavior);",
+			"replace": "return;"
 		},
 		{
-			"id": "outer-panel-style",
+			"id": "seek-to-line-end",
+			"check": "panel",
+			"assertion": "keyboard seek",
+			"file": "packages/primitives/src/transcript/api.ts",
+			"find": "onSeek?.(cue.start);",
+			"replace": "onSeek?.(cue.end);"
+		},
+		{
+			"id": "missing-panel-overflow",
 			"check": "framedPanel",
 			"assertion": "panel document",
-			"file": "packages/react/src/transcript-panel.tsx",
-			"find": "panelRef.current?.ownerDocument",
-			"replace": "document",
-			"round": 22
+			"file": "packages/primitives/src/styles.css",
+			"find": "overflow-y: auto;\n\t\toverscroll-behavior: contain;",
+			"replace": "overflow-y: visible;\n\t\toverscroll-behavior: contain;"
 		}
 	],
-	"limits": ["Root panel only."],
-	"manual": ["Update the fixture and selectors when replacing the root panel."]
+	"limits": [
+		"Synthetic WebVTT and credentials. The external track and HTTP 401 responses are intercepted in the browser."
+	],
+	"manual": ["Check focus and selected-line contrast in forced colors."]
 }

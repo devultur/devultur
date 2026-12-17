@@ -60,7 +60,7 @@ beforeEach(async () => {
 		if (command === "merge-base") return "base";
 		if (command === "ls-tree") return "";
 		if (command === "diff" && args.includes("review"))
-			return args.includes("HEAD") ? "" : "packages/react/src/transcript-panel.tsx\0";
+			return args.includes("HEAD") ? "" : "packages/react/src/parts/transcript.tsx\0";
 		throw Error("Unexpected git command");
 	});
 	vi.mocked(revision).mockReturnValue(version);

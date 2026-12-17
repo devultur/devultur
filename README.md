@@ -121,7 +121,7 @@ Import the components' look once, at the top of your global stylesheet:
 ```tsx
 import { UploadZone, VideoPlayer } from "@devultur/react";
 
-<UploadZone onUploadUrl={getUploadUrl} onComplete={(result) => save(result)} />;
+<UploadZone getUploadUrl={getUploadUrl} onComplete={({ target }) => save(target)} />;
 <VideoPlayer src={playlistUrl} token={viewerToken} />;
 ```
 

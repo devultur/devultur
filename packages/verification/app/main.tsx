@@ -2,7 +2,7 @@ import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createVideoPlayerController, TranscriptPanel, VideoPlayer } from "@devultur/react";
+import { createVideoPlayerController, VideoPlayer } from "@devultur/react";
 import { createAgent } from "@devultur/react/agent";
 import {
 	VideoPlayerControls,
@@ -15,6 +15,16 @@ import {
 import type { Fixture } from "../fixtures";
 import { soundFixtures } from "../fixtures";
 import type Manifest from "./hls";
+import {
+	FocusTracks,
+	LinkedTracks,
+	Panel,
+	ReadingPanel,
+	ReplacedPlayer,
+	ShorterTrack,
+	TrackLifecycle,
+	Uploads,
+} from "./media";
 import * as positioning from "./positioning";
 import * as rows from "./rows";
 import { Sound } from "./sound";
@@ -80,19 +90,17 @@ function App() {
 	);
 	window.replaceSource = () => setSource("/classic.webm");
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
-	if (fixture === "transcript" || fixture === "frameTranscript")
-		return (
-			<>
-				<TranscriptPanel
-					captions={[{ locale: "en", label: "English", src: "/transcript.vtt" }]}
-					locale="en"
-					currentTime={41}
-					className="panel"
-				/>
-				<style>{".panel{height:160px}"}</style>
-				<div style={{ height: 1200 }} />
-			</>
-		);
+	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
+	if (fixture === "uploads") return <Uploads />;
+	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;
+	if (fixture === "trackLifecycle") return <TrackLifecycle source={source} />;
+	if (fixture === "shorterTrack") return <ShorterTrack source={source} />;
+	if (fixture === "focusTracks") return <FocusTracks source={source} />;
+	if (fixture === "keyedTracks") return <FocusTracks source={source} keyBy="start" />;
+	if (fixture === "localeTracks") return <FocusTracks source={source} keyBy="locale" sharedFile />;
+	if (fixture === "sharedTracks") return <FocusTracks source={source} sharedFile />;
+	if (fixture === "readingPanel") return <ReadingPanel />;
+	if (fixture === "replacedPlayer") return <ReplacedPlayer source={source} />;
 	return (
 		<VideoPlayer
 			src={src}

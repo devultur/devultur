@@ -75,6 +75,7 @@ describe("transcript on its own", () => {
 		const onSeek = vi.fn();
 		const view = mount(transcript, { cues: LINES, currentTime: 5, onSeek }, MARKUP);
 		try {
+			expect(view.root.getAttribute("tabindex")).toBe("-1");
 			const stops = [0, 1, 2].filter((index) => view.part("cue", String(index))?.getAttribute("tabindex") === "0");
 			expect(stops).toEqual([1]);
 

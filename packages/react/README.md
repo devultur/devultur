@@ -9,7 +9,7 @@ previews, drag-and-drop uploads with progress, an image cropper, transcripts and
 pnpm add @devultur/react
 ```
 
-Requires React 19. The player's look comes from the package's stylesheet, imported once in your global CSS:
+Requires React 19. Import the stylesheet once in your global CSS for the player, transcript and upload zone.
 
 ```css
 @import "@devultur/react/styles.css";
@@ -32,7 +32,7 @@ async function getUploadUrl(file: File) {
 export function Lesson({ playlistUrl, viewerToken }: { playlistUrl: string; viewerToken: string }) {
   return (
     <>
-      <UploadZone onUploadUrl={getUploadUrl} onComplete={({ key }) => console.log("uploaded", key)} />
+      <UploadZone getUploadUrl={getUploadUrl} onComplete={({ target }) => console.log("uploaded", target.key)} />
       <VideoPlayer src={playlistUrl} token={viewerToken} />
     </>
   );

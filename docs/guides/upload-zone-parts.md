@@ -6,8 +6,8 @@ checks, keyboard support and announcements. The zone uploads each file it takes 
 pre-signed URL, shows its progress, and lets the person cancel, retry or remove it. Its behavior lives in
 `@devultur/primitives` (the `uploadZone` primitive), so an agent can drive it too.
 
-The parts work beside the all-in-one `UploadZone` from `@devultur/react` (see the [uploads guide](uploads.md));
-import them from the `/upload-zone` entry.
+The [uploads guide](uploads.md) uses the same `UploadZone` from `@devultur/react`. Import the individual
+parts from the `/upload-zone` entry.
 
 ## Put It Together
 

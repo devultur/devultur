@@ -103,7 +103,7 @@ export async function observe(page: Page, fixture: Fixture, expect?: string): Pr
 	}
 	if (expect === "panel-scroll") {
 		const scroll = await fixtureScope(page, fixture)
-			.locator("[data-dvltr-transcript]")
+			.locator("[data-slot=transcript]")
 			.evaluate((element) => ({ panel: element.scrollTop, page: scrollY }));
 		return result(scroll, scroll.panel > 0 && !scroll.page);
 	}

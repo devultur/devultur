@@ -106,6 +106,8 @@ describe("Transcript next to a player", () => {
 		await act(settle);
 		view.rerender(<Page player={player} locale="en" />);
 		expect(screen.getByRole("listbox", { name: "Transcript" }).getAttribute("aria-busy")).toBe("true");
+		expect(screen.queryAllByRole("option")).toEqual([]);
+		expect(activeLine()).toBeUndefined();
 
 		view.rerender(<Page player={player} locale="fr" />);
 		await act(answerEnglish);

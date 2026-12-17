@@ -1,75 +1,50 @@
 # UploadZone
 
-Drag-and-drop and click-to-select file upload zone with validation and progress — styled or headless.
+Choose, drop or paste files. The default layout shows a picker and an upload list with progress, cancel, retry and remove controls. Import the shared styles once in your global CSS.
 
-`UploadZone` handles drag-and-drop, client-side validation, and the presigned
-`PUT` for you. Give it a way to fetch an upload URL and it manages the rest.
-
-## Import
-
-```tsx
-import { UploadZone } from "@devultur/react";
+```css
+@import "@devultur/react/styles.css";
 ```
 
-## Usage
-
 ```tsx
-function VideoUpload() {
+import { UploadZone, type UploadTarget } from "@devultur/react";
+
+export function Attachments() {
   return (
     <UploadZone
-      onUploadUrl={async (file) => {
-        const res = await getUploadUrl({ filename: file.name, contentType: file.type });
-        return { url: res.url, key: res.key };
+      multiple
+      accept={["image/*", ".pdf"]}
+      maxSize={10_000_000}
+      getUploadUrl={async (file, { signal }) => {
+        const response = await fetch("/api/upload-url", {
+          method: "POST",
+          signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: file.name, contentType: file.type }),
+        });
+        if (!response.ok) throw new Error("Could not get an upload URL");
+        return response.json() as Promise<UploadTarget>;
       }}
-      onComplete={(result) => console.log("Uploaded:", result.key)}
-      accept={["video/mp4", "video/quicktime"]}
+      onComplete={({ target, file }) => console.log(file.name, target.key)}
+      onReject={(items) => console.log(items.map(({ file, reasons }) => [file.name, reasons]))}
+      onError={({ file, error }) => console.error(file.name, error)}
     />
   );
 }
 ```
 
-## Props
+Your server returns an upload target with a presigned `url` and optional `key`. Other fields on the target also reach `onComplete`. Without `multiple`, the next file replaces the current one and cancels any transfer in progress. With `multiple`, `concurrency` defaults to 3.
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `onUploadUrl` | `(file: File) => Promise<{ url: string; key: string }>` | Required | Resolves the presigned upload URL and object key for the selected file. |
-| `onComplete` | `(result: { key: string; file: File }) => void` | — | Called once the upload finishes successfully with the stored key and file. |
-| `onProgress` | `(percent: number) => void` | — | Called with the upload progress (0–100) as it advances. |
-| `onError` | `(error: Error) => void` | — | Called when validation or the upload fails. |
-| `accept` | `string[]` | — | Allowed MIME type patterns; files whose type does not match are rejected. |
-| `maxSize` | `number` | — | Maximum file size in bytes; larger files are rejected. |
-| `metadata` | `Record<string, string>` | — | Arbitrary metadata to associate with the upload. |
-| `disabled` | `boolean` | `false` | Disables interaction and drag-and-drop. |
-| `children` | `ReactNode \| (state: UploadZoneRenderProps) => ReactNode` | — | Custom UI, or a render function for full headless control. |
+## Migration
 
-## Headless mode
+| Previous API | Current API |
+| --- | --- |
+| `onUploadUrl(file)` | `getUploadUrl(file, { signal })` |
+| `onComplete({ key, file })` | `onComplete({ id, file, target })` with `target.key` |
+| `onError(error)` | `onReject(items)` for validation and `onError({ id, file, error })` for transfer failures |
+| `metadata` | Include application metadata in the request you make from `getUploadUrl`. The old prop was unused. |
+| `onProgress` | Render the individual file's `percent` in `UploadZoneItem` or read the controller's progress by upload ID. |
+| `UploadZoneRenderProps`, `getRootProps`, `getInputProps` | Compose `UploadZoneDropzone`, `UploadZoneTrigger` and `UploadZoneList`. A function as children receives `UploadZoneState`. |
+| `useUpload` | Use `createUploadZoneController()` with a mounted zone or call `uploadFileWithProgress(url, file, { signal, onProgress })` directly. |
 
-Pass a render function to bring your own UI while `UploadZone` manages state:
-
-```tsx
-<UploadZone onUploadUrl={getUploadUrl} onComplete={handleComplete}>
-  {({ getRootProps, getInputProps, isDragging, progress, file }) => (
-    <div {...getRootProps()}>
-      <input {...getInputProps()} />
-      {file ? <p>{progress}%</p> : <p>Drop a video here</p>}
-    </div>
-  )}
-</UploadZone>
-```
-
-### UploadZoneRenderProps
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `getRootProps` | `() => Record<string, unknown>` | Spread onto the drop target element. |
-| `getInputProps` | `() => Record<string, unknown>` | Spread onto the hidden `<input type="file">`. |
-| `isDragging` | `boolean` | A file is being dragged over the zone. |
-| `isUploading` | `boolean` | An upload is in progress. |
-| `progress` | `number` | Upload progress, 0–100. |
-| `file` | `File \| null` | The currently selected file. |
-| `error` | `Error \| null` | The last validation or upload error. |
-
-## See also
-
-- [useUpload](../hooks/use-upload.md) — the hook powering this component, for fully custom flows.
-- [Uploads guide](../../guides/uploads.md)
+Custom children replace the default layout. Import the parts from `@devultur/react/upload-zone`. See the [parts guide](../../guides/upload-zone-parts.md) for validation, accessibility, styling and Spanish labels, and the [uploads guide](../../guides/uploads.md) for the server flow.

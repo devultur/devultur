@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer as createProbe } from "node:net";
 import { release, tmpdir } from "node:os";
@@ -79,7 +80,13 @@ export async function serve(mutation?: Mutation) {
 			{
 				name: "synthetic-media",
 				configureServer(server) {
-					server.middlewares.use((request, _response, next) => {
+					server.middlewares.use((request, response, next) => {
+						if (request.method === "PUT" && request.url?.startsWith("/test-upload/")) {
+							const hash = createHash("sha256");
+							request.on("data", (chunk) => hash.update(chunk));
+							request.on("end", () => response.writeHead(204, { "X-Upload-Digest": hash.digest("hex") }).end());
+							return;
+						}
 						if (request.url === "/v1/media/wide.webm") request.url = "/wide.webm";
 						next();
 					});
@@ -91,6 +98,7 @@ export async function serve(mutation?: Mutation) {
 			dedupe: ["react", "react-dom", "@ui-sdk/core"],
 			alias: [
 				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
+				{ find: /^@devultur\/react\/transcript$/, replacement: source("react/src/parts/transcript.tsx") },
 				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
 				{ find: /^@devultur\/react\/agent$/, replacement: source("react/src/agent.ts") },
 				{ find: /^@devultur\/primitives\/styles.css$/, replacement: source("primitives/src/styles.css") },
@@ -128,8 +136,13 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
-	if (fixture === "transcript" || fixture === "frameTranscript") {
-		await fixtureScope(page, fixture).locator("[data-dvltr-transcript-cue][data-active]").waitFor();
+	if (fixture === "uploads") {
+		await page.locator('[data-slot="upload-zone"]').waitFor();
+		return;
+	}
+	if (fixture === "transcript" || fixture === "frameTranscript" || fixture === "readingPanel") {
+		await fixtureScope(page, fixture).locator("[data-slot=transcript-cue][data-active]").waitFor();
+		await settle(page);
 		return;
 	}
 	const target = fixtureScope(page, fixture);
