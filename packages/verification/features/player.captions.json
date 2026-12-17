@@ -1,0 +1,101 @@
+{
+	"id": "player.captions",
+	"sources": [
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/video-player/caption*.ts",
+		"packages/primitives/src/video-player/storyboard*.ts",
+		"packages/primitives/src/vtt-parser.ts",
+		"packages/react/src/parts/video-player-menus.tsx",
+		"packages/primitives/src/styles.css"
+	],
+	"fixtures": [
+		"default",
+		"wrapped",
+		"wrappedFull",
+		"wrappedTitle",
+		"wrapCaption",
+		"captionLast",
+		"stacked",
+		"floating",
+		"insetTitle",
+		"split",
+		"double",
+		"long",
+		"storyboard"
+	],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Pick Spanish through the menu", "Seek beyond the cue", "Hover over the seek bar", "Pause after idle"],
+	"observations": [
+		"Plain text and stable page height",
+		"Root gaps 80px and 24px, wrapper stays in flow",
+		"Orange preview wins overlaps"
+	],
+	"checks": ["wrappers", "cues", "captionIdle", "storyboard", "nestedPreview"],
+	"mutations": [
+		{
+			"id": "clip-overflowing-cue",
+			"check": "cues",
+			"assertion": "long cue",
+			"file": "packages/primitives/src/styles.css",
+			"find": "align-self: safe end;",
+			"replace": "align-self: unsafe end;",
+			"round": 28
+		},
+		{
+			"id": "grow-with-cue",
+			"check": "cues",
+			"assertion": "long cue",
+			"file": "packages/primitives/src/styles.css",
+			"find": "position: absolute;\n\t\tinset: 0.5rem",
+			"replace": "position: relative;\n\t\tinset: 0.5rem",
+			"round": 8
+		},
+		{
+			"id": "absolute-wrapper",
+			"check": "wrappers",
+			"assertion": "cue position",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player\"] > [data-slot=\"video-player-caption\"] {\n\t\tposition: absolute;",
+			"replace": "[data-slot=\"video-player\"] [data-slot=\"video-player-caption\"] {\n\t\tposition: absolute;",
+			"round": 9
+		},
+		{
+			"id": "extra-caption-gap",
+			"check": "wrappers",
+			"assertion": "cue position",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-caption\"]:has(~ [data-slot=\"video-player-controls\"])",
+			"replace": "[data-slot=\"video-player-caption\"]:has(+ [data-slot=\"video-player-controls\"])",
+			"round": 10
+		},
+		{
+			"id": "idle-gap",
+			"check": "captionIdle",
+			"assertion": "idle gap",
+			"file": "packages/primitives/src/styles.css",
+			"find": "\tbottom: 1.5rem;\n\t\t}",
+			"replace": "bottom: 5rem;\n\t\t}",
+			"round": 11
+		},
+		{
+			"id": "caption-over-preview",
+			"check": "storyboard",
+			"assertion": "orange sprite",
+			"file": "packages/primitives/src/styles.css",
+			"find": "inset: 0.5rem 0 calc",
+			"replace": "z-index: 3; inset: 0.5rem 0 calc",
+			"round": 13
+		},
+		{
+			"id": "outer-preview-state",
+			"check": "nestedPreview",
+			"assertion": "own start",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek-preview\"]:not([data-started])",
+			"replace": "[data-slot=\"video-player-seek-preview\"]",
+			"round": 19
+		}
+	],
+	"limits": ["A too-tall cue starts at the top and can run under controls."],
+	"manual": ["Check three-line cues in a narrow custom wrapper."]
+}

@@ -1,0 +1,138 @@
+# Verify the media UI
+
+Use Node 24 or later and the workspace lockfile. From the repository root run `pnpm install --frozen-lockfile`. Browser work also needs `pnpm --filter @devultur/verification exec playwright install chromium firefox webkit`. Add `--with-deps` on a fresh Linux runner with package installation privileges. No app build, account or external media is needed.
+
+## Required step for every review round
+
+Run this command after the fixes are committed and the checkout is clean. Use the target branch for the base and the candidate branch for the head. For a PR that already includes the toolkit, the head defaults to `HEAD`.
+
+```sh
+pnpm --silent verify:media round --number 28 --base <PR-base> --head <reviewed-ref> --json
+pnpm --silent verify:media evidence --run <returned-run-id> --markdown
+```
+
+The command records both commits when a stacked branch supplies the verifier. Update the verification branch onto the reviewed commit first. If the candidate already includes the toolkit, its entire tracked tree must match the verification checkout. Otherwise the runner compares all packages except the toolkit. The plan uses the actual PR diff. A dirty checkout blocks verification, including untracked files hidden by Git status settings. Moving or deleting either ref invalidates the result and keeps the measurements. Pass an optional `--seed` to replay the second seed. The fixed seed is 42.
+
+Each round runs doctor for each engine, audits the maps and records the plan. A clean preflight starts the deep browser suite across Chromium, Firefox and WebKit, the reach oracles and all mutation challenges. The runner shares the original measurements between the checks and their challenges. It verifies coverage against the catalog and saves JSON and Markdown under `.scratch/verification/runs/` using the same run ID. Progress goes to stderr. Use the explicit run ID even when the command exits nonzero.
+
+Include the Markdown in the PR along with both reviews and CI. Resolve failures and surviving mutations before continuing. Record blocked checks and rerun on a compatible host. Never reuse evidence from an earlier commit or report partial coverage as a pass.
+
+## Review a change
+
+Replace `<PR-base>` with the target ref. Start with the first two commands.
+
+```sh
+pnpm --silent verify:media plan --changed --base <PR-base>
+pnpm --silent verify:media run --changed --base <PR-base>
+pnpm --silent verify:media capabilities
+pnpm --silent verify:media describe player.reach
+pnpm --silent verify:media plan --file packages/primitives/src/video-player/controls-reach.ts
+pnpm --silent verify:media audit
+pnpm --silent verify:media run player.layout player.focus --engine chromium,firefox
+pnpm --silent verify:media challenge player.reach
+pnpm --silent verify:media run --profile deep --engine chromium,firefox,webkit --challenge
+pnpm --silent verify:media evidence --run "$run" --markdown
+```
+
+Every command accepts `--json`. With `--silent` pnpm leaves stdout to the tool. The default is JSON except for Markdown evidence. Only `pass` exits zero. A failed assertion wins over any gap. All blocked checks or an empty run return `blocked`. A mix of passes and gaps returns `partial`.
+
+Without selectors, `run` and `challenge` cover all features. IDs, changes and repeated `--file` arguments form a union. Without a base, `--changed` compares with HEAD. With a base it compares with the merge base. Both include staged, unstaged and new non-ignored files. Deletions and both sides of renames count. Shared or unknown paths expand to every feature. Selection is a heuristic. Review the [maps](../packages/verification/features) against the diff. Audit validates references, asset presence, unique mutation anchors and check reachability. It cannot establish the meaning of a check.
+
+The default engine is Chromium and the default profile is standard. One engine runs at a time. Each check gets a fresh context. Quick samples two phone widths. Standard covers eleven from 320 to 800 CSS pixels. Deep adds five layouts at 61 widths from 480 through 960 in 8px steps, each at 14.56, 15 and 16px root fonts. A reach challenge also runs the sweep to catch the old stack walk. Each mutation runs once on the first selected engine with a passing original. It gets a fresh Vite server and cache or a separate Vitest process and cache. The transform requires a unique match. Only the failed assertion named in the mutation’s `assertion` field counts. A different assertion or a surviving mutation fails the challenge. No source file is rewritten.
+
+The Vite app resolves package imports to source. It binds only to loopback on port 5217. Set `MEDIA_PORT=5271` to change it. Leave other listeners alone. The [generator](../packages/verification/generate.ts) uses ffmpeg with libvpx. To regenerate the three 12-second WebM clips, captions, transcript, storyboard and orange sprite run `pnpm --filter @devultur/verification fixtures`.
+
+In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Both before and after metadata loads, its center must match the player center and its visible 64px circle must intercept part of the seek bar. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. It checks the opacity of the play button and its ancestors. Once metadata loads, a positive duration must enable the slider. A 75% seek in the default, nested and split layouts must put both the video and the controller within half a slider step of the target.
+
+## Explore
+
+```sh
+pnpm --silent verify:media doctor
+pnpm --silent verify:media launch --fixture default --engine chromium
+# Save the returned session as id.
+pnpm --silent verify:media doctor --session "$id"
+pnpm --silent verify:media snapshot --session "$id"
+# Save revision as rev. Use a ref from the tree or a named part.
+pnpm --silent verify:media observe --session "$id" --expect above-seek
+pnpm --silent verify:media drive --session "$id" --revision "$rev" --action tap --ref big-play
+pnpm --silent verify:media observe --session "$id" --expect playing
+pnpm --silent verify:media cleanup --session "$id"
+pnpm --silent verify:media evidence --session "$id"
+```
+
+Take a new snapshot before each action and after `staleScreen`. Choose by role and name. The snapshot also lists pointer-only parts such as `big-play`, including in the `frame` fixture. Blocked observations stay in session evidence. Each new snapshot invalidates the previous revision. A source change requires a new session. Always clean up, even after a failure. Idle sessions expire after 15 minutes. The control socket is local to the session.
+
+| Action | Arguments |
+| --- | --- |
+| click, tap | `--ref e3` or a listed part |
+| press | `--value Tab` or another Playwright key |
+| attribute | `--ref root --name data-started --value true` |
+| style | `--ref controls --name margin-bottom --value 48px` |
+| resize | `--value 438x800` for a 390px player with page margins |
+| play, pause | No arguments |
+| seek, volume | `--value 4` in seconds or `--value 0.5` for volume |
+| caption | `--value es` or `--value off` |
+
+Observe `above-seek`, `reach`, `focus`, `idle`, `playing`, `paused`, `caption` or `panel-scroll`. The last observation works in both `transcript` and `frameTranscript`. A successful drive only proves the action was sent. Inspect the measured values independently. Session JSON retains the action, ref, name and supplied value after cleanup. Use only synthetic values. Cleanup errors are recorded separately so they cannot hide a failed assertion.
+
+## Moving controls and framed players
+
+Run `pnpm --silent verify:media challenge player.reach` after changing how the player measures its controls. For event-driven checks the fixture suppresses 500ms intervals before the player mounts. This keeps polling from hiding a broken resize, mutation, hover, focus or transition listener. The fixed-height wrapper includes a neighboring note that grows, gains a margin, disappears mid-transition and is replaced.
+
+The scripted animation, delayed animation and late stylesheet checks use real timers. Each allows 600ms after the position settles. The four-second playback check allows the periodic reads and requires zero root style writes.
+
+The sound checks exercise controlled and native changes, agent attribution, keyboard adjustments, source changes and replacements of the video, the root tag and the whole player. They compare actual element properties with controller state without playing a clip. The lifecycle checks use a simulated clock and persisted page events for startup and rebuffering. They also verify interval cleanup on frame removal. The fixture imports the public `@devultur/react/agent` entry. Its synthetic HLS adapter holds the playing rendition at level 0 while tracking manual selections, automatic mode and writes that would flush the buffer.
+
+Use `launch --fixture frame` to inspect the inner document. The browser suite checks fullscreen entry and exit, focus, and Space on the mute button. The `frameMetrics` fixture serves a local clip through a synthetic media path. Its check intercepts beacon calls while dispatching pagehide in each window. This verifies which window triggers the flush. It does not measure delivery.
+
+## Reach oracle
+
+The Vitest reporter records the expected and observed reach on the failing test. Only an isolated reach violation earns mutation credit. An unfinished hook, a suite error or an unhandled rejection blocks that credit even when the reach differs. A failed baseline assertion still fails the run. Inspect the saved measurements and error causes before retrying.
+
+A full campaign requires the 13 named tests in [settings](../packages/verification/oracles/settings.ts), including the 95px regression. The isolated [runner](../packages/verification/oracles/runner.ts) preserves rejected cleanup callbacks before Vitest can discard an empty aggregate error. When upgrading Vitest, run the [error cases](../packages/verification/oracles/errors.test.ts) to check hook registration, cleanup and reporting.
+
+The worker records fixture cleanup separately because it can finish after the test report. A missing or invalid cleanup record blocks verification. A rejected file or worker cleanup blocks mutation credit and leaves the reach measurements in the report.
+
+```sh
+pnpm --silent verify:media oracles --profile quick
+pnpm --silent verify:media oracles --profile deep --seed 24789 --challenge
+```
+
+[fast-check and TanStack Oracles](../packages/verification/oracles/reach.test.ts) exercise seed 42 and a second seed, with 50, 400 or 2,500 layouts per seed. The suite also runs fixed histories, calibration and determinism checks. Use the failing example's replay command to repeat its seed and shrink path. A replay with `--mutation` should fail. Its report describes the direct replay. Only a challenge compares the original and mutant and counts detections. Preserve new reduced cases before fixing the implementation.
+
+For `--path` replays, the runner requires one native execution record matching the property, source file, seed, path and outcome. A stale path that executes zero cases is blocked. A valid replay checks exactly one history even when the path has several shrink steps. The profile budget applies to full campaigns.
+
+The generator uses 1/64px units. The model merges true intervals in the lowest bar's wrapper. Rails, parked drawers and separate siblings stay outside the stack. The driver shuffles registration order independently of geometry and rounds each DOM offset and height before calling the real reach observer. Root height, wrapper offset and local top each contribute at most 0.5px, giving a 1.5 CSS pixel tolerance. Border widths are integral. Generated rows touch, overlap or have a gap of at least 8px, avoiding ambiguous near-contact. A fixed regression registers the top row first and requires 95px of reach. The browser sweep separately checks rounding in real layouts.
+
+## WebKit on WSL
+
+Run `pnpm --silent verify:media doctor --engine webkit`. The verifier probes actual playback in an isolated WebKit process. A result of `sourceFree: true` means the clip did not play. The suite records the affected checks as blocked and continues with the others.
+
+On Ubuntu 24.04, the system package `gstreamer1.0-plugins-good` supplies the WebM demuxer and VP8 decoder. If you cannot install system packages, extract these plugins from the distribution into the ignored verification directory. Use only packages from the system's trusted repositories. Run from the repo root.
+
+```sh
+(
+  set -e
+  mkdir -p .scratch/verification/gstreamer
+  cd .scratch/verification
+  work=$(mktemp -d)
+  (cd "$work" && apt-get download gstreamer1.0-plugins-good)
+  dpkg-deb -x "$work"/gstreamer1.0-plugins-good_*.deb "$work"
+  for plugin in matroska vpx autodetect; do
+    cp "$work"/usr/lib/*/gstreamer-1.0/libgst"$plugin".so gstreamer/
+  done
+)
+pnpm --silent verify:media doctor --engine webkit
+```
+
+Only WebKit on WSL receives this additional plugin directory. Repeat the round after fixing playback.
+
+## Evidence and limits
+
+Use the returned `run` ID. Without an ID `evidence` reads the most recently written report. JSON reports in `.scratch/verification/runs/` retain the commit, dirty flag, source hash, selection and measurements. Keep raw reports local. Use synthetic data only. The [verification skill](skills/verify-media/SKILL.md) covers reviews and the [maintenance skill](skills/maintain-media-verification/SKILL.md) covers turning every new finding into a fixture, check and mutation.
+
+- A missing WebKit decoder can stop a playback check on WSL. See the [playback probe](#webkit-on-wsl).
+- Chromium emulates coarse pointers. Verify real touch, native fullscreen, assistive technology and adaptive streaming separately. The agent check uses the actual bridge with a synthetic manifest and reads the selected level at the adapter. It also checks that a mocked playlist 401 survives two successful agent actions.
+- A three-line cue can clip in a short custom wrapper. A tall root cue can run under controls. Group transforms and moving a mounted player between documents are outside the model.
+
+CI runs audit and quick generated checks through the normal Vitest discovery in `pnpm test`. To opt into browser CI, install the pinned browsers as above and add a separate step running `pnpm --silent verify:media run --engine chromium,firefox --profile standard --json`. Run WebKit on a supported host. Keep failures and blocked evidence visible.

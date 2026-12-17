@@ -1,0 +1,56 @@
+{
+	"id": "player.lifecycle",
+	"sources": [
+		"packages/primitives/src/video-player/metrics.ts",
+		"packages/primitives/src/video-player/controls-reach.ts",
+		"packages/primitives/src/playback-metrics/*.ts"
+	],
+	"engines": ["chromium", "firefox", "webkit"],
+	"fixtures": ["frameClock"],
+	"checks": ["detachFrame", "cache"],
+	"actions": ["Remove the player iframe", "Dispatch persisted pagehide and pageshow during startup and rebuffering"],
+	"observations": [
+		"Reach and metrics intervals end on removal",
+		"Two active intervals of 100 and 200 ms sum to 300 ms"
+	],
+	"limits": ["Synthetic playback events and cache transitions with a controlled clock."],
+	"manual": ["Verify a real history navigation with video playing."],
+	"mutations": [
+		{
+			"id": "poll-removed-frame",
+			"check": "detachFrame",
+			"assertion": "frame reach cleanup",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "!player?.ownerDocument.defaultView || groups.size === 0",
+			"replace": "!player || groups.size === 0",
+			"round": 22
+		},
+		{
+			"id": "flush-without-detach",
+			"check": "detachFrame",
+			"assertion": "frame metrics cleanup",
+			"file": "packages/primitives/src/video-player/metrics.ts",
+			"find": "if (!event.persisted) return detach();",
+			"replace": "if (!event.persisted) return session.flush();",
+			"round": 23
+		},
+		{
+			"id": "count-cache-time",
+			"check": "cache",
+			"assertion": "startup",
+			"file": "packages/primitives/src/video-player/metrics.ts",
+			"find": "cachedMs += Math.max(0, Date.now() - cachedAt);",
+			"replace": "",
+			"round": 24
+		},
+		{
+			"id": "lose-stall",
+			"check": "cache",
+			"assertion": "rebuffer",
+			"file": "packages/primitives/src/video-player/metrics.ts",
+			"find": "cachedAt ??= Date.now();",
+			"replace": "cachedAt ??= Date.now(); collector.handlePause(now());",
+			"round": 24
+		}
+	]
+}

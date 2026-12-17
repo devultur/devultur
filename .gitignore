@@ -12,3 +12,4 @@ dist
 
 # Guides copied into each package at build time (scripts/copy-guides.mts)
 packages/*/docs
+.scratch/
