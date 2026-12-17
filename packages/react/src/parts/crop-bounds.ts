@@ -1,46 +1,9 @@
 import { type Context, createContext, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { sourceOf } from "@ui-sdk/core";
-import {
-	type ImageCrop,
-	type ImageCropperCropCommitDetails,
-	type ImageCropperOptions,
-	imageCropper,
-} from "@ui-sdk/core/image-cropper";
+import { type ImageCropperCropCommitDetails, type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
+import { bounds, type Crop, fitsPhoto, type Size, sameCrop, sameDimensions, sameTransform } from "./crop-geometry";
 import { isHandleResize, type PointerStart, useCropGesture, useDragTracking } from "./crop-gesture";
-
-type Size = { width: number; height: number };
-type Crop = Required<ImageCrop>;
-
-function sameDimensions(a: Size, b: Size) {
-	return a.width === b.width && a.height === b.height;
-}
-
-function sameTransform(a: Crop, b: Crop) {
-	return a.rotation === b.rotation && a.flipX === b.flipX && a.flipY === b.flipY;
-}
-
-function sameCrop(a: Crop, b: Crop | null) {
-	return b && a.x === b.x && a.y === b.y && sameDimensions(a, b) && sameTransform(a, b);
-}
-
-function fitsPhoto(crop: Crop, natural: Size) {
-	const { width, height } = bounds(natural, crop.rotation);
-	return crop.x >= 0 && crop.y >= 0 && crop.x + crop.width <= width && crop.y + crop.height <= height;
-}
-
-function bounds(natural: Size, rotation: number, aspect?: number) {
-	const turned = rotation % 180 !== 0;
-	const width = turned ? natural.height : natural.width;
-	const height = turned ? natural.width : natural.height;
-	const ratio = aspect && aspect > 0 ? aspect : undefined;
-	return {
-		width,
-		height,
-		maxWidth: ratio ? Math.min(width, height * ratio) : width,
-		maxHeight: ratio ? Math.min(height, width / ratio) : height,
-	};
-}
 
 // UI SDK beta.25 can expand a turn or aspect change past the new image bounds when
 // a minimum is impossible. Fit the freshly proposed rectangle before the SDK passes
@@ -124,6 +87,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const load = useRef<{ image: Size | null; cancelled: boolean; accepted?: Crop } | null>(null);
 	const gesture = useCropGesture();
 	const committed = useRef<Crop | null>(null);
+	const proposal = useRef<{ next: Crop; previous: Crop | null } | null>(null);
 	const { dragStart, pointer, lastMoves } = gesture;
 	function propose(crop: Crop, details: Extract<ImageCropperCropCommitDetails, { reason: "image-load" | "drag" }>) {
 		let cancelled = false;
@@ -216,10 +180,18 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				if (blockedKey || (previous.x === crop.x && previous.y === crop.y)) return details.cancel();
 			}
 			onCropChange?.(crop, details);
+			if (options.crop && !details.canceled) proposal.current = { next: crop, previous };
 			// The previous rectangle can survive a cancelled replacement.
 			if (details.reason === "image-load") finishLoad(natural, previous, details.canceled);
 		},
-		onCropCommit: handleCommit,
+		onCropCommit(next, details) {
+			const current = handle.instance.get().crop;
+			const edit = proposal.current;
+			// The SDK commits its proposal. Prefer the owner's rendered correction
+			// only if it arrived between this proposal and the SDK commit.
+			const accepted = options.crop && current && edit?.next === next && current !== edit.previous;
+			handleCommit(accepted ? current : next, details);
+		},
 	});
 	function handleCommit(crop: Crop, details: ImageCropperCropCommitDetails): void {
 		const state = handle.instance.get();

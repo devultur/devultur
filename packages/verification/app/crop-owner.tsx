@@ -17,6 +17,7 @@ import {
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
+import { ownerChange } from "./crop-depth";
 import { rootElement } from "./crop-host";
 import { markedPhoto, parentAdjusts } from "./crop-resolved";
 import { scopeRoot } from "./crop-scope";
@@ -267,7 +268,7 @@ export function CropOwner({ fixture }: { fixture: OwnerFixture }) {
 				src={source}
 				controller={controller}
 				crop={crop}
-				onCropChange={setCrop}
+				onCropChange={ownerChange(fixture, setCrop)}
 				outputFormat="png"
 				onCropCommit={(next, details) => events.push(`${details.reason}:${next.y}:${next.height}`)}
 				render={scopeRoot(fixture, rootChanged, handleBubble, stale) ?? rootElement(fixture, rootChanged)}

@@ -17,7 +17,15 @@ import {
 	useRef,
 } from "react";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
-import { type Delivery, type Part, type ReleaseProps, renderedSlot, wrappedSlot } from "./crop-release-slot";
+import {
+	type Delivery,
+	needsLayout,
+	type Part,
+	type ReleaseProps,
+	renderedSlot,
+	replacementPath,
+	wrappedSlot,
+} from "./crop-release-slot";
 export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 // Match keyed siblings by identity even if a parent moves them during capture.
 // The actual order stays fixed until the release has finished propagating.
@@ -86,16 +94,21 @@ const Releasing = /* @__PURE__ */ createContext<Promise<void> | undefined>(undef
 // its own render. Resolve those handlers through React without mounting a
 // second DOM target or moving the event away from its original path.
 
+const Retired = /* @__PURE__ */ createContext<Part | null>(null);
 const Deliver = /* @__PURE__ */ createContext<Delivery | null>(null);
 const Resolve = /* @__PURE__ */ createContext<Delivery | null>(null);
 
-function handlerChange(before: ReactNode, after: ReactNode) {
-	const held: Part | undefined = renderedSlot(before, ScopedPart)?.host;
-	const current: Part | undefined = renderedSlot(after, ScopedPart)?.host;
-	if (!held || !current) return;
+function handlerChange(before: ReactNode, after: ReactNode): Delivery | undefined {
+	const oldSlot = renderedSlot(before, ScopedPart);
+	const newSlot = renderedSlot(after, ScopedPart);
+	if (!oldSlot || !newSlot || oldSlot.name !== newSlot.name) return;
+	const held = oldSlot.host;
+	const current = newSlot.host;
 	const previous = held.type === ScopedPart ? held.props.part : held;
 	const incoming = current.type === ScopedPart ? current.props.part : current;
-	if (!previous || !incoming || previous.type === incoming.type) return;
+	if (!previous || !incoming) return;
+	if (needsLayout(oldSlot, newSlot)) return { props: incoming.props, replacement: [] };
+	if (previous.type === incoming.type) return;
 	if (held.type !== ScopedPart && current.type !== ScopedPart) return;
 	if (!previous.props["data-slot"] || previous.props["data-slot"] !== incoming.props["data-slot"]) return;
 	return { props: incoming.props };
@@ -135,22 +148,27 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	const retained = useContext(Releasing);
 	const resolve = useContext(Resolve);
 	const parent = useContext(Deliver);
-	const output = guardRender(value);
+	const removed = useContext(Retired);
+	// A retired wrapper may clone its child or synthesize a listener. Only
+	// its incoming child remains eligible to supply release handlers.
+	const output = guardRender(removed ? removed.props.children : value);
 	const committed = useRef(output);
 	useLayoutEffect(() => {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
+	if (resolve?.replacement) resolve.replacement = renderedSlot(output, ScopedPart)?.wrappers ?? [];
 	if (resolve) return withHandlers(output, resolve, true);
 	const change = retained && !parent ? handlerChange(committed.current, output) : undefined;
 	const delivery = parent ?? change;
 	const target = view();
+	const live = delivery?.replacement && removed ? replacementPath(target, delivery, ScopedPart) : target;
 	function view() {
 		return retained ? releaseTree(committed.current, output, true) : output;
 	}
-	const replacement = change && renderedSlot(output, ScopedPart)?.host.type === ScopedPart;
+	const replacement = change && (change.replacement || renderedSlot(output, ScopedPart)?.host.type === ScopedPart);
 	return (
 		<>
-			{delivery ? withHandlers(target, delivery, false) : target}
+			{delivery ? withHandlers(live, delivery, false) : live}
 			{replacement && retained && (
 				<Suspense fallback={null}>
 					<Resolve.Provider value={change}>
@@ -225,12 +243,16 @@ function observeComponent(type: Part["type"]): Part["type"] {
 	if (wrapper.$$typeof === Symbol.for("react.forward_ref")) return forwardRef(observedRender(wrapper.render));
 	return type;
 }
-function ScopedPart({ part, delivery }: { part: Part; delivery?: Delivery }) {
+function ScopedPart({ part, delivery, retired }: { part: Part; delivery?: Delivery; retired?: boolean }) {
 	const Component = useMemo(() => observeComponent(part.type), [part.type]);
 	const element = useMemo(() => {
 		return Component === part.type ? part : createElement(Component, part.props);
 	}, [Component, part]);
-	return <Deliver.Provider value={delivery ?? null}>{element}</Deliver.Provider>;
+	return (
+		<Retired.Provider value={retired ? part : null}>
+			<Deliver.Provider value={delivery ?? null}>{element}</Deliver.Provider>
+		</Retired.Provider>
+	);
 }
 const consumers = new WeakMap<Part, Part>();
 function guardRender(node: ReactNode): ReactNode {
