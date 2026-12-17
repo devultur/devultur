@@ -25,7 +25,12 @@ export async function seekOwner({ page, open, verify }: Context) {
 		const rect = control.getBoundingClientRect();
 		const video = document.querySelector("video")!;
 		const state = window.player.getState()!;
-		const active = control.hasAttribute("data-dragging") && control.querySelectorAll("[data-dragging]").length === 3;
+		const active =
+			control.hasAttribute("data-dragging") &&
+			!!control.closest('[data-slot="slider"][data-dragging]') &&
+			["track", "indicator", "thumb"].every((part) =>
+				control.querySelector(`[data-slot="slider-${part}"]`)?.hasAttribute("data-dragging"),
+			);
 		const writes: number[] = [];
 		const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")!;
 		Object.defineProperty(video, "currentTime", {
@@ -38,6 +43,14 @@ export async function seekOwner({ page, open, verify }: Context) {
 				time.set!.call(video, seconds);
 			},
 		});
+		let parentClicks = 0;
+		const parent = control.parentElement!;
+		const listener = {
+			handleEvent() {
+				parentClicks++;
+			},
+		};
+		parent.addEventListener("click", listener);
 		try {
 			for (const type of ["pointerdown", "pointermove", "pointerup"]) {
 				thumb.dispatchEvent(
@@ -49,13 +62,14 @@ export async function seekOwner({ page, open, verify }: Context) {
 						buttons: type === "pointerup" ? 0 : 1,
 						bubbles: true,
 						cancelable: true,
-						clientX: rect.left + rect.width * (type === "pointerdown" ? 0.25 : 0.75),
+						clientX: rect.left + rect.width * (type === "pointerdown" ? 0.31 : 0.81),
 					}),
 				);
 			}
 			const clicked = control.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true, cancelable: true }));
 			return {
 				active,
+				parentClicks,
 				clicked,
 				writes,
 				duration: state.duration,
@@ -64,6 +78,7 @@ export async function seekOwner({ page, open, verify }: Context) {
 				controller: window.player.getState()!.currentTime,
 			};
 		} finally {
+			parent.removeEventListener("click", listener);
 			Reflect.deleteProperty(video, "currentTime");
 		}
 	});
@@ -77,7 +92,7 @@ export async function seekOwner({ page, open, verify }: Context) {
 			handoff.video === Math.round(target) &&
 			handoff.controller === Math.round(target),
 	);
-	verify("drag click", handoff, !handoff.clicked);
+	verify("drag click", handoff, !handoff.clicked && handoff.parentClicks === 0);
 	await settle(page);
 	const outside = await seek.evaluate((control) => {
 		const rect = control.getBoundingClientRect();
@@ -114,21 +129,50 @@ export async function seekOwner({ page, open, verify }: Context) {
 	const disabled = await seek.evaluate((control) => {
 		const rect = control.getBoundingClientRect();
 		const input = control.querySelector('input[type="range"]')!;
-		control.dispatchEvent(
-			new PointerEvent("pointerdown", {
-				bubbles: true,
-				cancelable: true,
-				pointerId: 25,
-				pointerType: "mouse",
-				buttons: 1,
-				clientX: rect.left + rect.width / 4,
-			}),
-		);
-		return {
-			disabled: input.matches(":disabled"),
-			preview: window.player.getState()!.scrub,
-			dragging: control.hasAttribute("data-dragging"),
-		};
+		const video = document.querySelector("video")!;
+		const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")!;
+		const writes: number[] = [];
+		Object.defineProperty(video, "currentTime", {
+			configurable: true,
+			get() {
+				return time.get!.call(video);
+			},
+			set(seconds: number) {
+				writes.push(seconds);
+				time.set!.call(video, seconds);
+			},
+		});
+		try {
+			control.dispatchEvent(
+				new PointerEvent("pointerdown", {
+					bubbles: true,
+					cancelable: true,
+					pointerId: 25,
+					pointerType: "mouse",
+					buttons: 1,
+					clientX: rect.left + rect.width / 4,
+				}),
+			);
+			return {
+				writes,
+				video: video.currentTime,
+				controller: window.player.getState()!.currentTime,
+				disabled: input.matches(":disabled"),
+				preview: window.player.getState()!.scrub,
+				dragging: control.hasAttribute("data-dragging"),
+			};
+		} finally {
+			Reflect.deleteProperty(video, "currentTime");
+		}
 	});
-	verify("disabled control", disabled, disabled.disabled && disabled.preview === null && !disabled.dragging);
+	verify(
+		"disabled control",
+		disabled,
+		disabled.disabled &&
+			disabled.preview === null &&
+			!disabled.dragging &&
+			disabled.writes.length === 0 &&
+			disabled.controller === handoff.controller &&
+			disabled.video === handoff.video,
+	);
 }

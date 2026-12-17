@@ -388,8 +388,8 @@
 			"check": "immediateSeek",
 			"assertion": "handoff release",
 			"file": "packages/primitives/src/video-player/scrub.ts",
-			"find": "if (!travel) return;",
-			"replace": "if (!travel || gesture) return;"
+			"find": "if (event.pointerType !== down.pointerType) return;",
+			"replace": "if (event.pointerType === \"touch\") return event.stopPropagation();"
 		},
 		{
 			"id": "drop-thumb-state",
@@ -404,7 +404,7 @@
 			"check": "seekOwner",
 			"assertion": "thumb origin",
 			"file": "packages/primitives/src/video-player/scrub.ts",
-			"find": "const visibleTime = scrub ?? currentTime;",
+			"find": "const visibleTime = displayedTime ?? currentTime;",
 			"replace": "const visibleTime = currentTime;"
 		},
 		{
@@ -430,6 +430,38 @@
 			"file": "packages/primitives/src/video-player/scrub.ts",
 			"find": "if (isDisabled(control)) return;",
 			"replace": "if (false) return;"
+		},
+		{
+			"id": "wrong-thumb-active",
+			"check": "seekOwner",
+			"assertion": "active thumb",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "[data-slot=\"slider-indicator\"], [data-slot=\"slider-thumb\"]",
+			"replace": "[data-slot=\"slider-indicator\"], input[type=\"range\"]"
+		},
+		{
+			"id": "snap-to-pressed-point",
+			"check": "seekOwner",
+			"assertion": "thumb origin",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const offset = thumb ? seconds(down.clientX) - time : 0;",
+			"replace": "const offset = 0;"
+		},
+		{
+			"id": "bubble-drag-click",
+			"check": "seekOwner",
+			"assertion": "drag click",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "event.stopPropagation();\n\t\t\tclear();",
+			"replace": "clear();"
+		},
+		{
+			"id": "seek-while-disabled",
+			"check": "seekOwner",
+			"assertion": "disabled control",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (isDisabled(control)) return;",
+			"replace": "if (isDisabled(control)) return seek(3);"
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],
