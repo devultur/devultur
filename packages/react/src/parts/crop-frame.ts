@@ -207,8 +207,9 @@ function followingEvents(doc: EventTarget) {
 // already registered handlers, including capture stops, without altering them.
 export function observeRelease(event: PointerEvent, finish: () => void, beforeInput: () => void) {
 	const path = event.composedPath();
-	const doc = event.currentTarget;
-	if (!doc) return;
+	const boundary = event.currentTarget;
+	if (!boundary) return;
+	const doc = (event.target as Node | null)?.ownerDocument ?? boundary;
 	let hasSnapshot = false;
 	let restore: (() => void) | undefined;
 	const snapshot = (synthetic: ReactPointerEvent) => {
@@ -223,10 +224,11 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 	const inputs = followingEvents(doc);
 	// The instance already handles mouseup during window capture.
 	inputs.delete("mouseup");
+
 	const handleInput = () => {
 		if (!event.eventPhase) beforeInput();
 	};
-	for (const type of inputs) doc.addEventListener(type, handleInput, { capture: true, passive: true });
+	for (const type of inputs) boundary.addEventListener(type, handleInput, { capture: true, passive: true });
 	const detach = () => {
 		restore?.();
 		observers.delete(event);
@@ -236,12 +238,16 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 		}
 	};
 	function afterHandlers(next: Event) {
-		if (next !== event || (!event.cancelBubble && event.currentTarget !== doc)) return;
+		if (
+			next !== event ||
+			(!event.cancelBubble && (event.currentTarget !== doc || event.eventPhase === event.CAPTURING_PHASE))
+		)
+			return;
 		detach();
 		finish();
 	}
 	for (const node of path) {
-		if (node !== doc) node.addEventListener("pointerup", afterHandlers, true);
+		if (node !== boundary) node.addEventListener("pointerup", afterHandlers, true);
 		node.addEventListener("pointerup", afterHandlers);
 	}
 	return {
@@ -249,7 +255,7 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 		// Keep the next-input boundary until the pending release is consumed.
 		detach() {
 			detach();
-			for (const type of inputs) doc.removeEventListener(type, handleInput, true);
+			for (const type of inputs) boundary.removeEventListener(type, handleInput, true);
 		},
 		get isPending() {
 			return observers.get(event) === snapshot;

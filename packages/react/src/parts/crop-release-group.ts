@@ -1,5 +1,12 @@
 import { cloneElement, isValidElement, type ReactNode } from "react";
-import { groupPath, matchSiblings, matchWrappers, type Part, type ReleaseProps } from "./crop-release-slot";
+import {
+	groupPath,
+	matchSiblings,
+	matchWrappers,
+	type Part,
+	type ReleaseProps,
+	renderedSlot,
+} from "./crop-release-slot";
 // An added parent is outside the mounted release path. Deliver its current
 // bubble listeners once, after the control, unless propagation stopped.
 export function inheritGroup(node: ReactNode, parents: Part[], scope: Part["type"]) {
@@ -19,6 +26,7 @@ export function inheritGroup(node: ReactNode, parents: Part[], scope: Part["type
 }
 
 export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: Part[]) {
+	const candidates = new Map<ReactNode, ReactNode>();
 	function expand(nodes: ReactNode[]): ReactNode[] {
 		return nodes.flatMap((child) => {
 			const group = groupPath(child, scope);
@@ -26,7 +34,9 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 			const added = group.wrappers.filter(
 				(w) => !covered.includes(w) && typeof w.type === "string" && w.props.onPointerUp,
 			);
-			return expand(group.children).map((node) => inheritGroup(node, added, scope));
+			const leaves = expand(group.children).map((node) => inheritGroup(node, added, scope));
+			if (isValidElement(child) && child.type === scope) for (const leaf of leaves) candidates.set(leaf, child);
+			return leaves;
 		});
 	}
 	const findBranch = matchSiblings(nodes, scope);
@@ -53,5 +63,16 @@ export function siblingGroups(nodes: ReactNode[], scope: Part["type"], covered: 
 		const matched = wrappers.filter((w): w is Part => !!w);
 		return group.replace(merge(group.children, nodes, [...covered, ...matched]), wrappers);
 	}
-	return { findSibling, reconcile };
+	return { findSibling, reconcile, candidates };
+}
+
+// Resolve only the requested edge from the layout's output. Other siblings
+// may use the same React key in a different group.
+export function groupListener(output: ReactNode, source: ReactNode, scope: Part["type"]) {
+	const group = groupPath(output, scope);
+	if (!group) return;
+	const child = matchSiblings(group.children, scope)(source);
+	const selected = inheritGroup(child, group.wrappers, scope);
+	const host = renderedSlot(selected, scope)?.host;
+	return (host?.type === scope ? host.props.part : host)?.props;
 }

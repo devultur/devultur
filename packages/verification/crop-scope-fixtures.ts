@@ -1,4 +1,18 @@
 export const scopeFixtures = {
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace:
+		"Introduce a listening div around the only two public handles.",
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace:
+		"Introduce a component that clones its children around the only two public handles.",
+	cropThemeResolvedHostScopeHandlePublicBoundarySoloWrapReplace:
+		"Introduce a custom wrapper around the only two public handles.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryLocalChangeReplace:
+		"Change only the top key while its old value is still used in another group.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryJoinCloneReplace:
+		"Introduce a component that clones the top and left handles together.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryJoinWrapReplace:
+		"Introduce a component that listens on a shared parent.",
+	cropThemeResolvedHostScopeHandlePublicBoundaryJoinSwitchReplace:
+		"Replace a listening parent with a component that clones two controls.",
 	cropThemeResolvedHostScopeHandlePublicSharedKeysReplace: "Reuse a control key in two different groups.",
 	cropThemeResolvedHostScopeHandlePublicNestedDivReplace: "Clone a control below a stable container with a sibling.",
 	cropThemeResolvedHostScopeHandlePublicNestedFragmentReplace: "Clone a control below a stable fragment.",
@@ -126,6 +140,13 @@ export const scopeFixtures = {
 };
 
 export const layoutChecks = [
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloDivReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloCloneReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundarySoloWrapReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryLocalChangeReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryJoinCloneReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryJoinWrapReplace",
+	"cropThemeResolvedHostScopeHandlePublicBoundaryJoinSwitchReplace",
 	"cropThemeResolvedHostScopeHandlePublicSharedKeysReplace",
 	"cropThemeResolvedHostScopeHandlePublicNestedDivReplace",
 	"cropThemeResolvedHostScopeHandlePublicNestedFragmentReplace",
@@ -166,6 +187,9 @@ export const layoutChecks = [
 ] as const;
 
 export function handleCount(fixture: string) {
+	if (fixture.includes("BoundarySolo")) return 2;
+	if (fixture.includes("BoundaryLocal")) return 4;
+	if (fixture.includes("PublicBoundary")) return 3;
 	if (fixture.includes("PublicSharedKeys")) return 4;
 	if (fixture.includes("PublicNested")) return fixture.includes("NestedGroup") ? 3 : 2;
 	if (fixture.includes("PublicCluster")) return 3;

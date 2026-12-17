@@ -1,7 +1,9 @@
 import { isDecisionFixture } from "../crop-decision-fixtures";
 import { isFinalFixture } from "../crop-final-fixtures";
+import { isSeriesFixture } from "../crop-series-fixtures";
 import { Decision } from "./crop-decision";
 import { FinalGesture } from "./crop-final";
+import { earlierListeners, Series } from "./crop-series";
 import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
@@ -145,6 +147,7 @@ function App() {
 		fixture === "cropReadCapture"
 	)
 		return <RenderInputs fixture={fixture} />;
+	if (isSeriesFixture(fixture)) return <Series fixture={fixture} />;
 	if (isDecisionFixture(fixture)) return <Decision fixture={fixture} />;
 	if (isFinalFixture(fixture)) return <FinalGesture fixture={fixture} />;
 	if (isOwnerFixture(fixture)) return ownerTheme(fixture, <CropOwner fixture={fixture} />);
@@ -235,6 +238,7 @@ function App() {
 	);
 }
 function mount() {
+	if (isSeriesFixture(fixture)) earlierListeners(fixture);
 	if (fixture === "shadow") {
 		const shadow = host.attachShadow({ mode: "open" });
 		const mountPoint = document.createElement("div");

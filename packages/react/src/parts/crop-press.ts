@@ -1,4 +1,4 @@
-import type { imageCropper } from "@ui-sdk/core/image-cropper";
+import type { ImageCropperCropChangeDetails, imageCropper } from "@ui-sdk/core/image-cropper";
 import { cropFrame } from "./crop-frame";
 import type { PointerStart, useCropGesture } from "./crop-gesture";
 
@@ -82,4 +82,13 @@ export function transferContact(
 	}
 	owner.frame?.finish(event);
 	return true;
+}
+
+// The SDK rounds before notifying us. An edge can shift by one pixel while
+// the rounded size stays unchanged. Identify the interaction by its handle.
+export function isHandleResize(details: ImageCropperCropChangeDetails, dragging: PointerStart["edge"]) {
+	if (details.reason === "drag") return dragging !== null && dragging !== "move" && dragging !== "pan";
+	if (details.reason !== "step-key") return false;
+	const target = details.event?.target as Element | null;
+	return !!target?.closest?.('[data-slot="image-cropper-handle"]');
 }

@@ -280,6 +280,16 @@ Do not save the preceding drag again if a command commits during release. Check 
 adjusted rotate and flip commands, and early native mouseup handlers. A slider input at 1.8 must
 produce a 532×333 region starting at (234,123), including the marked first pixel after release.
 Keep repeated keys local to their group and resolve a cloning layout through nested HTML or a fragment.
+End slider and wheel interactions at their original raw value. Check a corrected return, a second
+series after an external edit, and replacing the photo with a pending commit. Center synthetic
+wheel and pinch input on the actual selection, including the viewport padding.
+Correct keyboard and controller positions in the owner without an explicit flush. Compare the
+accepted crop and exported region. After an intervening arrow or zoom, finish a pinch in both
+contact orders and verify its reason, final pointer and PNG size.
+Stop the release in document capture and check the save before hovering. Also install native
+click, keyup and mouseup listeners before mount. An earlier window capture can run first. Its
+separate edit must not replace the release coordinates. Change a local key reused by another
+group and test insertion or replacement of a shared cloning or listening layout.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

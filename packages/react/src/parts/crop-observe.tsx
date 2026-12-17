@@ -67,3 +67,13 @@ export function observeLayouts(LayoutOutput: ComponentType<{ value: ReactNode }>
 
 	return { observeComponent, observedRender };
 }
+
+export function isCustom(node: Part) {
+	const type = node.type as unknown;
+	return (
+		typeof type === "function" ||
+		(type !== null &&
+			typeof type === "object" &&
+			("render" in type || "type" in type || ("$$typeof" in type && type.$$typeof === Symbol.for("react.lazy"))))
+	);
+}

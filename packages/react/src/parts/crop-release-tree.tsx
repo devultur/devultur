@@ -14,8 +14,8 @@ import {
 } from "react";
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import { releaseHandlers } from "./crop-frame";
-import { observeLayouts } from "./crop-observe";
-import { siblingGroups } from "./crop-release-group";
+import { isCustom, observeLayouts } from "./crop-observe";
+import { groupListener, siblingGroups } from "./crop-release-group";
 import {
 	type Delivery,
 	groupPath,
@@ -31,27 +31,27 @@ export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as c
 // Match keyed siblings by identity even if a parent moves them during capture.
 // The actual order stays fixed until the release has finished propagating.
 function releaseChildren(held: ReactNode[], current: ReactNode[], covered: Part[] = []): ReactNode[] {
-	const { findSibling, reconcile } = siblingGroups(current, ScopedPart, covered);
+	const { findSibling, reconcile, candidates } = siblingGroups(current, ScopedPart, covered);
 	const next = held.map((child, index) => {
 		const group = reconcile(child, releaseChildren);
 		if (group !== undefined) return group;
 		const match = findSibling(child);
-		const change = match ? handlerChange(child, match) : undefined;
-		// Raw public children are still inputs to a layout. Let that layout
-		// observe the insertion or removal before reconciling its output.
-		if (
-			match &&
-			isValidElement<ReleaseProps>(child) &&
-			child.type !== ScopedPart &&
-			isCustom(child) &&
-			(change?.replacement || handlerChange(match, child)?.replacement)
-		)
-			return match;
+		const candidate = candidates.get(match);
+		const change: Delivery | undefined = candidate
+			? { props: {}, replacement: [], member: match }
+			: match
+				? handlerChange(child, match)
+				: undefined;
+		const raw = isValidElement<ReleaseProps>(child) && child.type !== ScopedPart && isCustom(child);
+		if (raw && candidate && change && isValidElement<ReleaseProps>(match))
+			return <ScopedPart key={child.key ?? undefined} part={match} delivery={change} candidate={candidate} />;
+		// Give raw children to the layout so it can resolve additions and removals.
+		if (raw && match && (change?.replacement || handlerChange(match, child)?.replacement)) return match;
 		if (change?.replacement) {
 			const live = releaseTree(child, match);
 			const path = renderedSlot(live, ScopedPart);
 			if (path?.host.type === ScopedPart) {
-				const active = cloneElement(path.host, { delivery: change, candidate: guardRender(match) });
+				const active = cloneElement(path.host, { delivery: change, candidate: guardRender(candidate ?? match) });
 				return path.replace(active, path.wrappers);
 			}
 			if (path && isCustom(path.host)) return match;
@@ -77,7 +77,13 @@ function releaseTree(held: ReactNode, current: ReactNode, isRenderSlot = false):
 		held.key === current.key
 	)
 		return current;
-	const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree);
+	const wrapped = wrappedSlot(held, current, ScopedPart, releaseTree, (before, after, added) => {
+		const listener = added
+			.slice()
+			.reverse()
+			.find((wrapper) => isCustom(wrapper) || wrapper.props.onPointerUp);
+		return releaseChildren(before, listener ? [guardRender(listener)] : after);
+	});
 	if (wrapped !== undefined) return wrapped;
 	if (Array.isArray(held)) return releaseChildren(held, Array.isArray(current) ? current : [current]);
 	if (Array.isArray(current)) return releaseChildren([held], current)[0];
@@ -204,6 +210,13 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 	useLayoutEffect(() => {
 		if (!retained) committed.current = output;
 	}, [output, retained]);
+	if (resolve?.member) {
+		const props = groupListener(output, resolve.member, ScopedPart);
+		if (props) {
+			resolve.props = props;
+			return null;
+		}
+	}
 	if (resolve?.replacement) resolve.replacement = renderedSlot(output, ScopedPart)?.wrappers ?? [];
 	if (resolve) return withHandlers(output, resolve, true);
 	const change = retained && !parent ? handlerChange(committed.current, output) : undefined;
@@ -219,16 +232,6 @@ function LayoutOutput({ value }: { value: ReactNode }) {
 			{delivery ? withHandlers(live, delivery, false) : live}
 			{replacement && retained && resolveCandidate(output, change, retained)}
 		</>
-	);
-}
-
-function isCustom(node: Part) {
-	const type = node.type as unknown;
-	return (
-		typeof type === "function" ||
-		(type !== null &&
-			typeof type === "object" &&
-			("render" in type || "type" in type || ("$$typeof" in type && type.$$typeof === Symbol.for("react.lazy"))))
 	);
 }
 
