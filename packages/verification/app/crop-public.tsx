@@ -1,13 +1,11 @@
 import {
 	type ComponentProps,
 	cloneElement,
+	Fragment,
 	forwardRef,
-	memo,
 	type PointerEventHandler,
 	type ReactElement,
 } from "react";
-import type { ImageCropperProps } from "@devultur/react";
-import { ImageCropperHandle as DevulturHandle } from "@devultur/react/image-cropper";
 import {
 	ImageCropperHandle,
 	ImageCropperImage,
@@ -15,18 +13,6 @@ import {
 	ImageCropperViewport,
 } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
-import { ForwardedHandle } from "./crop-controls";
-
-const MemoHandle = memo(DevulturHandle);
-const MemoSdk = memo(ImageCropperHandle);
-export const customHandles: Partial<
-	Record<OwnerFixture, React.ComponentType<React.ComponentProps<typeof ImageCropperHandle>>>
-> = {
-	cropMemoHandle: MemoHandle,
-	cropMemoSdk: MemoSdk,
-	cropForwardedHandler: ForwardedHandle,
-	cropForwardFocus: ForwardedHandle,
-};
 
 type Action = PointerEventHandler<HTMLElement>;
 type EdgeProps = ComponentProps<typeof ImageCropperHandle>;
@@ -36,6 +22,12 @@ function Fixed(props: EdgeProps) {
 const Forward = forwardRef<HTMLDivElement, EdgeProps>((props, ref) => <ImageCropperHandle {...props} ref={ref} />);
 function Layout({ children }: { children: ReactElement }) {
 	return <aside>{children}</aside>;
+}
+function North({ onPointerUp }: { onPointerUp: Action }) {
+	return <ImageCropperHandle position="n" onPointerUp={onPointerUp} />;
+}
+function Shared({ children, adjust }: { children: ReactElement<{ onPointerUp?: Action }>[]; adjust: Action }) {
+	return <div>{children.map((child) => cloneElement(child, { onPointerUp: adjust }))}</div>;
 }
 function Icon() {
 	return <i />;
@@ -101,6 +93,96 @@ export function PublicControls({
 				</ImageCropperViewport>
 			);
 		return <Edge position="n" onPointerUp={handler} />;
+	}
+	if (fixture.includes("PublicSharedKeys") || fixture.includes("PublicNested")) {
+		const north = <ImageCropperHandle key="edge" position="n" onPointerUp={handler} />;
+		const south = <ImageCropperHandle key="edge" position="s" onPointerUp={stale} />;
+		const west = <ImageCropperHandle position="w" onPointerUp={stale} />;
+		if (fixture.includes("PublicSharedKeys"))
+			return (
+				<>
+					<div>
+						{north}
+						{west}
+					</div>
+					<div>
+						{south}
+						<ImageCropperHandle position="e" />
+					</div>
+				</>
+			);
+		const control = changed ? (
+			<Attach adjust={bubble} compose={false}>
+				<ImageCropperHandle position="n" />
+			</Attach>
+		) : (
+			north
+		);
+		return (
+			<>
+				{fixture.includes("NestedFragment") ? <Fragment key="parent">{control}</Fragment> : <div>{control}</div>}
+				{fixture.includes("NestedGroup") ? (
+					<div>
+						{south}
+						{west}
+					</div>
+				) : (
+					south
+				)}
+			</>
+		);
+	}
+	if (fixture.includes("PublicCluster")) {
+		const top = <ImageCropperHandle key="n" position="n" />;
+		const side = <ImageCropperHandle key="w" position="w" onPointerUp={stale} />;
+		const bottom = <ImageCropperHandle position="s" onPointerUp={stale} />;
+		const adjust = changed ? bubble : stale;
+		if (fixture.includes("ClusterFixed") || fixture.includes("ClusterClone")) {
+			const north = fixture.includes("ClusterFixed") ? (
+				<North onPointerUp={adjust} />
+			) : changed ? (
+				<Attach adjust={bubble} compose={false}>
+					{top}
+				</Attach>
+			) : (
+				<ImageCropperHandle position="n" onPointerUp={stale} />
+			);
+			return (
+				<>
+					{north}
+					<div>
+						{bottom}
+						{side}
+					</div>
+				</>
+			);
+		}
+		if (fixture.includes("ClusterLayout"))
+			return (
+				<>
+					{bottom}
+					<Shared adjust={adjust}>
+						{top}
+						{side}
+					</Shared>
+				</>
+			);
+		const grouped = fixture.includes("ClusterUpdate") || fixture.includes("ClusterInsert") === changed;
+		return grouped ? (
+			<>
+				{bottom}
+				<div key="parent" onPointerUp={handler}>
+					{top}
+					{side}
+				</div>
+			</>
+		) : (
+			<>
+				{bottom}
+				<ImageCropperHandle position="n" onPointerUp={handler} />
+				{side}
+			</>
+		);
 	}
 	if (fixture.includes("PublicStatic"))
 		return (
@@ -198,25 +280,4 @@ export function PublicControls({
 			{sibling}
 		</>
 	);
-}
-
-function recordCapture() {
-	window.cropEvents.push("capture");
-}
-function recordRelease() {
-	window.cropEvents.push("up");
-}
-function Defaults({
-	onPointerUpCapture = recordCapture,
-	onPointerUp = recordRelease,
-	...props
-}: ComponentProps<"div">) {
-	return <div {...props} onPointerUpCapture={onPointerUpCapture} onPointerUp={onPointerUp} />;
-}
-export function ownerSettings(fixture: OwnerFixture): Pick<ImageCropperProps, "render" | "mode"> {
-	if (fixture === "cropDefaultRoot") return { render: <Defaults /> };
-	if (fixture === "cropFunctionRoot")
-		return { render: (props) => <div onPointerUpCapture={recordCapture} onPointerUp={recordRelease} {...props} /> };
-	if (fixture.startsWith("cropGridFrame") || fixture === "cropInterruptedPan") return { mode: "frame" };
-	return {};
 }

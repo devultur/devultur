@@ -1,3 +1,4 @@
+import { decisionFixtures } from "./crop-decision-fixtures";
 import { finalFixtures } from "./crop-final-fixtures";
 import { scopeFixtures } from "./crop-scope-fixtures";
 
@@ -157,6 +158,7 @@ const ownerFixtures = {
 
 export const fixtures = {
 	...finalFixtures,
+	...decisionFixtures,
 	...ownerFixtures,
 	cropInitial: "Load a picked file with a custom initial selection and switch its labels to English.",
 	cropCancelled: "Cancel initial, equal-sized and larger photos, accepting only the second selection.",
@@ -287,12 +289,7 @@ export const fixtures = {
 	frame: "Player mounted in a separate document.",
 } as const;
 export type Fixture = keyof typeof fixtures;
-export type RenderFixture =
-	| "cropRenderRow"
-	| "cropRenderChild"
-	| "cropReadThenEdit"
-	| "cropReadHandle"
-	| "cropReadCapture";
+export type RenderFixture = Extract<Fixture, `cropRead${string}` | "cropRenderRow" | "cropRenderChild">;
 
 export type OwnerFixture = keyof typeof ownerFixtures;
 export function isOwnerFixture(fixture: Fixture): fixture is OwnerFixture {

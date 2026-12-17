@@ -15,11 +15,11 @@ import {
 import { PartAttributesProvider } from "@ui-sdk/react/primitive";
 import { releaseHandlers } from "./crop-frame";
 import { observeLayouts } from "./crop-observe";
+import { siblingGroups } from "./crop-release-group";
 import {
 	type Delivery,
 	groupPath,
 	isControl,
-	matchSiblings,
 	needsLayout,
 	type Part,
 	type ReleaseProps,
@@ -30,17 +30,11 @@ import {
 export const handlePositions = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 // Match keyed siblings by identity even if a parent moves them during capture.
 // The actual order stays fixed until the release has finished propagating.
-function releaseChildren(held: ReactNode[], current: ReactNode[]): ReactNode[] {
-	function expand(nodes: ReactNode[]): ReactNode[] {
-		return nodes.flatMap((child) => {
-			const group = groupPath(child, ScopedPart);
-			return group ? expand(group.children) : [child];
-		});
-	}
-	const findSibling = matchSiblings(expand(current), ScopedPart);
+function releaseChildren(held: ReactNode[], current: ReactNode[], covered: Part[] = []): ReactNode[] {
+	const { findSibling, reconcile } = siblingGroups(current, ScopedPart, covered);
 	const next = held.map((child, index) => {
-		const group = groupPath(child, ScopedPart);
-		if (group) return group.replace(releaseChildren(group.children, current), group.wrappers);
+		const group = reconcile(child, releaseChildren);
+		if (group !== undefined) return group;
 		const match = findSibling(child);
 		const change = match ? handlerChange(child, match) : undefined;
 		// Raw public children are still inputs to a layout. Let that layout
@@ -55,9 +49,16 @@ function releaseChildren(held: ReactNode[], current: ReactNode[]): ReactNode[] {
 			return match;
 		if (change?.replacement) {
 			const live = releaseTree(child, match);
-			if (isValidElement<ReleaseProps>(live) && live.type === ScopedPart)
-				return cloneElement(live, { delivery: change, candidate: match });
+			const path = renderedSlot(live, ScopedPart);
+			if (path?.host.type === ScopedPart) {
+				const active = cloneElement(path.host, { delivery: change, candidate: guardRender(match) });
+				return path.replace(active, path.wrappers);
+			}
+			if (path && isCustom(path.host)) return match;
 		}
+		// A position-matched control can gain or lose a key as it crosses a group boundary.
+		if (isValidElement(child) && isValidElement(match) && child.key !== match.key)
+			return releaseTree(child, match, true);
 		return releaseTree(child, match ?? current[index]);
 	});
 	return next.every((child, index) => child === held[index]) ? held : next;
@@ -132,6 +133,7 @@ function handlerChange(before: ReactNode, after: ReactNode): Delivery | undefine
 	const oldSlot = renderedSlot(before, ScopedPart);
 	const newSlot = renderedSlot(after, ScopedPart);
 	if (!oldSlot || !newSlot || oldSlot.name !== newSlot.name) return;
+	if (!isControl(oldSlot.name) && (groupPath(before, ScopedPart) || groupPath(after, ScopedPart))) return;
 	const held = oldSlot.host;
 	const current = newSlot.host;
 	const previous = held.type === ScopedPart ? held.props.part : held;

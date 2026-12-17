@@ -27,7 +27,9 @@ export function RenderInputs({ fixture }: { fixture: RenderFixture }) {
 	const reading = fixture.startsWith("cropRead");
 	const stop: PointerEventHandler<HTMLElement> = (event) => {
 		event.nativeEvent.stopImmediatePropagation();
-		flushSync(() => select(event.clientX === 501 ? 41 : 43));
+		const update = () => select(event.clientX === 501 ? 41 : 43);
+		if (event.altKey) update();
+		else flushSync(update);
 	};
 	const child = fixture === "cropRenderChild";
 	const select = (y: number) => setCrop({ x: 100, y, width: 800, height: 540 - y });

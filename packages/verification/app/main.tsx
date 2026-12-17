@@ -1,4 +1,6 @@
+import { isDecisionFixture } from "../crop-decision-fixtures";
 import { isFinalFixture } from "../crop-final-fixtures";
+import { Decision } from "./crop-decision";
 import { FinalGesture } from "./crop-final";
 import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
@@ -131,6 +133,7 @@ function App() {
 		fixture === "cropReadCapture"
 	)
 		return <RenderInputs fixture={fixture} />;
+	if (isDecisionFixture(fixture)) return <Decision fixture={fixture} />;
 	if (isFinalFixture(fixture)) return <FinalGesture fixture={fixture} />;
 	if (isOwnerFixture(fixture)) return ownerTheme(fixture, <CropOwner fixture={fixture} />);
 	if (

@@ -260,6 +260,26 @@ row 64 and a snap back to the unchanged origin. A stopped pan must ignore subseq
 Apply an independent owner edit immediately after release. The saved value belongs to the gesture
 while the next export reflects the owner's new crop. For rotate, flip, slider and wheel changes,
 release both with and without another move. Also move after an identical or rejected controller write.
+A release without a key must discard a drag when the source changes. An ancestor or document handler
+can synchronously accept row 43. Keep that decision if the parent independently sets 44 after dispatch.
+Lift either of two fingers first, then exercise a repeated cell, a corrected return, a key and a stopped
+capture with the other. Compare the commit and PNG. A slider or wheel burst can resolve to the same
+600-pixel width twice. Save it once, and skip the save if the burst ends at the original selection.
+Retain the current shared listener when adding, removing or updating a group. Repeat with an internally
+positioned control and a cloning layout beside the group.
+Replace the image on release in both modes and check the second photo's distinct first pixel. No
+drag from the previous photo should be saved. When an ancestor or document handler reads row 43
+during release, a later owner edit to row 44 must not replace that decision. Exercise batched and
+synchronous stops on a handle and viewport. Test a controller translation separately from a resize.
+Lift either of two contacts first and continue with the remaining one, including a snapped return,
+an intervening command and a stopped release. Reuse one accepted selection across successive
+slider, wheel and controller zoom changes and verify the saved width against the decoded file.
+Replace, introduce and remove the callback of a shared group. Repeat with a stable layout that
+clones both children and an opaque control next to a nested group.
+Do not save the preceding drag again if a command commits during release. Check controller writes,
+adjusted rotate and flip commands, and early native mouseup handlers. A slider input at 1.8 must
+produce a 532×333 region starting at (234,123), including the marked first pixel after release.
+Keep repeated keys local to their group and resolve a cloning layout through nested HTML or a fragment.
 An ordinary click exercises both phases of the default JSX and functional root renderers.
 `cropImmediateCapture`, `cropImmediateBubble` and `cropImmediateDocument` call `stopImmediatePropagation()`
 while changing the controlled selection. A later listener cannot run on that node.

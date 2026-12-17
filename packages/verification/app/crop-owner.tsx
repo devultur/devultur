@@ -5,9 +5,9 @@ import { ImageCropperImage, ImageCropperViewport } from "@devultur/react/image-c
 import { ImageCropperHandle } from "@ui-sdk/react/image-cropper";
 import type { OwnerFixture } from "../fixtures";
 import { confirmControls, DefaultHandle, ForwardedHandle, Layout, layoutExample, TopHandle } from "./crop-controls";
+import { customHandles, ownerSettings } from "./crop-defaults";
 import { ownerChange } from "./crop-depth";
 import { rootElement } from "./crop-host";
-import { customHandles, ownerSettings } from "./crop-public";
 import { markedPhoto, parentAdjusts } from "./crop-resolved";
 import { scopeRoot } from "./crop-scope";
 import { themePanel } from "./crop-theme";

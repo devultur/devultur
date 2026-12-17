@@ -221,6 +221,8 @@ export function observeRelease(event: PointerEvent, finish: () => void, beforeIn
 	// An immediate stop can skip the trailing listener. Don't let a second
 	// input join that pending render and replace the earlier selection.
 	const inputs = followingEvents(doc);
+	// The instance already handles mouseup during window capture.
+	inputs.delete("mouseup");
 	const handleInput = () => {
 		if (!event.eventPhase) beforeInput();
 	};
