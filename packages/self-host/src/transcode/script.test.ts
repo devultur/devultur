@@ -107,6 +107,11 @@ describe("buildScript — transcode.failed emission", () => {
 		const completionLine = script.split("\n").find((line) => line.includes("transcode.complete"));
 		expect(completionLine).toContain("--fail --retry 5");
 	});
+
+	it("retries transcode.failed (terminal event too) and treats a non-2xx as a failure", () => {
+		const failureLine = script.split("\n").find((line) => line.includes("transcode.failed"));
+		expect(failureLine).toContain("--fail --retry 5");
+	});
 });
 
 describe("buildScript — HLS ladder (real bitrate, aligned GOP, short side)", () => {

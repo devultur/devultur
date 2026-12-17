@@ -95,10 +95,10 @@ export function buildScript(options: BuildScriptOptions): string {
 	// job's signed ticket (job-ticket.ts) → the webhook knows which job it belongs to.
 	const callbackHeaders = `-H "Content-Type: application/json" -H "Authorization: Bearer $CALLBACK_SECRET" -H "${JOB_TICKET_HEADER}: $JOB_TICKET"`;
 	const sendEvent = `curl -sS -X POST "$CALLBACK_URL" ${callbackHeaders} -d`;
-	// `transcode.complete` is the job's terminal event (the app relies on receiving it): it retries on
-	// transient errors (connection, 408/429/5xx) and `--fail` makes a non-2xx count as an error. Consumers
-	// treat it as idempotent per videoId → retrying doesn't duplicate effects.
-	const sendCompletion = `curl -sS --fail --retry 5 --retry-delay 3 --retry-connrefused -X POST "$CALLBACK_URL" ${callbackHeaders} -d`;
+	// `transcode.complete` and `transcode.failed` are the job's terminal events (the app relies on receiving one, or
+	// the video stays "transcoding"): they retry on transient errors (connection, 408/429/5xx) and `--fail` makes a
+	// non-2xx count as an error. Consumers treat them as idempotent per videoId → retrying doesn't duplicate effects.
+	const sendTerminalEvent = `curl -sS --fail --retry 5 --retry-delay 3 --retry-connrefused -X POST "$CALLBACK_URL" ${callbackHeaders} -d`;
 
 	return [
 		"set -e",
@@ -112,7 +112,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		// Failure categorized by stage: `reason` + `retriable` (unquoted JSON bool) → the client decides
 		// the message and whether to retry. downloading=invalid/non-retriable input; encoding=unsupported codec;
 		// starting=capacity (the machine didn't start, retriable); everything else=internal, retriable.
-		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in downloading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; ${sendEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" || true; }`,
+		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in downloading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; ${sendTerminalEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" || true; }`,
 		"trap notify_failure EXIT",
 		"echo '[transcode] starting'",
 		// /tmp/probe holds one frame per rendition (for the master's RESOLUTION); not uploaded.
@@ -232,7 +232,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,
 		'[ -n "$RENDITIONS" ] || PLAYLIST_KEY=""',
-		`${sendCompletion} "{\\"event\\":\\"transcode.complete\\",\\"videoId\\":\\"${options.videoId}\\",\\"duration\\":$DURATION,\\"playlistKey\\":\\"$PLAYLIST_KEY\\",\\"thumbnailKey\\":\\"${options.thumbnailKey}\\",\\"storyboardKey\\":\\"$STORYBOARD_KEY\\",${encodeJson(plan)}${outputsReportJson(plan, posterKey)}}"`,
+		`${sendTerminalEvent} "{\\"event\\":\\"transcode.complete\\",\\"videoId\\":\\"${options.videoId}\\",\\"duration\\":$DURATION,\\"playlistKey\\":\\"$PLAYLIST_KEY\\",\\"thumbnailKey\\":\\"${options.thumbnailKey}\\",\\"storyboardKey\\":\\"$STORYBOARD_KEY\\",${encodeJson(plan)}${outputsReportJson(plan, posterKey)}}"`,
 		"COMPLETED=1",
 		'echo "[transcode] done"',
 	].join("\n");
