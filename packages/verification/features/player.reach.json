@@ -41,7 +41,8 @@
 		"Move the pointer and keyboard focus into and out of the player",
 		"Grow a neighboring note, adjust its margin and remove it mid-transition",
 		"Stop transition propagation, start animations and inject a stylesheet",
-		"Stop pointerup at the document on the wider split player."
+		"Stop pointerup at the document on the wider split player.",
+		"Move a pressed thumb and stop release at the player root in the same frame."
 	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
@@ -51,7 +52,8 @@
 		"Eventless movement is reflected within 600ms of settling",
 		"A 75% seek reaches both the controller and video within half a slider step",
 		"Registration order does not change the reach",
-		"The media element and controller both reach the requested time."
+		"The media element and controller both reach the requested time.",
+		"The final pointer sample reaches the video and its controller."
 	],
 	"checks": [
 		"geometry",
@@ -69,7 +71,8 @@
 		"focusWithin",
 		"scripted",
 		"stylesheet",
-		"endless"
+		"endless",
+		"stoppedSeek"
 	],
 	"mutations": [
 		{
@@ -338,6 +341,14 @@
 			"file": "packages/primitives/src/video-player/scrub.ts",
 			"find": "? [true, false] : [true]",
 			"replace": "? [false] : [true]"
+		},
+		{
+			"id": "skip-early-thumb",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"check": "stoppedSeek",
+			"assertion": "stopped seek",
+			"find": "gesture = start(doc, { input: \"pointer\", pointerId });",
+			"replace": "return;"
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],
