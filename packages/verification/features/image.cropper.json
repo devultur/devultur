@@ -433,7 +433,22 @@
 		"cropSessionOrderBoxLabelKey",
 		"cropSessionOrderFrameLabelLoad",
 		"cropSessionOrderFrameNestedZoomEffect",
-		"cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace"
+		"cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace",
+		"cropSessionOrderFrameStillWheelPressure",
+		"cropSessionOrderFreeFrameStillSliderPairEscape",
+		"cropSessionOrderFrameStillWheelSavedAbort",
+		"cropSessionOrderFreeFrameStillSliderBlur",
+		"cropSessionOrderFrameDeclineWheelKey",
+		"cropSessionOrderFrameDeclineSliderController",
+		"cropSessionOrderBoxContinuousMove",
+		"cropSessionOrderFrameContinuousNestedWheelEvent",
+		"cropSessionOrderBoxContinuousScroll",
+		"cropSessionOrderBoxDuringLoadBack",
+		"cropSessionOrderFrameDuringLoad",
+		"cropSessionOrderFreeBoxUndoRatio",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -543,7 +558,9 @@
 		"Create a group from one control, move an edge between live groups and nest a cloning group in another layout.",
 		"Replace the source in a command, including an uncontrolled write and a return to the original URL. Cancel a command after a zoom or hold one or two contacts still through the change.",
 		"Run a nested replacement and a translation followed by a flip in one click. Label a controller write as a pointer gesture while dragging. Add a listening ancestor outside another group.",
-		"Replace the source twice at release and reload it synchronously. Translate during a pan with a load label or forward a keyboard event from a handle. Introduce a listening edge container inside a new group."
+		"Replace the source twice at release and reload it synchronously. Translate during a pan with a load label or forward a keyboard event from a handle. Introduce a listening edge container inside a new group.",
+		"Try pressure-only moves, cancellation, Escape and blur after zoom with stationary contacts. Reject a command by returning the prior controlled selection. Chain commands in continuous input handlers.",
+		"Replace the photo inside an image load, including a return to the same URL. Change the aspect ratio after cancelling a load. Put a cloning component under HTML and move an edge into a nested group."
 	],
 	"observations": [
 		"Eight named handles in box mode and a live crop description matching the controller.",
@@ -650,7 +667,9 @@
 		"Each event belongs to its own interaction. The controller, committed crop and PNG agree. A new group receives only the current edge callback. The exported first pixel at x=100 distinguishes row 32 for translations and row 48 for key presses from both adjacent rows.",
 		"Discard saves for earlier sources and save an accepted zoom once. The inner translation survives cancellation. Both click commands apply in order. A caller-supplied reason changes neither the selection nor the number of commits.",
 		"Dispatch inside out, stopping at the member when requested. Compare the resulting crop and encoded first pixel with the active selection and photo.",
-		"A return to the same URL begins a new photo. A command with a supplied label commits once. The PNG stores the low bytes of x and y and a unique tile in the photo channel. Shifting either source coordinate 256 pixels must fail even if size and low bytes agree."
+		"A return to the same URL begins a new photo. A command with a supplied label commits once. The PNG stores the low bytes of x and y and a unique tile in the photo channel. Shifting either source coordinate 256 pixels must fail even if size and low bytes agree.",
+		"Only the new source can initialize the selection. Match the exact load notification sequence for each source. A ratio change alone cannot enable confirmation after a cancelled replacement.",
+		"Check the geometry, save count and encoded pixels after stationary contacts and consecutive edits. Only the selected edge and its current ancestors can receive the release, in order."
 	],
 	"checks": [
 		"cropBox",
@@ -1104,7 +1123,22 @@
 		"cropSessionOrderBoxLabelKey",
 		"cropSessionOrderFrameLabelLoad",
 		"cropSessionOrderFrameNestedZoomEffect",
-		"cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace"
+		"cropThemeResolvedHostScopeHandlePublicBoundaryAsideReplace",
+		"cropSessionOrderFrameStillWheelPressure",
+		"cropSessionOrderFreeFrameStillSliderPairEscape",
+		"cropSessionOrderFrameStillWheelSavedAbort",
+		"cropSessionOrderFreeFrameStillSliderBlur",
+		"cropSessionOrderFrameDeclineWheelKey",
+		"cropSessionOrderFrameDeclineSliderController",
+		"cropSessionOrderBoxContinuousMove",
+		"cropSessionOrderFrameContinuousNestedWheelEvent",
+		"cropSessionOrderBoxContinuousScroll",
+		"cropSessionOrderBoxDuringLoadBack",
+		"cropSessionOrderFrameDuringLoad",
+		"cropSessionOrderFreeBoxUndoRatio",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
+		"cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace"
 	],
 	"mutations": [
 		{
@@ -1198,7 +1232,7 @@
 		},
 		{
 			"id": "oversized-handle-minimum",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-geometry.ts",
 			"assertion": "reachable handles",
 			"check": "cropTurn",
 			"find": "Math.min(width, maxWidth)",
@@ -1297,7 +1331,7 @@
 		},
 		{
 			"id": "round-handle-up",
-			"file": "packages/react/src/parts/crop-bounds.ts",
+			"file": "packages/react/src/parts/crop-geometry.ts",
 			"assertion": "reachable handles",
 			"check": "cropTurnWide",
 			"find": "Math.round(minimum)",
@@ -3749,8 +3783,8 @@
 			"assertion": "accepted keyboard crop",
 			"file": "packages/react/src/parts/crop-bounds.ts",
 			"round": 41,
-			"find": "handleCommit(accepted ? current : next, details, command);",
-			"replace": "handleCommit(accepted && details.reason !== \"step-key\" ? current : next, details, command);"
+			"find": "handleCommit(accepted ? current : next, details, issuing.current);",
+			"replace": "handleCommit(accepted && details.reason !== \"step-key\" ? current : next, details, issuing.current);"
 		},
 		{
 			"id": "commit-proposed-drag",
@@ -4818,8 +4852,8 @@
 			"id": "ignore-incoming-group-clone",
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryJoinCloneReplace",
-			"find": "for (const leaf of leaves) candidates.set(leaf, child);",
-			"replace": "return leaves;",
+			"find": "candidates.set(leaf, child);",
+			"replace": "continue;",
 			"assertion": "themed release",
 			"round": 45
 		},
@@ -4827,8 +4861,8 @@
 			"id": "ignore-incoming-group-wrap",
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryJoinWrapReplace",
-			"find": "for (const leaf of leaves) candidates.set(leaf, child);",
-			"replace": "return leaves;",
+			"find": "candidates.set(leaf, child);",
+			"replace": "continue;",
 			"assertion": "themed release",
 			"round": 45
 		},
@@ -4836,8 +4870,8 @@
 			"id": "ignore-incoming-group-switch",
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryJoinSwitchReplace",
-			"find": "for (const leaf of leaves) candidates.set(leaf, child);",
-			"replace": "return leaves;",
+			"find": "candidates.set(leaf, child);",
+			"replace": "continue;",
 			"assertion": "themed release",
 			"round": 45
 		},
@@ -5043,7 +5077,7 @@
 			"id": "omit-member-container",
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundarySoloMemberWrappedReplace",
-			"find": "inheritGroup(path.host, [...path.wrappers, ...group.wrappers, ...parents], scope)",
+			"find": "inheritGroup(path.host, [...path.wrappers, ...parents], scope)",
 			"replace": "path.host",
 			"assertion": "themed release",
 			"round": 46
@@ -5196,7 +5230,7 @@
 			"id": "skip-nested-group",
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryShellReplace",
-			"find": "if (index >= 0) return { node: output, parents: [...group.wrappers.slice(index + 1), ...parents] };",
+			"find": "if (index >= 0) return { node, parents: [...wrappers.slice(index + 1), ...parents] };",
 			"replace": "",
 			"assertion": "themed release",
 			"round": 46
@@ -5368,8 +5402,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderBoxSequence",
 			"assertion": "command sequence",
-			"find": "proposal.current?.deferred &&",
-			"replace": "false &&",
+			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"replace": "",
 			"round": 47
 		},
 		{
@@ -5377,8 +5411,8 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionOrderFrameSequence",
 			"assertion": "command sequence",
-			"find": "proposal.current?.deferred &&",
-			"replace": "false &&",
+			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"replace": "",
 			"round": 47
 		},
 		{
@@ -5404,7 +5438,7 @@
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryExteriorCloneReplace",
 			"assertion": "themed release",
-			"find": "[...group.wrappers.slice(index + 1), ...parents]",
+			"find": "[...wrappers.slice(index + 1), ...parents]",
 			"replace": "parents",
 			"round": 47
 		},
@@ -5413,7 +5447,7 @@
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryExteriorContainerReplace",
 			"assertion": "themed release",
-			"find": "[...group.wrappers.slice(index + 1), ...parents]",
+			"find": "[...wrappers.slice(index + 1), ...parents]",
 			"replace": "parents",
 			"round": 47
 		},
@@ -5506,6 +5540,168 @@
 			"find": "return bakeAndHandOver(source, crop);",
 			"replace": "return bakeAndHandOver(source, { ...crop, x: crop.x - 256 });",
 			"round": 47
+		},
+		{
+			"id": "restore-on-pressure",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFrameStillWheelPressure",
+			"assertion": "preserved zoom",
+			"find": "sameCrop(crop, stationaryPan(pointer.current)?.crop ?? null)",
+			"replace": "false",
+			"round": 48
+		},
+		{
+			"id": "restore-on-escape",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeFrameStillSliderPairEscape",
+			"assertion": "preserved zoom",
+			"find": "sameCrop(crop, stationaryPan(pointer.current)?.crop ?? null)",
+			"replace": "false",
+			"round": 48
+		},
+		{
+			"id": "restore-on-abort",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFrameStillWheelSavedAbort",
+			"assertion": "preserved zoom",
+			"find": "sameCrop(crop, stationaryPan(pointer.current)?.crop ?? null)",
+			"replace": "false",
+			"round": 48
+		},
+		{
+			"id": "restore-on-blur",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeFrameStillSliderBlur",
+			"assertion": "preserved zoom",
+			"find": "sameCrop(crop, stationaryPan(pointer.current)?.crop ?? null)",
+			"replace": "false",
+			"round": 48
+		},
+		{
+			"id": "drop-zoom-after-key",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderFrameDeclineWheelKey",
+			"assertion": "preserved zoom",
+			"find": "prior?.photo === photo &&",
+			"replace": "false &&",
+			"round": 48
+		},
+		{
+			"id": "drop-zoom-after-controller",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderFrameDeclineSliderController",
+			"assertion": "preserved zoom",
+			"find": "prior?.photo === photo &&",
+			"replace": "false &&",
+			"round": 48
+		},
+		{
+			"id": "defer-pointer-command",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderBoxContinuousMove",
+			"assertion": "continuous commands",
+			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"replace": "if(!previous&&event?.eventPhase)flushSync(()=>{});",
+			"round": 48
+		},
+		{
+			"id": "defer-wheel-command",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderFrameContinuousNestedWheelEvent",
+			"assertion": "continuous commands",
+			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"replace": "if(!previous&&event?.eventPhase)flushSync(()=>{});",
+			"round": 48
+		},
+		{
+			"id": "defer-scroll-command",
+			"file": "packages/react/src/parts/crop-command.ts",
+			"check": "cropSessionOrderBoxContinuousScroll",
+			"assertion": "continuous commands",
+			"find": "if (!previous && event?.eventPhase) return flushSync(() => write(...args));",
+			"replace": "if(!previous&&event?.eventPhase)flushSync(()=>{});",
+			"round": 48
+		},
+		{
+			"id": "keep-replaced-load-marker",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderBoxDuringLoadBack",
+			"assertion": "active load",
+			"find": "if (!now.natural && now.cropFor === photo.src) handle.instance.part(\"root\").store.set({ cropFor: undefined });",
+			"replace": "",
+			"round": 48
+		},
+		{
+			"id": "commit-before-new-load",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFrameDuringLoad",
+			"assertion": "active load",
+			"find": "if (!natural) return;",
+			"replace": "",
+			"round": 48
+		},
+		{
+			"id": "accept-ratio-as-command",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeBoxUndoRatio",
+			"assertion": "declined after ratio",
+			"find": "handleCommit(accepted ? current : next, details, issuing.current);",
+			"replace": "handleCommit(accepted ? current : next, details, command);",
+			"round": 48
+		},
+		{
+			"id": "skip-clone-under-html",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryPathCloneReplace",
+			"assertion": "themed release",
+			"find": "group.wrappers.some(isCustom) ||",
+			"replace": "child && isValidElement(child) && child.type===scope ||",
+			"round": 48
+		},
+		{
+			"id": "omit-member-layout",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
+			"assertion": "themed release",
+			"find": "renderedSlot(leaf, scope)?.wrappers.some(isCustom)",
+			"replace": "false",
+			"round": 48
+		},
+		{
+			"id": "resolve-last-group-sibling",
+			"file": "packages/react/src/parts/crop-release-group.ts",
+			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryPathSubgroupReplace",
+			"assertion": "themed release",
+			"find": "return groupListener(child, source, scope, [...group.wrappers, ...parents]);",
+			"replace": "if(groupPath(child,scope))return;return groupListener(child,source,scope,[...group.wrappers,...parents]);",
+			"round": 48
+		},
+		{
+			"id": "notify-missing-load",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeBoxSwapKey",
+			"assertion": "proposal source",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "if(details.reason===\"image-load\"){return;}options.onCropCommit?.(crop, details);",
+			"round": 48
+		},
+		{
+			"id": "notify-duplicate-load",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeBoxSwapKey",
+			"assertion": "proposal source",
+			"find": "options.onCropCommit?.(crop, details);",
+			"replace": "if(details.reason===\"image-load\"){options.onCropCommit?.(crop, details);}options.onCropCommit?.(crop, details);",
+			"round": 48
+		},
+		{
+			"id": "notify-wrong-source-load",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"check": "cropSessionOrderFreeBoxSwapKey",
+			"assertion": "proposal source",
+			"find": "const { onCropChange } = options;",
+			"replace": "const {onCropChange}=options; const initialCommit=useRef(options.onCropCommit); options = {...options,onCropCommit:initialCommit.current};",
+			"round": 48
 		}
 	],
 	"limits": [

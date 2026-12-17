@@ -41,7 +41,8 @@ async function replace(context: Context, fixture: SessionFixture) {
 	const accepted = fixture.includes("Free")
 		? after.crop?.width === 800 && after.crop.y === 60
 		: after.crop?.width === 600 && after.crop.y === 120;
-	verify("proposal source", after, accepted && after.events.every((event) => event.includes(":image-load:")));
+	const expected = fixture.endsWith("FreeBoxSwapKey") ? "b:image-load:800:60" : "";
+	verify("proposal source", after, accepted && after.events.join() === expected);
 	return back ? 31 : 67;
 }
 async function preserveZoom(context: Context, fixture: SessionFixture) {
@@ -49,15 +50,22 @@ async function preserveZoom(context: Context, fixture: SessionFixture) {
 	const wheel = fixture.includes("Wheel");
 	const first = { ...down, pointerId: 1, pointerType: "touch" };
 	const second = { ...first, pointerId: 2, isPrimary: false, clientX: 545 };
-	const contacts = fixture.includes("Still") ? (fixture.endsWith("Pair") ? [first, second] : [first]) : [];
+	const contacts = fixture.includes("Still") ? (fixture.includes("Pair") ? [first, second] : [first]) : [];
 	const target = page.locator(viewport);
 	for (const contact of contacts) await target.dispatchEvent("pointerdown", contact);
 	await zoom(context, wheel);
 	if (fixture.endsWith("Key")) await page.getByRole("slider", { name: "Selection" }).press("ArrowUp");
 	if (fixture.endsWith("Controller"))
 		await page.evaluate(() => window.cropper.setCrop({ ...window.cropper.getCrop()!, y: 43 }));
-	for (const contact of contacts.reverse()) await target.dispatchEvent("pointerup", { ...contact, buttons: 0 });
-	await finishZoom(context, wheel);
+	const saved = fixture.includes("Saved");
+	if (saved) await finishZoom(context, wheel);
+	if (fixture.endsWith("Pressure")) await target.dispatchEvent("pointermove", { ...contacts.at(-1), pressure: 0.7 });
+	if (fixture.endsWith("Escape")) await page.keyboard.press("Escape");
+	else if (fixture.endsWith("Blur")) await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+	else if (fixture.endsWith("Abort")) await target.dispatchEvent("pointercancel", { ...first, buttons: 0 });
+	else for (const contact of contacts.reverse()) await target.dispatchEvent("pointerup", { ...contact, buttons: 0 });
+	if (!saved) await finishZoom(context, wheel);
+
 	const after = await snapshot(page);
 	const expected = wheel ? "a:wheel:593:122" : "a:zoom-input:556:133";
 	verify(
@@ -143,11 +151,64 @@ async function reload({ page, verify }: Context, fixture: SessionFixture) {
 		after.events.join() === before.events.join() && after.crop?.y === 120 && after.crop.width === 600,
 	);
 }
+async function changeLoad({ page, verify }: Context, fixture: SessionFixture) {
+	const back = fixture.endsWith("Back");
+	const width = fixture.includes("Box") ? 960 : 1200;
+	const final = back ? width : fixture.includes("Box") ? 1120 : 1400;
+	const source = back ? 1 : 2;
+	await page.getByRole("button", { name: "Swap" }).click();
+	await page.locator(`img[data-phase="${back ? 3 : 2}"]`).evaluate((image) => (image as HTMLImageElement).decode());
+	await settle(page);
+	const after = await snapshot(page);
+	const expected = [`ask:1:${width}`, `ask:${source}:${final}`, `save:${source}:${final}`];
+	verify("active load", { after, expected }, after.events.join() === expected.join() && after.crop?.width === final);
+	return back ? 67 : 101;
+}
+async function declinedLoad({ page, verify }: Context) {
+	await page.getByRole("button", { name: "Swap" }).click();
+	await page.locator("img").evaluate((img) => (img as HTMLImageElement).decode());
+	await settle(page);
+	const button = page.getByRole("button", { name: "Confirm" });
+	verify("declined replacement", {}, await button.isDisabled());
+	await page.getByRole("button", { name: "Apply" }).click();
+	await settle(page);
+	const after = await snapshot(page);
+	const disabled = await button.isDisabled();
+	await button.evaluate((el) => (el as HTMLButtonElement).click());
+	await settle(page);
+	const files = await page.evaluate(() => window.cropFiles.length);
+	verify("declined after ratio", { after, disabled, files }, disabled && files === 0 && after.events.length === 0);
+}
+async function continuous({ page, verify }: Context, fixture: SessionFixture) {
+	const button = page.getByRole("button", { name: "Apply" });
+	const event = fixture.endsWith("Move") ? "pointermove" : fixture.endsWith("Scroll") ? "scroll" : "wheel";
+	await button.dispatchEvent(event, { bubbles: true });
+	await settle(page);
+	const after = await snapshot(page);
+	const nested = fixture.includes("Nested");
+	const value = nested ? "600:120" : "800:43";
+	const expected = `a:imperative:${value},a:imperative:${value}`;
+	verify(
+		"continuous commands",
+		{ after, expected },
+		after.events.join() === expected && after.crop?.y === (nested ? 120 : 43) && after.crop.flipX,
+	);
+}
 export async function checkOrder(context: Context, fixture: SessionFixture) {
+	if (fixture.includes("DuringLoad")) return changeLoad(context, fixture);
+	if (fixture.endsWith("UndoRatio")) {
+		await declinedLoad(context);
+		return;
+	}
+	if (fixture.includes("Continuous")) {
+		await continuous(context, fixture);
+		return 31;
+	}
 	if (fixture.includes("Swap")) return replace(context, fixture);
 	if (fixture.includes("Reload")) await reload(context, fixture);
 	else if (fixture.includes("Label")) await overlap(context, fixture);
-	else if (fixture.includes("Reject") || fixture.includes("Still")) await preserveZoom(context, fixture);
+	else if (fixture.includes("Reject") || fixture.includes("Decline") || fixture.includes("Still"))
+		await preserveZoom(context, fixture);
 	else await runCommand(context, fixture);
 	return 31;
 }

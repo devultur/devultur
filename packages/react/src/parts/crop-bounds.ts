@@ -14,7 +14,6 @@ import {
 import {
 	atMoveLimit,
 	atStart,
-	bounds,
 	type Crop,
 	fitProposal,
 	fitsPhoto,
@@ -24,23 +23,10 @@ import {
 	sameTransform,
 } from "./crop-geometry";
 import { useCropGesture, useDragTracking } from "./crop-gesture";
-import { isHandleResize, markPinch } from "./crop-press";
+import { isHandleResize, markPinch, stationaryPan } from "./crop-press";
 
 type CropperInstance = ReturnType<typeof imageCropper>;
 export const CropperContext: Context<CropperInstance | null> = createContext<CropperInstance | null>(null);
-
-// SDK geometry uses the requested limits in whichever orientation comes next.
-// Only the displayed handle range is capped and rounded to the current pixels.
-export function handleMinimum(instance: CropperInstance | null, vertical: boolean) {
-	if (!instance) return undefined;
-	const { natural, crop, minWidth, minHeight, maxZoom, aspectRatio } = instance.get();
-	if (!natural || !crop) return undefined;
-	const { maxWidth, maxHeight } = bounds(natural, crop.rotation, aspectRatio);
-	const width = Math.max(minWidth, maxWidth / maxZoom, aspectRatio ? minHeight * aspectRatio : 0);
-	const height = Math.max(minHeight, maxHeight / maxZoom, aspectRatio ? minWidth / aspectRatio : 0);
-	const minimum = vertical ? Math.min(height, maxHeight) : Math.min(width, maxWidth);
-	return Math.max(1, Math.round(minimum));
-}
 
 export function useBoundedCropper(options: ImageCropperOptions) {
 	const { onCropChange } = options;
@@ -98,6 +84,13 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 				dragging &&
 				(details.reason === "drag" || details.reason === "pinch") &&
 				gesture.photo.current?.src !== state.src
+			)
+				return details.cancel();
+			if (
+				!issuing.current &&
+				(details.reason === "drag" || details.reason === "pinch") &&
+				gesture.photo.current &&
+				sameCrop(crop, stationaryPan(pointer.current)?.crop ?? null)
 			)
 				return details.cancel();
 			const resizing = !issuing.current && isHandleResize(details, dragging);
@@ -159,6 +152,13 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			// Source initialization has its own acceptance record. In the uncontrolled
 			// case there is no owner correction to reconcile after loading.
 			if (!issuing.current && details.reason === "image-load") {
+				if (replaced) {
+					// The SDK marks cropFor before proposing. Let a later load of the
+					// same URL compute a new crop if the proposal changed photos.
+					const now = handle.instance.get();
+					if (!now.natural && now.cropFor === photo.src) handle.instance.part("root").store.set({ cropFor: undefined });
+					return;
+				}
 				finishLoad(natural, previous, details.canceled);
 				if (!options.crop) return;
 			}
@@ -177,6 +177,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			const edit = proposal.current;
 			const command = issuing.current || details.reason === "aspect-ratio-change";
 			const pointerCommit = !command && (details.reason === "drag" || details.reason === "pinch");
+			if (pointerCommit && gesture.photo.current && stationaryPan(pointer.current)) return;
 			if (pointerCommit && gesture.photo.current && gesture.photo.current.src !== handle.instance.get().src) return;
 			if (
 				pointerCommit &&
@@ -193,10 +194,14 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if ((command || isCommand(details.reason)) && edit?.reason === details.reason && edit.photo !== photo) return;
 			if (options.crop && command && edit?.next === next && current === edit.previous)
 				return deferCommand({ edit, details });
+			if (edit?.pendingZoom && current && sameCrop(current, edit.previous) && edit.reason === details.reason) {
+				proposal.current = edit.pendingZoom;
+				return;
+			}
 			if (command) proposal.current = null;
 			const accepted = options.crop && current && edit?.next === next && (zoom || current !== edit.previous);
 			if (accepted && zoom && sameCrop(current, edit.origin)) return;
-			handleCommit(accepted ? current : next, details, command);
+			handleCommit(accepted ? current : next, details, issuing.current);
 		},
 	});
 	function handleCommit(crop: Crop, details: ImageCropperCropCommitDetails, controller = false): void {
@@ -258,6 +263,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		// The SDK skips change for equal rectangles across two photos, then
 		// commits the old rectangle. Offer this photo its own cancellation.
 		if (!controller && details.reason === "image-load" && load.current?.image !== natural) {
+			if (!natural) return;
 			const cancelled = !propose(crop, details);
 			if (!finishLoad(natural, crop, cancelled)) return;
 		}

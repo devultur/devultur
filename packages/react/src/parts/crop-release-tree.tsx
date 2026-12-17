@@ -166,7 +166,7 @@ function resolveCandidate(output: ReactNode, delivery: Delivery, retained: Promi
 	return (
 		<Suspense fallback={null}>
 			<Resolve.Provider value={delivery}>
-				{output}
+				{delivery.member ? <LayoutOutput value={output} /> : output}
 				<UntilReleased done={retained} />
 			</Resolve.Provider>
 		</Suspense>

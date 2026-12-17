@@ -204,7 +204,11 @@ function session(fixture: SessionFixture) {
 	return async (context: Context) => {
 		await context.open(fixture, 1100);
 		await nativeScale(context.page, 1000);
-		if (fixture.includes("Order")) return exportFrame(context, await checkOrder(context, fixture));
+		if (fixture.includes("Order")) {
+			const tag = await checkOrder(context, fixture);
+			if (tag !== undefined) await exportFrame(context, tag);
+			return;
+		}
 		if (fixture.includes("Reason")) return customReason(context, fixture);
 		if (/Slider|Wheel/.test(fixture)) return zoomSequence(context, fixture);
 		return command(context, fixture);

@@ -96,3 +96,16 @@ export function atMoveLimit(anchor: Crop, crop: Crop, natural: Size, options: Im
 	fitProposal(fitted, natural, options);
 	return sameDimensions(fitted, crop) && fitted.x === crop.x && fitted.y === crop.y;
 }
+
+// SDK geometry uses the requested limits in whichever orientation comes next.
+// Only the displayed handle range is capped and rounded to the current pixels.
+export function handleMinimum(instance: ReturnType<typeof imageCropper> | null, vertical: boolean) {
+	if (!instance) return undefined;
+	const { natural, crop, minWidth, minHeight, maxZoom, aspectRatio } = instance.get();
+	if (!natural || !crop) return undefined;
+	const { maxWidth, maxHeight } = bounds(natural, crop.rotation, aspectRatio);
+	const width = Math.max(minWidth, maxWidth / maxZoom, aspectRatio ? minHeight * aspectRatio : 0);
+	const height = Math.max(minHeight, maxHeight / maxZoom, aspectRatio ? minWidth / aspectRatio : 0);
+	const minimum = vertical ? Math.min(height, maxHeight) : Math.min(width, maxWidth);
+	return Math.max(1, Math.round(minimum));
+}
