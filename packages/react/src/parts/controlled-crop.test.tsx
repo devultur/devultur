@@ -118,3 +118,77 @@ it.each(
 	}
 	expect(screen.getByText("Save")).toHaveProperty("disabled", false);
 });
+
+it.each(
+	modes.flatMap((mode) =>
+		["control", "flush", "disabled", "source", "limit", "enable"].map((kind) => ({ mode, kind })),
+	),
+)("uses the current $mode options in a preceding layout effect ($kind)", ({ mode, kind }) => {
+	const controller = createImageCropperController();
+	const events: string[] = [];
+	const asked: string[] = [];
+	const results: boolean[] = [];
+	function Follow({ ready }: { ready: boolean }) {
+		useLayoutEffect(() => {
+			if (ready) results.push(kind === "limit" ? controller.setZoom(6) : controller.flip());
+		}, [ready]);
+		return null;
+	}
+	function Owner() {
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
+		const ready = crop?.y === 35;
+		return (
+			<>
+				<button
+					type="button"
+					onClick={() =>
+						kind === "enable" ? setCrop({ ...initial, y: 35 }) : controller.setCrop({ ...initial, y: 43 })
+					}
+				>
+					Apply
+				</button>
+				<Follow ready={ready} />
+				<ImageCropper
+					src={ready && kind === "source" ? "b" : "a"}
+					mode={mode}
+					crop={crop}
+					controller={controller}
+					maxZoom={ready && kind === "limit" ? 2 : 10}
+					disabled={kind === "enable" ? !ready : kind === "disabled" && ready}
+					onCropChange={(next) => {
+						asked.push(`${next.y}:${next.flipX}`);
+						if (next.y !== 43) return setCrop(next);
+						const adjusted = { ...next, y: 35 };
+						if (kind === "flush") return flushSync(() => setCrop(adjusted));
+						setCrop(adjusted);
+					}}
+					onCropCommit={(next) => {
+						events.push(`${next.y}:${next.flipX}`);
+					}}
+				>
+					<ImageCropperViewport>
+						<ImageCropperImage alt="Photo" />
+					</ImageCropperViewport>
+				</ImageCropper>
+			</>
+		);
+	}
+	render(<Owner />);
+	load();
+	fireEvent.click(screen.getByText("Apply"));
+	if (kind === "enable") {
+		expect(results).toEqual([true]);
+		expect(events).toEqual(["35:true"]);
+		return;
+	}
+	if (kind === "source" || kind === "disabled") {
+		expect(asked).toEqual(["43:false"]);
+		expect(results).toEqual([false]);
+		return;
+	}
+	if (kind === "limit") {
+		expect(controller.getCrop()?.width).toBe(500);
+		return;
+	}
+	expect(events).toEqual(["35:false", "35:true"]);
+});

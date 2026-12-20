@@ -29,14 +29,18 @@ function Follow({
 	controller,
 	ready,
 	vertical = false,
+	zoom = false,
 }: {
 	controller: ReturnType<typeof createImageCropperController>;
 	ready: boolean;
 	vertical?: boolean;
+	zoom?: boolean;
 }) {
 	useLayoutEffect(() => {
-		if (ready) controller.flip(vertical ? "vertical" : "horizontal");
-	}, [controller, ready, vertical]);
+		if (!ready) return;
+		if (zoom) controller.setZoom(6);
+		else controller.flip(vertical ? "vertical" : "horizontal");
+	}, [controller, ready, vertical, zoom]);
 	return null;
 }
 export function StepOrder({ mode }: { mode: "box" | "frame" }) {
@@ -112,14 +116,28 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			>
 				Both siblings
 			</button>
+			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 41, width: 800, height: 480 })}>
+				Correct before layout
+			</button>
+			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 33, width: 800, height: 480 })}>
+				Change zoom limit
+			</button>
+			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 32, width: 800, height: 480 })}>
+				Disable in layout
+			</button>
+			<Follow controller={controller} ready={crop?.y === 34 || crop?.y === 32} />
+			<Follow controller={controller} zoom ready={crop?.y === 33} />
 			<Follow controller={controller} ready={crop?.y === 44} />
 			<Follow controller={controller} ready={crop?.y === 36} />
 			<ImageCropper
 				src={source}
 				controller={controller}
 				mode={mode}
+				disabled={crop?.y === 32}
+				maxZoom={crop?.y === 33 ? 2 : 10}
 				crop={crop}
 				onCropChange={(next, details) => {
+					if (next.y === 41) return flushSync(() => setCrop({ ...next, y: 34 }));
 					if (next.y === 44 && next.flipX) return setCrop({ ...crop! });
 					if (redirect.current && next.flipX) {
 						redirect.current = false;
@@ -141,6 +159,7 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			</ImageCropper>
 			<Follow controller={controller} vertical ready={crop?.y === 36} />
 			<output
+				data-width={crop?.width}
 				data-observed={observed}
 				data-result={result}
 				data-crop={[crop?.y, crop?.flipX].join()}

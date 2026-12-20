@@ -117,7 +117,7 @@ function ImageCropper({
 			{typeof children === "function" ? children(state) : children}
 		</CroppingScope>
 	);
-	const { handle, writing } = useCropPrimitive({
+	const { handle, writing, afterOwner } = useCropPrimitive({
 		src: shown?.url,
 		controller: cropper,
 		minWidth,
@@ -136,6 +136,8 @@ function ImageCropper({
 		onCropCommit(next, details) {
 			const { natural, src } = handle.instance.get();
 			if (!natural || src !== shown?.url) return;
+			if (writing.current?.followups && writing.current.rendered)
+				return onCropCommit?.(writing.current.rendered, details);
 			if (crop && writing.current) return enqueue({ next, details, previous: writing.current.previous, source: src });
 			// Core skips the proposal when two different photos share a rectangle.
 			if (!crop && details.reason === "image-load" && requested.current !== natural) {
@@ -170,7 +172,9 @@ function ImageCropper({
 		disabled,
 		debug,
 	});
-	const enqueue = useControlledCommits(handle.instance, writing, crop, onCropCommit);
+	const enqueue = useControlledCommits(handle.instance, writing, crop, (selection, details) =>
+		afterOwner(() => onCropCommit?.(selection, details)),
+	);
 	React.useLayoutEffect(() => {
 		const { src, cropFor, natural } = handle.instance.get();
 		if (!natural && cropFor !== undefined && cropFor === rejected.current && src !== cropFor) {

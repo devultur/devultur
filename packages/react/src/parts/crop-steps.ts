@@ -5,7 +5,14 @@ import { usePrimitive } from "@ui-sdk/react/primitive";
 type Instance = ReturnType<typeof imageCropper>;
 type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
-type Step = { preview?: boolean; crop?: Crop; from?: Crop; previous?: Crop | null };
+type Step = {
+	rendered?: Crop;
+	followups?: Array<() => void>;
+	preview?: State;
+	crop?: Crop;
+	from?: Crop;
+	previous?: Crop | null;
+};
 
 // Core beta.25 reads the rendered crop for every command in a controlled batch.
 // Only the next synchronous command may use an unrendered proposal. Reads,
@@ -26,12 +33,14 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 	const { instance } = handle;
 	const current = useRef(input);
 	// A preceding sibling may issue a command from its layout effect before
-	// the SDK has received these props. Expose the new owner selection to
+	// the SDK has received these props. Expose the incoming options to
 	// that command only. The SDK takes over in its own layout effect.
 	useInsertionEffect(() => {
 		current.current = input;
 		const next = input.crop && instance.preview({ ...input, id: instance.id });
-		pending.current = next?.crop ? { crop: next.crop, previous: next.crop, preview: true } : null;
+		const active = writing.current;
+		if (active && !active.from && next?.crop && next.src === instance.get().src) active.rendered ??= next.crop;
+		pending.current = next?.crop ? { crop: next.crop, previous: next.crop, preview: next } : null;
 	});
 	useLayoutEffect(() => {
 		// Keep a new command issued by a preceding sibling during this commit.
@@ -48,12 +57,13 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 						const owner = current.current;
 						if (!owner.crop) return original(...args);
 						const prior = pending.current;
+						if (prior?.preview && prior.preview.src !== instance.get().src) return false;
 						const outer = writing.current;
 						const step: Step = { from: prior?.crop, previous: prior?.previous ?? instance.get().crop };
 						writing.current = step;
 						try {
 							const accepted = prior?.crop
-								? continueStep(instance, owner, prior.crop, (next) => command(next)(...args))
+								? continueStep(instance, owner, prior, (next) => command(next)(...args))
 								: original(...args);
 							if (accepted && step.crop && owner === current.current && pending.current === prior) {
 								pending.current = step;
@@ -64,6 +74,7 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 							return accepted;
 						} finally {
 							writing.current = outer;
+							if (step.followups) for (const notify of step.followups) notify();
 						}
 					};
 				}
@@ -76,7 +87,15 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 		[instance],
 	);
 	useLayoutEffect(() => instance.use(feature), [instance, feature]);
-	return { handle, writing };
+	// A layout effect may complete its own command before Core returns
+	// the commit for the owner update that triggered the effect.
+	function afterOwner(notify: () => void) {
+		const active = writing.current;
+		if (!active?.rendered) return notify();
+		active.followups ??= [];
+		active.followups.push(notify);
+	}
+	return { handle, writing, afterOwner };
 }
 
 // Let Core apply the same limits and transforms as a normal step. A separate
@@ -84,10 +103,11 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 function continueStep(
 	instance: Instance,
 	owner: ImageCropperOptions,
-	crop: Crop,
+	prior: Step,
 	run: (api: Instance["api"]) => boolean,
 ) {
-	const state = instance.get();
+	const state = prior.preview ?? instance.get();
+	const crop = prior.crop!;
 	const step = imageCropper({
 		id: `${instance.id}-step`,
 		defaultCrop: crop,
