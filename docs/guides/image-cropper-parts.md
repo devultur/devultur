@@ -7,8 +7,14 @@ and turns and flips the image. `ImageCropperConfirm` bakes the crop into a file 
 `@devultur/primitives` (the `imageCropperConfirm` primitive and `bakeCroppedImage`), so an agent can crop and confirm
 too.
 
-The parts work beside the all-in-one `ImageCropper` from `@devultur/react`; import them from the `/image-cropper`
-entry.
+`@devultur/react` and `@devultur/react/image-cropper` export the same `ImageCropper`. Without children it shows
+the image, selection, grid and confirm button, with eight resize handles in box mode or a zoom slider in frame
+mode. Import `@devultur/react/styles.css` once. See [ImageCropper](../react/components/image-cropper.md) for
+the default layout, labels and migration notes.
+
+Children replace the layout. A children function receives the SDK's cropper state. Each `ImageCropperConfirm`
+inherits `outputFormat`, `maxWidth`, `quality`, `onCrop`, `onReject` and `onError` from the root. Props on a
+confirm override those defaults individually.
 
 ## Put It Together
 

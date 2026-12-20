@@ -158,6 +158,17 @@ describe("tree-shaking @devultur/react", () => {
 		expect(code.match(/function VideoPlayer\d*\(/g)).toHaveLength(1);
 	});
 
+	it("shares the cropper across both entry points without loading the player", async () => {
+		const { code, inputs } = await bundleApp(
+			`import { ImageCropper } from "@devultur/react";
+			import { ImageCropper as PartsRoot, ImageCropperConfirm } from "@devultur/react/image-cropper";
+			console.log(ImageCropper, PartsRoot, ImageCropperConfirm);`,
+		);
+		expect(code.match(/function ImageCropper\d*\(/g)).toHaveLength(1);
+		expect(code).toMatch(/function ImageCropperConfirm\b/);
+		expect(inputs.filter((input) => /hls\.js|react-easy-crop/.test(input))).toEqual([]);
+	});
+
 	it("shares transcript and upload roots across both entry points without the player", async () => {
 		const { code, inputs } = await bundleApp(
 			`import { Transcript, UploadZone, fetchCaptionCues } from "@devultur/react";

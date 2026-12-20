@@ -15,6 +15,7 @@ package's source.
   parts to compose and style, with a transcript that follows it, for apps and agents
 - [Upload zone parts](guides/upload-zone-parts.md): uploads with progress, cancel and retry, as parts on ui-sdk's
   file input
+- [Image cropper parts](guides/image-cropper-parts.md)
 - [Progress tracking](guides/progress-tracking.md)
 - [Security](guides/security.md)
 - [Media webhooks](guides/webhooks.md): signed events when media is deleted, replaced or its lock changes
@@ -30,6 +31,7 @@ package's source.
 ## React
 
 - Components: [VideoPlayer](react/components/video-player.md), [UploadZone](react/components/upload-zone.md),
-  [Transcript](react/components/transcript.md), [ProgressProvider](react/components/progress-provider.md)
+  [Transcript](react/components/transcript.md), [ImageCropper and CropUpload](react/components/image-cropper.md),
+  [ProgressProvider](react/components/progress-provider.md)
 - Hooks: [useVideoProcessing](react/hooks/use-video-processing.md),
   [useProgress](react/hooks/use-progress.md), [useCourseProgress](react/hooks/use-course-progress.md)

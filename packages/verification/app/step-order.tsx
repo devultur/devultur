@@ -9,7 +9,7 @@ import {
 	ImageCropperViewport,
 } from "@devultur/react/image-cropper";
 
-function photo() {
+export function photo() {
 	const canvas = document.createElement("canvas");
 	canvas.width = 1000;
 	canvas.height = 600;

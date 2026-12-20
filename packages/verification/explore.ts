@@ -18,9 +18,18 @@ const sourceFree = await isSourceFree(engine);
 const hasMedia =
 	!sourceFree &&
 	!fixture.startsWith("sound") &&
-	!["stepBox", "stepFrame", "agent", "uploads", "transcript", "readingPanel", "frameTranscript", "frameClock"].includes(
-		fixture,
-	);
+	!fixture.startsWith("crop") &&
+	![
+		"stepBatch",
+		"stepBox",
+		"stepFrame",
+		"agent",
+		"uploads",
+		"transcript",
+		"readingPanel",
+		"frameTranscript",
+		"frameClock",
+	].includes(fixture);
 let browser: Browser | undefined;
 let server: Awaited<ReturnType<typeof serve>> | undefined;
 let idle: NodeJS.Timeout;

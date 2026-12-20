@@ -10,6 +10,7 @@ export {
 	type ImageCropperRejectReason,
 	imageCropperConfirm,
 } from "./image-cropper/confirm";
+export { defaultImageCropperLabels, type ImageCropperLabels } from "./image-cropper/labels";
 export type { PlaybackMetricsTarget } from "./playback-metrics/beacon";
 export {
 	createPlaybackCollector,

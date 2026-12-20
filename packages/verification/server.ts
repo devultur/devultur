@@ -5,7 +5,7 @@ import { release, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { chromium, firefox, webkit } from "playwright";
-import { createServer } from "vite";
+import { createServer, type ViteDevServer } from "vite";
 import type { Fixture } from "./fixtures";
 import { type Mutation, mutationPlugin } from "./mutation";
 import { directory, type Engine, root } from "./workspace";
@@ -64,6 +64,15 @@ export async function freePort() {
 		probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
 	});
 }
+export async function closeServer(server: ViteDevServer) {
+	try {
+		await server.close();
+	} finally {
+		// Vite's resolver can retain closed environments across mutation runs.
+		for (const environment of Object.values(server.environments)) environment.moduleGraph.invalidateAll();
+	}
+}
+
 export async function serve(mutation?: Mutation) {
 	if (!(await freePort())) throw Error(`Port ${port} is already in use`);
 	const cacheDir = mkdtempSync(join(tmpdir(), "media-cache-"));
@@ -79,6 +88,11 @@ export async function serve(mutation?: Mutation) {
 			plugin,
 			{
 				name: "synthetic-media",
+				enforce: "pre",
+				resolveId(id, importer) {
+					if (id === "./use-media-upload" && importer === source("convex/src/crop-upload.tsx"))
+						return source("verification/app/crop-upload-hook.ts");
+				},
 				configureServer(server) {
 					server.middlewares.use((request, response, next) => {
 						if (request.method === "PUT" && request.url?.startsWith("/test-upload/")) {
@@ -98,8 +112,8 @@ export async function serve(mutation?: Mutation) {
 			dedupe: ["react", "react-dom", "@ui-sdk/core"],
 			alias: [
 				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
-				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react\/transcript$/, replacement: source("react/src/parts/transcript.tsx") },
+				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
 				{ find: /^@devultur\/react\/agent$/, replacement: source("react/src/agent.ts") },
 				{ find: /^@devultur\/primitives\/styles.css$/, replacement: source("primitives/src/styles.css") },
@@ -113,7 +127,7 @@ export async function serve(mutation?: Mutation) {
 	});
 	async function close() {
 		try {
-			await server.close();
+			await closeServer(server);
 		} finally {
 			rmSync(cacheDir, { force: true, recursive: true });
 		}
@@ -137,6 +151,56 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
+	if (
+		fixture === "cropAncestorUnmountedHandle" ||
+		fixture === "cropRenderUnmountedHandle" ||
+		fixture === "cropViewportUnmountedHandle" ||
+		fixture === "cropCaptureCloseWithBubble" ||
+		fixture === "cropStoppedRelease" ||
+		fixture === "cropOpenRelease" ||
+		fixture === "cropStoppedOpen" ||
+		fixture === "cropCaptureRelease" ||
+		fixture === "cropUnmountedHandle" ||
+		fixture === "cropPhotoOnRelease" ||
+		fixture === "cropReplacedPhoto" ||
+		fixture === "cropReplacedRoot"
+	) {
+		await page.getByRole("slider", { name: "Top edge" }).waitFor();
+		await page.waitForFunction(() => document.querySelector("img")?.naturalWidth === 1000);
+		await settle(page);
+		return;
+	}
+	if (fixture === "cropDelayedRoot") {
+		await page.getByRole("button", { name: "Mount editor" }).waitFor();
+		return;
+	}
+	if (fixture === "cropUpload") {
+		await page.getByRole("button", { name: "Pick photo" }).waitFor();
+		return;
+	}
+	if (fixture === "cropCustomHandles") {
+		await page.waitForFunction(() => window.cropper?.getCrop()?.width === 1280);
+		await settle(page);
+		return;
+	}
+	if (fixture === "cropCancelled") {
+		await page.waitForFunction(() => window.cropEvents?.length >= 1);
+		await settle(page);
+		return;
+	}
+	if (fixture.startsWith("crop")) {
+		await page.locator('[data-slot="image-cropper-confirm"]:enabled').waitFor();
+		await settle(page);
+		return;
+	}
+	if (fixture === "stepBatch") {
+		await page.locator("[data-batch]").last().waitFor({ state: "attached" });
+		await page
+			.locator("img")
+			.evaluateAll((images) => Promise.all(images.map((img) => (img as HTMLImageElement).decode())));
+		await settle(page);
+		return;
+	}
 	if (fixture === "stepBox" || fixture === "stepFrame") {
 		await page.getByRole("button", { name: "Encode", disabled: false }).waitFor();
 		return;
