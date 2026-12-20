@@ -195,6 +195,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if ((command || isCommand(details.reason)) && edit?.reason === details.reason && edit.photo !== photo) return;
 			if (command && writing.current?.followups && writing.current.rendered) {
 				proposal.current = null;
+				if (sameCrop(writing.current.rendered, writing.current.previous ?? null)) return;
 				return handleCommit(writing.current.rendered, details, true);
 			}
 			if (options.crop && command && edit?.next === next && (current === edit.previous || writing.current?.from))
@@ -289,7 +290,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const deferCommand = useControllerCompletion(
 		instance,
 		proposal,
-		(crop, details) => afterOwner(() => handleCommit(crop, details, true)),
+		(crop, details) => afterOwner(crop, () => handleCommit(crop, details, true)),
 		{ photo, writing, controlled: options.crop },
 	);
 	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);

@@ -113,8 +113,8 @@
 			"check": "stepBox",
 			"assertion": "declined sibling change",
 			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "prior?.previous ?? instance.get().crop",
-			"replace": "instance.get().crop"
+			"find": "previous: prior?.previous ?? instance.get().crop",
+			"replace": "previous: instance.get().crop"
 		},
 		{
 			"id": "stale-layout-cross",
@@ -129,16 +129,16 @@
 			"check": "stepBox",
 			"assertion": "layout commit order",
 			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "if (!active?.rendered) return notify();",
-			"replace": "if (true) return notify();"
+			"find": "if (prior.crop === crop) return notify();",
+			"replace": "if (false) return notify();"
 		},
 		{
 			"id": "use-stale-layout-limit",
 			"check": "stepFrame",
 			"assertion": "layout zoom limit",
 			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "const state = prior.preview ?? instance.get();",
-			"replace": "const state = instance.get();"
+			"find": "const state = instance.preview({ ...owner, id: instance.id }) ?? instance.get();",
+			"replace": "const state = prior.preview ?? instance.get();"
 		},
 		{
 			"id": "drop-disabled-preview",
@@ -147,6 +147,14 @@
 			"file": "packages/react/src/parts/crop-steps.ts",
 			"find": "step.view({ ...state, crop }",
 			"replace": "step.view({ ...state, disabled:false, crop }"
+		},
+		{
+			"id": "save-rejected-layout-change",
+			"check": "stepBox",
+			"assertion": "rejected initial step",
+			"file": "packages/react/src/parts/crop-bounds.ts",
+			"find": "if (sameCrop(writing.current.rendered, writing.current.previous ?? null)) return;",
+			"replace": "if (false) return;"
 		}
 	]
 }
