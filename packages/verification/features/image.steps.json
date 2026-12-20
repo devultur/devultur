@@ -156,8 +156,8 @@
 			"check": "stepBox",
 			"assertion": "rejected initial step",
 			"file": "packages/react/src/parts/crop-bounds.ts",
-			"find": "if (sameCrop(writing.current.rendered, writing.current.previous ?? null)) return;",
-			"replace": "if (false) return;"
+			"find": "sameCrop(writing.current.rendered, writing.current.previous ?? null)",
+			"replace": "false"
 		},
 		{
 			"id": "repeat-kept-crop",
@@ -182,6 +182,14 @@
 			"file": "packages/react/src/parts/crop-command.ts",
 			"find": "if (!crop || edit.photo !== photo || src !== photo.src) return;",
 			"replace": "if (!crop || edit.photo !== photo || src !== photo.src) return; if (writing.current?.rendered && sameCrop(crop, writing.current.rendered)) return;"
+		},
+		{
+			"id": "discard-confirmed-return",
+			"check": "stepFrame",
+			"assertion": "accepted return",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "outer.confirmed = owner.crop === outer.request;",
+			"replace": "outer.confirmed = false;"
 		}
 	]
 }
