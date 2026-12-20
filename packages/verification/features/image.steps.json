@@ -3,7 +3,8 @@
 	"sources": [
 		"packages/react/src/parts/crop-steps.ts",
 		"packages/react/src/parts/image-cropper.tsx",
-		"packages/react/src/parts/controlled-crop.ts"
+		"packages/react/src/parts/controlled-crop.ts",
+		"packages/react/src/parts/crop-layout.ts"
 	],
 	"fixtures": ["stepBox", "stepFrame"],
 	"checks": ["stepBox", "stepFrame"],
@@ -13,14 +14,16 @@
 		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback.",
 		"Correct the second command to row 35 in a synchronous owner render and encode both modes.",
 		"Reject a sibling edit and compose horizontal and vertical flips from separate layout effects.",
-		"Correct the first step synchronously and issue another step from a preceding layout effect. Change the zoom limit and disable editing."
+		"Correct the first step synchronously and issue another step from a preceding layout effect. Change the zoom limit and disable editing.",
+		"Keep the last of two matching rectangles, then reject a layout command after a corrected batch."
 	],
 	"observations": [
 		"Two successful writes keep row 43. The left corner of the 800 by 480 PNG is blue after the flip and yellow before it.",
 		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit.",
 		"Selection, controller and both notifications agree with the two steps. The final PNG begins at the green marker.",
 		"A rejected follow-up produces no save. Both flips are present after the next pair of effects.",
-		"Save row 34 before its flip. The zoom stops at width 500 and a disabled editor ignores the flip."
+		"Save row 34 before its flip. The zoom stops at width 500 and a disabled editor ignores the flip.",
+		"A repeated row preserves the intermediate move. A rejected flip preserves both earlier saves and their order."
 	],
 	"limits": ["Synthetic photo and consecutive controller writes."],
 	"manual": ["Try a camera photo with orientation metadata."],
@@ -85,9 +88,9 @@
 			"id": "notify-layout-first",
 			"check": "stepBox",
 			"assertion": "layout commit order",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "if (prior.crop !== crop) continue;",
-			"replace": "continue;"
+			"file": "packages/react/src/parts/crop-layout.ts",
+			"find": "followups.push(() => notify(crop, details));",
+			"replace": "notify(crop, details);"
 		},
 		{
 			"id": "use-stale-layout-limit",
@@ -117,9 +120,25 @@
 			"id": "repeat-kept-crop",
 			"check": "stepBox",
 			"assertion": "retained first step",
-			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "active.matched = !!sameCrop(active.rendered, crop);",
-			"replace": "active.matched = false;"
+			"file": "packages/react/src/parts/crop-layout.ts",
+			"find": "step.matched = match >= 0;",
+			"replace": "step.matched = false;"
+		},
+		{
+			"id": "retain-first-match",
+			"check": "stepBox",
+			"assertion": "last matching step",
+			"file": "packages/react/src/parts/crop-layout.ts",
+			"find": "same(entry.next, rendered) ? index : last",
+			"replace": "last < 0 && same(entry.next, rendered) ? index : last"
+		},
+		{
+			"id": "drop-empty-layout",
+			"check": "stepFrame",
+			"assertion": "declined layout flip",
+			"file": "packages/react/src/parts/crop-layout.ts",
+			"find": "step.followups = followups;",
+			"replace": "Object.defineProperty(step, \"followups\", { get: () => followups.length ? followups : undefined });"
 		}
 	]
 }

@@ -117,7 +117,7 @@ function ImageCropper({
 			{typeof children === "function" ? children(state) : children}
 		</CroppingScope>
 	);
-	const { handle, writing, afterOwner } = useCropPrimitive({
+	const { handle, writing } = useCropPrimitive({
 		src: shown?.url,
 		controller: cropper,
 		minWidth,
@@ -175,9 +175,7 @@ function ImageCropper({
 		disabled,
 		debug,
 	});
-	const enqueue = useControlledCommits(handle.instance, writing, crop, (selection, details) =>
-		afterOwner(selection, () => onCropCommit?.(selection, details)),
-	);
+	const enqueue = useControlledCommits(handle.instance, writing, crop, onCropCommit);
 	React.useLayoutEffect(() => {
 		const { src, cropFor, natural } = handle.instance.get();
 		if (!natural && cropFor !== undefined && cropFor === rejected.current && src !== cropFor) {

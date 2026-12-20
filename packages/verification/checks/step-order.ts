@@ -90,4 +90,19 @@ export async function stepOrder({ open, page, verify }: Context, fixture: "stepB
 	await settle(page);
 	const kept = await output.evaluate((node) => ({ ...node.dataset }));
 	verify("retained first step", kept, kept.events === "49:false,49:true" && kept.crop === "49,true");
+
+	await open(fixture);
+	await page.getByRole("button", { name: "Repeat a step" }).click();
+	await settle(page);
+	const repeated = await output.evaluate((node) => ({ ...node.dataset }));
+	verify(
+		"last matching step",
+		repeated,
+		repeated.events === "49:false,51:false,49:false,49:true" && repeated.crop === "49,true",
+	);
+	await open(fixture);
+	await page.getByRole("button", { name: "Decline layout flip" }).click();
+	await settle(page);
+	const declined = await output.evaluate((node) => ({ ...node.dataset }));
+	verify("declined layout flip", declined, declined.events === "49:false,31:false" && declined.crop === "31,false");
 }

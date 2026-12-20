@@ -144,6 +144,22 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			>
 				Keep first step
 			</button>
+			<button
+				type="button"
+				onClick={() => {
+					for (const y of [49, 51, 49, 37]) controller.setCrop({ x: 100, y, width: 800, height: 480 });
+				}}
+			>
+				Repeat a step
+			</button>
+			<button
+				type="button"
+				onClick={() => {
+					for (const y of [49, 42]) controller.setCrop({ x: 100, y, width: 800, height: 480 });
+				}}
+			>
+				Decline layout flip
+			</button>
 			<Follow controller={controller} ready={rejected} />
 			<Follow controller={controller} ready={crop?.y === 34 || crop?.y === 32} />
 			<Follow controller={controller} zoom ready={crop?.y === 33} />
@@ -157,6 +173,12 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 				maxZoom={crop?.y === 33 ? 2 : 10}
 				crop={crop}
 				onCropChange={(next, details) => {
+					if (next.y === 31 && next.flipX) return;
+					if (next.y === 42 && !next.flipX)
+						return flushSync(() => {
+							setCrop({ ...next, y: 31 });
+							setRejected(true);
+						});
 					if ((next.y === 38 || next.y === 37) && !next.flipX)
 						return flushSync(() => {
 							setCrop(next.y === 37 ? { ...next, y: 49 } : { ...crop! });

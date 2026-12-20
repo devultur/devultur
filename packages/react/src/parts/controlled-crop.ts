@@ -1,5 +1,6 @@
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { ImageCropperCropCommitDetails, ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
+import { type LayoutStep, splitLayout } from "./crop-layout";
 
 type Instance = ReturnType<typeof imageCropper>;
 type Crop = NonNullable<ReturnType<Instance["get"]>["crop"]>;
@@ -21,17 +22,25 @@ export function sameCrop(a: Crop, b: Crop | null | undefined) {
 // enqueue another command before we have drained this render's entries.
 export function useControlledCommits(
 	instance: Instance,
-	writing: RefObject<{ from?: Crop } | null>,
+	writing: RefObject<LayoutStep | null>,
 	crop: ImageCropperOptions["crop"],
-	commit: ImageCropperOptions["onCropCommit"],
+	notify: ImageCropperOptions["onCropCommit"],
 ) {
-	const [entries, setEntries] = useState<Entry[]>([]);
+	const [queued, setEntries] = useState<Entry[]>([]);
 	useLayoutEffect(() => {
-		const last = entries.at(-1);
+		const last = queued.at(-1);
 		if (!last || writing.current?.from === last.next) return;
-		setEntries((all) => all.filter((entry) => !entries.includes(entry)));
+		setEntries((all) => all.filter((entry) => !queued.includes(entry)));
 		const { src, crop: accepted } = instance.get();
-		if (!accepted || src !== last.source || !crop || !commit) return;
+		if (!accepted || src !== last.source || !crop || !notify) return;
+		const { batch: entries, commit } = splitLayout(
+			writing.current,
+			queued.filter((entry) => entry.source === src),
+			(entry) => entry,
+			notify,
+			sameCrop,
+		);
+		if (!entries.length) return;
 		if (sameCrop(accepted, last.previous) && crop !== last.next) return;
 		const matched = entries.reduce((index, entry, i) => (sameCrop(entry.next, accepted) ? i : index), -1);
 		const end = matched < 0 ? entries.length - 1 : matched;
@@ -39,6 +48,6 @@ export function useControlledCommits(
 			if (entry.source === src) commit(entry.next, entry.details);
 		}
 		commit(accepted, entries[end]!.details);
-	}, [instance, writing, crop, commit, entries]);
+	}, [instance, writing, crop, notify, queued]);
 	return (entry: Entry) => setEntries((all) => [...all, entry]);
 }

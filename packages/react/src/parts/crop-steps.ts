@@ -1,21 +1,15 @@
 import { useInsertionEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
-import { sameCrop } from "./controlled-crop";
+import type { LayoutStep } from "./crop-layout";
 
 type Instance = ReturnType<typeof imageCropper>;
 type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
-type Step = {
-	rendered?: Crop;
-	matched?: boolean;
+type Step = LayoutStep & {
 	owner?: ImageCropperOptions;
-	parent?: Step | null;
-	followups?: Array<() => void>;
 	preview?: State;
 	crop?: Crop;
-	from?: Crop;
-	previous?: Crop | null;
 };
 
 // Core beta.25 reads the rendered crop for every command in a controlled batch.
@@ -66,7 +60,7 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 							outer.rendered ??= prior?.previous ?? instance.get().crop ?? undefined;
 						const step: Step = {
 							owner,
-							parent: prior,
+
 							from: prior?.crop,
 							previous: prior?.previous ?? instance.get().crop,
 						};
@@ -97,22 +91,7 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 		[instance],
 	);
 	useLayoutEffect(() => instance.use(feature), [instance, feature]);
-	// A layout effect may complete its own command before Core returns
-	// the commit for the owner update that triggered the effect.
-	function afterOwner(crop: Crop, notify: () => void) {
-		const active = writing.current;
-		if (!active?.rendered) return notify();
-		for (let prior = active.parent; prior; prior = prior.parent) {
-			if (prior.crop !== crop) continue;
-			// An owner can keep an earlier step by returning a copy of it.
-			if (active.matched || sameCrop(active.rendered, active.previous ?? null)) return;
-			active.matched = !!sameCrop(active.rendered, crop);
-			return notify();
-		}
-		active.followups ??= [];
-		active.followups.push(notify);
-	}
-	return { handle, writing, afterOwner };
+	return { handle, writing };
 }
 
 // Let Core apply the same limits and transforms as a normal step. A separate
