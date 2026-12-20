@@ -69,7 +69,8 @@ see [Content verification](security.md#content-verification).
 
 ## UploadZone component
 
-`UploadZone` handles drag-and-drop, progress, and the presigned PUT for you:
+`UploadZone` handles drag-and-drop, progress and the presigned PUT. Import `@devultur/react/styles.css` once
+in your global stylesheet for the default appearance.
 
 ```tsx
 import { UploadZone } from "@devultur/react";
@@ -77,11 +78,11 @@ import { UploadZone } from "@devultur/react";
 function VideoUpload() {
   return (
     <UploadZone
-      onUploadUrl={async (file) => {
+      getUploadUrl={async (file) => {
         const res = await getUploadUrl({ filename: file.name, contentType: file.type });
         return { url: res.url, key: res.key };
       }}
-      onComplete={(result) => console.log("Uploaded:", result.key)}
+      onComplete={({ target }) => console.log("Uploaded", target.key)}
       accept={["video/mp4", "video/quicktime"]}
     />
   );
@@ -90,15 +91,15 @@ function VideoUpload() {
 
 ## Headless mode
 
-Pass a render function to bring your own UI while `UploadZone` manages state:
+Compose the [upload zone parts](upload-zone-parts.md) to customize the controls and show progress for each file.
 
 ```tsx
-<UploadZone onUploadUrl={getUploadUrl} onComplete={handleComplete}>
-  {({ getRootProps, getInputProps, isDragging, progress, file }) => (
-    <div {...getRootProps()}>
-      <input {...getInputProps()} />
-      {file ? <p>{progress}%</p> : <p>Drop a video here</p>}
-    </div>
-  )}
+import { UploadZone, UploadZoneDropzone, UploadZoneList, UploadZoneTrigger } from "@devultur/react/upload-zone";
+
+<UploadZone getUploadUrl={getUploadUrl} onComplete={handleComplete}>
+  <UploadZoneDropzone>
+    Drop a video here or <UploadZoneTrigger>Choose a file</UploadZoneTrigger>
+  </UploadZoneDropzone>
+  <UploadZoneList />
 </UploadZone>
 ```

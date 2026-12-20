@@ -3,7 +3,7 @@
 import { createChange, type PrimitiveContext } from "@ui-sdk/core";
 import type { CaptionTrack } from "../types";
 import type { VttCue } from "../vtt-parser";
-import { createCueFiles } from "./captions";
+import { createCueFiles, relabelTrack } from "./captions";
 import { isSameOrigin } from "./origin";
 import { detailsOf, type VideoPlayerChangeOptions, type VideoPlayerOptions, type VideoPlayerState } from "./state";
 
@@ -20,14 +20,15 @@ function isSameTracks(next: CaptionTrack[] = [], previous: CaptionTrack[] = []):
 	});
 }
 
+// Compare the credentials each request actually receives, including when the video changes origin.
+function accessFor(url: string, { src, token, sessionSecret }: VideoPlayerOptions) {
+	return src && isSameOrigin(url, src) ? { token, sessionSecret } : {};
+}
+
 export function createCaptionControl(context: Context) {
 	const { store } = context;
 	const change = createChange(context);
-	// Credentials only go to tracks on the source's own origin, as the source's own requests do.
-	const cueFiles = createCueFiles((track) => {
-		const { src, token, sessionSecret } = context.options();
-		return src && isSameOrigin(track.src, src) ? { token, sessionSecret } : {};
-	});
+	const cueFiles = createCueFiles((track) => accessFor(track.src, context.options()));
 	let request = 0;
 	let isAttached = false;
 	let hasAppliedDefault = false;
@@ -52,9 +53,10 @@ export function createCaptionControl(context: Context) {
 				if (requestId === request) store.set({ cues });
 			})
 			.catch((error: unknown) => {
+				if (requestId !== request) return;
 				console.warn("[devultur] captions:", error);
 				// Nothing to show: the menu says so instead of a track that shows nothing.
-				if (requestId === request) change("caption", null, { reason: "media" });
+				change("caption", null, { reason: "media" });
 			});
 	};
 	// Subscribed before the parts and any transcript: they never see a caption with the last one's cues.
@@ -62,7 +64,11 @@ export function createCaptionControl(context: Context) {
 		const { caption } = store.get();
 		if (isAttached && caption !== shown) showCues(caption);
 	});
-	context.onDestroy(unsubscribe);
+	context.onDestroy(() => {
+		// A late failure must not clear the controlled caption of a replacement player.
+		request++;
+		unsubscribe();
+	});
 
 	const set = (locale: string | null, options?: VideoPlayerChangeOptions) => {
 		if (locale !== null && !store.get().captions.some((track) => track.locale === locale)) throw noTrack(locale);
@@ -101,18 +107,46 @@ export function createCaptionControl(context: Context) {
 			const { caption } = store.get();
 			if (caption !== shown) showCues(caption);
 		},
-		// New credentials keep the files already loaded: they stay valid, and the next download uses them.
 		handleOptions: (options: VideoPlayerOptions, previous: VideoPlayerOptions) => {
 			const isNewTracks = !isSameTracks(options.captions, previous.captions);
-			if (isNewTracks) {
-				store.set({ captions: options.captions ?? [] });
+			const isNewAccess =
+				options.token !== previous.token ||
+				options.sessionSecret !== previous.sessionSecret ||
+				options.src !== previous.src;
+			if (!isNewTracks && !isNewAccess && options.defaultCaption === previous.defaultCaption) return;
+			const tracks = isNewTracks ? (options.captions ?? []) : store.get().captions;
+			const refreshed = new Set<CaptionTrack>();
+			if (isNewAccess) {
+				const needsNewAccess = (url: string) => {
+					const before = accessFor(url, previous);
+					const after = accessFor(url, options);
+					return before.token !== after.token || before.sessionSecret !== after.sessionSecret;
+				};
+				cueFiles.invalidatePending(needsNewAccess);
+				for (const track of tracks) {
+					if (needsNewAccess(track.src) && !cueFiles.hasLoaded(track)) refreshed.add(track);
+				}
+			}
+			if (isNewTracks || refreshed.size) {
+				// Keep the player's existing track while another locale changes. A renewed
+				// track gets a new identity so every linked transcript retries exactly once.
+				const current = store.get().captions;
+				const captions = tracks.map((track) => {
+					if (refreshed.has(track)) return { ...track };
+					const known = current.find((item) => item.locale === track.locale);
+					return known && known.src === track.src ? relabelTrack(known, track.label) : { ...track };
+				});
+				// Subscribers must never see a replacement URL paired with the previous file's lines.
+				store.set(isNewTracks ? { captions, cues: [] } : { captions });
 				// The track showing stays if it's still offered, from its file as it is now; one that isn't stops showing.
 				// A controlled one comes with these options, before `sync` writes it.
 				const caption = options.caption !== undefined ? options.caption : store.get().caption;
 				const isStillOffered = options.captions?.some((track) => track.locale === caption);
-				if (caption && !isStillOffered) change("caption", null, { reason: "media" });
+				if (isNewTracks && caption && !isStillOffered) change("caption", null, { reason: "media" });
 				// A controlled `caption` still names it: it shows nothing.
-				if (isAttached) showCues(store.get().caption);
+				const selected = store.get().caption;
+				if (isAttached && (isNewTracks || tracks.some((track) => track.locale === selected && refreshed.has(track))))
+					showCues(selected);
 			}
 			if (isNewTracks || options.defaultCaption !== previous.defaultCaption) applyDefault();
 		},

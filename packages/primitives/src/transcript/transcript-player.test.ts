@@ -218,14 +218,18 @@ describe("transcript following a player", () => {
 		}
 	});
 
-	it("keeps the captions it showed when the player turns them off", async () => {
+	it("keeps focus across a cached switch and retains the lines when captions turn off", async () => {
 		stubVttFetch();
 		const { player, shown, lines } = mountBoth();
 		try {
+			await lines.settle();
+			await player.cuesFor("en");
+			const second = lines.part("cue", "1") as HTMLElement;
+			second.focus();
 			player.setCaption("en");
 			await shown.settle();
+			expect(document.activeElement).toBe(second);
 			player.setCaption(null);
-			await shown.settle();
 			await lines.settle();
 
 			expect(lines.state.locale).toBe("en");

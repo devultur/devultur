@@ -1,0 +1,53 @@
+{
+	"id": "upload.zone",
+	"sources": [
+		"packages/react/src/parts/upload-zone.tsx",
+		"packages/primitives/src/upload-zone/*.ts",
+		"packages/primitives/src/upload-file.ts"
+	],
+	"fixtures": ["uploads"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Choose an SVG, an uppercase JPG with an opaque MIME type and a text file in the same picker."],
+	"observations": [
+		"Only the SVG and JPG appear and reach the local PUT endpoint.",
+		"Only the text file is rejected.",
+		"Each destination receives the exact file bytes and completion pairs the input name with its storage key."
+	],
+	"checks": ["uploads"],
+	"mutations": [
+		{
+			"id": "repeat-first-file",
+			"check": "uploads",
+			"assertion": "upload bytes",
+			"file": "packages/primitives/src/upload-zone/api.ts",
+			"find": "uploadFileWithProgress(target.url, file,",
+			"replace": "uploadFileWithProgress(target.url, files.values().next().value!,"
+		},
+		{
+			"id": "file-name-as-key",
+			"check": "uploads",
+			"assertion": "stored files",
+			"file": "packages/primitives/src/upload-zone/api.ts",
+			"find": "onComplete?.({ id, file, target: outcome.target });",
+			"replace": "onComplete?.({ id, file, target: {...outcome.target, key:file.name} });"
+		},
+		{
+			"id": "ignore-file-rules",
+			"check": "uploads",
+			"assertion": "file rules",
+			"file": "packages/react/src/parts/upload-zone.tsx",
+			"find": "accept={accept}",
+			"replace": "accept={undefined}"
+		},
+		{
+			"id": "omit-completion",
+			"check": "uploads",
+			"assertion": "stored files",
+			"file": "packages/primitives/src/upload-zone/api.ts",
+			"find": "onComplete?.({ id, file, target: outcome.target });",
+			"replace": "return;"
+		}
+	],
+	"limits": ["Synthetic small files. The local endpoint discards the bytes."],
+	"manual": ["Try a native file picker and a multipart upload in a staging app."]
+}

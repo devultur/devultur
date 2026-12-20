@@ -30,6 +30,7 @@ pnpm --silent verify:media plan --file packages/primitives/src/video-player/cont
 pnpm --silent verify:media audit
 pnpm --silent verify:media run player.layout player.focus --engine chromium,firefox
 pnpm --silent verify:media challenge player.reach
+pnpm --silent verify:media challenge transcript.panel upload.zone --engine chromium,firefox,webkit
 pnpm --silent verify:media run --profile deep --engine chromium,firefox,webkit --challenge
 pnpm --silent verify:media evidence --run "$run" --markdown
 ```
@@ -45,6 +46,22 @@ The Vite app resolves package imports to source. It binds only to loopback on po
 In the default player each sample must reach the slider control that receives pointer events or one of its children. The `nested` fixture deliberately centers the play button in a custom wrapper. Both before and after metadata loads, its center must match the player center and its visible 64px circle must intercept part of the seek bar. All other samples must reach the slider control. The check samples three lines across the bar and allows one CSS pixel of rounding at the circular boundary. It checks the opacity of the play button and its ancestors. Once metadata loads, a positive duration must enable the slider. A 75% seek in the default, nested and split layouts must put both the video and the controller within half a slider step of the target.
 
 ## Explore
+
+The standalone transcript loads synthetic WebVTT cues with `fetchCaptionCues`. Tab lands on line 42. ArrowDown moves focus to line 43 without seeking. Enter seeks to 42 seconds. The linked transcript also exercises a refused track followed by renewed access. The `uploads` fixture sends synthetic files to a loopback PUT endpoint that hashes and discards the bytes. Its check compares each destination's SHA-256 digest with the corresponding input and verifies the rejected file and the storage key returned for each accepted file.
+
+The `trackLifecycle` fixture holds an old response while the app removes a track, renews access and restores it. The check confirms the new lines survive the delayed response, the same DOM node keeps focus through a label change and a detached transcript leaves its loading state.
+
+The `shorterTrack` fixture replaces a focused line during a delayed download and checks both recovery and leaving the list. The standalone transcript records every seek callback. Tab and ArrowDown must produce none and Enter must produce exactly one.
+
+`focusTracks` checks reconnection during a pending download and selection of a preloaded track with taller lines. The focused line must fit inside the panel without moving the page.
+
+`readingPanel` keeps focus on the fourth line while the viewer scrolls down 320px. Appending a line or editing the last line during the three-second pause must leave the panel and page at their previous positions.
+
+`keyedTracks` uses cue start times as React keys. The check switches between equal-length tracks with taller translations and offsets of 100ms and one second. After React updates the list, the fourth line must be visible, focused and the sole Tab stop.
+
+`sharedTracks` switches between two locales using the same file. The check also switches away from a cached file and back in a single update. Both paths must retain focus on option four and allow ArrowUp to move to option three even when React reuses the rendered list.
+
+`localeTracks` shares one file across languages but keys each option by locale and start time. The translated options are 80px tall. The fourth option must be visible and the only tab stop after the new locale commits. The primitive test also holds back the adapter notification to check that an old locale cannot restore focus early.
 
 ```sh
 pnpm --silent verify:media doctor

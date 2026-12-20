@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The upload zone parts: files chosen in ui-sdk's file input upload with their progress, and each line's buttons.
 
+import type { MediaRouter } from "@devultur/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { Field } from "@ui-sdk/react/field";
@@ -95,6 +96,45 @@ afterEach(() => {
 });
 
 describe("UploadZone", () => {
+	it("accepts the router's typed upload result and preserves its extra fields", async () => {
+		const createUploadUrl: MediaRouter["createUploadUrl"] = async ({ filename }) => ({
+			url: "https://r2.example.com/put",
+			key: filename,
+			id: "stored-id",
+			visibility: "private",
+		});
+		const onComplete = vi.fn();
+		render(
+			<UploadZone
+				getUploadUrl={(file) => createUploadUrl({ filename: file.name, contentType: file.type })}
+				onComplete={onComplete}
+			/>,
+		);
+		await choose(fileNamed("sample.png"));
+		act(() => DrivenXhr.sent[0]?.finish());
+		await act(settle);
+		expect(onComplete.mock.calls[0]?.[0].target).toMatchObject({
+			key: "sample.png",
+			id: "stored-id",
+			visibility: "private",
+		});
+	});
+
+	it.each([
+		["image/svg+xml", "icon.svg", "image/svg+xml"],
+		[".jpg", "PHOTO.JPG", ""],
+		[" IMAGE/* ", "cover.png", "image/png"],
+		["*/*", "no-type", ""],
+		["*", "archive.bin", "application/octet-stream"],
+	])("accepts %s using file input rules", async (accept, name, type) => {
+		const onReject = vi.fn();
+		render(<UploadZone getUploadUrl={getUploadUrl} accept={[accept]} onReject={onReject} />);
+		const file = fileNamed(name, type);
+		await choose(file);
+		expect(onReject).not.toHaveBeenCalled();
+		expect(DrivenXhr.sent[0]?.body).toBe(file);
+	});
+
 	it("uploads a file chosen in the picker, shows its progress, and reports it stored", async () => {
 		const onComplete = vi.fn();
 		render(<UploadZone getUploadUrl={getUploadUrl} onComplete={onComplete} />);

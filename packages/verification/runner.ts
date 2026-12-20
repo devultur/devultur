@@ -11,6 +11,17 @@ import { reachChecks } from "./checks/reach";
 import { immediateSeek, stoppedSeek } from "./checks/seek";
 import { seekLifecycle, seekOwner } from "./checks/seek-owner";
 import { soundChecks } from "./checks/sound";
+import { localeFocus } from "./checks/track-keys";
+import {
+	cachedFocus,
+	keyedFocus,
+	manualScroll,
+	reconnectedFocus,
+	reusedFocus,
+	trackReplacement,
+} from "./checks/track-replacement";
+import { linkedTracks, replacedPlayer, shorterTrack, trackLifecycle } from "./checks/tracks";
+import { uploads } from "./checks/uploads";
 import { cleanup } from "./cleanup";
 import type { Mutation } from "./mutation";
 import { isSourceFree, openFixture, playbackGap, serve, startBrowser } from "./server";
@@ -20,6 +31,18 @@ export const checks: Record<string, Check> = {
 	seekOwner: { run: seekOwner, media: true, touch: true },
 	immediateSeek: { run: immediateSeek, media: true, touch: true },
 	stoppedSeek: { run: stoppedSeek, media: true },
+	linkedTracks: { run: linkedTracks, media: true },
+	replacedPlayer: { run: replacedPlayer, media: true },
+	trackLifecycle: { run: trackLifecycle, media: true },
+	shorterTrack: { run: shorterTrack, media: true },
+	trackReplacement: { run: trackReplacement, media: true },
+	reconnectedFocus: { run: reconnectedFocus, media: true },
+	cachedFocus: { run: cachedFocus, media: true },
+	keyedFocus: { run: keyedFocus, media: true },
+	reusedFocus: { run: reusedFocus, media: true },
+	localeFocus: { run: localeFocus, media: true },
+	manualScroll: { run: manualScroll },
+	uploads: { run: uploads },
 	...captionChecks,
 	...reachChecks,
 	...soundChecks,

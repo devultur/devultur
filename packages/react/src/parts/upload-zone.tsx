@@ -26,7 +26,7 @@ type FileRules = Pick<
 	"accept" | "maxFiles" | "maxSize" | "minSize" | "validate" | "onReject" | "directory" | "capture" | "announcement"
 >;
 
-type UploadZoneProps = UploadZoneOptions &
+export type UploadZoneProps = UploadZoneOptions &
 	FileRules &
 	Omit<PartProps<"div", UploadZoneState>, keyof UploadZoneOptions | keyof FileRules>;
 

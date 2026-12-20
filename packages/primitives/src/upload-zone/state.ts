@@ -89,7 +89,7 @@ export interface UploadZoneOptions {
 	 * Where to upload a file, like your server's `createUploadUrl`: resolves with the URL to PUT it to and its key.
 	 * `signal` aborts when the upload is canceled or the zone goes.
 	 */
-	getUploadUrl?: (file: File, context: { signal: AbortSignal }) => Promise<UploadTarget>;
+	getUploadUrl?: (file: File, context: { signal: AbortSignal }) => Promise<Pick<UploadTarget, "url" | "key">>;
 	/** A file is stored: its key and everything `getUploadUrl` returned. */
 	onComplete?: (upload: { id: string; file: File; target: UploadTarget }) => void;
 	/** An upload failed: the URL request or the PUT. A canceled one doesn't call it. */

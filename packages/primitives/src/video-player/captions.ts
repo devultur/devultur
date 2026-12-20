@@ -8,10 +8,33 @@ export interface CaptionAccess {
 	sessionSecret?: string;
 }
 
-/** Loads and parses a track's WebVTT. The token goes in the URL (`?token=`), like the delivery route takes it. */
-export async function fetchCaptionCues(track: CaptionTrack, access: CaptionAccess): Promise<VttCue[]> {
-	const separator = track.src.includes("?") ? "&" : "?";
-	const url = access.token ? `${track.src}${separator}token=${encodeURIComponent(access.token)}` : track.src;
+// A relabelled track still represents the same file in this player. Keep that
+// association outside the public track data and out of serialized snapshots.
+const originalTracks = /* @__PURE__ */ new WeakMap<CaptionTrack, CaptionTrack>();
+
+export const captionIdentity = (track: CaptionTrack) => originalTracks.get(track) ?? track;
+
+export function relabelTrack(track: CaptionTrack, label: string): CaptionTrack {
+	if (label === track.label) return track;
+	const updated = { ...track, label };
+	originalTracks.set(updated, captionIdentity(track));
+	return updated;
+}
+
+function captionUrl(source: string, token?: string) {
+	const [src] = source.split("#", 1);
+	if (!token) return src;
+	// Keep relative URLs and unrelated query bytes intact, including signed parameters.
+	const query = src.indexOf("?");
+	const path = query < 0 ? src : src.slice(0, query);
+	const fields = query < 0 ? [] : src.slice(query + 1).split("&");
+	const retained = fields.filter((field) => !new URLSearchParams(field).has("token"));
+	return `${path}?${[...retained, `token=${encodeURIComponent(token)}`].join("&")}`;
+}
+
+/** Loads WebVTT. An explicit token replaces URL tokens. Only supply credentials for a trusted track URL. */
+export async function fetchCaptionCues(track: CaptionTrack, access: CaptionAccess = {}): Promise<VttCue[]> {
+	const url = captionUrl(track.src, access.token);
 	const headers = access.sessionSecret ? { [SESSION_HEADER]: access.sessionSecret } : undefined;
 	const response = await fetch(url, { headers });
 	if (!response.ok) throw new Error(`Captions ${track.locale} failed to load: HTTP ${response.status}`);
@@ -32,16 +55,24 @@ export interface CueFile {
 export function createCueFiles(access: (track: CaptionTrack) => CaptionAccess) {
 	const files = new Map<string, CueFile>();
 	return {
+		// The cache can still contain a pending file for a track that left the menu.
+		invalidatePending(matches: (url: string) => boolean) {
+			for (const [url, file] of files) {
+				if (!file.cues && matches(url)) files.delete(url);
+			}
+		},
+		hasLoaded: (track: CaptionTrack) => !!files.get(track.src)?.cues,
 		fileFor(track: CaptionTrack): CueFile {
 			const known = files.get(track.src);
 			if (known) return known;
-			const owner = files;
 			const file: CueFile = { loading: fetchCaptionCues(track, access(track)) };
 			file.loading.then(
 				(cues) => {
 					file.cues = cues;
 				},
-				() => owner.delete(track.src),
+				() => {
+					if (files.get(track.src) === file) files.delete(track.src);
+				},
 			);
 			files.set(track.src, file);
 			return file;
