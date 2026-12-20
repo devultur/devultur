@@ -1,5 +1,105 @@
 # @devultur/convex
 
+## 1.8.0
+
+### Minor Changes
+
+- [#99](https://github.com/devultur/devultur/pull/99) [`fd63fcc`](https://github.com/devultur/devultur/commit/fd63fcc27379dad55697bf0aed7d652b35a7ae0b) Thanks [@demarchenac](https://github.com/demarchenac)! - **Breaking React API changes.** `ImageCropper` at the package root and in `@devultur/react/image-cropper` now
+  share one implementation. Import `@devultur/react/styles.css` once. Replace `file` with `src` and
+  `minSourceWidth` with `minWidth`. The default layout has a resizable box and a confirm button. For the previous
+  fixed frame, set `mode="frame" maxZoom={3}`.
+
+  Custom children replace the layout. Replace `ImageCropperRenderProps` with the zoom and confirm parts. Each
+  confirm inherits encoding options and callbacks from the root and can override them individually. The root's
+  `className` includes the controls. Use `--dvltr-crop-max-height` to limit the viewport.
+
+  In `CropUpload`, rename `minSourceWidth` to `minWidth` and `cropperClassName` to `className`. It now accepts
+  `quality` and `onError`. Both Spanish locale entries export `imageCropperLabels` and `cropUploadLabels`.
+
+- [#96](https://github.com/devultur/devultur/pull/96) [`888d150`](https://github.com/devultur/devultur/commit/888d150af8bb7593782bfdf2e94e013247757dc4) Thanks [@demarchenac](https://github.com/demarchenac)! - `VideoPlayer` from `@devultur/react` is now the player built from parts: the same component as
+  `@devultur/react/video-player`'s root. Without children it lays the parts out itself; children take the place of that
+  layout. New `VideoPlayerBigPlay` covers the video until the source first plays (the player's state has `started`, the
+  root `data-started`), and `VideoPlayerPlay`, `VideoPlayerMute` and `VideoPlayerFullscreen` show icons unless `children`
+  replace them.
+
+  **Import the stylesheet.** The player no longer injects its CSS at runtime. Import its look once, at the top of your
+  global stylesheet: `@import "@devultur/react/styles.css";`, or `@import "@devultur/convex/styles.css";` in an app that
+  depends on `@devultur/convex` alone (its `<Preview>` plays videos in this player). With Tailwind CSS v4, name the
+  layers' order first: `@layer theme, base, ui-sdk, devultur, components, utilities;`, and import ui-sdk's own `web.css`,
+  if you use it, without `layer(components)`, or it overrides the player's look. The look sets its variables on `:root`;
+  `--dvltr-thumb-width`, `--dvltr-thumb-height` and `--dvltr-thumb-shadow` are gone (`--dvltr-thumb-size` sizes the
+  thumbs).
+
+  Removed, and what replaces them (the parts come from `@devultur/react/video-player`):
+
+  | Removed                                                            | Use                                                                                                                                                                                                                                                     |
+  | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `aspectRatio`                                                      | `style={{ aspectRatio: "16 / 9" }}` or CSS on the root                                                                                                                                                                                                  |
+  | `children` as a function of `VideoPlayerRenderProps`               | the parts, or `children` as a function of `VideoPlayerState`                                                                                                                                                                                            |
+  | `ref: VideoPlayerRef`                                              | `controller={createVideoPlayerController()}`, with `toggleMute` as `toggleMuted` and `state` as `getState()`; `setPlaybackRate`, `setQuality` and `setCaption` throw for a speed, quality or locale the player doesn't offer; `ref` is the root `<div>` |
+  | `useVideoPlayer`                                                   | the parts and a controller                                                                                                                                                                                                                              |
+  | `useStoryboard`                                                    | `loadStoryboard`                                                                                                                                                                                                                                        |
+  | `DefaultControls`                                                  | `VideoPlayer` without children, or `VideoPlayerControls` around the parts you pick                                                                                                                                                                      |
+  | `PlayButton`, `FullscreenButton`, `TimeDisplay`                    | `VideoPlayerPlay`, `VideoPlayerFullscreen`, `VideoPlayerTime`                                                                                                                                                                                           |
+  | `SeekBar`, `StoryboardPreview`                                     | `VideoPlayerSeek`, `VideoPlayerSeekPreview`                                                                                                                                                                                                             |
+  | `VolumeControl`                                                    | `VideoPlayerMute` and `VideoPlayerVolume`                                                                                                                                                                                                               |
+  | `QualityButton`, `SpeedButton`, `CaptionButton`, `CaptionSelector` | `VideoPlayerQualityMenu`, `VideoPlayerSpeedMenu`, `VideoPlayerCaptionsMenu`                                                                                                                                                                             |
+  | `CaptionOverlay`                                                   | `VideoPlayerCaption`                                                                                                                                                                                                                                    |
+  | `VideoPlayerRenderProps`, `CaptionSelectorProps`                   | `VideoPlayerState`                                                                                                                                                                                                                                      |
+
+  `setVolume` now throws for values outside 0–1 and leaves both volume and mute unchanged.
+  If your UI uses percentages, call `controller.setVolume(percent / 100)`.
+
+  The render state's fields kept their meaning under the player's names: `isPlaying` is `playing`, `isMuted` `muted`,
+  `isFullscreen` `fullscreen`, `activeCaption` `caption`, `qualityLevels` `qualities`, and `currentQuality` is
+  `quality`, now the viewer's choice (`-1` for Auto) rather than the level streaming. `MediaUploadState`'s
+  `playerProps` is typed from the player's options.
+
+  What viewers notice:
+
+  - One caption at a time, shown as plain text: a cue's markup never becomes elements.
+  - Selectors: the player's `data-slot` attributes (`video-player`, `video-player-controls`…) replace its `data-dvltr-*`,
+    and the player and its controls are named groups instead of an `application` and a `toolbar`. The menus are ui-sdk
+    menus, with arrow keys, typeahead and Escape, and `menuitemradio` items.
+  - Keyboard: K plays or pauses. The seek bar and the volume slider keep their own arrow keys (a second on the seek
+    bar, Page Up and Page Down 10 seconds); elsewhere in the player the arrows still seek 10 seconds and change the
+    volume. C turns captions on to `defaultCaption`, or the first track.
+  - A new `token` prop applies without rebuilding hls.js (a token inside `src` makes a new source, which loads anew),
+    and only caption files on the video's own origin get it.
+    `initialTime` applies once per source.
+  - `createAgent()` snapshots now include the player.
+
+  `@devultur/react` exports `createVideoPlayerController`, `loadStoryboard` and the player's option and state types from
+  its root, and marks the root `"use client"`: a Server Component renders its components, and server code imports the
+  helpers (`formatTime`, `computeOutputSize`…) from `@devultur/primitives`, added to the app's own dependencies. hls.js is
+  no longer one of its dependencies: the player's primitive loads it, only for an HLS source. The stylesheet adds the big
+  play button (`--dvltr-big-play-size`) and a `video-player-spacer` that pushes the menus and fullscreen to the end of the
+  controls' row.
+
+- [#93](https://github.com/devultur/devultur/pull/93) [`ccc7f82`](https://github.com/devultur/devultur/commit/ccc7f82f56a09ed5a109f52dc781c1c0910e4869) Thanks [@demarchenac](https://github.com/demarchenac)! - An upload zone as parts: `@devultur/react/upload-zone` (`UploadZone`, `UploadZoneDropzone`, `UploadZoneTrigger`,
+  `UploadZoneList`, `UploadZoneItem`, `UploadZoneItemProgress`, `UploadZoneItemCancel`, `UploadZoneItemRetry`,
+  `UploadZoneItemRemove`)
+  on the new `uploadZone` primitive. ui-sdk's file input takes the files (picker, drops, pastes, `accept`, size and count
+  checks, announcements); the zone uploads them a few at a time with `getUploadUrl`, shows each one's progress, and
+  cancels, retries with a fresh URL, or removes one. An agent sees every upload and can cancel, retry or remove it.
+  `@devultur/convex/locales/es` and `es-formal` export Spanish `uploadZoneLabels` and `transcriptLabels`.
+
+- [#84](https://github.com/devultur/devultur/pull/84) [`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66) Thanks [@demarchenac](https://github.com/demarchenac)! - A `webhook.test` event to check a webhook endpoint. `sendTestWebhook(context, { scope? })` from `@devultur/self-host`
+  sends one right away (never queued, whatever `events` the webhook lists) and returns its delivery record, also handed to
+  `onWebhookDelivery`. `isWebhookTestEvent` and `WEBHOOK_TEST_EVENT` come from `@devultur/core`; `handleWebhook` and the
+  Convex component acknowledge the event and apply nothing.
+
+### Patch Changes
+
+- [#62](https://github.com/devultur/devultur/pull/62) [`db010e3`](https://github.com/devultur/devultur/commit/db010e325e0b86de4a52868efbbd3478e0c7358a) Thanks [@demarchenac](https://github.com/demarchenac)! - Move `useDevultur`, `useDevulturApi` and `useDevulturProgress`, with their error messages and
+  `DevulturCapabilityError`, out of the contexts' chunk. An app that imports only `useCanDeliver` or
+  `useDevulturOptional` from `@devultur/convex/react/hooks` and lazy-loads `@devultur/convex/react` now loads about
+  0.14 kB gzip of Devultur code first, down from 0.42 kB. The public API, the error types and their messages are
+  unchanged.
+- Updated dependencies [[`7f51a28`](https://github.com/devultur/devultur/commit/7f51a2886ef2394d10a03ee16ae5abfa8d420f68), [`f41ab33`](https://github.com/devultur/devultur/commit/f41ab33a40c2bf4a9cde83c5c01d6f962a5eb042), [`fd63fcc`](https://github.com/devultur/devultur/commit/fd63fcc27379dad55697bf0aed7d652b35a7ae0b), [`24d6efe`](https://github.com/devultur/devultur/commit/24d6efe21b02cb2068709a4948a42bdc2a03da59), [`888d150`](https://github.com/devultur/devultur/commit/888d150af8bb7593782bfdf2e94e013247757dc4), [`24670b1`](https://github.com/devultur/devultur/commit/24670b113ae90a13c7f8580089411b90c1aff80d), [`ccc7f82`](https://github.com/devultur/devultur/commit/ccc7f82f56a09ed5a109f52dc781c1c0910e4869), [`e7386e7`](https://github.com/devultur/devultur/commit/e7386e78e2d8a453d7f1f27cc82bc044b0261b15), [`9cefeaf`](https://github.com/devultur/devultur/commit/9cefeaf7f8bfda3c0fb2ef5113f5117d2d2338d3), [`1ef683f`](https://github.com/devultur/devultur/commit/1ef683f479da7e9cfe8b2ed0c9bc5d0b7b7c8169), [`8ca7dca`](https://github.com/devultur/devultur/commit/8ca7dca4caf2429983d9517ca3925f05e7ea2550), [`21ad38d`](https://github.com/devultur/devultur/commit/21ad38da3bad77014abf0e7a8b690746743a7a66)]:
+  - @devultur/react@1.8.0
+  - @devultur/core@1.8.0
+
 ## 1.7.0
 
 ### Minor Changes
