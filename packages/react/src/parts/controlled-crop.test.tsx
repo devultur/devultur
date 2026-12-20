@@ -193,12 +193,21 @@ it.each(
 	expect(events).toEqual(["35:false", "35:true"]);
 });
 
+const batchCases = [
+	"batch",
+	"keep",
+	"copy",
+	"cancel",
+	"repeat",
+	"ignoreFlip",
+	"copyFlip",
+	"origin",
+	"originCopy",
+	"originIgnore",
+];
+const layoutCases = [...batchCases, "decline", "correct", "enable"];
 it.each(
-	modes.flatMap((mode) =>
-		["batch", "decline", "correct", "enable", "keep", "copy", "cancel", "repeat", "ignoreFlip", "copyFlip"].map(
-			(kind) => ({ mode, kind }),
-		),
-	),
+	modes.flatMap((mode) => layoutCases.map((kind) => ({ mode, kind }))),
 )("orders a $mode layout change after a synchronous $kind render", ({ mode, kind }) => {
 	const controller = createImageCropperController();
 	const saves: string[] = [];
@@ -216,8 +225,8 @@ it.each(
 		const [ready, setReady] = useState(false);
 		function apply() {
 			if (kind === "enable") return setReady(true);
-			if (["batch", "keep", "copy", "cancel", "repeat", "ignoreFlip", "copyFlip"].includes(kind))
-				controller.setCrop({ ...initial, y: 49 });
+			if (batchCases.includes(kind)) controller.setCrop({ ...initial, y: 49 });
+			if (kind.startsWith("origin")) return controller.setCrop({ ...initial });
 			if (kind === "repeat") {
 				controller.setCrop({ ...initial, y: 51 });
 				controller.setCrop({ ...initial, y: 49 });
@@ -238,7 +247,12 @@ it.each(
 					maxZoom={ready ? 2 : 10}
 					disabled={kind === "enable" && !ready}
 					onCropChange={(next, details) => {
-						if (next.flipX && kind === "ignoreFlip") return;
+						if (kind.startsWith("origin") && next.y === 60 && !next.flipX)
+							return flushSync(() => {
+								setReady(true);
+								setCrop(kind === "originCopy" ? { ...initial } : next);
+							});
+						if (next.flipX && (kind === "ignoreFlip" || kind === "originIgnore")) return;
 						if (next.flipX && kind === "copyFlip") return setCrop({ ...initial, y: 35 });
 						if (next.y !== 43 || next.flipX) return setCrop(next);
 						if (kind === "correct") flushSync(() => setCrop({ ...initial }));
@@ -267,6 +281,9 @@ it.each(
 		expect(controller.getCrop()?.width).toBe(500);
 		return;
 	}
+	if (kind === "origin") return expect(saves).toEqual(["49:false", "60:false", "60:true"]);
+	if (kind === "originCopy") return expect(saves).toEqual(["60:true"]);
+	if (kind === "originIgnore") return expect(saves).toEqual(["49:false", "60:false"]);
 	if (kind === "repeat") return expect(saves).toEqual(["49:false", "51:false", "49:false", "49:true"]);
 	if (kind === "ignoreFlip" || kind === "copyFlip") return expect(saves).toEqual(["49:false", "35:false"]);
 	if (["keep", "copy", "cancel"].includes(kind)) return expect(saves).toEqual(["49:false", "49:true"]);

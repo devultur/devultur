@@ -105,4 +105,10 @@ export async function stepOrder({ open, page, verify }: Context, fixture: "stepB
 	await settle(page);
 	const declined = await output.evaluate((node) => ({ ...node.dataset }));
 	verify("declined layout flip", declined, declined.events === "49:false,31:false" && declined.crop === "31,false");
+
+	await open(fixture);
+	await page.getByRole("button", { name: "Accept return" }).click();
+	await settle(page);
+	const returned = await output.evaluate((node) => ({ ...node.dataset }));
+	verify("accepted return", returned, returned.events === "49:false,60:false,60:true" && returned.crop === "60,true");
 }

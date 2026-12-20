@@ -8,6 +8,7 @@ type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
 type Step = LayoutStep & {
 	owner?: ImageCropperOptions;
+	request?: Crop;
 	preview?: State;
 	crop?: Crop;
 };
@@ -23,6 +24,7 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 		onCropChange(crop, details) {
 			const step = writing.current;
 			if (!step) pending.current = null;
+			if (step) step.request = crop;
 			options.onCropChange?.(crop, details);
 			if (step && !details.canceled) step.crop = crop;
 		},
@@ -56,11 +58,12 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 						if (prior?.preview && prior.preview.src !== instance.get().src) return false;
 						const outer = writing.current;
 						// An owner may render more than once before its layout command.
-						if (outer && outer.owner !== owner && outer.owner?.src === owner.src)
-							outer.rendered ??= prior?.previous ?? instance.get().crop ?? undefined;
+						if (outer && !outer.rendered && outer.owner !== owner && outer.owner?.src === owner.src) {
+							outer.rendered = prior?.previous ?? instance.get().crop ?? undefined;
+							outer.confirmed = owner.crop === outer.request;
+						}
 						const step: Step = {
 							owner,
-
 							from: prior?.crop,
 							previous: prior?.previous ?? instance.get().crop,
 						};

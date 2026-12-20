@@ -50,7 +50,7 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 	const [events, setEvents] = useState<string[]>([]);
 	const redirect = useRef(false);
 	const correct = useRef(false);
-	const [rejected, setRejected] = useState(false);
+	const [followReady, setFollowReady] = useState(false);
 	const [observed, setObserved] = useState("");
 	function correctFlip() {
 		setPixel("");
@@ -160,7 +160,15 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			>
 				Decline layout flip
 			</button>
-			<Follow controller={controller} ready={rejected} />
+			<button
+				type="button"
+				onClick={() => {
+					for (const y of [49, 60]) controller.setCrop({ x: 100, y, width: 800, height: 480 });
+				}}
+			>
+				Accept return
+			</button>
+			<Follow controller={controller} ready={followReady} />
 			<Follow controller={controller} ready={crop?.y === 34 || crop?.y === 32} />
 			<Follow controller={controller} zoom ready={crop?.y === 33} />
 			<Follow controller={controller} ready={crop?.y === 44} />
@@ -173,16 +181,21 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 				maxZoom={crop?.y === 33 ? 2 : 10}
 				crop={crop}
 				onCropChange={(next, details) => {
+					if (next.y === 60 && !next.flipX && details.reason === "imperative")
+						return flushSync(() => {
+							setCrop(next);
+							setFollowReady(true);
+						});
 					if (next.y === 31 && next.flipX) return;
 					if (next.y === 42 && !next.flipX)
 						return flushSync(() => {
 							setCrop({ ...next, y: 31 });
-							setRejected(true);
+							setFollowReady(true);
 						});
 					if ((next.y === 38 || next.y === 37) && !next.flipX)
 						return flushSync(() => {
 							setCrop(next.y === 37 ? { ...next, y: 49 } : { ...crop! });
-							setRejected(true);
+							setFollowReady(true);
 						});
 					if (next.y === 41) return flushSync(() => setCrop({ ...next, y: 34 }));
 					if (next.y === 44 && next.flipX) return setCrop({ ...crop! });

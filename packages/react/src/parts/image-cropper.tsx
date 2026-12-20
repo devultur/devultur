@@ -138,7 +138,7 @@ function ImageCropper({
 			if (!natural || src !== shown?.url) return;
 			if (writing.current?.followups && writing.current.rendered) {
 				if (writing.current.matched) return;
-				if (sameCrop(writing.current.rendered, writing.current.previous)) return;
+				if (!writing.current.confirmed && sameCrop(writing.current.rendered, writing.current.previous)) return;
 				return onCropCommit?.(writing.current.rendered, details);
 			}
 			if (crop && writing.current) return enqueue({ next, details, previous: writing.current.previous, source: src });

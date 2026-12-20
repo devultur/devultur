@@ -7,6 +7,7 @@ export type LayoutStep = {
 	previous?: Crop | null;
 	rendered?: Crop;
 	matched?: boolean;
+	confirmed?: boolean;
 	followups?: Array<() => void>;
 };
 
@@ -23,9 +24,11 @@ export function splitLayout<Entry>(
 	if (!step || !rendered) return { batch: queued, commit: notify };
 	const boundary = queued.findIndex((entry) => read(entry).next === step.from) + 1;
 	const before = queued.slice(0, boundary).map(read);
-	const match = before.reduce((last, entry, index) => (same(entry.next, rendered) ? index : last), -1);
+	const match = step.confirmed
+		? -1
+		: before.reduce((last, entry, index) => (same(entry.next, rendered) ? index : last), -1);
 	step.matched = match >= 0;
-	if (!same(rendered, step.previous ?? null)) {
+	if (step.confirmed || !same(rendered, step.previous ?? null)) {
 		const accepted = match < 0 ? before : before.slice(0, match + 1);
 		for (const entry of accepted) notify(entry.next, entry.details);
 	}
