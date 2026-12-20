@@ -195,6 +195,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 			if ((command || isCommand(details.reason)) && edit?.reason === details.reason && edit.photo !== photo) return;
 			if (command && writing.current?.followups && writing.current.rendered) {
 				proposal.current = null;
+				if (writing.current.matched) return;
 				if (sameCrop(writing.current.rendered, writing.current.previous ?? null)) return;
 				return handleCommit(writing.current.rendered, details, true);
 			}
