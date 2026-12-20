@@ -14,14 +14,16 @@
 		"Cancel a later horizontal flip and replace it with a vertical flip in the same callback.",
 		"Zoom after resizing, accept a second step synchronously, ignore both or just the second, and flip from a sibling effect.",
 		"Correct the second command to row 35 in a synchronous owner render and encode both modes.",
-		"Reject a sibling edit and compose horizontal and vertical flips from separate layout effects."
+		"Reject a sibling edit and compose horizontal and vertical flips from separate layout effects.",
+		"Correct the first step synchronously and issue another step from a preceding layout effect. Change the zoom limit and disable editing."
 	],
 	"observations": [
 		"Two successful writes keep row 43. The left corner of the 800 by 480 PNG is blue after the flip and yellow before it.",
 		"The replacement starts from row 40 and ends at row 80. Only the two accepted steps commit.",
 		"A square stays square after zoom. Only accepted steps commit with their own reasons, including synchronous and sibling updates.",
 		"Selection, controller and both notifications agree with the two steps. The final PNG begins at the green marker.",
-		"A rejected follow-up produces no save. Both flips are present after the next pair of effects."
+		"A rejected follow-up produces no save. Both flips are present after the next pair of effects.",
+		"Save row 34 before its flip. The zoom stops at width 500 and a disabled editor ignores the flip."
 	],
 	"limits": ["Synthetic photo and consecutive controller writes."],
 	"manual": ["Try a camera photo with orientation metadata."],
@@ -121,6 +123,30 @@
 			"file": "packages/react/src/parts/crop-steps.ts",
 			"find": "if (pending.current?.preview) pending.current = null;",
 			"replace": "pending.current = null;"
+		},
+		{
+			"id": "notify-layout-first",
+			"check": "stepBox",
+			"assertion": "layout commit order",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "if (!active?.rendered) return notify();",
+			"replace": "if (true) return notify();"
+		},
+		{
+			"id": "use-stale-layout-limit",
+			"check": "stepFrame",
+			"assertion": "layout zoom limit",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "const state = prior.preview ?? instance.get();",
+			"replace": "const state = instance.get();"
+		},
+		{
+			"id": "drop-disabled-preview",
+			"check": "stepBox",
+			"assertion": "disabled layout",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "step.view({ ...state, crop }",
+			"replace": "step.view({ ...state, disabled:false, crop }"
 		}
 	]
 }
