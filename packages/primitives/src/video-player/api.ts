@@ -101,6 +101,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	);
 	const source = createSourceLoading(context, { video: () => video, onLoad: idle.stop, onEngine: metrics.setHls });
 	const videoMirror = createVideoMirror({
+		onUnseekable: scrub.stop,
 		store,
 		options: context.options,
 		onPlay: () => {

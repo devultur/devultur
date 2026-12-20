@@ -81,10 +81,10 @@ button is named after the menu and its current choice ("Playback speed: 1.5x", "
 | `VideoPlayerSpeedMenu` | `div` around a menu of the `playbackRates` (default 0.5 to 2) | `video-player-speed-menu` | |
 | `VideoPlayerCaptionsMenu` | `div` around a menu of the `captions` and Off; rendered when there are any | `video-player-captions-menu` | |
 
-Seek and volume are ui-sdk sliders: drag them, or use the arrow keys (a second on the seek bar; Page Up and Page
-Down jump 10 seconds), and a screen reader announces the time as "1:05 / 4:30". While the seek bar is dragged, or an
-arrow key held on it, the bar and the time show where it's going and the storyboard preview its frames, and the video
-seeks there once, when it's let go; Escape during a drag puts the thumb back and seeks nothing. A screen reader's
+Drag the seek or volume slider, or use the arrow keys. On the seek bar, arrows step one second and Page Up and
+Page Down jump 10 seconds. Screen readers announce the time as "1:05 / 4:30". While you drag or hold an arrow key,
+the thumb and time show the destination. The video seeks once on release. Escape cancels a drag. The storyboard
+preview follows the pointer, independently of keyboard input. A screen reader's
 adjustment, or an agent setting the bar, seeks at once. At volume 0 the mute button reads as muted, and unmuting brings
 back the last volume the viewer heard. The menus are ui-sdk menus: arrow keys, typeahead and Escape work in them, and
 their popups open over the page, fullscreen included.

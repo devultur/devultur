@@ -101,15 +101,28 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 	// The form may have changed since the slider mounted. Only observe while an input owns the preview.
 	function watchDisabled(control?: HTMLElement) {
 		if (!control) return;
-		const observer = new MutationObserver(() => {
-			if (gesture?.control === control && isDisabled(control)) finish(false);
+		const observer = new MutationObserver((changes) => {
+			if (gesture?.control !== control) return;
+			if (!control.isConnected || isDisabled(control)) return finish(false);
+			if (changes.some((change) => change.type === "childList")) watchAncestors();
 		});
-		observer.observe(control, { attributes: true, attributeFilter: ["data-disabled"] });
-		const input = control.querySelector('input[type="range"]');
-		const disabled = { attributes: true, attributeFilter: ["disabled"] };
-		if (input) observer.observe(input, disabled);
-		for (let field = control.closest("fieldset"); field; field = field.parentElement?.closest("fieldset") ?? null)
-			observer.observe(field, disabled);
+		// Follow only the path to the active control. A form may move it into a
+		// disabled fieldset during the gesture.
+		function watchAncestors() {
+			if (!control) return;
+			observer.disconnect();
+			observer.observe(control, { attributes: true, attributeFilter: ["data-disabled"] });
+			const input = control.querySelector('input[type="range"]');
+			if (input) observer.observe(input, { attributes: true, attributeFilter: ["disabled"] });
+			for (let ancestor = control.parentElement; ancestor; ancestor = ancestor.parentElement) {
+				const isFieldset = ancestor.localName === "fieldset";
+				observer.observe(
+					ancestor,
+					isFieldset ? { childList: true, attributes: true, attributeFilter: ["disabled"] } : { childList: true },
+				);
+			}
+		}
+		watchAncestors();
 		return () => observer.disconnect();
 	}
 
@@ -184,13 +197,13 @@ export function createScrub(store: Store, seek: (seconds: number) => void, docum
 	}
 
 	function to(seconds: number, how: ScrubGesture, control?: HTMLElement) {
-		if (control && isDisabled(control)) return;
+		if (!(store.get().duration > 0) || (control && isDisabled(control))) return;
 		if (gesture?.input === "key" && how.input !== "key") finish(false);
 		if (how.input === "pointer" && !gesture) return seek(seconds);
 		if (how.input === "key" && gesture?.input !== "pointer") {
 			gesture?.stop();
 			const unwatch = watchDisabled(control);
-			const doc = documentOf();
+			const doc = control?.ownerDocument ?? documentOf();
 			const target: EventTarget | undefined = doc?.defaultView ?? doc;
 			const endKey = (event: Event) => {
 				const key = (event as KeyboardEvent).key;

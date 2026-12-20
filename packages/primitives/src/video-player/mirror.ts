@@ -13,6 +13,7 @@ export interface MirrorOptions {
 	onPlay: () => void;
 	/** Playback paused or ended (the controls stay). */
 	onStop: () => void;
+	onUnseekable: () => void;
 	/** A reloaded source is on its way back to where it was: the time it reports until then is not the viewer's. */
 	isResuming: () => boolean;
 	/** The source stopped (a fatal error): frames that still play come from its buffer, and its error stays. */
@@ -61,6 +62,12 @@ export function createVideoMirror(mirror: MirrorOptions) {
 	};
 
 	function followElement(element: HTMLVideoElement) {
+		// A release can arrive before the slider renders disabled.
+		const updateDuration = () => {
+			const duration = durationOf(element);
+			store.set({ duration });
+			if (!(duration > 0)) mirror.onUnseekable();
+		};
 		const handlers: Record<string, () => void> = {
 			play: () => {
 				store.set({ playing: true });
@@ -79,7 +86,7 @@ export function createVideoMirror(mirror: MirrorOptions) {
 				store.set({ playing: false, idle: false });
 				options().onEnded?.();
 			},
-			durationchange: () => store.set({ duration: durationOf(element) }),
+			durationchange: updateDuration,
 			progress: () => {
 				const { buffered } = element;
 				if (buffered.length === 0 || !(element.duration > 0)) return;
@@ -91,7 +98,7 @@ export function createVideoMirror(mirror: MirrorOptions) {
 				reportProgress(element);
 			},
 			loadedmetadata: () => {
-				store.set({ duration: durationOf(element) });
+				updateDuration();
 				applyInitialTime(element);
 			},
 		};
