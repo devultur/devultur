@@ -1,7 +1,7 @@
 import { useInsertionEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
-import { sameCrop } from "./crop-geometry";
+import type { LayoutStep } from "./crop-layout";
 
 type Instance = ReturnType<typeof imageCropper>;
 type State = ReturnType<Instance["get"]>;

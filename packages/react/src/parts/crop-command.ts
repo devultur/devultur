@@ -8,6 +8,7 @@ import type {
 } from "@ui-sdk/core/image-cropper";
 import { type Crop, sameCrop } from "./crop-geometry";
 import type { PointerStart } from "./crop-gesture";
+import { type LayoutStep, splitLayout } from "./crop-layout";
 
 export type CommandPhoto = { src: string | undefined };
 export function useCommandPhoto(src: CommandPhoto["src"]) {
@@ -185,24 +186,33 @@ type CommandCommit = { edit: ProposedEdit; details: ImageCropperCropCommitDetail
 export function useControllerCompletion(
 	instance: Instance,
 	proposal: RefObject<ProposedEdit | null>,
-	commit: Commit,
+	notify: Commit,
 	{
 		photo,
 		writing,
 		controlled,
-	}: { photo: CommandPhoto; writing: RefObject<{ from?: Crop } | null>; controlled: ImageCropperOptions["crop"] },
+	}: { photo: CommandPhoto; writing: RefObject<LayoutStep | null>; controlled: ImageCropperOptions["crop"] },
 ) {
-	const [pending, setPending] = useState<CommandCommit[]>([]);
+	const [queued, setPending] = useState<CommandCommit[]>([]);
 	const newest = useRef<CommandCommit | null>(null);
 	useLayoutEffect(() => {
-		const last = pending.at(-1);
+		const last = queued.at(-1);
 		if (!last) return;
 		// A flush during the next request has not delivered its commit yet.
 		if (writing.current?.from === last.edit.next) return;
 		// An earlier sibling may enqueue its next step in the same layout phase.
-		setPending((entries) => entries.filter((entry) => !pending.includes(entry)));
+		setPending((entries) => entries.filter((entry) => !queued.includes(entry)));
 		const { edit } = last;
 		const { src, crop } = instance.get();
+		if (!crop || edit.photo !== photo || src !== photo.src) return;
+		const { batch: pending, commit } = splitLayout(
+			writing.current,
+			queued.filter((entry) => entry.edit.photo === photo),
+			(entry) => ({ next: entry.edit.next, details: entry.details }),
+			notify,
+			sameCrop,
+		);
+		if (!pending.length) return;
 		if (!crop || (proposal.current !== edit && proposal.current !== newest.current?.edit && !sameCrop(crop, edit.next)))
 			return;
 		if (proposal.current === edit)
@@ -219,7 +229,7 @@ export function useControllerCompletion(
 		}
 		const { details } = pending[accepted]!;
 		commit(crop, details);
-	}, [pending, instance, proposal, commit, photo, writing, controlled]);
+	}, [queued, instance, proposal, notify, photo, writing, controlled]);
 	return (entry: CommandCommit) => {
 		newest.current = entry;
 		setPending((previous) => [...previous, entry]);

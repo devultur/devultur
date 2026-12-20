@@ -65,7 +65,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 		recordLoad(image, cancelled && !replaced);
 		return !replaced;
 	}
-	const { handle, writing, afterOwner } = useCropPrimitive({
+	const { handle, writing } = useCropPrimitive({
 		...options,
 		disabled: options.disabled || (!options.crop && cancelledSource?.empty && cancelledSource.src === options.src),
 		onCropChange(crop, details) {
@@ -291,7 +291,7 @@ export function useBoundedCropper(options: ImageCropperOptions) {
 	const deferCommand = useControllerCompletion(
 		instance,
 		proposal,
-		(crop, details) => afterOwner(crop, () => handleCommit(crop, details, true)),
+		(crop, details) => handleCommit(crop, details, true),
 		{ photo, writing, controlled: options.crop },
 	);
 	const finishPreviousRelease = useDragTracking(instance, gesture, handleCommit, options.crop !== undefined);
