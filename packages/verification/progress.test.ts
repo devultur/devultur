@@ -1,7 +1,10 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { dashboard } from "./progress";
-import { paths, type Result } from "./workspace";
+import { directory, paths, type Result } from "./workspace";
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -56,3 +59,36 @@ it("updates a local page and freezes the verdict without counting cleanup as a c
 		rmSync(file, { force: true });
 	}
 });
+
+it.each(["SIGINT", "SIGTERM"] as const)("shows a live oracle and freezes on %s", async (signal) => {
+	const child = spawn(process.execPath, ["--import", "tsx", "cli.ts", "oracles", "--challenge", "--json"], {
+		cwd: directory,
+	});
+	const exit = once(child, "close");
+	let stderr = "";
+	child.stderr.setEncoding("utf8").on("data", (chunk) => {
+		stderr += chunk;
+	});
+	let file = "";
+	try {
+		await vi.waitFor(
+			() => {
+				const url = stderr.match(/Media progress (file:[^\n]+)/)?.[1];
+				if (!url) throw Error("Waiting for progress URL");
+				file = fileURLToPath(url.trim());
+				const html = readFileSync(file, "utf8");
+				expect(html).toContain("<h1>Reach oracle</h1>");
+				expect(html).toContain('http-equiv="refresh"');
+			},
+			{ timeout: 10000, interval: 30 },
+		);
+		child.kill(signal);
+		expect((await exit)[0]).toBe(130);
+		const html = readFileSync(file, "utf8");
+		expect(html).toContain("INTERRUPTED");
+		expect(html).not.toContain('http-equiv="refresh"');
+	} finally {
+		if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+		if (file) rmSync(file, { force: true });
+	}
+}, 15000);

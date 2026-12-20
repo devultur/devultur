@@ -26,14 +26,17 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 vi.mock("node:child_process", async (importOriginal) => {
 	const { writeFileSync } = await import("node:fs");
+	const { EventEmitter } = await import("node:events");
 	return {
 		...(await importOriginal<typeof import("node:child_process")>()),
-		spawnSync(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string; MEDIA_CLEANUP: string } }) {
+		spawn(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string; MEDIA_CLEANUP: string } }) {
 			const assertions = requiredTests.map((fullName) => ({ fullName, status: "passed" }));
 			writeFileSync(options.env.MEDIA_REPORT, JSON.stringify({ success: true, issues: [], assertions }));
 			if (failure.stage !== "missing")
 				writeFileSync(options.env.MEDIA_CLEANUP, failure.stage === "malformed" ? "{" : "[]");
-			return { status: 0, stdout: "", stderr: "" };
+			const child = new EventEmitter();
+			queueMicrotask(() => child.emit("close", 0));
+			return child;
 		},
 	};
 });

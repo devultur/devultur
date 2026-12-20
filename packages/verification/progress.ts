@@ -81,8 +81,10 @@ ${stages.some((stage) => stage.name === "Mutations") ? `<p>Mutations · ${caught
 			stages = steps.filter((step) => step.count > 0);
 		},
 		show(task: string, finished: readonly Result[] = []) {
+			const isFirst = !results.length && current === "Preparing checks";
 			current = task;
 			results = finished;
+			if (isFirst || task === "Reach oracle" || task.startsWith("Mutation · vitest")) render();
 		},
 		finish(status: Status, finished: readonly Result[], error?: string) {
 			clearInterval(timer);

@@ -14,9 +14,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 	const childProcess = await importOriginal<typeof import("node:child_process")>();
 	return {
 		...childProcess,
-		spawnSync(command: string, args: string[], options: { env: NodeJS.ProcessEnv }) {
+		spawn(command: string, args: string[], options: { env: NodeJS.ProcessEnv }) {
 			if (injection.edit) options.env.MEDIA_EDIT = injection.edit;
-			return childProcess.spawnSync(command, args, options);
+			return childProcess.spawn(command, args, options);
 		},
 	};
 });
