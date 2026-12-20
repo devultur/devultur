@@ -179,9 +179,9 @@
 			"id": "drop-empty-layout",
 			"check": "stepFrame",
 			"assertion": "declined layout flip",
-			"file": "packages/react/src/parts/crop-layout.ts",
-			"find": "step.followups = followups;",
-			"replace": "Object.defineProperty(step, \"followups\", { get: () => followups.length ? followups : undefined });"
+			"file": "packages/react/src/parts/crop-command.ts",
+			"find": "if (!crop || edit.photo !== photo || src !== photo.src) return;",
+			"replace": "if (!crop || edit.photo !== photo || src !== photo.src) return; if (writing.current?.rendered && sameCrop(crop, writing.current.rendered)) return;"
 		}
 	]
 }
