@@ -42,14 +42,15 @@ function renderPlayer(props: Partial<React.ComponentProps<typeof VideoPlayer>> =
 }
 
 describe("video player previews and metrics", () => {
-	it("previews the storyboard frame and time under the pointer on the seek bar", async () => {
+	it.each(["ltr", "rtl"])("positions the %s preview under the pointer", async (direction) => {
 		stubFetch();
 		const { container, seek } = renderPlayer({ storyboard: STORYBOARD });
 		await act(settle);
+		seek.style.direction = direction;
 		const preview = () => container.querySelector<HTMLElement>("[data-slot='video-player-seek-preview']");
 
 		await act(async () => fireEvent.pointerMove(seek, { clientX: 150 }));
-		expect(preview()?.textContent).toBe("1:30");
+		expect(preview()?.textContent).toBe(direction === "rtl" ? "0:30" : "1:30");
 		expect(preview()?.style.getPropertyValue("--dvltr-preview-x")).toBe("75%");
 
 		await act(async () => fireEvent.pointerLeave(seek));

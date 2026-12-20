@@ -1,5 +1,6 @@
-// The <video>'s events, mirrored into the player's state: playing, time, duration, volume, speed, buffered. One mirror
-// per player: `initialTime` applies once per source and `onProgress` keeps its pace across a rebound element.
+// The <video>'s events, mirrored into the player's state: playing, time, duration, buffered. Volume, mute and speed go
+// the other way, in playback-settings.ts. One mirror per player: `initialTime` applies once per source and `onProgress`
+// keeps its pace across a rebound element.
 import type { PrimitiveContext } from "@ui-sdk/core";
 import type { VideoPlayerOptions, VideoPlayerState } from "./state";
 
@@ -12,8 +13,7 @@ export interface MirrorOptions {
 	onPlay: () => void;
 	/** Playback paused or ended (the controls stay). */
 	onStop: () => void;
-	/** The volume, whenever it changes to one above 0. */
-	onAudibleVolume: (volume: number) => void;
+	onUnseekable: () => void;
 	/** A reloaded source is on its way back to where it was: the time it reports until then is not the viewer's. */
 	isResuming: () => boolean;
 	/** The source stopped (a fatal error): frames that still play come from its buffer, and its error stays. */
@@ -24,7 +24,7 @@ export interface MirrorOptions {
 const durationOf = (element: HTMLVideoElement) => (Number.isFinite(element.duration) ? element.duration : 0);
 
 export function createVideoMirror(mirror: MirrorOptions) {
-	const { store, options, onPlay, onStop, onAudibleVolume, isResuming, isStopped } = mirror;
+	const { store, options, onPlay, onStop, isResuming, isStopped } = mirror;
 	let lastProgressAt = 0;
 	// The source `initialTime` was applied to.
 	let initialTimeSource: string | undefined;
@@ -62,6 +62,12 @@ export function createVideoMirror(mirror: MirrorOptions) {
 	};
 
 	function followElement(element: HTMLVideoElement) {
+		// A release can arrive before the slider renders disabled.
+		const updateDuration = () => {
+			const duration = durationOf(element);
+			store.set({ duration });
+			if (!(duration > 0)) mirror.onUnseekable();
+		};
 		const handlers: Record<string, () => void> = {
 			play: () => {
 				store.set({ playing: true });
@@ -80,12 +86,7 @@ export function createVideoMirror(mirror: MirrorOptions) {
 				store.set({ playing: false, idle: false });
 				options().onEnded?.();
 			},
-			durationchange: () => store.set({ duration: durationOf(element) }),
-			volumechange: () => {
-				if (element.volume > 0) onAudibleVolume(element.volume);
-				store.set({ volume: element.volume, muted: element.muted });
-			},
-			ratechange: () => store.set({ playbackRate: element.playbackRate }),
+			durationchange: updateDuration,
 			progress: () => {
 				const { buffered } = element;
 				if (buffered.length === 0 || !(element.duration > 0)) return;
@@ -97,7 +98,7 @@ export function createVideoMirror(mirror: MirrorOptions) {
 				reportProgress(element);
 			},
 			loadedmetadata: () => {
-				store.set({ duration: durationOf(element) });
+				updateDuration();
 				applyInitialTime(element);
 			},
 		};
