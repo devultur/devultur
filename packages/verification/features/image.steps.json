@@ -86,8 +86,8 @@
 			"check": "stepBox",
 			"assertion": "layout commit order",
 			"file": "packages/react/src/parts/crop-steps.ts",
-			"find": "if (prior.crop === crop) return notify();",
-			"replace": "if (false) return notify();"
+			"find": "if (prior.crop !== crop) continue;",
+			"replace": "continue;"
 		},
 		{
 			"id": "use-stale-layout-limit",
@@ -112,6 +112,14 @@
 			"file": "packages/react/src/parts/image-cropper.tsx",
 			"find": "if (sameCrop(writing.current.rendered, writing.current.previous)) return;",
 			"replace": "if (false) return;"
+		},
+		{
+			"id": "repeat-kept-crop",
+			"check": "stepBox",
+			"assertion": "retained first step",
+			"file": "packages/react/src/parts/crop-steps.ts",
+			"find": "active.matched = !!sameCrop(active.rendered, crop);",
+			"replace": "active.matched = false;"
 		}
 	]
 }

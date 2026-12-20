@@ -137,6 +137,7 @@ function ImageCropper({
 			const { natural, src } = handle.instance.get();
 			if (!natural || src !== shown?.url) return;
 			if (writing.current?.followups && writing.current.rendered) {
+				if (writing.current.matched) return;
 				if (sameCrop(writing.current.rendered, writing.current.previous)) return;
 				return onCropCommit?.(writing.current.rendered, details);
 			}

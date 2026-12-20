@@ -1,12 +1,14 @@
 import { useInsertionEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type ImageCropperOptions, imageCropper } from "@ui-sdk/core/image-cropper";
 import { usePrimitive } from "@ui-sdk/react/primitive";
+import { sameCrop } from "./controlled-crop";
 
 type Instance = ReturnType<typeof imageCropper>;
 type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
 type Step = {
 	rendered?: Crop;
+	matched?: boolean;
 	owner?: ImageCropperOptions;
 	parent?: Step | null;
 	followups?: Array<() => void>;
@@ -101,7 +103,11 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 		const active = writing.current;
 		if (!active?.rendered) return notify();
 		for (let prior = active.parent; prior; prior = prior.parent) {
-			if (prior.crop === crop) return notify();
+			if (prior.crop !== crop) continue;
+			// An owner can keep an earlier step by returning a copy of it.
+			if (active.matched || sameCrop(active.rendered, active.previous ?? null)) return;
+			active.matched = !!sameCrop(active.rendered, crop);
+			return notify();
 		}
 		active.followups ??= [];
 		active.followups.push(notify);

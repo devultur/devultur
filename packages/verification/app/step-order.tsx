@@ -135,6 +135,15 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 38, width: 800, height: 480 })}>
 				Reject before layout
 			</button>
+			<button
+				type="button"
+				onClick={() => {
+					controller.setCrop({ x: 100, y: 49, width: 800, height: 480 });
+					controller.setCrop({ x: 100, y: 37, width: 800, height: 480 });
+				}}
+			>
+				Keep first step
+			</button>
 			<Follow controller={controller} ready={rejected} />
 			<Follow controller={controller} ready={crop?.y === 34 || crop?.y === 32} />
 			<Follow controller={controller} zoom ready={crop?.y === 33} />
@@ -148,9 +157,9 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 				maxZoom={crop?.y === 33 ? 2 : 10}
 				crop={crop}
 				onCropChange={(next, details) => {
-					if (next.y === 38 && !next.flipX)
+					if ((next.y === 38 || next.y === 37) && !next.flipX)
 						return flushSync(() => {
-							setCrop({ ...crop! });
+							setCrop(next.y === 37 ? { ...next, y: 49 } : { ...crop! });
 							setRejected(true);
 						});
 					if (next.y === 41) return flushSync(() => setCrop({ ...next, y: 34 }));

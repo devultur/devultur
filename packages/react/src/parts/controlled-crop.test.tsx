@@ -194,7 +194,9 @@ it.each(
 });
 
 it.each(
-	modes.flatMap((mode) => ["batch", "decline", "correct", "enable"].map((kind) => ({ mode, kind }))),
+	modes.flatMap((mode) =>
+		["batch", "decline", "correct", "enable", "keep", "copy", "cancel"].map((kind) => ({ mode, kind })),
+	),
 )("orders a $mode layout change after a synchronous $kind render", ({ mode, kind }) => {
 	const controller = createImageCropperController();
 	const saves: string[] = [];
@@ -212,7 +214,7 @@ it.each(
 		const [ready, setReady] = useState(false);
 		function apply() {
 			if (kind === "enable") return setReady(true);
-			if (kind === "batch") controller.setCrop({ ...initial, y: 49 });
+			if (["batch", "keep", "copy", "cancel"].includes(kind)) controller.setCrop({ ...initial, y: 49 });
 			controller.setCrop({ ...initial, y: 43 });
 		}
 		return (
@@ -228,11 +230,14 @@ it.each(
 					controller={controller}
 					maxZoom={ready ? 2 : 10}
 					disabled={kind === "enable" && !ready}
-					onCropChange={(next) => {
+					onCropChange={(next, details) => {
 						if (next.y !== 43 || next.flipX) return setCrop(next);
 						if (kind === "correct") flushSync(() => setCrop({ ...initial }));
 						flushSync(() => {
 							setReady(true);
+							if (kind === "keep") return;
+							if (kind === "copy") return setCrop({ ...initial, y: 49 });
+							if (kind === "cancel") return details.cancel();
 							setCrop(kind === "decline" ? { ...initial } : { ...next, y: 35 });
 						});
 					}}
@@ -253,6 +258,7 @@ it.each(
 		expect(controller.getCrop()?.width).toBe(500);
 		return;
 	}
+	if (["keep", "copy", "cancel"].includes(kind)) return expect(saves).toEqual(["49:false", "49:true"]);
 	if (kind === "decline") return expect(saves).toEqual(["60:true"]);
 	const prior = kind === "batch" ? ["49:false"] : [];
 	expect(saves).toEqual([...prior, "35:false", "35:true"]);
