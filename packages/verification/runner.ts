@@ -117,7 +117,7 @@ async function execute(browser: Browser, job: Job, issues: Result[]): Promise<Re
 export async function runBrowser(
 	jobs: Job[],
 	mutation?: Mutation,
-	onJob?: (job: Job, completed: Result[]) => void,
+	onJob?: (job: Job | undefined, completed: Result[], issues: Result[]) => void,
 ): Promise<Result[]> {
 	const results: Result[] = [];
 	if (!jobs.length) return results;
@@ -128,10 +128,11 @@ export async function runBrowser(
 		const browser = await startBrowser(engine);
 		try {
 			for (const job of jobs) {
-				onJob?.(job, results);
+				onJob?.(job, results, issues);
 				results.push(await execute(browser, job, issues));
 			}
 		} finally {
+			onJob?.(undefined, results, issues);
 			await cleanup(engine, "browser", () => browser.close(), issues);
 		}
 		if (mutation && !server.isApplied()) throw Error(`${mutation.id} was not loaded`);

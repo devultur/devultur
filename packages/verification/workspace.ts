@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -16,9 +16,22 @@ export function paths(id: string) {
 export function save(id: string, report: unknown) {
 	mkdirSync(runs, { recursive: true, mode: 0o700 });
 	const target = paths(id).report;
+	writeReport(target, `${JSON.stringify(report, null, 2)}\n`);
+}
+
+export function writeReport(target: string, contents: string) {
 	const staging = target + newId();
-	writeFileSync(staging, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600, flag: "wx" });
-	renameSync(staging, target);
+	try {
+		writeFileSync(staging, contents, { mode: 0o600, flag: "wx" });
+		renameSync(staging, target);
+	} catch (error) {
+		try {
+			rmSync(staging, { force: true });
+		} catch {
+			/* Preserve the original write error. */
+		}
+		throw error;
+	}
 }
 export const git = (...args: string[]) =>
 	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

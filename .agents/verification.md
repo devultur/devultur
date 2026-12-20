@@ -9,7 +9,7 @@ refreshes every two seconds. It shows the current check, remaining work, elapsed
 Closing the page leaves verification running. Each run keeps its own page in
 `.scratch/verification/runs/<run-id>.html` alongside the JSON report. No server or additional installation is needed.
 
-The page stops refreshing on completion or interruption. A completed count includes failures and blocked checks.
+The page stops refreshing on completion or interruption. After 30 seconds without an update, it flags the last snapshot as stale. A completed count includes failures and blocked checks.
 Use the final verdict and the round's Markdown report for review.
 
 ## Required step for every review round

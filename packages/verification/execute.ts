@@ -45,8 +45,10 @@ async function baseline(options: Options, features: Feature[], progress?: Progre
 		try {
 			progress?.show(`Starting ${engine}`, results);
 			results.push(
-				...(await runBrowser(jobs, undefined, (job, done) =>
-					progress?.show([engine, job.feature, job.check].join(" · "), results.concat(done)),
+				...(await runBrowser(jobs, undefined, (job, done, issues) =>
+					progress?.show(job ? [engine, job.feature, job.check].join(" · ") : `Closing ${engine}`, () =>
+						results.concat(done, issues),
+					),
 				)),
 			);
 		} catch (error) {
@@ -86,8 +88,7 @@ async function challenges(options: Options, features: Feature[], originals: Resu
 		for (const edit of selectedEdits(options, feature)) {
 			const candidates = originals.filter((result) => result.feature === feature.id && result.check === edit.check);
 			const original = candidates.find((result) => result.status === "pass") ?? candidates[0];
-			progress?.show(
-				["Mutation", original?.engine, feature.id, edit.id].filter(Boolean).join(" · "),
+			progress?.show(["Mutation", original?.engine, feature.id, edit.id].filter(Boolean).join(" · "), () =>
 				originals.concat(results),
 			);
 			if (!original) {

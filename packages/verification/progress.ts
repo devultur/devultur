@@ -1,6 +1,6 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { message, newId, paths, type Result, runs, type Status } from "./workspace";
+import { message, newId, paths, type Result, runs, type Status, writeReport } from "./workspace";
 
 type Stage = { name: string; count: number };
 const escapeHtml = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -11,11 +11,12 @@ export function dashboard(label: string) {
 	const start = Date.now();
 	let stages: Stage[] = [];
 	let current = "Preparing checks";
-	let results: readonly Result[] = [];
-	let isWritable = true;
+	let snapshot: () => readonly Result[] = () => [];
+	let warned = false;
+	let announced = false;
 
 	function render(status?: Status | "interrupted", error?: string) {
-		if (!isWritable) return;
+		const results = snapshot();
 		const total = stages.reduce((sum, stage) => sum + stage.count, 0);
 		const completed = results.filter((item) => item.feature !== "verification" && item.feature !== "workspace").length;
 		const caught = results.filter((item) => item.mutation && item.status === "pass").length;
@@ -37,7 +38,7 @@ export function dashboard(label: string) {
 			)
 			.join("");
 		const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-${status ? "" : '<meta http-equiv="refresh" content="2">'}
+
 <title>${completed}/${total} · Devultur media verification</title>
 <style>
 *{box-sizing:border-box}body{margin:8vh auto;padding:0 22px;max-width:740px;font:16px/1.5 system-ui;color:#172724;background:#fafbf9;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -50,23 +51,27 @@ ul{padding:0;margin:20px 0}li{border-bottom:1px solid #d9e3de;padding:10px 0}sec
 <progress max="${total || 1}" value="${completed}"></progress><ul>${rows}</ul>
 ${stages.some((stage) => stage.name === "Mutations") ? `<p>Mutations · ${caught} caught · ${survived} survived</p>` : ""}
 <section>${error ? escapeHtml(error) : ""}${issues ? `<h2>Issues</h2><ul>${issues}</ul>` : ""}</section>
-<footer>${status && !error ? `<a href="${run}.json">Results JSON</a>` : status ? escapeHtml(current) : "Refreshes every 2s"} · ${run} · Updated ${new Date().toISOString()}</footer></body></html>`;
+<footer>${status && !error ? `<a href="${run}.json">Results JSON</a>` : status ? escapeHtml(current) : "Refreshes every 2s"} · ${run} · Updated ${new Date().toISOString()}</footer>
+${
+	status
+		? ""
+		: `<script type="module">
+if (Date.now() - ${Date.now()} < 30000) setTimeout(() => location.reload(), 2000);
+else document.querySelector("footer").textContent = "No recent updates. Reload to check whether the run resumed.";
+</script>`
+}</body></html>`;
 		try {
-			writeFileSync(`${file}.tmp`, html, { mode: 0o600 });
-			renameSync(`${file}.tmp`, file);
+			if (!announced) mkdirSync(runs, { recursive: true, mode: 0o700 });
+			writeReport(file, html);
+			if (!announced) console.error("Media progress", pathToFileURL(file).href);
+			announced = true;
+			warned = false;
 		} catch (cause) {
-			isWritable = false;
-			console.error("Progress unavailable", message(cause));
+			if (!warned || status) console.error("Progress unavailable", message(cause));
+			warned = true;
 		}
 	}
-	try {
-		mkdirSync(runs, { recursive: true, mode: 0o700 });
-	} catch (cause) {
-		isWritable = false;
-		console.error("Progress unavailable", message(cause));
-	}
 	render();
-	if (isWritable) console.error("Media progress", pathToFileURL(file).href);
 	const timer = setInterval(render, 1000);
 	timer.unref();
 	function interrupt() {
@@ -80,17 +85,17 @@ ${stages.some((stage) => stage.name === "Mutations") ? `<p>Mutations · ${caught
 		plan(steps: Stage[]) {
 			stages = steps.filter((step) => step.count > 0);
 		},
-		show(task: string, finished: readonly Result[] = []) {
-			const isFirst = !results.length && current === "Preparing checks";
+		show(task: string, finished: readonly Result[] | (() => readonly Result[]) = []) {
+			const isFirst = current === "Preparing checks";
 			current = task;
-			results = finished;
+			snapshot = typeof finished === "function" ? finished : () => finished;
 			if (isFirst || task === "Reach oracle" || task.startsWith("Mutation · vitest")) render();
 		},
-		finish(status: Status, finished: readonly Result[] = results, error?: string) {
+		finish(status: Status, finished: readonly Result[] = snapshot(), error?: string) {
 			clearInterval(timer);
 			process.off("SIGINT", interrupt);
 			process.off("SIGTERM", interrupt);
-			results = finished;
+			snapshot = () => finished;
 			render(status, error);
 		},
 	};

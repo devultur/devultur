@@ -4,6 +4,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { dashboard } from "./progress";
+import * as workspace from "./workspace";
 import { directory, paths, type Result } from "./workspace";
 
 afterEach(() => {
@@ -39,7 +40,7 @@ it("updates a local page and freezes the verdict without counting cleanup as a c
 		]);
 		progress.show("Mutation · next", [baseline, cleanup, survived]);
 		vi.advanceTimersByTime(2000);
-		expect(read()).toContain('http-equiv="refresh"');
+		expect(read()).toContain("location.reload()");
 		expect(read()).toContain("2 / 3 completed · 1 remaining");
 		expect(read()).toContain("Mutation · next");
 		expect(read()).toContain("1 survived");
@@ -51,7 +52,7 @@ it("updates a local page and freezes the verdict without counting cleanup as a c
 		expect(final).toContain("100%");
 		expect(final).toContain("1 caught");
 		expect(final).toContain("<h1>FAIL</h1>");
-		expect(final).not.toContain('http-equiv="refresh"');
+		expect(final).not.toContain("location.reload()");
 		vi.advanceTimersByTime(5000);
 		expect(read()).toBe(final);
 	} finally {
@@ -78,7 +79,7 @@ it.each(["SIGINT", "SIGTERM"] as const)("shows a live oracle and freezes on %s",
 				file = fileURLToPath(url.trim());
 				const html = readFileSync(file, "utf8");
 				expect(html).toContain("<h1>Reach oracle</h1>");
-				expect(html).toContain('http-equiv="refresh"');
+				expect(html).toContain("location.reload()");
 			},
 			{ timeout: 10000, interval: 30 },
 		);
@@ -86,7 +87,7 @@ it.each(["SIGINT", "SIGTERM"] as const)("shows a live oracle and freezes on %s",
 		expect((await exit)[0]).toBe(130);
 		const html = readFileSync(file, "utf8");
 		expect(html).toContain("INTERRUPTED");
-		expect(html).not.toContain('http-equiv="refresh"');
+		expect(html).not.toContain("location.reload()");
 	} finally {
 		if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 		if (file) rmSync(file, { force: true });
@@ -111,6 +112,34 @@ it("keeps completed checks and their issues when saving the report fails", () =>
 		expect(html).toContain("BLOCKED");
 		expect(html).not.toContain("Results JSON");
 	} finally {
+		rmSync(file, { force: true });
+	}
+});
+
+it("recovers after a missed update and includes the last check during cleanup", () => {
+	vi.useFakeTimers();
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const write = vi.spyOn(workspace, "writeReport");
+	const page = dashboard("Round");
+	const file = paths(page.run).report.replace(/\.json$/, ".html");
+	const rows: Result[] = [];
+	try {
+		page.plan([{ name: "webkit", count: 1 }]);
+		page.show("Starting webkit", () => rows);
+		write.mockImplementationOnce(() => {
+			throw Error("ENOSPC");
+		});
+		vi.advanceTimersByTime(1000);
+		rows.push({ engine: "webkit", feature: "player.sound", check: "mute", status: "pass" });
+		page.show("Closing webkit", () => rows);
+		rows.push({ engine: "webkit", feature: "verification", check: "cleanup", status: "blocked", reason: "EBUSY" });
+		vi.advanceTimersByTime(1000);
+		const html = readFileSync(file, "utf8");
+		expect(html).toContain("1 / 1 completed");
+		expect(html).toContain("EBUSY");
+		expect(html).toContain("No recent updates");
+	} finally {
+		page.finish("blocked", rows, "Cleanup failed");
 		rmSync(file, { force: true });
 	}
 });

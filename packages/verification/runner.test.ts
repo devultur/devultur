@@ -33,10 +33,10 @@ it.each([
 	const job = { feature: "player.layout", check: "layout", engine: "chromium", profile: "standard" } as const;
 	const progress: number[] = [];
 	const results = await runBrowser([job, job], undefined, (active, completed) => {
-		expect(active).toEqual(job);
+		if (active) expect(active).toEqual(job);
 		progress.push(completed.length);
 	});
-	expect(progress).toEqual([0, 1]);
+	expect(progress).toEqual([0, 1, 2]);
 	expect(results[0]).toMatchObject({
 		status: "fail",
 		assertion: "bounds",
