@@ -45,7 +45,9 @@ async function releaseDecision(context: Context, fixture: DecisionFixture) {
 }
 async function contacts(context: Context, fixture: DecisionFixture) {
 	const { page, verify } = context;
-	for (const primaryFirst of [true, false]) {
+	const releases = fixture.endsWith("Repeat") ? [false, true] : [false];
+	const cases = releases.flatMap((stop) => [true, false].map((primaryFirst) => ({ primaryFirst, stop })));
+	for (const { primaryFirst, stop } of cases) {
 		const top = await openDecision(context, fixture);
 		const first = { ...down, pointerType: "touch" };
 		const second = { ...first, pointerId: 2, isPrimary: false, clientX: 545 };
@@ -62,6 +64,10 @@ async function contacts(context: Context, fixture: DecisionFixture) {
 		const clientY = back ? 100 : 65;
 		await top.dispatchEvent("pointermove", { ...active, clientY });
 		await settle(page);
+		if (stop)
+			await top.evaluate((node) =>
+				node.addEventListener("pointerup", (event) => event.stopPropagation(), { once: true }),
+			);
 		await top.dispatchEvent("pointerup", { ...active, clientY, buttons: 0 });
 		await top.dispatchEvent("pointermove", { ...active, clientY: 110, buttons: 0 });
 		await settle(page);
@@ -71,7 +77,7 @@ async function contacts(context: Context, fixture: DecisionFixture) {
 		const expected = step ? ["step-key:76:800", "drag:88:800"] : [`drag:${y}:800`];
 		verify(
 			"remaining contact",
-			{ after, dragging, primaryFirst },
+			{ after, dragging, primaryFirst, stop },
 			dragging === 0 && after.crop?.y === y && after.events.join() === expected.join(),
 		);
 		const file = await checkExport(context, 100);

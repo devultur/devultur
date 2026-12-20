@@ -585,7 +585,7 @@
 		"Insert or remove a React icon and change the rendered tag or key. Move two public controls together to a different depth, including a sibling icon.",
 		"Release the last move before the next frame. Snap to an existing cell, adjust a return and reject an arrow. Pan through a stopped capture and hover after release. Edit the owner separately after pointerup.",
 		"Continue dragging after rotation, flip, zoom input, wheel, identical or rejected controller edits. Split and join three handles. Clone a control next to an icon or another edge.",
-		"Press two contacts in frame mode, lift the first before scaling and pan with the second.",
+		"Press two contacts in frame mode, lift the first before scaling and pan with the second. Repeat a move in the same cell with ordinary and stopped release.",
 		"Repeat the unadjusted return, dispatch mouseup in the same task, and change a handler beside a static subgroup or selection.",
 		"Change the photo on release without a preceding key. Render a selection in an ancestor or document listener, then edit the owner separately.",
 		"Lift each of two contacts first, then pan with the remaining finger. Repeat with grid corrections, a key and stopped propagation. Adjust repeated slider, wheel and controller zoom proposals to one accepted width and return the slider to the starting crop.",
@@ -717,7 +717,7 @@
 		"Only the active photo can save. A controller command from an effect saves the accepted rectangle once. A prior zoom cannot commit a cancelled preview or repeat a pan save. Check the PNG rectangle and its coordinate and photo marker.",
 		"Keep the active member’s render and the enclosing group’s callback. The handler runs once and the PNG starts on row 45.",
 		"Each event belongs to its own interaction. The controller, committed crop and PNG agree. A new group receives only the current edge callback. The exported first pixel at x=100 distinguishes row 32 for translations and row 48 for key presses from both adjacent rows.",
-		"Discard saves for earlier sources and save an accepted zoom once. The inner translation survives cancellation. Both click commands apply in order. A caller-supplied reason changes neither the selection nor the number of commits.",
+		"Discard saves for earlier sources and save an accepted zoom once. The owner snaps the nested translation from row 125 to row 120 after cancellation. Both click commands apply in order. A caller-supplied reason changes neither the selection nor the number of commits.",
 		"Dispatch inside out, stopping at the member when requested. Compare the resulting crop and encoded first pixel with the active selection and photo.",
 		"A return to the same URL begins a new photo. A command with a supplied label commits once. The PNG stores the low bytes of x and y and a unique tile in the photo channel. Shifting either source coordinate 256 pixels must fail even if size and low bytes agree.",
 		"Only the new source can initialize the selection. Match the exact load notification sequence for each source. A ratio change alone cannot enable confirmation after a cancelled replacement.",
@@ -4191,8 +4191,8 @@
 			"file": "packages/react/src/parts/crop-release-slot.ts",
 			"check": "cropThemeResolvedHostScopeViewportStableIconInsertReplace",
 			"assertion": "themed release",
-			"find": "const rank = priority(slot.name) - priority(found.name);",
-			"replace": "const rank=0;",
+			"find": "const role = publicSlot(part);",
+			"replace": "const role = publicSlot(part); if (typeof role === \"function\") return { name: \"image-cropper-viewport\", host: node, wrappers: [], replace: (value) => value };",
 			"round": 42
 		},
 		{
@@ -4274,7 +4274,7 @@
 			"round": 43,
 			"file": "packages/react/src/parts/crop-gesture.ts",
 			"find": "if (!owner.moved || !origin || !current || sameCrop(origin, current)) return;",
-			"replace": "if (!owner.moved || !origin || !current) return;"
+			"replace": "if (!origin || !current) return;"
 		},
 		{
 			"id": "forget-cancelled-frame",
@@ -4538,12 +4538,12 @@
 			"round": 44
 		},
 		{
-			"id": "lose-remaining-contact-cell",
+			"id": "keep-pinch-after-handoff",
 			"file": "packages/react/src/parts/crop-press.ts",
 			"check": "cropDecisionHandoffRepeat",
 			"assertion": "remaining contact",
 			"find": "owner.pointerId = id;",
-			"replace": "",
+			"replace": "owner.pointerId = id; owner.scaled = true;",
 			"round": 44
 		},
 		{
@@ -4628,12 +4628,12 @@
 			"round": 44
 		},
 		{
-			"id": "skip-added-group",
+			"id": "skip-single-added-parent",
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicClusterInsertAdd",
 			"assertion": "themed release",
-			"find": "const leaves = expand(group.children).map((node) => inheritGroup(node, added, scope));",
-			"replace": "const leaves = expand(group.children);",
+			"find": "if (!parents.length || !isValidElement<ReleaseProps>(node)) return node;",
+			"replace": "if (parents.length < 2 || !isValidElement<ReleaseProps>(node)) return node;",
 			"round": 44
 		},
 		{
@@ -5081,8 +5081,8 @@
 			"id": "commit-replaced-translation",
 			"file": "packages/react/src/parts/crop-command.ts",
 			"check": "cropSessionBoxController",
-			"find": "edit.photo !== photo || src !== photo.src ||",
-			"replace": "",
+			"find": "const { edit } = last;",
+			"replace": "const { edit } = last; edit.photo = photo;",
 			"assertion": "command owner",
 			"round": 46
 		},
@@ -5766,8 +5766,8 @@
 			"file": "packages/react/src/parts/crop-release-group.ts",
 			"check": "cropThemeResolvedHostScopeHandlePublicBoundaryPathMemberReplace",
 			"assertion": "themed release",
-			"find": "renderedSlot(leaf, scope)?.wrappers.some(isCustom)",
-			"replace": "false",
+			"find": "const layout = nestedLayout(output, path.wrappers, parents);",
+			"replace": "const layout = undefined;",
 			"round": 48
 		},
 		{

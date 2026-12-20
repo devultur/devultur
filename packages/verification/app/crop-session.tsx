@@ -44,6 +44,7 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 	const empty = fixture.includes("Empty") && second;
 	const free = fixture.includes("Free");
 	const box = fixture.includes("Box");
+	const correctNested = fixture.includes("Nested") && !fixture.includes("Continuous");
 	window.cropEvents = events;
 	window.cropper = controller;
 	window.cropFiles = files;
@@ -150,9 +151,12 @@ export function Session({ fixture }: { fixture: SessionFixture }) {
 							return details.cancel();
 						if (fixture.includes("Nested") && (fixture.includes("ZoomEffect") ? next.width === 500 : next.y === 43)) {
 							details.cancel();
-							controller.setCrop(replacement);
+							controller.setCrop(correctNested ? { ...replacement, y: replacement.y + 5 } : replacement);
 							return;
 						}
+						// A correction must survive the canceled outer command even when the
+						// owner renders a different rectangle from the nested request.
+						if (correctNested) return setCrop({ ...next, y: Math.floor(next.y / 10) * 10 });
 						if (!free) setCrop(next);
 						return;
 					}
