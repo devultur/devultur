@@ -86,7 +86,7 @@ ${stages.some((stage) => stage.name === "Mutations") ? `<p>Mutations · ${caught
 			results = finished;
 			if (isFirst || task === "Reach oracle" || task.startsWith("Mutation · vitest")) render();
 		},
-		finish(status: Status, finished: readonly Result[], error?: string) {
+		finish(status: Status, finished: readonly Result[] = results, error?: string) {
 			clearInterval(timer);
 			process.off("SIGINT", interrupt);
 			process.off("SIGTERM", interrupt);

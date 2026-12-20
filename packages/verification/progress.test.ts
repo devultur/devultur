@@ -92,3 +92,25 @@ it.each(["SIGINT", "SIGTERM"] as const)("shows a live oracle and freezes on %s",
 		if (file) rmSync(file, { force: true });
 	}
 }, 15000);
+
+it("keeps completed checks and their issues when saving the report fails", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const page = dashboard("Round 3");
+	const file = paths(page.run).report.replace(/\.json$/, ".html");
+	page.plan([{ name: "webkit", count: 2 }]);
+	page.show("Saving round evidence", [
+		{ engine: "webkit", feature: "player.sound", check: "volume", status: "pass" },
+		{ engine: "webkit", feature: "player.sound", check: "mute", status: "fail", reason: "Muted unexpectedly" },
+	]);
+	page.finish("blocked", undefined, "ENOSPC");
+	try {
+		const html = readFileSync(file, "utf8");
+		expect(html).toContain("2 / 2 completed");
+		expect(html).toContain("Muted unexpectedly");
+		expect(html).toContain("ENOSPC");
+		expect(html).toContain("BLOCKED");
+		expect(html).not.toContain("Results JSON");
+	} finally {
+		rmSync(file, { force: true });
+	}
+});

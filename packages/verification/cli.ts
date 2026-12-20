@@ -131,7 +131,7 @@ try {
 	else console.log(JSON.stringify(reply));
 	if (reply.status !== "pass") process.exitCode = 1;
 } catch (error) {
-	progress?.finish("blocked", [], message(error));
+	progress?.finish("blocked", undefined, message(error));
 	console.log(JSON.stringify({ status: "blocked", reason: message(error) }));
 	process.exitCode = 1;
 }

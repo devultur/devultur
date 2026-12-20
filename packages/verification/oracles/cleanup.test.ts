@@ -3,7 +3,7 @@ import { execute } from "../execute";
 import * as runner from "../runner";
 import { type Result, save } from "../workspace";
 import { oracle } from "./run";
-import { requiredTests } from "./settings";
+import { generated, requiredTests } from "./settings";
 
 const failure = vi.hoisted(() => ({ stage: "cleanup" }));
 vi.mock("../workspace", async (importOriginal) => ({
@@ -31,13 +31,28 @@ vi.mock("node:child_process", async (importOriginal) => {
 		...(await importOriginal<typeof import("node:child_process")>()),
 		spawn(_command: string, _args: string[], options: { env: { MEDIA_REPORT: string; MEDIA_CLEANUP: string } }) {
 			const assertions = requiredTests.map((fullName) => ({ fullName, status: "passed" }));
-			writeFileSync(options.env.MEDIA_REPORT, JSON.stringify({ success: true, issues: [], assertions }));
+			const violation = failure.stage === "timeout" || failure.stage === "violation";
+			const failed = {
+				fullName: generated,
+				status: "failed",
+				failures: [
+					{
+						message: 'seed: 42, path: "0"\nCounterexample: [1]',
+						diagnostic: "Reach outside tolerance",
+						reach: { actual: 46, expected: 44 },
+					},
+				],
+			};
+			writeFileSync(
+				options.env.MEDIA_REPORT,
+				JSON.stringify({ success: !violation, issues: [], assertions: violation ? [failed] : assertions }),
+			);
 			if (failure.stage !== "missing")
 				writeFileSync(options.env.MEDIA_CLEANUP, failure.stage === "malformed" ? "{" : "[]");
 			const signals = new EventEmitter();
 			const child = Object.assign(signals, { kill: () => signals.emit("close", 1) });
 			if (failure.stage === "timeout") return child;
-			queueMicrotask(() => child.emit("close", 0));
+			queueMicrotask(() => child.emit("close", violation ? 1 : 0));
 			return child;
 		},
 	};
@@ -101,8 +116,8 @@ it.each([
 	expect(save).toHaveBeenCalledWith(report.run, expect.objectContaining({ status: "fail", results: report.results }));
 });
 
-it("blocks a timed-out worker even when it left a report and exited with code 1", async () => {
-	failure.stage = "timeout";
+it.each(["timeout", "violation"])("only credits an oracle violation before the deadline (%s)", async (stage) => {
+	failure.stage = stage;
 	vi.useFakeTimers();
 	try {
 		const campaign = oracle(
@@ -111,6 +126,10 @@ it("blocks a timed-out worker even when it left a report and exited with code 1"
 		);
 		await vi.advanceTimersByTimeAsync(60000);
 		const [result] = await campaign;
+		if (stage === "violation") {
+			expect(result).toMatchObject({ status: "fail", assertion: "reach" });
+			return;
+		}
 		expect(result).toMatchObject({ status: "blocked", reason: "Vitest timed out after 60s" });
 		expect(result.assertion).toBeUndefined();
 	} finally {

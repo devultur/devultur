@@ -124,6 +124,7 @@ export async function verifyRound(input: Input, progress?: Progress) {
 		status: overall(results.map((result) => result.status)),
 		results,
 	} satisfies Report & typeof configuration;
+	progress?.show("Saving round evidence", results);
 	save(run, report);
 	const evidence = paths(run).report.replace(/\.json$/, ".md");
 	writeFileSync(evidence, `${markdown(report)}\n`, { mode: 0o600 });
