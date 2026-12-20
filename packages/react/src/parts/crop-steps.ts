@@ -7,6 +7,8 @@ type State = ReturnType<Instance["get"]>;
 type Crop = NonNullable<State["crop"]>;
 type Step = {
 	rendered?: Crop;
+	owner?: ImageCropperOptions;
+	parent?: Step | null;
 	followups?: Array<() => void>;
 	preview?: State;
 	crop?: Crop;
@@ -38,8 +40,6 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 	useInsertionEffect(() => {
 		current.current = input;
 		const next = input.crop && instance.preview({ ...input, id: instance.id });
-		const active = writing.current;
-		if (active && !active.from && next?.crop && next.src === instance.get().src) active.rendered ??= next.crop;
 		pending.current = next?.crop ? { crop: next.crop, previous: next.crop, preview: next } : null;
 	});
 	useLayoutEffect(() => {
@@ -59,7 +59,15 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 						const prior = pending.current;
 						if (prior?.preview && prior.preview.src !== instance.get().src) return false;
 						const outer = writing.current;
-						const step: Step = { from: prior?.crop, previous: prior?.previous ?? instance.get().crop };
+						// An owner may render more than once before its layout command.
+						if (outer && outer.owner !== owner && outer.owner?.src === owner.src)
+							outer.rendered ??= prior?.previous ?? instance.get().crop ?? undefined;
+						const step: Step = {
+							owner,
+							parent: prior,
+							from: prior?.crop,
+							previous: prior?.previous ?? instance.get().crop,
+						};
 						writing.current = step;
 						try {
 							const accepted = prior?.crop
@@ -89,9 +97,12 @@ export function useCropPrimitive(options: ImageCropperOptions) {
 	useLayoutEffect(() => instance.use(feature), [instance, feature]);
 	// A layout effect may complete its own command before Core returns
 	// the commit for the owner update that triggered the effect.
-	function afterOwner(notify: () => void) {
+	function afterOwner(crop: Crop, notify: () => void) {
 		const active = writing.current;
 		if (!active?.rendered) return notify();
+		for (let prior = active.parent; prior; prior = prior.parent) {
+			if (prior.crop === crop) return notify();
+		}
 		active.followups ??= [];
 		active.followups.push(notify);
 	}
@@ -106,7 +117,7 @@ function continueStep(
 	prior: Step,
 	run: (api: Instance["api"]) => boolean,
 ) {
-	const state = prior.preview ?? instance.get();
+	const state = instance.preview({ ...owner, id: instance.id }) ?? instance.get();
 	const crop = prior.crop!;
 	const step = imageCropper({
 		id: `${instance.id}-step`,

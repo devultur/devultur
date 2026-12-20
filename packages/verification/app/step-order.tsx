@@ -38,8 +38,8 @@ function Follow({
 }) {
 	useLayoutEffect(() => {
 		if (!ready) return;
+		controller.flip(vertical ? "vertical" : "horizontal");
 		if (zoom) controller.setZoom(6);
-		else controller.flip(vertical ? "vertical" : "horizontal");
 	}, [controller, ready, vertical, zoom]);
 	return null;
 }
@@ -50,6 +50,7 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 	const [events, setEvents] = useState<string[]>([]);
 	const redirect = useRef(false);
 	const correct = useRef(false);
+	const [rejected, setRejected] = useState(false);
 	const [observed, setObserved] = useState("");
 	function correctFlip() {
 		setPixel("");
@@ -116,7 +117,13 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			>
 				Both siblings
 			</button>
-			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 41, width: 800, height: 480 })}>
+			<button
+				type="button"
+				onClick={() => {
+					controller.setCrop({ x: 100, y: 49, width: 800, height: 480 });
+					controller.setCrop({ x: 100, y: 41, width: 800, height: 480 });
+				}}
+			>
 				Correct before layout
 			</button>
 			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 33, width: 800, height: 480 })}>
@@ -125,6 +132,10 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 32, width: 800, height: 480 })}>
 				Disable in layout
 			</button>
+			<button type="button" onClick={() => controller.setCrop({ x: 100, y: 38, width: 800, height: 480 })}>
+				Reject before layout
+			</button>
+			<Follow controller={controller} ready={rejected} />
 			<Follow controller={controller} ready={crop?.y === 34 || crop?.y === 32} />
 			<Follow controller={controller} zoom ready={crop?.y === 33} />
 			<Follow controller={controller} ready={crop?.y === 44} />
@@ -137,6 +148,11 @@ export function StepOrder({ mode }: { mode: "box" | "frame" }) {
 				maxZoom={crop?.y === 33 ? 2 : 10}
 				crop={crop}
 				onCropChange={(next, details) => {
+					if (next.y === 38 && !next.flipX)
+						return flushSync(() => {
+							setCrop({ ...crop! });
+							setRejected(true);
+						});
 					if (next.y === 41) return flushSync(() => setCrop({ ...next, y: 34 }));
 					if (next.y === 44 && next.flipX) return setCrop({ ...crop! });
 					if (redirect.current && next.flipX) {

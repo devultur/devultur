@@ -18,7 +18,7 @@ import {
 	type ImageCropperState,
 } from "@ui-sdk/react/image-cropper";
 import { type PartProps, usePart, usePrimitive } from "@ui-sdk/react/primitive";
-import { useControlledCommits } from "./controlled-crop";
+import { sameCrop, useControlledCommits } from "./controlled-crop";
 import { useCropPrimitive } from "./crop-steps";
 
 type CropperRootProps = React.ComponentProps<typeof CropperRoot>;
@@ -136,8 +136,10 @@ function ImageCropper({
 		onCropCommit(next, details) {
 			const { natural, src } = handle.instance.get();
 			if (!natural || src !== shown?.url) return;
-			if (writing.current?.followups && writing.current.rendered)
+			if (writing.current?.followups && writing.current.rendered) {
+				if (sameCrop(writing.current.rendered, writing.current.previous)) return;
 				return onCropCommit?.(writing.current.rendered, details);
+			}
 			if (crop && writing.current) return enqueue({ next, details, previous: writing.current.previous, source: src });
 			// Core skips the proposal when two different photos share a rectangle.
 			if (!crop && details.reason === "image-load" && requested.current !== natural) {
@@ -173,7 +175,7 @@ function ImageCropper({
 		debug,
 	});
 	const enqueue = useControlledCommits(handle.instance, writing, crop, (selection, details) =>
-		afterOwner(() => onCropCommit?.(selection, details)),
+		afterOwner(selection, () => onCropCommit?.(selection, details)),
 	);
 	React.useLayoutEffect(() => {
 		const { src, cropFor, natural } = handle.instance.get();

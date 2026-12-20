@@ -69,7 +69,7 @@ export async function stepOrder({ open, page, verify }: Context, fixture: "stepB
 	await page.getByRole("button", { name: "Correct before layout" }).click();
 	await settle(page);
 	const layout = await output.evaluate((node) => ({ ...node.dataset }));
-	verify("layout commit order", layout, layout.events === "34:false,34:true" && layout.crop === "34,true");
+	verify("layout commit order", layout, layout.events === "49:false,34:false,34:true" && layout.crop === "34,true");
 	await page.getByRole("button", { name: "Change zoom limit" }).click();
 	await settle(page);
 	const limited = await output.evaluate((node) => ({ ...node.dataset }));
@@ -78,4 +78,10 @@ export async function stepOrder({ open, page, verify }: Context, fixture: "stepB
 	await settle(page);
 	const disabled = await output.evaluate((node) => ({ ...node.dataset }));
 	verify("disabled layout", disabled, disabled.crop === "32,false" && disabled.events?.endsWith("32:false") === true);
+
+	await open(fixture);
+	await page.getByRole("button", { name: "Reject before layout" }).click();
+	await settle(page);
+	const ignored = await output.evaluate((node) => ({ ...node.dataset }));
+	verify("rejected initial step", ignored, ignored.events === "60:true" && ignored.crop === "60,true");
 }

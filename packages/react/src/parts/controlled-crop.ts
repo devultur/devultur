@@ -4,7 +4,7 @@ import type { ImageCropperCropCommitDetails, ImageCropperOptions, imageCropper }
 type Instance = ReturnType<typeof imageCropper>;
 type Crop = NonNullable<ReturnType<Instance["get"]>["crop"]>;
 type Entry = { next: Crop; details: ImageCropperCropCommitDetails; previous?: Crop | null; source?: string };
-function sameCrop(a: Crop, b: Crop | null | undefined) {
+export function sameCrop(a: Crop, b: Crop | null | undefined) {
 	return (
 		b &&
 		a.x === b.x &&

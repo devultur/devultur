@@ -192,3 +192,68 @@ it.each(
 	}
 	expect(events).toEqual(["35:false", "35:true"]);
 });
+
+it.each(
+	modes.flatMap((mode) => ["batch", "decline", "correct", "enable"].map((kind) => ({ mode, kind }))),
+)("orders a $mode layout change after a synchronous $kind render", ({ mode, kind }) => {
+	const controller = createImageCropperController();
+	const saves: string[] = [];
+	const results: boolean[] = [];
+	function Follow({ ready }: { ready: boolean }) {
+		useLayoutEffect(() => {
+			if (!ready) return;
+			results.push(controller.flip());
+			if (kind === "enable") results.push(controller.setZoom(6));
+		}, [ready]);
+		return null;
+	}
+	function Owner() {
+		const [crop, setCrop] = useState<ImageCropperProps["crop"]>(initial);
+		const [ready, setReady] = useState(false);
+		function apply() {
+			if (kind === "enable") return setReady(true);
+			if (kind === "batch") controller.setCrop({ ...initial, y: 49 });
+			controller.setCrop({ ...initial, y: 43 });
+		}
+		return (
+			<>
+				<button type="button" onClick={apply}>
+					Apply
+				</button>
+				<Follow ready={ready} />
+				<ImageCropper
+					src="a"
+					mode={mode}
+					crop={crop}
+					controller={controller}
+					maxZoom={ready ? 2 : 10}
+					disabled={kind === "enable" && !ready}
+					onCropChange={(next) => {
+						if (next.y !== 43 || next.flipX) return setCrop(next);
+						if (kind === "correct") flushSync(() => setCrop({ ...initial }));
+						flushSync(() => {
+							setReady(true);
+							setCrop(kind === "decline" ? { ...initial } : { ...next, y: 35 });
+						});
+					}}
+					onCropCommit={(next) => saves.push(`${next.y}:${next.flipX}`)}
+				>
+					<ImageCropperViewport>
+						<ImageCropperImage alt="Photo" />
+					</ImageCropperViewport>
+				</ImageCropper>
+			</>
+		);
+	}
+	render(<Owner />);
+	load();
+	fireEvent.click(screen.getByText("Apply"));
+	if (kind === "enable") {
+		expect(results).toEqual([true, true]);
+		expect(controller.getCrop()?.width).toBe(500);
+		return;
+	}
+	if (kind === "decline") return expect(saves).toEqual(["60:true"]);
+	const prior = kind === "batch" ? ["49:false"] : [];
+	expect(saves).toEqual([...prior, "35:false", "35:true"]);
+});
