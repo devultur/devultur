@@ -6,9 +6,11 @@ import type { VideoPlayerError, VideoPlayerState } from "@devultur/primitives";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "../agent";
 import {
 	createVideoPlayerController,
 	VideoPlayer,
+	VideoPlayerBigPlay,
 	VideoPlayerQualityMenu,
 	VideoPlayerVideo,
 	VideoPlayerVolume,
@@ -97,7 +99,7 @@ describe("video player sources", () => {
 			video.dispatchEvent(new Event("durationchange"));
 			latestEngine().emit("hlsError", UNAUTHORIZED);
 		});
-		expect(states.at(-1)).toMatchObject({ duration: 120, error: { status: 401 } });
+		expect(states.at(-1)).toMatchObject({ duration: 120, playbackError: { status: 401 } });
 		expect(states.at(-1)?.qualities).toHaveLength(2);
 		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ status: 401, fatal: true }));
 
@@ -108,9 +110,34 @@ describe("video player sources", () => {
 		);
 		await act(settle);
 
-		expect(states.at(-1)).toMatchObject({ duration: 0, currentTime: 0, error: null, qualities: [], quality: -1 });
+		expect(states.at(-1)).toMatchObject({
+			duration: 0,
+			currentTime: 0,
+			playbackError: null,
+			qualities: [],
+			quality: -1,
+		});
 		expect(player().hasAttribute("data-error")).toBe(false);
 		expect(engines[0]?.isDestroyed).toBe(true);
+	});
+
+	it("lets an agent act while a playback error stays, which isn't its action's", async () => {
+		const agent = createAgent();
+		await renderPlayer({});
+		act(() => latestEngine().emit("hlsError", UNAUTHORIZED));
+		expect(player().hasAttribute("data-error")).toBe(true);
+
+		let result: Awaited<ReturnType<typeof agent.act>> | undefined;
+		await act(async () => {
+			result = await agent.act({
+				steps: [
+					{ ref: "Video player", action: "setPlaybackRate", args: [2] },
+					{ ref: "Video player", action: "setMuted", args: [true] },
+				],
+			});
+		});
+		expect(result).toMatchObject({ ok: true });
+		expect(player().hasAttribute("data-muted")).toBe(true);
 	});
 
 	it("takes a refreshed token without reloading, even after a refusal hls.js retries itself", async () => {
@@ -154,6 +181,28 @@ describe("video player sources", () => {
 
 		expect(video.currentTime).toBe(42);
 		expect(player().hasAttribute("data-error")).toBe(false);
+	});
+
+	it("keeps the big play button away when a played source loads again with new credentials", async () => {
+		const tree = (token: string) => (
+			<VideoPlayer src={PLAYLIST} token={token}>
+				<VideoPlayerVideo />
+				<VideoPlayerBigPlay />
+			</VideoPlayer>
+		);
+		const view = render(tree("first-token"));
+		await vi.waitFor(() => expect(engines.length).toBeGreaterThan(0));
+		const video = view.container.querySelector("video") as HTMLVideoElement;
+		act(() => {
+			video.dispatchEvent(new Event("play"));
+			video.dispatchEvent(new Event("pause"));
+			latestEngine().emit("hlsError", UNAUTHORIZED);
+		});
+
+		view.rerender(tree("refreshed-token"));
+		await vi.waitFor(() => expect(engines).toHaveLength(2));
+
+		expect(view.container.querySelector('[data-slot="video-player-big-play"]')).toBeNull();
 	});
 
 	it("loads a source again with a token that arrived before its refusal did", async () => {
@@ -201,14 +250,25 @@ describe("video player sources", () => {
 		expect(times.at(-1)).toBe(42);
 	});
 
-	it("takes a rendition by its index only", async () => {
+	it("takes a rendition by its index, also as the string an agent's bridge passes", async () => {
 		const controller = createVideoPlayerController();
 		await renderPlayer({ controller });
 		act(() => latestEngine().emit("hlsManifestParsed"));
+		const engine = () => latestEngine() as FakeEngine & { currentLevel: number };
 
-		expect(() => controller.setQuality("1" as never)).toThrow("No quality 1.");
 		act(() => controller.setQuality(1));
-		expect((latestEngine() as FakeEngine & { currentLevel: number }).currentLevel).toBe(1);
+		expect(engine().currentLevel).toBe(1);
+		act(() => controller.setQuality("0" as never));
+		expect(engine().currentLevel).toBe(0);
+		expect(controller.getState()?.quality).toBe(0);
+		// Anything else hears which qualities there are.
+		const qualities = "Qualities: -1 (automatic), 0 (360p), 1 (720p).";
+		expect(() => controller.setQuality("auto" as never)).toThrow(`No quality auto. ${qualities}`);
+		// Written as the state never reads: an agent's bridge would fail the second time it's asked for.
+		expect(() => controller.setQuality("1.0" as never)).toThrow(`No quality 1.0. ${qualities}`);
+		expect(() => controller.setQuality("" as never)).toThrow(`No quality . ${qualities}`);
+		expect(() => controller.setQuality(null as never)).toThrow(`No quality null. ${qualities}`);
+		expect(() => controller.setQuality(1.5)).toThrow(`No quality 1.5. ${qualities}`);
 	});
 
 	it("keeps a stopped source's error while its buffer plays on, and clears a lesser one once frames play", async () => {

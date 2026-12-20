@@ -7,6 +7,66 @@ import { useVttFetch } from "./use-vtt-fetch";
 
 const SCROLL_IDLE_TIMEOUT_MS = 3000;
 
+// The panel's look, injected once into the document head as the all-in-one player used to inject it for both: a
+// scrolling box whose active line stands out. The `Transcript` parts are styled by the package's stylesheet instead.
+const STYLES_ID = "dvltr-transcript-panel-styles";
+const CSS = `
+@layer dvltr {
+[data-dvltr-transcript] {
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+[data-dvltr-transcript-cue] {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(128,128,128,0.15);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.15s, background 0.15s;
+}
+[data-dvltr-transcript-cue]:hover {
+  opacity: 0.85;
+  background: rgba(128,128,128,0.08);
+}
+[data-dvltr-transcript-cue][data-active] {
+  opacity: 1;
+  background: rgba(128,128,128,0.12);
+}
+[data-dvltr-transcript-time] {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.5;
+  min-width: 36px;
+  padding-top: 2px;
+}
+[data-dvltr-transcript-text] {
+  flex: 1;
+}
+}
+`;
+
+// In the panel's own document, which is a frame's when it's rendered into one.
+function useTranscriptPanelStyles(panelRef: React.RefObject<HTMLElement | null>) {
+	React.useEffect(() => {
+		const page = panelRef.current?.ownerDocument;
+		if (!page || page.getElementById(STYLES_ID)) return;
+		const style = page.createElement("style");
+		style.id = STYLES_ID;
+		style.textContent = CSS;
+		page.head.appendChild(style);
+	}, [panelRef]);
+}
+
 interface UseTranscriptOptions {
 	captions?: CaptionTrack[];
 	locale: string;
@@ -68,6 +128,7 @@ export function TranscriptPanel({
 	const { cues, activeCueIndex, isLoading } = useTranscript({ captions, locale, currentTime, token, sessionSecret });
 	const activeRef = React.useRef<HTMLButtonElement>(null);
 	const containerRef = React.useRef<HTMLDivElement>(null);
+	useTranscriptPanelStyles(containerRef);
 	const userScrolledRef = React.useRef(false);
 	const scrollTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 

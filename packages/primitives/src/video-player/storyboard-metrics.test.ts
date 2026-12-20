@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Storyboard previews on the seek bar, and playback metrics: the rest of what the all-in-one player did.
+// Storyboard previews on the seek bar, and playback metrics.
 import { mount, settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMetadata, stubMediaPlayback } from "./jsdom-media";

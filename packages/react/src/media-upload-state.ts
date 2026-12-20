@@ -1,5 +1,5 @@
 import type { DevulturMedia, FailureReason, ProcessingPhase } from "@devultur/core";
-import type { CaptionTrack, VideoPlayerProps } from "./types";
+import type { CaptionTrack, VideoPlayerOptions } from "@devultur/primitives";
 
 /**
  * Unified lifecycle state of a media upload, as a **discriminated union** over `phase`.
@@ -23,7 +23,7 @@ export type MediaUploadState =
 			duration?: number;
 			captions?: CaptionTrack[];
 			/** Video: props ready for `<VideoPlayer>`. Image/file: `undefined`. */
-			playerProps?: VideoPlayerProps;
+			playerProps?: { src: string } & Pick<VideoPlayerOptions, "token" | "sessionSecret" | "captions">;
 	  }
 	| {
 			phase: "failed";

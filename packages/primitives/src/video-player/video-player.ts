@@ -40,6 +40,9 @@ export function createVideoPlayerController(): VideoPlayerController {
 
 const flag = (isOn: boolean) => (isOn ? "" : undefined);
 const ignore = () => {};
+// ui-sdk's name for a press that keeps the focus where it is. The mouse event's only: a prevented `pointerdown` would
+// skip the player's own wake and hide the press from the page's mouse events.
+const holdFocus = (event: Event) => event.preventDefault();
 
 type Labels = { labels: VideoPlayerLabels };
 export type VideoPlayerQualityMenuState = Labels & { qualities: QualityLevel[]; quality: number };
@@ -62,12 +65,15 @@ export type VideoPlayerSeekPreviewState = {
 	fraction: number;
 	/** Its frame in the storyboard's sprite sheet. */
 	frame: StoryboardCue | null;
+	/** Whether its own player has started, as `data-started` on it: one nested in a player yet to start may have. */
+	started: boolean;
 };
 
 const seekPreviewOf = (state: VideoPlayerState): VideoPlayerSeekPreviewState => {
 	const time = state.preview ?? 0;
 	const fraction = Number.isFinite(state.duration) && state.duration > 0 ? time / state.duration : 0;
-	return { time, fraction, frame: state.preview === null ? null : storyboardCueAt(state.storyboard, time) };
+	const frame = state.preview === null ? null : storyboardCueAt(state.storyboard, time);
+	return { time, fraction, frame, started: state.started };
 };
 
 // The preview's frame and place, as CSS variables: every adapter's markup gets them, and styles.css draws the frame.
@@ -151,11 +157,12 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				tabindex: "0",
 				"data-playing": flag(state.playing),
 				"data-paused": flag(!state.playing),
+				"data-started": flag(state.started),
 				"data-idle": flag(state.idle),
 				"data-muted": flag(isSilent(state)),
 				"data-captions": flag(state.caption !== null),
 				"data-fullscreen": flag(state.fullscreen),
-				"data-error": flag(state.error !== null),
+				"data-error": flag(state.playbackError !== null),
 			}),
 			on: {
 				keydown: (event, { api }) => api.internal.handleKey(event),
@@ -171,7 +178,18 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			bind: (el, { api }) => api.internal.attachRoot(el),
 		}),
 		video: slot({
-			on: { click: (_event, { api }) => api.togglePlay() },
+			// Out of the tab order, where some browsers put a media element: the player's keys and controls drive it.
+			attrs: () => ({ tabindex: "-1" }),
+			on: {
+				// A press leaves the video unfocused, as ui-sdk's parts keep focus where it belongs on a press, and the
+				// click gives it to the player: its keys work, and a key press doesn't light up the video as focused,
+				// which would hold the controls in sight.
+				mousedown: holdFocus,
+				click: (_event, { api }) => {
+					api.internal.focus();
+					api.togglePlay();
+				},
+			},
 			bind: (el, { api }) => {
 				// Plays inline on iOS instead of going fullscreen. Set here: each framework spells the attribute its
 				// own way (React's `playsInline`), the DOM takes this one everywhere.
@@ -197,7 +215,10 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 		}),
 		controls: slot({
 			role: "group",
+			// Its own part each, as ui-sdk's toolbar groups: a layout can have more than one (a title bar), each measured.
+			props: { id: "id" },
 			attrs: (state) => ({ "aria-label": state.labels.controls, "data-idle": flag(state.idle) }),
+			bind: (el, { api }) => api.internal.attachControls(el),
 		}),
 		// Native buttons: no role or focus to add. Each names the player's key that does the same.
 		play: slot<object, { playing: boolean }>({
@@ -209,6 +230,21 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 				"aria-keyshortcuts": "K",
 				"data-playing": flag(state.playing),
 			}),
+		}),
+		// Over the video until the source first plays: a wide target for the pointer. The controls' play button is the
+		// one keyboards and screen readers use, so this one is out of both, and hands the focus to the player.
+		"big-play": slot({
+			present: (state) => !state.started,
+			press: ({ api }) => {
+				api.internal.focus();
+				// A play the browser refuses leaves the video paused, which the state already shows.
+				api.play()?.catch(ignore);
+			},
+			attrs: () => ({ type: "button", tabindex: "-1", "aria-hidden": "true" }),
+			// A press released off it doesn't leave the focus on it either.
+			on: { mousedown: holdFocus },
+			// Playing from elsewhere (K, a controller) takes it away, maybe with the focus a script gave it.
+			bind: (el, part) => part.api.internal.recovery.bind(el, part),
 		}),
 		mute: slot<object, { muted: boolean }>({
 			press: ({ api }, event) => api.toggleMuted({ reason: "press", event }),
@@ -260,7 +296,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			props: { text: "boolean" },
 			present: (state) => seekPreviewOf(state).frame !== null,
 			state: seekPreviewOf,
-			attrs: () => ({ "aria-hidden": "true" }),
+			attrs: (preview) => ({ "aria-hidden": "true", "data-started": flag(preview.started) }),
 			bind: (el, { props, store }) => {
 				const write = () => {
 					const state = store.get();
@@ -300,7 +336,7 @@ export const videoPlayer = /* @__PURE__ */ definePrimitive({
 			"setMuted",
 			"setPlaybackRate",
 			"setQuality",
-			"setCaptions",
+			"setCaption",
 			"setFullscreen",
 		],
 	},

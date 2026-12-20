@@ -47,18 +47,6 @@
 	"files": {
 		"includes": ["**", "!**/node_modules", "!**/dist", "!**/_generated", "!**/.wrangler", "!**/.changeset"]
 	},
-	"overrides": [
-		{
-			"includes": ["packages/react/src/video-player.tsx"],
-			"linter": {
-				"rules": {
-					"a11y": {
-						"noNoninteractiveTabindex": "off"
-					}
-				}
-			}
-		}
-	],
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",

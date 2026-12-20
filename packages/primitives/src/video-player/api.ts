@@ -1,9 +1,10 @@
 // The player's api: what its parts, a controller and an agent call. It drives the <video> the video part binds, and
 // mirrors the element's events into the state.
-import type { PrimitiveContext } from "@ui-sdk/core";
+import { createFocusRecovery, type FocusRecovery, type PrimitiveContext } from "@ui-sdk/core";
 import { resolveVideoPlayerLabels } from "../video-player-labels";
 import type { VttCue } from "../vtt-parser";
 import { createCaptionControl } from "./caption-control";
+import { createControlsReach } from "./controls-reach";
 import { createIdleTimer } from "./idle";
 import { createMetricsControl } from "./metrics";
 import { createVideoMirror } from "./mirror";
@@ -26,10 +27,7 @@ export interface VideoPlayerApi {
 	togglePlay: () => void;
 	/** Jumps to `seconds`, within the video. */
 	seek: (seconds: number) => void;
-	/**
-	 * 0–1. Like the other settings, it goes through `onVolumeChange`, with `options.reason` (`imperative` unless a part
-	 * says otherwise), and a controlled `volume` decides.
-	 */
+	/** Throws outside 0–1. A controlled `volume` decides whether to accept the request from `onVolumeChange`. */
 	setVolume: (volume: number, options?: VideoPlayerChangeOptions) => void;
 	setMuted: (muted: boolean, options?: VideoPlayerChangeOptions) => void;
 	toggleMuted: (options?: VideoPlayerChangeOptions) => void;
@@ -38,16 +36,13 @@ export interface VideoPlayerApi {
 	/** An index in `qualities`, or -1 for automatic. */
 	setQuality: (level: number) => void;
 	/** A track's locale, or null to hide captions. */
-	setCaptions: (locale: string | null, options?: VideoPlayerChangeOptions) => void;
+	setCaption: (locale: string | null, options?: VideoPlayerChangeOptions) => void;
 	toggleCaptions: (options?: VideoPlayerChangeOptions) => void;
 	setFullscreen: (fullscreen: boolean) => Promise<void> | undefined;
 	toggleFullscreen: () => Promise<void> | undefined;
 	/** The player's state now. Through a controller, undefined until the player attaches. */
 	getState: () => VideoPlayerState;
-	/**
-	 * Calls `listener` on every change of the state, until the returned function is called. A controller's own
-	 * `subscribe` follows the player as it attaches and goes, like a transcript next to it does.
-	 */
+	/** Calls `listener` on each state change until unsubscribed. A controller also reports attachment and removal. */
 	subscribe: (listener: () => void) => () => void;
 	/** The cues of the track for `locale`, from the file the captions load (once per URL, with the same credentials). */
 	cuesFor: (locale: string) => Promise<VttCue[]>;
@@ -55,10 +50,16 @@ export interface VideoPlayerApi {
 	internal: {
 		attachVideo: (video: HTMLVideoElement) => () => void;
 		attachRoot: (root: HTMLElement) => () => void;
+		/** Writes how far the controls reach up the player, for the big play button and the caption to keep above. */
+		attachControls: (controls: HTMLElement) => () => void;
 		/** Something moved over or inside the player: show the controls again. */
 		wake: () => void;
 		/** The pointer left: while playing, hide them now. */
 		sleep: () => void;
+		/** Takes the focus to the player, so its keyboard shortcuts work. */
+		focus: () => void;
+		/** Sends the focus to the player when a part that hides itself, the big play button, leaves with it. */
+		recovery: FocusRecovery;
 		handleKey: (event: KeyboardEvent) => void;
 		/** Where the pointer is on the seek bar, 0–1, or null once it leaves: the storyboard previews that time. */
 		preview: (fraction: number | null) => void;
@@ -79,6 +80,27 @@ function requireNumber(name: string, value: unknown): number {
 	return value;
 }
 
+// Out of range is refused, as the <video> does, not clamped: an agent asking for 50 means half, not the full volume.
+function requireVolume(value: unknown): number {
+	const volume = requireNumber("setVolume", value);
+	if (volume < 0 || volume > 1) throw new Error(`setVolume takes a volume from 0 to 1, not ${volume}.`);
+	return volume;
+}
+
+// In its own tree: the page names the frame or the shadow host the player is in, not the player.
+const isFullscreen = (element: Element) =>
+	(element.getRootNode() as Document | ShadowRoot).fullscreenElement === element;
+
+// Focus handed over on a press of the video or of big play: no focus ring, as ui-sdk's slider and disclosure focus on
+// a pointer's press (a script's focus would otherwise show one). Apart, since TypeScript's DOM types lack the option.
+const pointerFocus = { preventScroll: true, focusVisible: false };
+
+// A level an agent's bridge passes as a string, as it turns one into a number for the volume and the speed (options it
+// knows are numbers; no option names the quality). Only as the state writes it: the bridge compares the two as text, so
+// "1.0" would go through once and fail the next time. Anything else meets the error that lists the qualities.
+const toLevel = (level: unknown) =>
+	typeof level === "string" && String(Number(level)) === level.trim() ? Number(level) : level;
+
 function requireBoolean(name: string, value: unknown): boolean {
 	if (typeof value !== "boolean") throw new Error(`${name} must be true or false.`);
 	return value;
@@ -88,6 +110,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const { store } = context;
 	let video: HTMLVideoElement | null = null;
 	let root: HTMLElement | null = null;
+	const reach = createControlsReach();
 	const idle = createIdleTimer(store);
 	// First: its listener sets the cues of a new caption before any other hears of it.
 	const captions = createCaptionControl(context);
@@ -155,8 +178,8 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 	const setFullscreen = (fullscreen: boolean) => {
 		const target = root ?? video;
 		// This player's own state: another element in fullscreen is no reason to skip or to exit.
-		if (!target || fullscreen === (document.fullscreenElement === target)) return undefined;
-		if (!fullscreen) return document.exitFullscreen();
+		if (!target || fullscreen === isFullscreen(target)) return undefined;
+		if (!fullscreen) return target.ownerDocument.exitFullscreen();
 		if (typeof target.requestFullscreen === "function") return target.requestFullscreen();
 		// iPhone Safari has no element fullscreen: only the video goes fullscreen, in the system player.
 		(video as WebkitVideo | null)?.webkitEnterFullscreen?.();
@@ -169,7 +192,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 		if (shortcut.action === "seekBy") return api.seek(currentTime + shortcut.seconds);
 		// Rounded: steps of 0.1 add up to 0.30000000000000004, which `onVolumeChange` would report.
 		if (shortcut.action === "volumeBy")
-			return api.setVolume(Math.round((volume + shortcut.amount) * 100) / 100, options);
+			return api.setVolume(clampVolume(Math.round((volume + shortcut.amount) * 100) / 100), options);
 		if (shortcut.action === "toggleMuted") return api.toggleMuted(options);
 		if (shortcut.action === "toggleCaptions") return api.toggleCaptions(options);
 		if (shortcut.action === "togglePlay") return api.togglePlay();
@@ -201,7 +224,7 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			const target = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
 			store.set({ currentTime: source.seek(video, target) });
 		},
-		setVolume: (volume, options) => settings.setVolume(clampVolume(requireNumber("setVolume", volume)), options),
+		setVolume: (volume, options) => settings.setVolume(requireVolume(volume), options),
 		setMuted: (muted, options) => settings.setMuted(requireBoolean("setMuted", muted), options),
 		toggleMuted: settings.toggleMuted,
 		setPlaybackRate: (rate, options) => {
@@ -209,16 +232,17 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			if (!rates.includes(rate)) throw new Error(`No speed ${rate}. Speeds: ${rates.join(", ")}.`);
 			settings.setPlaybackRate(rate, options);
 		},
-		setQuality: (level) => {
+		setQuality: (input) => {
+			const level = toLevel(input);
 			const { qualities } = store.get();
-			if (level !== -1 && !(Number.isInteger(level) && qualities[level])) {
+			if (typeof level !== "number" || (level !== -1 && !(Number.isInteger(level) && qualities[level]))) {
 				const offered = qualities.map((quality, index) => `, ${index} (${quality.height}p)`).join("");
-				throw new Error(`No quality ${level}. Qualities: -1 (automatic)${offered}.`);
+				throw new Error(`No quality ${String(input)}. Qualities: -1 (automatic)${offered}.`);
 			}
 			source.setQuality(level);
 			store.set({ quality: level });
 		},
-		setCaptions: captions.set,
+		setCaption: captions.set,
 		toggleCaptions: captions.toggle,
 		getState: () => store.get(),
 		subscribe: (listener) => store.subscribe(listener),
@@ -249,15 +273,21 @@ export function createVideoPlayerApi(context: Context): VideoPlayerApi {
 			attachRoot: (element) => {
 				root = element;
 				settings.handleRootBound();
-				const handleFullscreenChange = () => store.set({ fullscreen: document.fullscreenElement === element });
-				document.addEventListener("fullscreenchange", handleFullscreenChange);
+				const { ownerDocument } = element;
+				const handleFullscreenChange = () => store.set({ fullscreen: isFullscreen(element) });
+				ownerDocument.addEventListener("fullscreenchange", handleFullscreenChange);
+				const detachReach = reach.attachRoot(element);
 				return () => {
-					document.removeEventListener("fullscreenchange", handleFullscreenChange);
+					ownerDocument.removeEventListener("fullscreenchange", handleFullscreenChange);
+					detachReach();
 					if (root === element) root = null;
 				};
 			},
+			attachControls: reach.attachControls,
 			wake: idle.wake,
 			sleep: idle.sleep,
+			focus: () => root?.focus(pointerFocus),
+			recovery: createFocusRecovery({ fallback: () => root }),
 			preview: previews.preview,
 			watchSeek: scrub.watchControl,
 			beginScrub: scrub.beginPointer,

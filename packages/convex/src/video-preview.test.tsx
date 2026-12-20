@@ -9,8 +9,8 @@ const { players, tokenCalls } = vi.hoisted(() => ({
 	players: [] as Array<{ emitError: (data: unknown) => void; destroyed: boolean }>,
 	tokenCalls: { count: 0 },
 }));
-// `@devultur/react` resolves hls.js from its own `node_modules` (this package doesn't depend on it).
-vi.mock("../../react/node_modules/hls.js/dist/hls.mjs", () => {
+// The player's primitive resolves hls.js from its own `node_modules` (this package doesn't depend on it).
+vi.mock("../../primitives/node_modules/hls.js/dist/hls.mjs", () => {
 	class FakeHls {
 		static Events = { MANIFEST_PARSED: "manifestParsed", LEVEL_SWITCHED: "levelSwitched", ERROR: "hlsError" };
 		static isSupported = () => true;

@@ -30,8 +30,7 @@ package's source.
 ## React
 
 - Components: [VideoPlayer](react/components/video-player.md), [UploadZone](react/components/upload-zone.md),
-  [CaptionOverlay](react/components/caption-overlay.md), [CaptionSelector](react/components/caption-selector.md),
   [TranscriptPanel](react/components/transcript-panel.md), [ProgressProvider](react/components/progress-provider.md)
-- Hooks: [useVideoPlayer](react/hooks/use-video-player.md), [useUpload](react/hooks/use-upload.md),
+- Hooks: [useUpload](react/hooks/use-upload.md),
   [useVideoProcessing](react/hooks/use-video-processing.md), [useTranscript](react/hooks/use-transcript.md),
   [useProgress](react/hooks/use-progress.md), [useCourseProgress](react/hooks/use-course-progress.md)

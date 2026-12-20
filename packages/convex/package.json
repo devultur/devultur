@@ -22,7 +22,9 @@
 		"url": "https://github.com/devultur/devultur/issues"
 	},
 	"type": "module",
-	"sideEffects": false,
+	"sideEffects": [
+		"*.css"
+	],
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
@@ -58,7 +60,8 @@
 		"./locales/es-formal": {
 			"import": "./dist/locales/es-formal.js",
 			"types": "./dist/locales/es-formal.d.ts"
-		}
+		},
+		"./styles.css": "./dist/styles.css"
 	},
 	"bin": {
 		"@devultur/convex": "./dist/bin/init.js",
@@ -69,7 +72,7 @@
 		"docs"
 	],
 	"scripts": {
-		"build": "tsup src/index.ts src/validators.ts src/react.tsx src/react/hooks.ts src/react/contexts.ts src/react/provider-hooks.ts src/pdfjs.ts src/locales/es.ts src/locales/es-formal.ts src/bin/init.ts --format esm --dts --clean && tsc -p src/component/tsconfig.json && node scripts/add-import-extensions.ts && node ../../scripts/copy-guides.mts",
+		"build": "tsup src/index.ts src/validators.ts src/react.tsx src/react/hooks.ts src/react/contexts.ts src/react/provider-hooks.ts src/pdfjs.ts src/locales/es.ts src/locales/es-formal.ts src/bin/init.ts --format esm --dts --clean && tsc -p src/component/tsconfig.json && node scripts/add-import-extensions.ts && node -e \"require('fs').copyFileSync('src/styles.css', 'dist/styles.css')\" && node ../../scripts/copy-guides.mts",
 		"codegen": "node scripts/codegen.ts",
 		"dev": "tsup src/index.ts src/react.tsx --format esm --dts --watch",
 		"typecheck": "tsc --noEmit"

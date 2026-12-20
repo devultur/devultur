@@ -2,8 +2,23 @@
 
 Stream adaptive HLS with captions, quality selection, and keyboard shortcuts using the VideoPlayer component.
 
-`VideoPlayer` streams HLS with adaptive bitrate, a quality picker, captions, and
-keyboard shortcuts out of the box.
+`VideoPlayer` streams HLS with adaptive bitrate and brings its controls: a seek bar with storyboard previews, play,
+time, mute and volume, menus for quality, speed and captions, fullscreen, and a big play button until the video first
+plays. Import its look once, at the top of your global stylesheet:
+
+```css
+@import "@devultur/react/styles.css";
+```
+
+An app that depends on `@devultur/convex` alone, whose `<Preview>` plays videos in this player, imports
+`@devultur/convex/styles.css` instead. With Tailwind CSS v4, name the layers' order first:
+
+```css
+@layer theme, base, ui-sdk, devultur, components, utilities;
+```
+
+With that order, import ui-sdk's own `web.css`, if you use it, without `layer(components)`: it already sits in the
+`ui-sdk` layer, before the player's look, which would lose to it from `components`.
 
 ```tsx
 import { VideoPlayer } from "@devultur/react";
@@ -19,8 +34,13 @@ import { VideoPlayer } from "@devultur/react";
   initialTime={progress.lastPosition}
   onProgress={(time) => saveProgress(video.id, time)}
   onEnded={() => markComplete(video.id)}
+  style={{ aspectRatio: "16 / 9" }}
 />
 ```
+
+Children take the place of its layout: the [video player parts](video-player-parts.md) put together your way, with a
+`controller` to drive it from outside, a transcript beside it, and theming by CSS variables. The
+[component reference](../react/components/video-player.md) lists every prop.
 
 ## Playback metrics
 
@@ -32,8 +52,8 @@ import { VideoPlayer } from "@devultur/react";
 > <VideoPlayer src={video.playlistUrl} metrics={false} />
 > ```
 >
-> `useVideoPlayer({ metrics: false })` does the same for a custom player. With `metrics={false}` the player adds no
-> listeners and sends nothing.
+> A layout of your own takes it on its root, the same way. With `metrics={false}` the player adds no listeners and
+> sends nothing.
 
 The player measures the quality of each view (how long the first frame took, rebuffering, errors, bitrate, watch time)
 and sends it to the media host that serves the video.
@@ -54,6 +74,10 @@ The player sends with `navigator.sendBeacon` (falling back to `fetch` with `keep
 `mode: "no-cors"`), as `text/plain` JSON. It sends every 30 seconds while something changed, when the tab is hidden,
 when the page is closed, when the video ends, and when the player unmounts or `src` changes. A beacon that is lost is
 never retried and never shows as an error.
+
+Leaving the page ends the view. If the browser keeps the page in its back-forward cache, the same view can
+resume without counting the time in the cache. If a frame disappears without a final page event, the player
+discards the unsent interval because it cannot tell when playback stopped.
 
 ### What is sent
 
@@ -95,11 +119,16 @@ export Spanish ones as `videoPlayerLabels`.
 
 ## Keyboard shortcuts
 
+Once the player has focus (a click on it, or Tab):
+
 | Key | Action |
 | --- | --- |
-| `Space` | Play / pause |
-| `←` `→` | Seek |
-| `↑` `↓` | Volume |
+| `Space`, `K` | Play / pause |
+| `←` `→` | Back or forward 10 seconds |
+| `↑` `↓` | Volume up or down 10% |
 | `F` | Fullscreen |
-| `C` | Toggle captions |
+| `C` | Show or hide captions |
 | `M` | Mute |
+
+A key that belongs to the focused control stays with it: the seek bar's and the volume slider's arrows (a second on
+the seek bar; Page Up and Page Down jump 10 seconds), every key in a menu, and Space or Enter on a button.

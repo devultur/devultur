@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Captions, menus, keyboard shortcuts, idle controls and the video's click: what the all-in-one player did.
+// Captions, menus, keyboard shortcuts, idle controls and the video's click.
 import { checkServer, mount } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMetadata, stubMediaPlayback } from "./jsdom-media";
@@ -49,7 +49,7 @@ describe("captions", () => {
 		const requests = stubVttFetch();
 		const { view } = mountPlayer({ token: "viewer-token", sessionSecret: "session-secret" });
 		try {
-			view.api.setCaptions("en");
+			view.api.setCaption("en");
 			await view.settle();
 
 			expect(requests).toEqual([
@@ -84,7 +84,7 @@ describe("captions", () => {
 	it("refuses a locale it doesn't offer, naming the ones it does", () => {
 		const { view } = mountPlayer();
 		try {
-			expect(() => view.api.setCaptions("fr")).toThrow(
+			expect(() => view.api.setCaption("fr")).toThrow(
 				'No captions "fr". Captions: es (Español), en (English); null hides them.',
 			);
 		} finally {
@@ -173,6 +173,15 @@ describe("keyboard and pointer", () => {
 		expect(keydown(button, " ")).toBeNull();
 		expect(keydown(field, "m")).toBeNull();
 		expect(keydown(button, "ArrowRight")).toEqual({ action: "seekBy", seconds: 10 });
+
+		// In a frame, whose elements are its own window's.
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		const framedButton = (frame.contentDocument as Document).createElement("button");
+		expect(framedButton instanceof Element).toBe(false);
+		expect(keydown(framedButton, " ")).toBeNull();
+		expect(keydown(framedButton, "m")).toEqual({ action: "toggleMuted" });
+		frame.remove();
 	});
 
 	it("keeps the player's other keys working on a focused slider, as after a drag on the seek bar", () => {

@@ -14,13 +14,27 @@ import { TranscriptPanel } from "@devultur/react";
 ## Usage
 
 ```tsx
-<TranscriptPanel
-  captions={tracks}
-  locale="es-CO"
-  currentTime={currentTime}
-  token={viewerToken}
-  onSeek={(seconds) => playerRef.current?.seek(seconds)}
-/>
+import { useState } from "react";
+import { type CaptionTrack, createVideoPlayerController, TranscriptPanel, VideoPlayer } from "@devultur/react";
+
+type LessonProps = { playlist: string; tracks: CaptionTrack[]; viewerToken?: string };
+
+export function Lesson({ playlist, tracks, viewerToken }: LessonProps) {
+  const [player] = useState(() => createVideoPlayerController());
+  const [currentTime, setCurrentTime] = useState(0);
+  return (
+    <>
+      <VideoPlayer src={playlist} captions={tracks} token={viewerToken} controller={player} onProgress={setCurrentTime} />
+      <TranscriptPanel
+        captions={tracks}
+        locale="es-CO"
+        currentTime={currentTime}
+        token={viewerToken}
+        onSeek={(seconds) => player.seek(seconds)}
+      />
+    </>
+  );
+}
 ```
 
 ## Props

@@ -1,5 +1,5 @@
 import type React from "react";
-import type { CaptionTrack, QualityLevel, VideoPlayerError, VideoPlayerLabels } from "@devultur/primitives";
+import type { CaptionTrack, QualityLevel, VideoPlayerError } from "@devultur/primitives";
 
 export type { CaptionTrack, QualityLevel, VideoPlayerError };
 
@@ -46,119 +46,6 @@ export interface UploadZoneRenderProps {
 	progress: number;
 	file: File | null;
 	error: Error | null;
-}
-
-/**
- * Props for the {@link VideoPlayer} component.
- */
-export interface VideoPlayerProps {
-	/** Video source URL; `.m3u8` sources are played via HLS. */
-	src: string;
-	/** Bearer token sent on HLS segment requests for authenticated delivery. Optional. */
-	token?: string;
-	/** Session secret sent in the `X-Devultur-Session` header on hls.js/caption requests (session binding). Optional. */
-	sessionSecret?: string;
-	/** Caption tracks to make available in the player. Optional. */
-	captions?: CaptionTrack[];
-	/** Locale of the caption track to enable on first load. Optional. */
-	defaultCaption?: string;
-	/**
-	 * Storyboard VTT URL (`buildStoryboardUrl` from `@devultur/core`, or the record's `storyboardKey` via
-	 * `buildMediaUrl`). When set, hovering the seek bar shows thumbnail previews. `token` is appended for private
-	 * videos. Optional.
-	 */
-	storyboard?: string;
-	/** Playback position in seconds to seek to when metadata loads. Optional. */
-	initialTime?: number;
-	/** Selectable playback speeds for the speed control. Optional. */
-	playbackRates?: number[];
-	/** Minimum interval in milliseconds between `onProgress` callbacks. Optional. */
-	progressInterval?: number;
-	/** Called during playback with the current time and completion percentage. Optional. */
-	onProgress?: (currentTime: number, percent: number) => void;
-	/** Called when playback reaches the end of the video. Optional. */
-	onEnded?: () => void;
-	/** Called when the playlist or a segment can't be loaded: on a 401, and on any error hls.js can't recover from. */
-	onError?: (error: VideoPlayerError) => void;
-	/**
-	 * Playback quality metrics (startup time, rebuffering, errors, bitrate, watch time) sent to the playback host
-	 * in small batched beacons. No cookies and no personal data: a random id per view. Defaults to on for
-	 * Devultur delivery URLs; pass `false` to opt out.
-	 */
-	metrics?: boolean;
-	/** CSS aspect ratio applied to the player container. Optional. */
-	aspectRatio?: string;
-	/** Any of the player's strings (`VideoPlayerLabels`, e.g. Spanish ones); the rest keep the English defaults. */
-	labels?: Partial<VideoPlayerLabels>;
-	/** Class name applied to the player container. Optional. */
-	className?: string;
-	/** Custom UI, or a render function receiving the current {@link VideoPlayerRenderProps}. Optional. */
-	children?: React.ReactNode | ((state: VideoPlayerRenderProps) => React.ReactNode);
-}
-
-/**
- * Imperative handle exposed by {@link VideoPlayer} via `ref` for controlling playback.
- */
-export interface VideoPlayerRef {
-	seek: (time: number) => void;
-	play: () => void;
-	pause: () => void;
-	togglePlay: () => void;
-	setVolume: (volume: number) => void;
-	toggleMute: () => void;
-	toggleFullscreen: () => void;
-	setCaption: (locale: string | null) => void;
-	setPlaybackRate: (rate: number) => void;
-	setQuality: (levelIndex: number) => void;
-	readonly state: VideoPlayerRenderProps["state"];
-}
-
-/**
- * Playback state, controls, and video ref passed to a {@link VideoPlayerProps} render function.
- */
-export interface VideoPlayerRenderProps {
-	state: {
-		isPlaying: boolean;
-		currentTime: number;
-		duration: number;
-		volume: number;
-		isMuted: boolean;
-		isFullscreen: boolean;
-		activeCaption: string | null;
-		playbackRate: number;
-		buffered: number;
-		qualityLevels: QualityLevel[];
-		currentQuality: number;
-	};
-	controls: {
-		play: () => void;
-		pause: () => void;
-		togglePlay: () => void;
-		seek: (time: number) => void;
-		setVolume: (volume: number) => void;
-		toggleMute: () => void;
-		toggleFullscreen: () => void;
-		setCaption: (locale: string | null) => void;
-		setPlaybackRate: (rate: number) => void;
-		setQuality: (levelIndex: number) => void;
-	};
-	ref: React.RefObject<HTMLVideoElement>;
-}
-
-/**
- * Props for the {@link CaptionSelector} component.
- */
-export interface CaptionSelectorProps {
-	/** Caption options to list, each with a locale value and display label. */
-	captions: { locale: string; label: string }[];
-	/** Locale of the currently selected caption, or `null` when captions are off. */
-	activeLocale: string | null;
-	/** Called with the chosen locale, or `null` when the "Off" option is selected. */
-	onSelect: (locale: string | null) => void;
-	/** Whether to include an "Off" option that disables captions. Optional, defaults to `true`. */
-	includeOff?: boolean;
-	/** Class name applied to the select element. Optional. */
-	className?: string;
 }
 
 /**

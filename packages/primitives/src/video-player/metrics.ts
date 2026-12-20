@@ -52,7 +52,15 @@ export function attachPlaybackMetrics(
 	const target = metricsTargetFor(options.src, options.isEnabled);
 	if (!target) return null;
 	const engine = isHlsUrl(options.src) ? PlaybackEngine.NATIVE : PlaybackEngine.PROGRESSIVE;
-	const session = createMetricsSession({ target, engine, viewerToken: options.token });
+	// Freeze the whole view's clock in the back-forward cache. Startup, stalls and bitrate samples all use it.
+	let cachedAt: number | undefined;
+	let cachedMs = 0;
+	const session = createMetricsSession({
+		target,
+		engine,
+		viewerToken: options.token,
+		now: () => (cachedAt ?? Date.now()) - cachedMs,
+	});
 	const { collector, now } = session;
 	let unfollowHls: (() => void) | null = null;
 	let isDetached = false;
@@ -80,34 +88,56 @@ export function attachPlaybackMetrics(
 			if (!unfollowHls) collector.handleError({ code: nativeErrorCode(video), isFatal: true }, now());
 		},
 	};
+	// The video's own document and window: a frame going away fires them there, not in the page around it.
+	const { ownerDocument } = video;
+	const view = ownerDocument.defaultView;
 	const handleVisibilityChange = () => {
-		if (document.visibilityState === "hidden") session.flush();
+		if (ownerDocument.visibilityState === "hidden") session.flush();
 	};
-	const handlePageHide = () => session.flush();
+	const handlePageHide = (event: PageTransitionEvent) => {
+		if (!event.persisted) return detach();
+		cachedAt ??= Date.now();
+		session.flush();
+	};
+	const handlePageShow = (event: PageTransitionEvent) => {
+		if (!event.persisted || cachedAt === undefined) return;
+		cachedMs += Math.max(0, Date.now() - cachedAt);
+		cachedAt = undefined;
+		if (video.paused || video.ended) collector.handlePause(now());
+	};
 
 	for (const [type, listener] of Object.entries(videoListeners)) video.addEventListener(type, listener);
-	document.addEventListener("visibilitychange", handleVisibilityChange);
-	window.addEventListener("pagehide", handlePageHide);
-	const flushTimer = setInterval(() => session.flush(), FLUSH_INTERVAL_MS);
+	ownerDocument.addEventListener("visibilitychange", handleVisibilityChange);
+	view?.addEventListener("pagehide", handlePageHide);
+	view?.addEventListener("pageshow", handlePageShow);
+	const flushTimer = setInterval(() => {
+		if (!ownerDocument.defaultView) return detach();
+		session.flush();
+	}, FLUSH_INTERVAL_MS);
+
+	function detach() {
+		if (isDetached) return;
+		isDetached = true;
+		clearInterval(flushTimer);
+		unfollowHls?.();
+		unfollowHls = null;
+		for (const [type, listener] of Object.entries(videoListeners)) video.removeEventListener(type, listener);
+		ownerDocument.removeEventListener("visibilitychange", handleVisibilityChange);
+		view?.removeEventListener("pagehide", handlePageHide);
+		view?.removeEventListener("pageshow", handlePageShow);
+		// If pagehide was missed, the removal time is unknown. A late flush would count time after removal.
+		if (ownerDocument.defaultView) session.flush();
+	}
 
 	return {
 		setHls: (hls) => {
+			if (isDetached) return;
 			unfollowHls?.();
 			unfollowHls = hls ? followHls(hls, session) : null;
 			// Back to what the element plays itself, as when hls.js gives way to a file or native HLS.
 			if (!hls) collector.setEngine(engine);
 		},
-		detach: () => {
-			if (isDetached) return;
-			isDetached = true;
-			clearInterval(flushTimer);
-			unfollowHls?.();
-			unfollowHls = null;
-			for (const [type, listener] of Object.entries(videoListeners)) video.removeEventListener(type, listener);
-			document.removeEventListener("visibilitychange", handleVisibilityChange);
-			window.removeEventListener("pagehide", handlePageHide);
-			session.flush();
-		},
+		detach,
 	};
 }
 
