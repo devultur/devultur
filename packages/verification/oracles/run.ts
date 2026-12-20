@@ -91,7 +91,6 @@ async function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Muta
 	const child = spawn(process.execPath, [join(directory, "node_modules/vitest/vitest.mjs"), ...args], {
 		cwd: directory,
 		stdio: "ignore",
-		timeout: 60000,
 		env: {
 			...env,
 			FORCE_COLOR: "0",
@@ -120,10 +119,21 @@ async function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Muta
 		}
 	};
 	process.once("exit", stop);
+	let timedOut = false;
+	const deadline = setTimeout(() => {
+		timedOut = true;
+		child.kill("SIGKILL");
+	}, 60000);
 	const exitCode = await new Promise<number | null>((resolve, reject) => {
 		child.once("error", reject);
 		child.once("close", resolve);
-	}).finally(() => process.off("exit", stop));
+	}).finally(() => {
+		clearTimeout(deadline);
+		process.off("exit", stop);
+	});
+	// A terminated worker can leave a complete-looking report and even exit with code 1.
+	if (timedOut || child.killed || exitCode === null)
+		return { ...base, status: "blocked", reason: timedOut ? "Vitest timed out after 60s" : "Vitest was interrupted" };
 	if (!existsSync(output)) return { ...base, status: "blocked", reason: "Missing Vitest report" };
 	const report: OracleReport = JSON.parse(readFileSync(output, "utf8"));
 	const { assertions, issues } = report;

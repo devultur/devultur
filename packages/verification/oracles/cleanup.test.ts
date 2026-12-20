@@ -34,7 +34,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 			writeFileSync(options.env.MEDIA_REPORT, JSON.stringify({ success: true, issues: [], assertions }));
 			if (failure.stage !== "missing")
 				writeFileSync(options.env.MEDIA_CLEANUP, failure.stage === "malformed" ? "{" : "[]");
-			const child = new EventEmitter();
+			const signals = new EventEmitter();
+			const child = Object.assign(signals, { kill: () => signals.emit("close", 1) });
+			if (failure.stage === "timeout") return child;
 			queueMicrotask(() => child.emit("close", 0));
 			return child;
 		},
@@ -97,4 +99,21 @@ it.each([
 			}),
 		);
 	expect(save).toHaveBeenCalledWith(report.run, expect.objectContaining({ status: "fail", results: report.results }));
+});
+
+it("blocks a timed-out worker even when it left a report and exited with code 1", async () => {
+	failure.stage = "timeout";
+	vi.useFakeTimers();
+	try {
+		const campaign = oracle(
+			{ profile: "quick", seed: 42 },
+			{ id: "late", check: "oracle", assertion: "reach", file: "sample.ts", find: "before", replace: "after" },
+		);
+		await vi.advanceTimersByTimeAsync(60000);
+		const [result] = await campaign;
+		expect(result).toMatchObject({ status: "blocked", reason: "Vitest timed out after 60s" });
+		expect(result.assertion).toBeUndefined();
+	} finally {
+		vi.useRealTimers();
+	}
 });
