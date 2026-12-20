@@ -126,6 +126,7 @@ export async function seekOwner({ page, open, verify }: Context) {
 	await settle(page);
 	await seek.evaluate((control) => {
 		const fieldset = document.createElement("fieldset");
+		fieldset.style.cssText = "flex: 1; min-width: 0; padding: 0; border: 0; width: 100%";
 		const root = control.closest('[data-slot="video-player-seek"]')!;
 		root.before(fieldset);
 		fieldset.append(root);
@@ -185,6 +186,7 @@ export async function seekOwner({ page, open, verify }: Context) {
 				writes,
 				video: video.currentTime,
 				controller: window.player.getState()!.currentTime,
+				trackWidth: control.querySelector('[data-slot="slider-track"]')!.getBoundingClientRect().width,
 				disabled: input.matches(":disabled"),
 				preview: window.player.getState()!.scrub,
 				dragging: control.hasAttribute("data-dragging"),
@@ -197,6 +199,7 @@ export async function seekOwner({ page, open, verify }: Context) {
 		"disabled control",
 		disabled,
 		disabled.disabled &&
+			disabled.trackWidth > 0 &&
 			disabled.preview === null &&
 			!disabled.dragging &&
 			disabled.writes.length === 0 &&
