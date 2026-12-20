@@ -1,0 +1,140 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createProbe } from "node:net";
+import { release, tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Page } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
+import { createServer } from "vite";
+import type { Fixture } from "./fixtures";
+import { type Mutation, mutationPlugin } from "./mutation";
+import { directory, type Engine, root } from "./workspace";
+
+export const port = Number(process.env.MEDIA_PORT ?? 5217);
+export const origin = `http://127.0.0.1:${port}`;
+export const playbackGap = "WebKit could not play the local VP8 clip on WSL. Check GStreamer WebM and VP8 support.";
+const isWSL = /microsoft|wsl/i.test(release());
+const plugins = join(root, ".scratch/verification/gstreamer");
+let playbackProbe: Promise<boolean> | undefined;
+export function startBrowser(engine: Engine) {
+	if (engine === "webkit" && isWSL && existsSync(plugins)) {
+		const path = [plugins, process.env.GST_PLUGIN_PATH_1_0 ?? process.env.GST_PLUGIN_PATH].filter(Boolean).join(":");
+		return webkit.launch({ headless: true, env: { ...process.env, GST_PLUGIN_PATH_1_0: path } });
+	}
+	return { chromium, firefox, webkit }[engine].launch({ headless: true });
+}
+
+// A missing decoder can terminate a WebKit page on WSL. Probe in a separate process before the real checks.
+async function canPlayClip() {
+	const browser = await startBrowser("webkit");
+	try {
+		const page = await browser.newPage();
+		page.setDefaultTimeout(6000);
+		const clip = readFileSync(join(directory, "app/public/wide.webm"));
+		await page.route(`${origin}/**`, (route) =>
+			route.request().url().endsWith(".webm")
+				? route.fulfill({ body: clip, contentType: "video/webm" })
+				: route.fulfill({
+						body: '<video autoplay muted playsinline src="/wide.webm"></video>',
+						contentType: "text/html",
+					}),
+		);
+		await page.goto(origin, { waitUntil: "domcontentloaded" });
+		await page.waitForFunction(() => {
+			const video = document.querySelector("video")!;
+			return video.videoWidth > 0 && video.currentTime > 0.3;
+		});
+		return true;
+	} catch {
+		return false;
+	} finally {
+		await browser.close().catch(() => {});
+	}
+}
+export async function isSourceFree(engine: Engine) {
+	if (engine !== "webkit" || !isWSL) return false;
+	playbackProbe ??= canPlayClip().catch(() => false);
+	return !(await playbackProbe);
+}
+export async function freePort() {
+	if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid MEDIA_PORT");
+	return new Promise<boolean>((resolve) => {
+		const probe = createProbe();
+		probe.on("error", () => resolve(false));
+		probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+	});
+}
+export async function serve(mutation?: Mutation) {
+	if (!(await freePort())) throw Error(`Port ${port} is already in use`);
+	const cacheDir = mkdtempSync(join(tmpdir(), "media-cache-"));
+	const { plugin, isApplied } = mutationPlugin(mutation);
+	const source = (file: string) => join(root, "packages", file);
+	const server = await createServer({
+		configFile: false,
+		envFile: false,
+		root: join(directory, "app"),
+		cacheDir,
+		logLevel: "silent",
+		plugins: [
+			plugin,
+			{
+				name: "synthetic-media",
+				configureServer(server) {
+					server.middlewares.use((request, _response, next) => {
+						if (request.url === "/v1/media/wide.webm") request.url = "/wide.webm";
+						next();
+					});
+				},
+			},
+		],
+		server: { host: "127.0.0.1", port, strictPort: true, hmr: false, watch: null, fs: { allow: [root] } },
+		resolve: {
+			dedupe: ["react", "react-dom", "@ui-sdk/core"],
+			alias: [
+				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
+				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
+				{ find: /^@devultur\/react\/agent$/, replacement: source("react/src/agent.ts") },
+				{ find: /^@devultur\/primitives\/styles.css$/, replacement: source("primitives/src/styles.css") },
+				{ find: /^@devultur\/primitives$/, replacement: source("primitives/src/index.ts") },
+				{ find: /^@devultur\/core$/, replacement: source("core/src/index.ts") },
+				{ find: /^hls\.js$/, replacement: join(directory, "app/hls.ts") },
+			],
+		},
+		optimizeDeps: { include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"] },
+		oxc: { jsx: { runtime: "automatic" } },
+	});
+	async function close() {
+		try {
+			await server.close();
+		} finally {
+			rmSync(cacheDir, { force: true, recursive: true });
+		}
+	}
+	try {
+		await server.listen();
+		return { close, isApplied };
+	} catch (error) {
+		await close();
+		throw error;
+	}
+}
+export const slot = (name: string) => `[data-slot="video-player${name ? `-${name}` : ""}"]`;
+export const settle = (page: Page) =>
+	page.evaluate(
+		() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+	);
+export function fixtureScope(page: Page, fixture: Fixture) {
+	return fixture.startsWith("frame") ? page.frameLocator("iframe") : page;
+}
+export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
+	await page.setViewportSize({ width: width + 48, height: 900 });
+	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
+	if (fixture === "transcript" || fixture === "frameTranscript") {
+		await fixtureScope(page, fixture).locator("[data-dvltr-transcript-cue][data-active]").waitFor();
+		return;
+	}
+	const target = fixtureScope(page, fixture);
+	await target.locator(slot("")).first().waitFor({ state: "attached" });
+	if (hasMedia && fixture !== "agent" && fixture !== "frameClock" && !fixture.startsWith("sound"))
+		await page.waitForFunction(() => (window.player.getState()?.duration ?? 0) > 0);
+	await settle(page);
+}

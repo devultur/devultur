@@ -1,0 +1,95 @@
+{
+	"id": "player.layout",
+	"sources": [
+		"packages/react/src/parts/video-player.tsx",
+		"packages/react/src/parts/video-player-icons.tsx",
+		"packages/react/src/index.ts",
+		"packages/react/src/parts/video-player-menus.tsx",
+		"packages/primitives/src/styles.css",
+		"packages/primitives/src/video-player/api.ts",
+		"packages/primitives/src/video-player/metrics.ts"
+	],
+	"fixtures": ["default", "custom", "fixed", "unsized", "portrait", "classic", "frame", "frameMetrics", "shadow"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Inspect controls",
+		"Open fullscreen",
+		"Supply custom children",
+		"Enter and leave fullscreen in a frame",
+		"Dispatch pagehide on each window during playback",
+		"Enter and exit fullscreen inside a shadow root"
+	],
+	"observations": [
+		"Icon and button sizes, order and hit targets",
+		"Video and controls stay in bounds",
+		"Fullscreen element, label and state agree in the frame",
+		"Only the frame flushes the local metrics beacon",
+		"Fullscreen button label and document state agree"
+	],
+	"checks": ["layout", "sizing", "frameFullscreen", "frameMetrics", "shadowFullscreen"],
+	"mutations": [
+		{
+			"id": "skip-fullscreen-exit",
+			"check": "shadowFullscreen",
+			"assertion": "shadow exit",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "if (!fullscreen) return target.ownerDocument.exitFullscreen();",
+			"replace": "if (!fullscreen) return undefined;",
+			"round": 28
+		},
+		{
+			"id": "no-fullscreen-icon",
+			"check": "layout",
+			"assertion": "buttons",
+			"file": "packages/react/src/parts/video-player.tsx",
+			"find": "<ExpandIcon />",
+			"replace": "null"
+		},
+		{
+			"id": "unbounded-grid",
+			"check": "sizing",
+			"assertion": "fixed",
+			"file": "packages/primitives/src/styles.css",
+			"find": "grid-template: minmax(0, 1fr) / minmax(0, 1fr);",
+			"replace": "grid-template: auto / auto;"
+		},
+		{
+			"id": "outer-fullscreen-state",
+			"check": "frameFullscreen",
+			"assertion": "frame entered fullscreen",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "fullscreen: isFullscreen(element)",
+			"replace": "fullscreen: document.fullscreenElement === element",
+			"round": 21
+		},
+		{
+			"id": "outer-fullscreen-exit",
+			"check": "frameFullscreen",
+			"assertion": "frame left fullscreen",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "fullscreen === isFullscreen(target)",
+			"replace": "fullscreen === (document.fullscreenElement === target)",
+			"round": 21
+		},
+		{
+			"id": "outer-pagehide",
+			"check": "frameMetrics",
+			"assertion": "frame beacon",
+			"file": "packages/primitives/src/video-player/metrics.ts",
+			"find": "view?.addEventListener(\"pagehide\", handlePageHide);",
+			"replace": "window.addEventListener(\"pagehide\", handlePageHide);",
+			"round": 21
+		},
+		{
+			"id": "ignore-shadow-root",
+			"check": "shadowFullscreen",
+			"assertion": "shadow fullscreen",
+			"file": "packages/primitives/src/video-player/api.ts",
+			"find": "(element.getRootNode() as Document | ShadowRoot).fullscreenElement",
+			"replace": "element.ownerDocument.fullscreenElement",
+			"round": 22
+		}
+	],
+	"limits": ["Fullscreen needs a browser grant.", "A local beacon sink records pagehide delivery calls."],
+	"manual": ["Inspect native fullscreen and min-content parents."]
+}

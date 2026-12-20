@@ -1,0 +1,38 @@
+{
+	"id": "transcript.panel",
+	"sources": [
+		"packages/react/src/transcript-panel.tsx",
+		"packages/react/src/use-vtt-fetch.ts",
+		"packages/primitives/src/vtt-parser.ts"
+	],
+	"fixtures": ["transcript", "frameTranscript"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": ["Open the 160px panel at 41 seconds", "Render the panel inside an iframe"],
+	"observations": [
+		"Line 42 active, opacity 1 versus 0.6, panel scrolls without page scroll",
+		"The inner document gives the panel vertical scrolling",
+		"Session panel-scroll reads the panel and page in the correct document"
+	],
+	"checks": ["panel", "framedPanel"],
+	"mutations": [
+		{
+			"id": "no-panel-scroll",
+			"check": "panel",
+			"assertion": "active line",
+			"file": "packages/react/src/transcript-panel.tsx",
+			"find": "overflow-y: auto;",
+			"replace": "overflow-y: visible;"
+		},
+		{
+			"id": "outer-panel-style",
+			"check": "framedPanel",
+			"assertion": "panel document",
+			"file": "packages/react/src/transcript-panel.tsx",
+			"find": "panelRef.current?.ownerDocument",
+			"replace": "document",
+			"round": 22
+		}
+	],
+	"limits": ["Root panel only."],
+	"manual": ["Update the fixture and selectors when replacing the root panel."]
+}

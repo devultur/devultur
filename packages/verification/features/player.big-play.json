@@ -1,0 +1,116 @@
+{
+	"id": "player.big-play",
+	"sources": [
+		"packages/react/src/parts/video-player.tsx",
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/video-player/mirror.ts",
+		"packages/primitives/src/video-player/source-loading.ts",
+		"packages/primitives/src/styles.css",
+		"packages/primitives/src/video-player/shortcuts.ts",
+		"packages/primitives/src/video-player/scrub.ts"
+	],
+	"fixtures": ["default", "nested"],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Tap the circle",
+		"Pause with K",
+		"Change source",
+		"After metadata loads, seek to 75% in the default and custom centered layouts."
+	],
+	"observations": [
+		"All sampled points on the default seek bar reach the slider control or one of its children.",
+		"Playback starts near zero, focus returns and source changes reset",
+		"Before and after metadata loads, the custom 64px circle is centered on the player and must intercept part of the bar. All remaining samples reach the slider control.",
+		"An enabled slider receives hits with a positive duration. Both the video and the controller reach the requested time.",
+		"The play button and its ancestors preserve a visible circle."
+	],
+	"checks": ["placement", "lifecycle", "taps", "loadedSeek"],
+	"mutations": [
+		{
+			"id": "center-over-controls",
+			"check": "placement",
+			"assertion": "center",
+			"file": "packages/primitives/src/styles.css",
+			"find": "bottom: var(--dvltr-controls-reach, 4.5rem);",
+			"replace": "bottom: 0;",
+			"round": 12
+		},
+		{
+			"id": "return-on-pause",
+			"check": "lifecycle",
+			"assertion": "pause",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "present: (state) => !state.started",
+			"replace": "present: (state) => !state.playing"
+		},
+		{
+			"id": "keep-started",
+			"check": "lifecycle",
+			"assertion": "new source",
+			"file": "packages/primitives/src/video-player/source-loading.ts",
+			"find": "...(resume ? {} : { started: false })",
+			"replace": "...{}"
+		},
+		{
+			"id": "wrapper-obstruction",
+			"check": "placement",
+			"assertion": "wrapped circle",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-name=\"app-wrapper\"]::after {content:\"\";position:absolute;z-index:4;left:calc(50% - 75px);width:10px;top:50%;height:55px;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "ignore-k",
+			"check": "lifecycle",
+			"assertion": "pause",
+			"file": "packages/primitives/src/video-player/shortcuts.ts",
+			"find": "case \"k\":",
+			"replace": "case \"k\": return null;"
+		},
+		{
+			"id": "disabled-seek-target",
+			"assertion": "phone hit",
+			"check": "placement",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"], [data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"] * {pointer-events:none !important;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "moved-wrapped-button",
+			"assertion": "wrapped circle",
+			"check": "placement",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-name=\"app-wrapper\"] > [data-slot=\"video-player-big-play\"] {transform:translateY(-24px);} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "ignore-enabled-seek",
+			"assertion": "enabled seek target",
+			"check": "loadedSeek",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"]:not([data-disabled]), [data-slot=\"video-player-controls\"]:has([data-slot=\"video-player-play\"]) [data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"]:not([data-disabled]) * {pointer-events:none !important;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "hide-loaded-wrapper",
+			"assertion": "loaded wrapped circle",
+			"check": "loadedSeek",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-slot=\"video-player\"]:has([data-slot=\"video-player-seek\"] [data-slot=\"slider-control\"]:not([data-disabled])) [data-name=\"app-wrapper\"] {display:none !important;} [data-slot=\"video-player-seek\"] {"
+		},
+		{
+			"id": "invisible-wrapped-button",
+			"assertion": "wrapped circle",
+			"check": "placement",
+			"file": "packages/primitives/src/styles.css",
+			"find": "[data-slot=\"video-player-seek\"] {",
+			"replace": "[data-name=\"app-wrapper\"] > [data-slot=\"video-player-big-play\"] {opacity:0;} [data-slot=\"video-player-seek\"] {"
+		}
+	],
+	"limits": [
+		"Touch emulation in Chromium, mouse elsewhere.",
+		"The nested layout centers the button in the entire player, so its visible circle can cover part of the seek bar before playback."
+	],
+	"manual": ["Try a physical phone and an iframe."]
+}

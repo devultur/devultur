@@ -1,0 +1,498 @@
+{
+	"id": "player.reach",
+	"sources": [
+		"packages/primitives/src/video-player/controls-reach.ts",
+		"packages/primitives/src/video-player/video-player.ts",
+		"packages/primitives/src/styles.css",
+		"packages/primitives/src/video-player/scrub.ts",
+		"packages/react/src/parts/video-player.tsx",
+		"packages/primitives/src/video-player/mirror.ts"
+	],
+	"fixtures": [
+		"default",
+		"twoControls",
+		"twoControlsReversed",
+		"centerCluster",
+		"stacked",
+		"split",
+		"insetTitle",
+		"rail",
+		"marginStack",
+		"fracStack",
+		"stackRem",
+		"railRem",
+		"railFloat",
+		"bordered",
+		"drawer",
+		"translateCluster",
+		"floating",
+		"nestedPlayer",
+		"liveBar",
+		"hidden",
+		"tab",
+		"frame",
+		"beside",
+		"seekPortal"
+	],
+	"engines": ["chromium", "firefox", "webkit"],
+	"actions": [
+		"Resize and restyle groups",
+		"Hide, reveal and remove controls",
+		"Seek at 75%",
+		"Ease controls up 48px",
+		"Cross a height media query with the player size unchanged",
+		"Move the pointer and keyboard focus into and out of the player",
+		"Grow a neighboring note, adjust its margin and remove it mid-transition",
+		"Stop transition propagation, start animations and inject a stylesheet",
+		"Stop pointerup at the player root on the wider split player.",
+		"Move a pressed thumb and stop release at the player root in the same frame.",
+		"Follow a stopped mouse release with a pen press halfway along the track.",
+		"Stop a pen release at the player. Before a frame, move outside, press Escape or ArrowRight, or tap with another pointer. Repeat after a missing touch release.",
+		"Grab the rendered thumb after a lost release, click after a drag, then press outside and inside a disabled fieldset.",
+		"Release a key in a portaled seek bar, move a held seek into a disabled fieldset and replace the duration with Infinity."
+	],
+	"observations": [
+		"Written reach within 1.5 CSS pixels of measured edge",
+		"No hidden write or observer feedback",
+		"Both transitions and window resizes update reach from 72px to 120px",
+		"Capture and observer checks run with the 500ms fallback disabled",
+		"Eventless movement is reflected within 600ms of settling",
+		"A 75% seek reaches both the controller and video within half a slider step",
+		"Registration order does not change the reach",
+		"The media element and controller both reach the requested time.",
+		"The final pointer sample reaches the video and its controller.",
+		"The thumb leaves its dragging state and a pen can seek immediately.",
+		"The release commits its final time immediately. Hover and Escape leave it there, ArrowRight advances one second, and the next pointer can seek.",
+		"An active thumb starts at the preview, writes currentTime exactly once and suppresses the drag click. Disabled or unrelated input leaves the player alone.",
+		"The portal seeks on its own keyup. Losing a finite duration or entering a disabled form cancels the pending seek."
+	],
+	"checks": [
+		"geometry",
+		"update",
+		"restyle",
+		"transition",
+		"seekTap",
+		"observers",
+		"sweep",
+		"oracle",
+		"resize",
+		"capturedEnd",
+		"note",
+		"hover",
+		"focusWithin",
+		"scripted",
+		"stylesheet",
+		"endless",
+		"stoppedSeek",
+		"immediateSeek",
+		"seekOwner",
+		"seekLifecycle"
+	],
+	"mutations": [
+		{
+			"id": "ignore-floating-gap",
+			"check": "geometry",
+			"assertion": "floating",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "root.clientHeight - Math.min(...stack.map((group) => group.edge))",
+			"replace": "lowest.bottom - Math.min(...stack.map((group) => group.edge))",
+			"round": 13
+		},
+		{
+			"id": "inherit-reach",
+			"check": "update",
+			"assertion": "independent player",
+			"file": "packages/primitives/src/styles.css",
+			"find": "--dvltr-controls-reach: initial;",
+			"replace": "",
+			"round": 13
+		},
+		{
+			"id": "no-controls-id",
+			"check": "geometry",
+			"assertion": "twoControlsReversed",
+			"file": "packages/primitives/src/video-player/video-player.ts",
+			"find": "props: { id: \"id\" },",
+			"replace": "",
+			"round": 14
+		},
+		{
+			"id": "ignore-wrapper",
+			"check": "update",
+			"assertion": "liveBar",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "boxes.push(wrapper, ...wrapper.children);",
+			"replace": "boxes.push(...wrapper.children);",
+			"round": 14
+		},
+		{
+			"id": "same-realm-only",
+			"check": "update",
+			"assertion": "frame",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "if (!parent) return undefined;",
+			"replace": "if (!(parent instanceof HTMLElement)) return undefined;",
+			"round": 15
+		},
+		{
+			"id": "single-group",
+			"check": "geometry",
+			"assertion": "fracStack",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const stack = [lowest];",
+			"replace": "return root.clientHeight - lowest.edge; const stack = [lowest];",
+			"round": 15
+		},
+		{
+			"id": "write-hidden",
+			"check": "update",
+			"assertion": "hidden write",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "if (player.clientHeight === 0) return;",
+			"replace": "",
+			"round": 16
+		},
+		{
+			"id": "discard-high-rows",
+			"check": "geometry",
+			"assertion": "split",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "group.bottom >= stackTop - ROUNDING",
+			"replace": "group.bottom > root.clientHeight / 2 && group.bottom >= stackTop - ROUNDING",
+			"round": 16
+		},
+		{
+			"id": "include-title",
+			"check": "geometry",
+			"assertion": "insetTitle",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "group.container === lowest.container",
+			"replace": "true",
+			"round": 17
+		},
+		{
+			"id": "round-17-walk",
+			"check": "sweep",
+			"assertion": "fractional widths",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const ROUNDING = 2;\n\ninterface Placed {\n\ttop: number;\n\tbottom: number;\n\t/** Its top with its top padding: where the reach ends when it's the stack's top group. */\n\tedge: number;\n\t/** The player's child it's in: an element of the app's own, or the group itself. */\n\tcontainer: Element;\n}\n\nfunction containerOf(group: HTMLElement, root: HTMLElement): Element {\n\tlet element: Element = group;\n\twhile (element.parentElement && element.parentElement !== root) element = element.parentElement;\n\treturn element;\n}\n\n// Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a\n// portal), or parked below the bottom edge (a drawer).\nfunction placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {\n\tif (!group.offsetParent || !root.contains(group)) return undefined;\n\tconst top = topWithin(group, root);\n\t// Starting at the bottom edge, within the offsets' rounding: parked there, not standing in the way.\n\tif (top === undefined || top >= root.clientHeight - ROUNDING) return undefined;\n\tconst bottom = top + group.offsetHeight;\n\tconst edge = top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0);\n\treturn { top, bottom, edge, container: containerOf(group, root) };\n}\n\n// The lowest group, if it ends in the bottom half, with the groups the app stacked it with in an element of its own:\n// those resting on it or beside it, a seek row over a row of buttons, say, however high a short player puts it. A\n// group laid out on its own, as the player's child, stands apart: a title bar, a cluster over the middle, a rail down\n// the side.\nfunction reachOf(groups: HTMLElement[], root: HTMLElement): number {\n\tconst placed = groups.flatMap((group) => placeOf(group, root) ?? []);\n\t// One from the top edge (a rail down the side) is the lowest only alone, even beside a bar floating over the edge.\n\tconst fromBelowTop = placed.filter((group) => group.top > ROUNDING);\n\tconst candidates = fromBelowTop.length > 0 ? fromBelowTop : placed;\n\tconst lowestBottom = Math.max(...candidates.map((group) => group.bottom));\n\t// Of the groups ending there, the one starting lowest: a bar, not a rail down the side ending with it.\n\tconst lowest = candidates\n\t\t.filter((group) => group.bottom >= lowestBottom - ROUNDING)\n\t\t.reduce<Placed | undefined>((found, group) => (found && found.top >= group.top ? found : group), undefined);\n\tif (!lowest || lowest.bottom <= root.clientHeight / 2) return 0;\n\tconst stack = [lowest];\n\tlet pending = placed.filter((group) => group !== lowest && group.container === lowest.container);\n\t// Each group joining raises the stack, which another may now rest on.\n\tfor (let isGrowing = true; isGrowing; ) {\n\t\tconst stackTop = Math.min(...stack.map((group) => group.top));\n\t\tconst joining = pending.filter((group) => group.bottom >= stackTop - ROUNDING);\n\t\tstack.push(...joining);\n\t\tpending = pending.filter((group) => !joining.includes(group));\n\t\tisGrowing = joining.length > 0;\n\t}\n\treturn Math.max(0, root.clientHeight - Math.min(...stack.map((group) => group.edge)));\n}",
+			"replace": "const ROUNDING = 1;\n\ninterface Placed {\n\ttop: number;\n\tbottom: number;\n\t/** Its top with its top padding: where the reach ends when it's the stack's top group. */\n\tedge: number;\n\t/** Where it's laid out from: the bottom of its margin box, or of its wrapper's (the player's child it's in). */\n\tbase: number;\n}\n\nconst marginBottomOf = (element: Element) => Number.parseFloat(getComputedStyle(element).marginBottom) || 0;\n\n// The bottom of the margin box of the player's child a group is in: the player's bottom edge, or where a bar floats,\n// for one laid out from there.\nfunction baseOf(group: HTMLElement, bottom: number, root: HTMLElement): number {\n\tlet container: HTMLElement = group;\n\twhile (container.parentElement && container.parentElement !== root) container = container.parentElement;\n\tif (container === group) return bottom + marginBottomOf(group);\n\tconst top = topWithin(container, root);\n\treturn top === undefined ? bottom : top + container.offsetHeight + marginBottomOf(container);\n}\n\n// Where a group sits in the player, or undefined when it can't stand in the way: not rendered, rendered elsewhere (a\n// portal), or parked below the bottom edge (a drawer).\nfunction placeOf(group: HTMLElement, root: HTMLElement): Placed | undefined {\n\tif (!group.offsetParent || !root.contains(group)) return undefined;\n\tconst top = topWithin(group, root);\n\tif (top === undefined || top >= root.clientHeight) return undefined;\n\tconst bottom = top + group.offsetHeight;\n\tconst edge = top + (Number.parseFloat(getComputedStyle(group).paddingTop) || 0);\n\treturn { top, bottom, edge, base: baseOf(group, bottom, root) };\n}\n\n// The stack along the bottom edge: the lowest group, if it ends in the bottom half, and the groups resting on it that\n// are laid out from the bottom as it is, one row of seek bar above a row of buttons, say, however high a short player\n// puts it. Never a group from the top edge (a rail down the side), and never one laid out apart, like a cluster over the\n// middle or a title bar, even one a short player brings down to the stack.\nfunction reachOf(groups: HTMLElement[], root: HTMLElement): number {\n\t// Lowest first; of two ending together, the one starting lower (a bar before a rail down the side).\n\tconst placed = groups\n\t\t.flatMap((group) => placeOf(group, root) ?? [])\n\t\t.sort((a, b) => b.bottom - a.bottom || b.top - a.top);\n\tconst [lowest, ...rest] = placed;\n\tif (!lowest || lowest.bottom <= root.clientHeight / 2) return 0;\n\tconst stack = [lowest];\n\tlet pending = rest.filter((group) => group.top > ROUNDING && Math.abs(group.base - lowest.base) <= ROUNDING);\n\t// Each group joining raises the stack, which another may now rest on.\n\tfor (let isGrowing = true; isGrowing; ) {\n\t\tconst stackTop = Math.min(...stack.map((group) => group.top));\n\t\tconst joining = pending.filter((group) => group.bottom >= stackTop - ROUNDING);\n\t\tstack.push(...joining);\n\t\tpending = pending.filter((group) => !joining.includes(group));\n\t\tisGrowing = joining.length > 0;\n\t}\n\treturn Math.max(0, root.clientHeight - Math.min(...stack.map((group) => group.edge)));\n}",
+			"round": 18
+		},
+		{
+			"id": "ignore-border",
+			"check": "geometry",
+			"assertion": "bordered",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "top += parent.clientTop;",
+			"replace": "",
+			"round": 19
+		},
+		{
+			"id": "count-drawer",
+			"check": "geometry",
+			"assertion": "drawer",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "top >= root.clientHeight - ROUNDING",
+			"replace": "top >= root.clientHeight",
+			"round": 19
+		},
+		{
+			"id": "ignore-attributes",
+			"check": "restyle",
+			"assertion": "floating",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "if (Restyles) restyles ??= new Restyles(write);",
+			"replace": "",
+			"round": 19
+		},
+		{
+			"id": "no-transition-listeners",
+			"check": "transition",
+			"assertion": "transitionend",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) if (!type.startsWith('transition')) element.addEventListener(type, write, true);",
+			"round": 20
+		},
+		{
+			"id": "count-rail",
+			"check": "oracle",
+			"assertion": "reach",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const candidates = fromBelowTop.length > 0 ? fromBelowTop : placed;",
+			"replace": "const candidates = placed;",
+			"round": 18
+		},
+		{
+			"id": "skip-parent-border",
+			"check": "oracle",
+			"assertion": "reach",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "top += parent.clientTop;",
+			"replace": "",
+			"round": 19
+		},
+		{
+			"id": "merge-siblings",
+			"check": "oracle",
+			"assertion": "reach",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "group.container === lowest.container",
+			"replace": "true",
+			"round": 15
+		},
+		{
+			"id": "no-window-resize",
+			"check": "resize",
+			"assertion": "height media query",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "view?.addEventListener(\"resize\", write);",
+			"replace": "",
+			"round": 20
+		},
+		{
+			"id": "bubble-only",
+			"check": "capturedEnd",
+			"assertion": "captured end",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, false);",
+			"round": 21
+		},
+		{
+			"id": "skip-siblings",
+			"check": "note",
+			"assertion": "taller sibling",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "boxes.push(wrapper, ...wrapper.children);",
+			"replace": "boxes.push(wrapper);",
+			"round": 21
+		},
+		{
+			"id": "skip-sibling-attributes",
+			"check": "note",
+			"assertion": "sibling margin",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "restyles?.observe(box, { attributes: true, childList: true });",
+			"replace": "restyles?.observe(box, { attributes: [...groups].some(group => box.contains(group)), childList: true });",
+			"round": 21
+		},
+		{
+			"id": "ignore-child-list",
+			"check": "note",
+			"assertion": "inserted sibling",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "attributes: true, childList: true",
+			"replace": "attributes: true",
+			"round": 21
+		},
+		{
+			"id": "ignore-hover",
+			"check": "hover",
+			"assertion": "hover",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) if (!type.startsWith('pointer')) element.addEventListener(type, write, true);",
+			"round": 21
+		},
+		{
+			"id": "ignore-focus-within",
+			"check": "focusWithin",
+			"assertion": "focus-within",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (const type of MOVING_EVENTS) element.addEventListener(type, write, true);",
+			"replace": "for (const type of MOVING_EVENTS) if (!type.startsWith('focus')) element.addEventListener(type, write, true);",
+			"round": 21
+		},
+		{
+			"id": "miss-scripted-animation",
+			"check": "scripted",
+			"assertion": "scripted",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "slowCheck ??= setInterval(write, SLOW_CHECK_MS);",
+			"replace": "",
+			"round": 21
+		},
+		{
+			"id": "late-stylesheet-check",
+			"check": "stylesheet",
+			"assertion": "stylesheet",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "const SLOW_CHECK_MS = 500;",
+			"replace": "const SLOW_CHECK_MS = 5000;",
+			"round": 21
+		},
+		{
+			"id": "skip-animation-poll",
+			"check": "endless",
+			"assertion": "endless",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "slowCheck ??= setInterval(write, SLOW_CHECK_MS);",
+			"replace": "slowCheck ??= setInterval(() => { if (!player.getAnimations({subtree:true}).length) write() }, SLOW_CHECK_MS);",
+			"round": 21
+		},
+		{
+			"id": "single-pass-stack",
+			"check": "oracle",
+			"assertion": "reach",
+			"file": "packages/primitives/src/video-player/controls-reach.ts",
+			"find": "for (let isGrowing = true; isGrowing; ) {",
+			"replace": "for (const group of pending) { if (group.bottom >= Math.min(...stack.map(item => item.top)) - ROUNDING) stack.push(group); } for (let isGrowing = false; isGrowing; ) {"
+		},
+		{
+			"id": "seek-to-middle",
+			"check": "seekTap",
+			"assertion": "seek",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (shouldCommit) seek(scrub);",
+			"replace": "if (shouldCommit) seek(6);"
+		},
+		{
+			"id": "miss-stopped-seek",
+			"check": "seekTap",
+			"assertion": "seek",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "doc.addEventListener(\"pointerup\", release, true);",
+			"replace": "doc.addEventListener(\"pointerup\", release, false);"
+		},
+		{
+			"id": "skip-early-thumb",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"check": "stoppedSeek",
+			"assertion": "stopped seek",
+			"find": "if (!travel) return;",
+			"replace": "if (!travel || travel.thumb) return;"
+		},
+		{
+			"id": "strand-slider",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"check": "stoppedSeek",
+			"assertion": "next pointer",
+			"find": "clearDrag();",
+			"replace": "void clearDrag;"
+		},
+		{
+			"id": "delay-pointer-release",
+			"check": "immediateSeek",
+			"assertion": "release time",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (event.pointerId === id) finish();",
+			"replace": "if (event.pointerId === id) setTimeout(() => finish(), 0);"
+		},
+		{
+			"id": "step-from-old-render",
+			"check": "immediateSeek",
+			"assertion": "immediate ArrowRight",
+			"file": "packages/react/src/parts/video-player.tsx",
+			"find": "from === (scrub ?? currentTime)",
+			"replace": "true"
+		},
+		{
+			"id": "retain-old-touch",
+			"check": "immediateSeek",
+			"assertion": "handoff release",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (event.pointerType !== down.pointerType) return;",
+			"replace": "if (event.pointerType === \"touch\") return event.stopPropagation();"
+		},
+		{
+			"id": "drop-thumb-state",
+			"check": "seekOwner",
+			"assertion": "active thumb",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "part?.setAttribute(\"data-dragging\", \"\");",
+			"replace": "void part;"
+		},
+		{
+			"id": "discard-visible-time",
+			"check": "seekOwner",
+			"assertion": "thumb origin",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const visibleTime = displayedTime ?? currentTime;",
+			"replace": "const visibleTime = currentTime;"
+		},
+		{
+			"id": "leak-drag-click",
+			"check": "seekOwner",
+			"assertion": "drag click",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "suppressDragClick(doc, id, false);",
+			"replace": "void id;"
+		},
+		{
+			"id": "ignore-outside-press",
+			"check": "seekOwner",
+			"assertion": "outside contact",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "doc.addEventListener(\"pointerdown\", handlePress, true);",
+			"replace": "void handlePress;"
+		},
+		{
+			"id": "allow-disabled-press",
+			"check": "seekOwner",
+			"assertion": "disabled control",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (isDisabled(control)) return;",
+			"replace": "if (false) return;"
+		},
+		{
+			"id": "wrong-thumb-active",
+			"check": "seekOwner",
+			"assertion": "active thumb",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "[data-slot=\"slider-indicator\"], [data-slot=\"slider-thumb\"]",
+			"replace": "[data-slot=\"slider-indicator\"], input[type=\"range\"]"
+		},
+		{
+			"id": "snap-to-pressed-point",
+			"check": "seekOwner",
+			"assertion": "thumb origin",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const offset = thumb ? seconds(down.clientX) - time : 0;",
+			"replace": "const offset = 0;"
+		},
+		{
+			"id": "bubble-drag-click",
+			"check": "seekOwner",
+			"assertion": "drag click",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "event.stopPropagation();\n\t\t\tclear();",
+			"replace": "clear();"
+		},
+		{
+			"id": "seek-while-disabled",
+			"check": "seekOwner",
+			"assertion": "disabled control",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "if (isDisabled(control)) return;",
+			"replace": "if (isDisabled(control)) return seek(3);"
+		},
+		{
+			"id": "keep-gesture-on-reparent",
+			"check": "seekOwner",
+			"assertion": "new fieldset",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const isFieldset = ancestor.localName === \"fieldset\";",
+			"replace": "const isFieldset = ancestor.localName === \"fieldset\"; if (!isFieldset) continue;"
+		},
+		{
+			"id": "ignore-seek-document",
+			"check": "seekLifecycle",
+			"assertion": "portal release",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const doc = control?.ownerDocument ?? documentOf();",
+			"replace": "const doc = documentOf();"
+		},
+		{
+			"id": "retain-live-seek",
+			"check": "seekLifecycle",
+			"assertion": "duration lost",
+			"file": "packages/primitives/src/video-player/mirror.ts",
+			"find": "mirror.onUnseekable();",
+			"replace": "void mirror.onUnseekable;"
+		}
+	],
+	"limits": ["The complete width sweep runs in deep and during challenges."],
+	"manual": ["Inspect transforms, zoom and moving the player between windows."]
+}
