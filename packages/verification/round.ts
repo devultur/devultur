@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { audit, features, plan } from "./catalog";
 import { markdown, type Report } from "./evidence";
 import { execute, type Options } from "./execute";
+import type { Progress } from "./progress";
 import { session } from "./session";
 import { engines, git, message, newId, overall, paths, type Result, revision, save } from "./workspace";
 
@@ -58,11 +59,14 @@ export function coverage(results: Result[]) {
 	return missing;
 }
 
-export async function verifyRound(input: Input) {
+export async function verifyRound(input: Input, progress?: Progress) {
 	const start = revision();
 	const scope = reviewScope(input.base, input.head);
 	const doctors = [];
-	for (const engine of engines) doctors.push(await session({ command: "doctor", engine }));
+	for (const engine of engines) {
+		progress?.show(`Preflight · ${engine}`);
+		doctors.push(await session({ command: "doctor", engine }));
+	}
 	const round: Round = { number: input.number, ...scope, audit: audit(), doctors };
 	const configuration = {
 		command: "round",
@@ -84,11 +88,11 @@ export async function verifyRound(input: Input) {
 				`${doctor.engine} unavailable on port ${doctor.port} (installed: ${doctor.isInstalled}, port free: ${doctor.isAvailable})`,
 			);
 	}
-	let run = newId();
+	let run = progress?.run ?? newId();
 	if (!results.length) {
 		try {
 			// The deep challenge runs one shared baseline, including the two-seed oracle, then every mapped mutation.
-			const execution = await execute(configuration);
+			const execution = await execute(configuration, progress);
 			run = execution.run;
 			results.push(...execution.results);
 			const missing = coverage(results);

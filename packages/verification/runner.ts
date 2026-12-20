@@ -114,7 +114,11 @@ async function execute(browser: Browser, job: Job, issues: Result[]): Promise<Re
 		await cleanup(engine, "context", () => context.close(), issues);
 	}
 }
-export async function runBrowser(jobs: Job[], mutation?: Mutation): Promise<Result[]> {
+export async function runBrowser(
+	jobs: Job[],
+	mutation?: Mutation,
+	onJob?: (job: Job, completed: Result[]) => void,
+): Promise<Result[]> {
 	const results: Result[] = [];
 	if (!jobs.length) return results;
 	const issues: Result[] = [];
@@ -123,7 +127,10 @@ export async function runBrowser(jobs: Job[], mutation?: Mutation): Promise<Resu
 	try {
 		const browser = await startBrowser(engine);
 		try {
-			for (const job of jobs) results.push(await execute(browser, job, issues));
+			for (const job of jobs) {
+				onJob?.(job, results);
+				results.push(await execute(browser, job, issues));
+			}
 		} finally {
 			await cleanup(engine, "browser", () => browser.close(), issues);
 		}

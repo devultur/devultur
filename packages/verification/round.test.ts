@@ -87,6 +87,7 @@ it("runs the full campaign even if the review diff selects just one feature", as
 			seed: 123,
 			selection: expect.objectContaining({ features: features.map((feature) => feature.id) }),
 		}),
+		undefined,
 	);
 	expect(save).toHaveBeenCalledWith(result.run, expect.objectContaining({ round: result.round }));
 });

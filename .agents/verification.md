@@ -2,6 +2,16 @@
 
 Use Node 24 or later and the workspace lockfile. From the repository root run `pnpm install --frozen-lockfile`. Browser work also needs `pnpm --filter @devultur/verification exec playwright install chromium firefox webkit`. Add `--with-deps` on a fresh Linux runner with package installation privileges. No app build, account or external media is needed.
 
+## Follow progress locally
+
+When you run `round`, `run`, `challenge` or `oracles`, open the file URL printed to stderr. The HTML page
+refreshes every two seconds. It shows the current check, remaining work, elapsed time, mutations and issues.
+Closing the page leaves verification running. Each run keeps its own page in
+`.scratch/verification/runs/<run-id>.html` alongside the JSON report. No server or additional installation is needed.
+
+The page stops refreshing on completion or interruption. A completed count includes failures and blocked checks.
+Use the final verdict and the round's Markdown report for review.
+
 ## Required step for every review round
 
 Run one full campaign per clean candidate alongside both independent reviews and CI. Use the same commit and base for all three. A review of the fixes can use the campaign already running on that commit. A new round number alone does not require another run.
