@@ -5,7 +5,8 @@
 		"packages/primitives/src/video-player/video-player.ts",
 		"packages/primitives/src/styles.css",
 		"packages/primitives/src/video-player/scrub.ts",
-		"packages/react/src/parts/video-player.tsx"
+		"packages/react/src/parts/video-player.tsx",
+		"packages/primitives/src/video-player/mirror.ts"
 	],
 	"fixtures": [
 		"default",
@@ -30,7 +31,8 @@
 		"hidden",
 		"tab",
 		"frame",
-		"beside"
+		"beside",
+		"seekPortal"
 	],
 	"engines": ["chromium", "firefox", "webkit"],
 	"actions": [
@@ -46,7 +48,8 @@
 		"Move a pressed thumb and stop release at the player root in the same frame.",
 		"Follow a stopped mouse release with a pen press halfway along the track.",
 		"Stop a pen release at the player. Before a frame, move outside, press Escape or ArrowRight, or tap with another pointer. Repeat after a missing touch release.",
-		"Grab the rendered thumb after a lost release, click after a drag, then press outside and inside a disabled fieldset."
+		"Grab the rendered thumb after a lost release, click after a drag, then press outside and inside a disabled fieldset.",
+		"Release a key in a portaled seek bar, move a held seek into a disabled fieldset and replace the duration with Infinity."
 	],
 	"observations": [
 		"Written reach within 1.5 CSS pixels of measured edge",
@@ -60,7 +63,8 @@
 		"The final pointer sample reaches the video and its controller.",
 		"The thumb leaves its dragging state and a pen can seek immediately.",
 		"The release commits its final time immediately. Hover and Escape leave it there, ArrowRight advances one second, and the next pointer can seek.",
-		"An active thumb starts at the preview, writes currentTime exactly once and suppresses the drag click. Disabled or unrelated input leaves the player alone."
+		"An active thumb starts at the preview, writes currentTime exactly once and suppresses the drag click. Disabled or unrelated input leaves the player alone.",
+		"The portal seeks on its own keyup. Losing a finite duration or entering a disabled form cancels the pending seek."
 	],
 	"checks": [
 		"geometry",
@@ -81,7 +85,8 @@
 		"endless",
 		"stoppedSeek",
 		"immediateSeek",
-		"seekOwner"
+		"seekOwner",
+		"seekLifecycle"
 	],
 	"mutations": [
 		{
@@ -462,6 +467,30 @@
 			"file": "packages/primitives/src/video-player/scrub.ts",
 			"find": "if (isDisabled(control)) return;",
 			"replace": "if (isDisabled(control)) return seek(3);"
+		},
+		{
+			"id": "keep-gesture-on-reparent",
+			"check": "seekOwner",
+			"assertion": "new fieldset",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const isFieldset = ancestor.localName === \"fieldset\";",
+			"replace": "const isFieldset = ancestor.localName === \"fieldset\"; if (!isFieldset) continue;"
+		},
+		{
+			"id": "ignore-seek-document",
+			"check": "seekLifecycle",
+			"assertion": "portal release",
+			"file": "packages/primitives/src/video-player/scrub.ts",
+			"find": "const doc = control?.ownerDocument ?? documentOf();",
+			"replace": "const doc = documentOf();"
+		},
+		{
+			"id": "retain-live-seek",
+			"check": "seekLifecycle",
+			"assertion": "duration lost",
+			"file": "packages/primitives/src/video-player/mirror.ts",
+			"find": "mirror.onUnseekable();",
+			"replace": "void mirror.onUnseekable;"
 		}
 	],
 	"limits": ["The complete width sweep runs in deep and during challenges."],

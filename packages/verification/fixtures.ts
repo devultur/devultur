@@ -22,6 +22,7 @@ export const soundFixtures = {
 };
 
 export const fixtures = {
+	seekPortal: "Only the seek control is in a separate document.",
 	shadow: "Player mounted inside a shadow root.",
 	frameTranscript: "Transcript panel in a separate document.",
 	frameClock: "A framed playback session with a local manifest and a simulated clock.",

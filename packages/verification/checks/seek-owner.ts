@@ -118,13 +118,41 @@ export async function seekOwner({ page, open, verify }: Context) {
 		return { escaped, preview: window.player.getState()!.scrub, time: document.querySelector("video")!.currentTime };
 	});
 	verify("outside contact", outside, outside.escaped && outside.preview === null && outside.time === handoff.video);
+	const beforeDisable = await seek.evaluate((control) => {
+		const input = control.querySelector('input[type="range"]')!;
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+		return window.player.getState()!.scrub;
+	});
+	await settle(page);
 	await seek.evaluate((control) => {
 		const fieldset = document.createElement("fieldset");
-		const root = control.closest('[data-slot="slider"]')!;
+		const root = control.closest('[data-slot="video-player-seek"]')!;
 		root.before(fieldset);
 		fieldset.append(root);
 		fieldset.disabled = true;
 	});
+	await settle(page);
+	const afterDisable = await seek.evaluate((control) => {
+		const fieldset = control.closest("fieldset")!;
+		const input = control.querySelector('input[type="range"]')!;
+		const preview = window.player.getState()!.scrub;
+		fieldset.disabled = false;
+		input.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+		fieldset.disabled = true;
+		return {
+			preview,
+			video: document.querySelector("video")!.currentTime,
+			controller: window.player.getState()!.currentTime,
+		};
+	});
+	verify(
+		"new fieldset",
+		{ beforeDisable, afterDisable },
+		beforeDisable === handoff.controller - 1 &&
+			afterDisable.preview === null &&
+			afterDisable.video === handoff.video &&
+			afterDisable.controller === handoff.controller,
+	);
 	await settle(page);
 	const disabled = await seek.evaluate((control) => {
 		const rect = control.getBoundingClientRect();
@@ -174,5 +202,42 @@ export async function seekOwner({ page, open, verify }: Context) {
 			disabled.writes.length === 0 &&
 			disabled.controller === handoff.controller &&
 			disabled.video === handoff.video,
+	);
+}
+
+export async function seekLifecycle({ page, open, verify }: Context) {
+	await open("seekPortal", 480);
+	const input = page.frameLocator("iframe").locator('input[type="range"]');
+	await input.press("PageUp");
+	await settle(page);
+	const released = await page.evaluate(() => ({
+		time: document.querySelector("video")!.currentTime,
+		controller: window.player.getState()!.currentTime,
+		preview: window.player.getState()!.scrub,
+	}));
+	verify("portal release", released, released.time === 10 && released.controller === 10 && released.preview === null);
+
+	await open("split", 480);
+	const lost = await page.evaluate(() => {
+		const video = document.querySelector("video")!;
+		const input = document.querySelector('[data-slot="video-player-seek"] input[type="range"]')!;
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true, cancelable: true }));
+		const before = window.player.getState()!.scrub;
+		Object.defineProperty(video, "duration", { configurable: true, value: Infinity });
+		video.dispatchEvent(new Event("durationchange"));
+		const preview = window.player.getState()!.scrub;
+		input.dispatchEvent(new KeyboardEvent("keyup", { key: "PageUp", bubbles: true, cancelable: true }));
+		return {
+			before,
+			preview,
+			time: video.currentTime,
+			controller: window.player.getState()!.currentTime,
+			duration: window.player.getState()!.duration,
+		};
+	});
+	verify(
+		"duration lost",
+		lost,
+		lost.before === 10 && lost.preview === null && lost.time === 0 && lost.controller === 0 && lost.duration === 0,
 	);
 }

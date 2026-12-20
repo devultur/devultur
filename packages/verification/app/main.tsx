@@ -1,6 +1,7 @@
 import "@ui-sdk/core/layer.css";
 import "@devultur/primitives/styles.css";
 import { type ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { createVideoPlayerController, TranscriptPanel, VideoPlayer } from "@devultur/react";
 import { createAgent } from "@devultur/react/agent";
@@ -52,6 +53,16 @@ const height = fixture === "fixed" ? 500 : fixture === "split" ? 180 : fixture =
 const style = height ? { height } : ["unsized", "double", "long"].includes(fixture) ? {} : { aspectRatio: "16/9" };
 const clip = fixture === "classic" || fixture === "portrait" ? fixture : "wide";
 const source = query.has("media") ? (fixture === "frameMetrics" ? "/v1/media/wide.webm" : `/${clip}.webm`) : undefined;
+function SeekPortal() {
+	const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+	return (
+		<>
+			<VideoPlayerVideo />
+			<iframe title="Player controls" ref={setFrame} />
+			{frame?.contentDocument && createPortal(<VideoPlayerSeek />, frame.contentDocument.body)}
+		</>
+	);
+}
 function LiveBar() {
 	const [isLive, setLive] = useState(true);
 	window.hideLive = () => setLive(false);
@@ -62,6 +73,7 @@ const layouts: Partial<Record<Fixture, ReactNode>> = {
 	...rows,
 	...positions,
 	liveBar: <LiveBar />,
+	seekPortal: <SeekPortal />,
 	custom: (
 		<>
 			<VideoPlayerVideo />
