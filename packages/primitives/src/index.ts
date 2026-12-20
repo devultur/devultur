@@ -1,6 +1,15 @@
-export type { BakeOptions, BakeOutputFormat, CropRect } from "./bake-image";
-export { bakeCroppedImage, computeOutputSize } from "./bake-image";
 export { type HlsErrorData, videoPlayerErrorOf } from "./hls-error";
+export type { BakeOptions, BakeOutputFormat, CropRect } from "./image-cropper/bake";
+export { bakeCroppedImage, computeOutputSize } from "./image-cropper/bake";
+export {
+	createImageCropperConfirmController,
+	type ImageCropperConfirmApi,
+	type ImageCropperConfirmController,
+	type ImageCropperConfirmOptions,
+	type ImageCropperConfirmState,
+	type ImageCropperRejectReason,
+	imageCropperConfirm,
+} from "./image-cropper/confirm";
 export type { PlaybackMetricsTarget } from "./playback-metrics/beacon";
 export {
 	createPlaybackCollector,

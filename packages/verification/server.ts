@@ -98,6 +98,7 @@ export async function serve(mutation?: Mutation) {
 			dedupe: ["react", "react-dom", "@ui-sdk/core"],
 			alias: [
 				{ find: /^@devultur\/react\/video-player$/, replacement: source("react/src/parts/video-player.tsx") },
+				{ find: /^@devultur\/react\/image-cropper$/, replacement: source("react/src/parts/image-cropper.tsx") },
 				{ find: /^@devultur\/react\/transcript$/, replacement: source("react/src/parts/transcript.tsx") },
 				{ find: /^@devultur\/react$/, replacement: source("react/src/index.ts") },
 				{ find: /^@devultur\/react\/agent$/, replacement: source("react/src/agent.ts") },
@@ -136,6 +137,10 @@ export function fixtureScope(page: Page, fixture: Fixture) {
 export async function openFixture(page: Page, fixture: Fixture, width: number, hasMedia: boolean) {
 	await page.setViewportSize({ width: width + 48, height: 900 });
 	await page.goto(`${origin}/?fixture=${fixture}${hasMedia ? "&media" : ""}`);
+	if (fixture === "stepBox" || fixture === "stepFrame") {
+		await page.getByRole("button", { name: "Encode", disabled: false }).waitFor();
+		return;
+	}
 	if (fixture === "uploads") {
 		await page.locator('[data-slot="upload-zone"]').waitFor();
 		return;

@@ -88,6 +88,167 @@
 		}
 	}
 
+	/*
+	 * The image cropper sits in the page. Its viewport is a stage of a set ratio, so it holds still as the image turns:
+	 * 4 / 3 for a box, square for a frame. ui-sdk fits the whole image in it, places the selection and the handles, and
+	 * sets their cursors and touch handling inline; the selection's shadow dims the image around it.
+	 */
+	[data-slot="image-cropper"] {
+		display: grid;
+		/* One column that can shrink below its content, so a wide image never widens the page. */
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+		/* The stage has no size of its own to offer a parent that shrinks to fit, like a centered column. */
+		inline-size: 100%;
+		font-family: var(--dvltr-font);
+		font-size: var(--dvltr-font-size);
+	}
+
+	[data-slot="image-cropper-viewport"] {
+		/* The full width, even once the height cap stops it short of its ratio: ui-sdk centers the image in it. */
+		box-sizing: border-box;
+		width: 100%;
+		/*
+		 * To fit the image instead, in a box whose image isn't turned, set on this element (ui-sdk puts the image's
+		 * ratio here): `--dvltr-crop-aspect-ratio: var(--image-cropper-aspect-ratio)`.
+		 */
+		aspect-ratio: var(--dvltr-crop-aspect-ratio, 4 / 3);
+		max-height: var(--dvltr-crop-max-height, 32rem);
+		/* Keeps the image off the edges, so a handle or the selection's focus ring on its edge isn't cut off. */
+		padding: 0.75rem;
+		border-radius: var(--dvltr-radius);
+		background: color-mix(in oklch, currentColor 8%, transparent);
+
+		&[data-mode="frame"] {
+			aspect-ratio: var(--dvltr-crop-aspect-ratio, 1);
+		}
+
+		&[data-disabled] {
+			opacity: 0.5;
+		}
+	}
+
+	/* Until it loads, and on the server, ui-sdk hasn't placed it yet: it fits the stage. */
+	[data-slot="image-cropper-image"] {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	[data-slot="image-cropper-selection"] {
+		/* A shadow as wide as the screen dims the image around the selection; the viewport clips it. */
+		box-shadow: 0 0 0 100vmax var(--dvltr-crop-shade, oklch(0 0 0 / 0.55));
+		outline: 1px solid var(--dvltr-crop-line, oklch(1 0 0 / 0.9));
+		outline-offset: -1px;
+
+		&[data-shape="circle"] {
+			border-radius: 50%;
+		}
+
+		/* Inside the selection, so the viewport's edge never cuts it off. */
+		&:focus-visible {
+			outline-width: 3px;
+			outline-offset: -3px;
+		}
+
+		/* Forced colors drop the shade: a thicker edge marks the selection. */
+		@media (forced-colors: active) {
+			outline: 2px solid CanvasText;
+		}
+	}
+
+	/* Thirds, shown while the crop is dragged. */
+	[data-slot="image-cropper-grid"] {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background-image:
+			linear-gradient(to right, var(--dvltr-crop-line, oklch(1 0 0 / 0.9)) 1px, transparent 1px),
+			linear-gradient(to bottom, var(--dvltr-crop-line, oklch(1 0 0 / 0.9)) 1px, transparent 1px);
+		background-position: -1px -1px;
+		background-size: calc(100% / 3) calc(100% / 3);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 150ms ease;
+
+		&[data-dragging] {
+			opacity: 0.6;
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
+
+	[data-slot="image-cropper-handle"] {
+		width: 0.875rem;
+		height: 0.875rem;
+		translate: -50% -50%;
+		border: 1px solid oklch(0 0 0 / 0.35);
+		border-radius: 0.1875rem;
+		background: var(--dvltr-crop-line, oklch(1 0 0 / 0.9));
+
+		/* A larger place to grab than to see, for a finger: 0.875rem and twice 0.9375rem make 44px. */
+		&::before {
+			content: "";
+			position: absolute;
+			inset: -0.9375rem;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--dvltr-crop-line, oklch(1 0 0 / 0.9));
+			outline-offset: 2px;
+		}
+	}
+
+	[data-slot="image-cropper-zoom"] {
+		accent-color: currentColor;
+	}
+
+	[data-slot="image-cropper-rotate"],
+	[data-slot="image-cropper-flip"],
+	[data-slot="image-cropper-confirm"] {
+		/* Its own width, even straight inside the root's grid. */
+		justify-self: start;
+		padding: 0.375rem 0.75rem;
+		border: 1px solid color-mix(in oklch, currentColor 35%, transparent);
+		border-radius: calc(var(--dvltr-radius) / 2);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+
+		&:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
+			background: color-mix(in oklch, currentColor 8%, transparent);
+		}
+
+		&:is(:disabled, [data-disabled]) {
+			cursor: not-allowed;
+			opacity: 0.5;
+		}
+
+		&:focus-visible {
+			outline: 2px solid currentColor;
+			outline-offset: 2px;
+		}
+	}
+
+	/*
+	 * Busy only after 150ms, and for at least 300ms, as ui-sdk's buttons: a quick bake never flickers. A filter, so the
+	 * wait doesn't hold back the disabled look's opacity.
+	 */
+	[data-slot="image-cropper-confirm"] {
+		font-weight: 600;
+		transition: filter 0s linear 0.3s;
+
+		&[data-pending] {
+			cursor: progress;
+			filter: opacity(0.6);
+			transition-delay: 0.15s;
+		}
+	}
+
 	/* The upload zone sits in the page too: ui-sdk's file input takes the files, and each line shows one uploading. */
 	[data-slot="upload-zone"] {
 		display: grid;

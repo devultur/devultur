@@ -96,6 +96,9 @@ const layouts: Partial<Record<Fixture, ReactNode>> = {
 		</>
 	),
 };
+
+import { StepOrder } from "./step-order";
+
 function App() {
 	const [src, setSource] = useState(
 		fixture === "frameClock" ? "/v1/media/test.m3u8" : fixture === "agent" ? "/mock.m3u8" : source,
@@ -103,6 +106,8 @@ function App() {
 	window.replaceSource = () => setSource("/classic.webm");
 	if (Object.hasOwn(soundFixtures, fixture)) return <Sound mode={fixture as keyof typeof soundFixtures} />;
 	if (fixture === "transcript" || fixture === "frameTranscript") return <Panel />;
+	if (fixture === "stepBox" || fixture === "stepFrame")
+		return <StepOrder mode={fixture === "stepBox" ? "box" : "frame"} />;
 	if (fixture === "uploads") return <Uploads />;
 	if (fixture === "linkedTracks") return <LinkedTracks source={source} />;
 	if (fixture === "trackLifecycle") return <TrackLifecycle source={source} />;
