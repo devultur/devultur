@@ -2,6 +2,7 @@ import { DevulturApiError, errorFromResponse } from "./api-error";
 import type { CaptionStatus, TranscodePreset, TranscodeStatus } from "./constants";
 import { type DevulturMedia, mediaUrl, type Visibility } from "./media";
 import type { MediaUrlOptions } from "./media-url";
+import { fileUploadHint } from "./mime";
 import { uploadToCapabilityUrl } from "./multipart";
 import { extractKeyFromUrl } from "./paths";
 import type { TranscodeSpec } from "./transcode-spec";
@@ -174,6 +175,7 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 				body: JSON.stringify({
 					filename: file.name,
 					contentType: file.type,
+					mediaType: fileUploadHint(file.type),
 					metadata: options?.metadata,
 					lock: options?.lock,
 					hold: options?.hold,
@@ -197,6 +199,7 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 				body: JSON.stringify({
 					filename: options.filename,
 					contentType: options.contentType,
+					mediaType: fileUploadHint(options.contentType),
 					metadata: options.metadata,
 					visibility: options.visibility,
 					lock: options.lock,

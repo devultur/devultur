@@ -5,6 +5,24 @@ Generate presigned upload URLs and use the UploadZone component — styled or he
 Uploads go straight from the browser to R2 using a short-lived presigned URL that
 your server generates. Your backend never handles the file bytes.
 
+## Audio and text files
+
+The Worker classifies `audio/*` and `text/*` as files. Both `uploadFile()` and
+`createUploadUrl()` send the file kind automatically, including to older Workers.
+The Worker applies the project's file size, visibility and MIME rules.
+
+```typescript
+const upload = await media.createUploadUrl({
+  filename: "interview.mp3",
+  contentType: "audio/mpeg",
+});
+```
+
+For direct storage, enable the file route. Its default MIME list includes MP3, WAV,
+plain text and CSV. To restrict formats, set an explicit list such as
+`file({ maxSize: "10MB", accept: ["text/csv"] })`. MIME parameters such as
+`charset=utf-8` stay on the upload and are ignored when matching the type.
+
 ## Presigned URLs
 
 ```typescript

@@ -18,7 +18,7 @@ vi.mock("./storage", () => ({
 	}),
 }));
 
-const { image, video } = await import("./builders");
+const { file, image, video } = await import("./builders");
 const { createMediaRouter } = await import("./router");
 
 const storageConfig = {
@@ -84,4 +84,22 @@ describe("router createUploadUrl (direct storage) — path parity", () => {
 		const opts = createUploadUrlSpy.mock.calls[0][0];
 		expect(opts.storageClass).toBeUndefined();
 	});
+});
+
+it.each([
+	"audio/mpeg",
+	"audio/wav",
+	"text/plain",
+	"text/csv",
+	"text/plain; charset=utf-8",
+	"audio/ogg; codecs=opus",
+])("routes %s to direct file storage and respects custom accept", async (contentType) => {
+	const options = { filename: "sample", contentType };
+	const router = createMediaRouter({ storage: storageConfig, file: file({ maxSize: "10MB" }) });
+	expect(await router.createUploadUrl(options)).toMatchObject({ kind: "file", key: expect.stringContaining("/file/") });
+	const restricted = createMediaRouter({
+		storage: storageConfig,
+		file: file({ maxSize: "10MB", accept: ["application/pdf"] }),
+	});
+	await expect(restricted.createUploadUrl(options)).rejects.toThrow("Unsupported content type");
 });

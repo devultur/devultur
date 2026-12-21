@@ -98,7 +98,7 @@ export function createMediaRouter(config: MediaRouterConfig): MediaRouter {
 			if (options.lock || options.hold)
 				throw new Error("Object lock needs a media worker; direct storage can't enforce it.");
 
-			const mediaType = resolveMediaType(options.contentType, config);
+			const mediaType = resolveMediaType(options.contentType.split(";", 1)[0], config);
 			if (!mediaType) {
 				throw new Error(`Unsupported content type: "${options.contentType}"`);
 			}
