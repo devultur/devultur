@@ -31,7 +31,12 @@ it.each([
 		.mockImplementationOnce(async ({ verify }) => verify("bounds", { width: 0 }, false))
 		.mockImplementationOnce(async ({ verify }) => verify("bounds", { width: 100 }, true));
 	const job = { feature: "player.layout", check: "layout", engine: "chromium", profile: "standard" } as const;
-	const results = await runBrowser([job, job]);
+	const progress: number[] = [];
+	const results = await runBrowser([job, job], undefined, (active, completed) => {
+		if (active) expect(active).toEqual(job);
+		progress.push(completed.length);
+	});
+	expect(progress).toEqual([0, 1, 2]);
 	expect(results[0]).toMatchObject({
 		status: "fail",
 		assertion: "bounds",

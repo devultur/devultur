@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,7 +49,7 @@ export async function oracle(campaign: Campaign, mutation?: Mutation): Promise<[
 	let result: Result;
 	try {
 		cacheDir = mkdtempSync(join(tmpdir(), "media-oracle-"));
-		result = runCampaign(cacheDir, campaign, mutation);
+		result = await runCampaign(cacheDir, campaign, mutation);
 	} catch (error) {
 		result = { ...base, status: "blocked", reason: message(error) };
 	} finally {
@@ -73,7 +73,7 @@ function cleanupIssues(file: string) {
 	}
 }
 
-function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation): Result {
+async function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation): Promise<Result> {
 	const { profile, seed, path } = campaign;
 	const output = join(cacheDir, "result.json");
 	const cleanupFile = join(cacheDir, "cleanup.json");
@@ -88,11 +88,9 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		`--reporter=${join(directory, "oracles/measurements.ts")}`,
 	];
 	if (mutation || path) args.push("-t", "random seed: generated");
-	const run = spawnSync(process.execPath, [join(directory, "node_modules/vitest/vitest.mjs"), ...args], {
+	const child = spawn(process.execPath, [join(directory, "node_modules/vitest/vitest.mjs"), ...args], {
 		cwd: directory,
-		encoding: "utf8",
-		timeout: 60000,
-		maxBuffer: 16 * 1024 * 1024,
+		stdio: "ignore",
 		env: {
 			...env,
 			FORCE_COLOR: "0",
@@ -112,7 +110,31 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 				: {}),
 		},
 	});
-	if (!existsSync(output)) return { ...base, status: "blocked", reason: run.error?.message ?? "Missing Vitest report" };
+	const stop = () => {
+		child.kill();
+		try {
+			rmSync(cacheDir, { recursive: true, force: true });
+		} catch (error) {
+			console.error(message(error));
+		}
+	};
+	process.once("exit", stop);
+	let timedOut = false;
+	const deadline = setTimeout(() => {
+		timedOut = true;
+		child.kill("SIGKILL");
+	}, 60000);
+	const exitCode = await new Promise<number | null>((resolve, reject) => {
+		child.once("error", reject);
+		child.once("close", resolve);
+	}).finally(() => {
+		clearTimeout(deadline);
+		process.off("exit", stop);
+	});
+	// A terminated worker can leave a complete-looking report and even exit with code 1.
+	if (timedOut || child.killed || exitCode === null)
+		return { ...base, status: "blocked", reason: timedOut ? "Vitest timed out after 60s" : "Vitest was interrupted" };
+	if (!existsSync(output)) return { ...base, status: "blocked", reason: "Missing Vitest report" };
 	const report: OracleReport = JSON.parse(readFileSync(output, "utf8"));
 	const { assertions, issues } = report;
 	issues.push(...cleanupIssues(cleanupFile));
@@ -137,7 +159,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 		const isViolation =
 			!issues.length &&
 			!report.success &&
-			run.status === 1 &&
+			exitCode === 1 &&
 			failed.length === 1 &&
 			(!mutation || failed[0]?.fullName === generated) &&
 			failures.length === 1 &&
@@ -156,7 +178,7 @@ function runCampaign(cacheDir: string, campaign: Campaign, mutation?: Mutation):
 	const missing = expected.filter((name) => !passed.some((test) => test.fullName === name));
 	if (missing.length)
 		return { ...base, status: "blocked", reason: `Missing oracle tests: ${missing.join(", ")}`, values };
-	if (!report.success || run.status !== 0)
+	if (!report.success || exitCode !== 0)
 		return { ...base, status: "blocked", reason: "Vitest campaign incomplete", values };
 	return { ...base, status: "pass", values };
 }

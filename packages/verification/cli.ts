@@ -4,11 +4,13 @@ import { z } from "zod";
 import { markdown, readEvidence } from "./evidence";
 import { fixtures } from "./fixtures";
 import { budgets } from "./oracles/settings";
+import { dashboard, type Progress } from "./progress";
 import { actions, expectations, session } from "./session";
 import { engines, message } from "./workspace";
 
 const string = { type: "string" } as const,
 	boolean = { type: "boolean" } as const;
+let progress: Progress | undefined;
 async function main() {
 	const {
 		positionals: [command, ...ids],
@@ -61,12 +63,9 @@ async function main() {
 				"A round always runs the full deep suite. Only --number, --base, --head, --seed and --json are supported.",
 			);
 		const { verifyRound } = await import("./round");
-		return verifyRound({
-			number: z.coerce.number().int().positive().parse(values.number),
-			base: values.base,
-			head: values.head ?? "HEAD",
-			seed,
-		});
+		const number = z.coerce.number().int().positive().parse(values.number);
+		progress = dashboard(`Media verification · Round ${number}`);
+		return verifyRound({ number, base: values.base, head: values.head ?? "HEAD", seed }, progress);
 	}
 	if (values.head !== undefined || values.number !== undefined) throw Error("--head and --number require round");
 	if (values.base && !values.changed) throw Error("--base requires --changed");
@@ -104,16 +103,20 @@ async function main() {
 		const challenge = command === "challenge" || !!values.challenge;
 		if ((values.mutation || values.path) && (!isOracle || challenge))
 			throw Error("Replay with oracles without --challenge");
-		return execute({
-			command,
-			profile,
-			seed,
-			selection: isOracle ? plan(["player.reach"], {}) : plan(ids, values),
-			engines: isOracle ? [] : selected,
-			challenge,
-			path: values.path,
-			mutation: values.mutation,
-		});
+		progress = dashboard(`Media verification · ${command}`);
+		return execute(
+			{
+				command,
+				profile,
+				seed,
+				selection: isOracle ? plan(["player.reach"], {}) : plan(ids, values),
+				engines: isOracle ? [] : selected,
+				challenge,
+				path: values.path,
+				mutation: values.mutation,
+			},
+			progress,
+		);
 	}
 	if (!["doctor", "launch", "snapshot", "drive", "observe", "cleanup"].includes(command))
 		throw Error(
@@ -123,10 +126,12 @@ async function main() {
 }
 try {
 	const reply = await main();
+	if ("results" in reply && Array.isArray(reply.results)) progress?.finish(reply.status, reply.results);
 	if ("markdown" in reply && !process.argv.includes("--json")) console.log(reply.markdown);
 	else console.log(JSON.stringify(reply));
 	if (reply.status !== "pass") process.exitCode = 1;
 } catch (error) {
+	progress?.finish("blocked", undefined, message(error));
 	console.log(JSON.stringify({ status: "blocked", reason: message(error) }));
 	process.exitCode = 1;
 }
