@@ -1,5 +1,14 @@
 # @devultur/self-host
 
+## 1.8.1
+
+### Patch Changes
+
+- [#103](https://github.com/devultur/devultur/pull/103) [`aac0438`](https://github.com/devultur/devultur/commit/aac0438c84f90f20bbb579af5824d13e2548cec2) Thanks [@demarchenac](https://github.com/demarchenac)! - Classify audio and text uploads as files in the Worker and send a file hint from the SDK for compatibility with older Workers. Direct storage now accepts common audio formats by default. Explicit file allowlists still apply.
+
+- Updated dependencies [[`aac0438`](https://github.com/devultur/devultur/commit/aac0438c84f90f20bbb579af5824d13e2548cec2)]:
+  - @devultur/core@1.8.1
+
 ## 1.8.0
 
 ### Minor Changes
