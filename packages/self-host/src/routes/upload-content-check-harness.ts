@@ -24,6 +24,7 @@ export function withHead(head: Uint8Array, length: number): Uint8Array<ArrayBuff
 }
 
 export interface SetupOptions {
+	fileAccept?: string[];
 	contentSniffing?: ContentSniffingMode;
 	isEncrypted?: boolean;
 	isAuthenticated?: boolean;
@@ -93,6 +94,7 @@ export function setup(options: SetupOptions = {}) {
 		updateRequestState(context, {
 			storagePrefix: "",
 			config: {
+				...(options.fileAccept ? { uploadRules: { file: { accept: options.fileAccept } } } : {}),
 				...(options.contentSniffing ? { contentSniffing: options.contentSniffing } : {}),
 				...(options.isEncrypted ? { security: { encrypt: true } } : {}),
 			},
@@ -128,7 +130,7 @@ export function setup(options: SetupOptions = {}) {
 		return postJson(withQuery(url, "multipart=complete"), { uploadId, parts: parts ?? lastParts });
 	};
 
-	return { kv, objects, sessions, keys, createUpload, put, createMultipart, putPart, complete };
+	return { kv, objects, sessions, keys, postJson, createUpload, put, createMultipart, putPart, complete };
 }
 
 export const storedContentType = (stored: { options: R2PutOptions | undefined } | undefined) =>

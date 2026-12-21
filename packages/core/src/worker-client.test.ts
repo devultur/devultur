@@ -109,3 +109,44 @@ describe("createWorkerClient().uploadFile", () => {
 		expect(error.limit).toBeUndefined();
 	});
 });
+
+describe("upload kinds with older workers", () => {
+	it.each([
+		"audio/mpeg",
+		"audio/wav",
+		"text/plain",
+		"text/csv",
+		"Text/Plain; charset=UTF-8",
+	])("sends a file hint for %s on both upload paths", async (contentType) => {
+		const intents: unknown[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init: RequestInit) => {
+				if (init.method === "POST") {
+					intents.push(JSON.parse(String(init.body)));
+					return uploadPost;
+				}
+				return jsonResponse(200, {});
+			}),
+		);
+		const client = createWorkerClient(API_KEY, BASE);
+		await client.createUploadUrl({ filename: "test", contentType });
+		const input = new File(["test"], "test", { type: contentType });
+		await client.uploadFile(input);
+		expect(intents).toEqual([
+			{ filename: "test", contentType, mediaType: "file" },
+			{ filename: "test", contentType: input.type, mediaType: "file" },
+		]);
+	});
+	it.each([
+		"video/mp4",
+		"image/png",
+		"application/pdf",
+		"model/gltf+json",
+	])("leaves %s requests unchanged", async (contentType) => {
+		const send = vi.fn(async (_url: string, _init: RequestInit) => uploadPost);
+		vi.stubGlobal("fetch", send);
+		await createWorkerClient(API_KEY, BASE).createUploadUrl({ filename: "test", contentType });
+		expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({ filename: "test", contentType });
+	});
+});

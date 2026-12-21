@@ -8,6 +8,7 @@ import {
 	filePath,
 	generateId,
 	imagePath,
+	inferUploadMediaType,
 	isWithinPathPrefix,
 	MediaType,
 	matchCacheRule,
@@ -164,18 +165,10 @@ export function resolveObjectCacheControl(
 	return matchCacheRule(rules, target.assetPath)?.cacheControl ?? DEFAULT_ASSET_CACHE_CONTROL;
 }
 
-/** Media type from content-type. `null` = can't be inferred (text/*, audio/*, …). */
-export function inferMediaType(contentType: string): MediaType | null {
-	if (contentType.startsWith("video/")) return MediaType.VIDEO;
-	if (contentType.startsWith("image/")) return MediaType.IMAGE;
-	if (contentType.startsWith("application/")) return MediaType.FILE;
-	return null;
-}
-
 /**
  * The media type an upload's rule, path and kind use. A declared `mediaType` that CONTRADICTS the content type is an
  * inconsistent request → 400: the client can't pick another type's rule or path (declaring `video` with an `image/png`
- * to dodge the image rule). If the content type can't be inferred (text/*, audio/*, …), the declared one is used, and
+ * to dodge the image rule). If the content type can't be inferred, the declared one is used, and
  * an asset (client path) falls back to the `file` rule.
  */
 export function resolveUploadMediaType(
@@ -183,7 +176,7 @@ export function resolveUploadMediaType(
 	contentType: string,
 	isAssetRequest: boolean,
 ): MediaType | UploadTargetError {
-	const inferredType = inferMediaType(contentType);
+	const inferredType = inferUploadMediaType(contentType);
 	if (declared && inferredType && declared !== inferredType) {
 		return failure(400, "media_type_mismatch", `mediaType "${declared}" does not match content type ${contentType}`);
 	}

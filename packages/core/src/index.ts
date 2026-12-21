@@ -156,7 +156,7 @@ export {
 } from "./media";
 export type { MediaUrlOptions, PosterUrls, VideoOutputRef } from "./media-url";
 export { buildMediaUrl, buildPosterUrls, buildStoryboardUrl, buildVideoMp4Url } from "./media-url";
-export { FILE_MIMES, IMAGE_MIMES, isValidMime, VIDEO_MIMES } from "./mime";
+export { FILE_MIMES, IMAGE_MIMES, inferUploadMediaType, isValidMime, VIDEO_MIMES } from "./mime";
 export type {
 	CapabilityUploadResult,
 	MultipartPart,
