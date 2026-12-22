@@ -31,6 +31,10 @@
 		".": {
 			"import": "./dist/index.js",
 			"types": "./dist/index.d.ts"
+		},
+		"./documents": {
+			"import": "./dist/documents.js",
+			"types": "./dist/documents.d.ts"
 		}
 	},
 	"files": [
@@ -38,8 +42,8 @@
 		"docs"
 	],
 	"scripts": {
-		"build": "tsup src/index.ts --format esm --dts && node ../../scripts/copy-guides.mts",
-		"dev": "tsup src/index.ts --format esm --dts --watch",
+		"build": "tsup src/index.ts --format esm --dts && tsup src/documents.ts --format esm --dts && node ../../scripts/copy-guides.mts",
+		"dev": "tsup src/index.ts src/documents.ts --format esm --dts --watch",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
@@ -47,10 +51,20 @@
 		"@aws-sdk/s3-request-presigner": "^3.700.0"
 	},
 	"devDependencies": {
+		"@types/node": "^22.0.0",
 		"tsup": "^8.0.0",
-		"typescript": "^5.8.0"
+		"typescript": "^5.8.0",
+		"pdfjs-dist": "^6.4.299"
 	},
 	"publishConfig": {
 		"access": "public"
+	},
+	"peerDependencies": {
+		"pdfjs-dist": ">=6.4.299 <7"
+	},
+	"peerDependenciesMeta": {
+		"pdfjs-dist": {
+			"optional": true
+		}
 	}
 }
