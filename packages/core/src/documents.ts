@@ -105,7 +105,8 @@ async function extractPage(page: PDFPageProxy, budget: Budget): Promise<PdfTextP
 				if (!("str" in item)) continue;
 				budget.characters -= item.str.length;
 				if (--budget.items < 0 || budget.characters < 0) throw new PdfExtractionError("limit_exceeded");
-				if (item.str.trim()) runs.push(placeRun(item as TextRun, verticalFonts.has(item.fontName), viewport));
+				// Spaces too: they part two pieces however close.
+				if (item.str) runs.push(placeRun(item as TextRun, verticalFonts.has(item.fontName), viewport));
 			}
 		}
 	} finally {
@@ -137,6 +138,35 @@ async function loadPdfJs() {
 	return pdfjs;
 }
 
+type PdfJs = Awaited<ReturnType<typeof loadPdfJs>>;
+
+/**
+ * The worker to read with, and how to leave it. PDF.js would close the app's own `workerPort` with every document, and
+ * refuse the next one meanwhile.
+ */
+function workerFor({ GlobalWorkerOptions, PDFWorker }: PdfJs) {
+	const port = GlobalWorkerOptions.workerPort;
+	const worker = port ? PDFWorker.create({ port, verbosity: 0 }) : new PDFWorker({ verbosity: 0 });
+	let isReady = false;
+	worker.promise.then(
+		() => {
+			isReady = true;
+		},
+		() => {},
+	);
+	const leave = async (task: { destroy: () => Promise<void> } | undefined) => {
+		const closing = task?.destroy().catch(() => {});
+		// The document can't close before its worker starts, which it may never do.
+		if (isReady) await closing;
+		if (!port) worker.destroy();
+	};
+	return { worker, leave };
+}
+
+// How every CMap file starts, after a byte of its own. A server may answer a missing one with a page that says so.
+const CMAP_START = [0xe0, 0x52, ...new TextEncoder().encode("Copyright")];
+const isCMap = (file: Uint8Array) => CMAP_START.every((byte, index) => file[index + 1] === byte);
+
 /** Hands PDF.js the CMaps it asks for, and notes one it can't have: PDF.js only drops that font's text. */
 function cMapReader(readCMap: PdfTextOptions["readCMap"]) {
 	const missing = { isAny: false };
@@ -145,7 +175,8 @@ function cMapReader(readCMap: PdfTextOptions["readCMap"]) {
 			// The rest (standard fonts, image decoders) only matters to draw a page.
 			if (kind !== "cMapUrl") throw new Error("Not needed to read text");
 			try {
-				if (readCMap) return new Uint8Array(await readCMap(filename));
+				const file = readCMap && new Uint8Array(await readCMap(filename));
+				if (file && isCMap(file)) return file;
 			} catch {}
 			missing.isAny = true;
 			throw new Error("CMap not available");
@@ -170,15 +201,18 @@ function failureOf(error: unknown, hasPassword: boolean): PdfExtractionError {
  * from the top left of the page as it's displayed, rotation applied.
  */
 export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions = {}): Promise<PdfExtraction> {
+	// Both are the caller's, who may change them while it reads.
+	const { password, signal, readCMap } = options;
 	const maxBytes = limit(options.maxBytes ?? 32 * 1024 * 1024);
 	const maxPages = limit(options.maxPages ?? 100);
 	const timeout = limit(options.timeoutMs ?? 30_000);
 	if (timeout > 2_147_483_647) throw new RangeError("PDF timeout is too large");
 	if (bytes.byteLength > maxBytes) throw new PdfExtractionError("limit_exceeded");
+	const data = new Uint8Array(bytes);
 	const deadline = Date.now() + timeout;
 	let stoppedBy: PdfExtractionFailure | undefined;
 	const check = () => {
-		if (options.signal?.aborted) throw new PdfExtractionError("aborted");
+		if (signal?.aborted) throw new PdfExtractionError("aborted");
 		// The timer can't fire while PDF.js keeps this thread busy.
 		if (stoppedBy || Date.now() >= deadline) throw new PdfExtractionError(stoppedBy ?? "timeout");
 	};
@@ -197,8 +231,8 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 		pause,
 	};
 	check();
-	const { missing, CMapFiles } = cMapReader(options.readCMap);
-	let task: { destroy: () => Promise<void> } | undefined;
+	const { missing, CMapFiles } = cMapReader(readCMap);
+	let close: (() => Promise<void>) | undefined;
 	let stop: (code: PdfExtractionFailure) => void = () => {};
 	const stopped = new Promise<never>((_, reject) => {
 		stop = (code) => {
@@ -208,13 +242,16 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 	});
 	const abort = () => stop("aborted");
 	const timer = setTimeout(() => stop("timeout"), timeout);
-	options.signal?.addEventListener("abort", abort, { once: true });
+	signal?.addEventListener("abort", abort, { once: true });
 	async function read(): Promise<PdfExtraction> {
-		const { getDocument } = await loadPdfJs();
+		const pdfjs = await loadPdfJs();
 		check();
-		const opening = getDocument({
-			data: new Uint8Array(bytes),
-			password: options.password,
+		const { worker, leave } = workerFor(pdfjs);
+		close = () => leave(undefined);
+		const opening = pdfjs.getDocument({
+			data,
+			worker,
+			password,
 			BinaryDataFactory: CMapFiles,
 			useWorkerFetch: false,
 			disableFontFace: true,
@@ -223,7 +260,7 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 			verbosity: 0,
 			stopAtErrors: true,
 		});
-		task = opening;
+		close = () => leave(opening);
 		const document = await opening.promise;
 		if (document.numPages > maxPages) throw new PdfExtractionError("limit_exceeded");
 		const pages: PdfTextPage[] = [];
@@ -239,11 +276,11 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 	try {
 		return await Promise.race([read(), stopped]);
 	} catch (error) {
-		throw failureOf(error, options.password !== undefined);
+		throw failureOf(error, password !== undefined);
 	} finally {
 		clearTimeout(timer);
-		options.signal?.removeEventListener("abort", abort);
-		// Not awaited: closing waits for a worker still starting, which may never do. It goes on by itself.
-		void task?.destroy().catch(() => {});
+		signal?.removeEventListener("abort", abort);
+		// Not awaited: it can take as long as the page PDF.js is on. The caller's time is up.
+		void close?.().catch(() => {});
 	}
 }

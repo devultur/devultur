@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { extractPdfText } from "./documents";
+import { extractPdfText, type PdfTextOptions } from "./documents";
 import { syntheticPdf, textAt } from "./synthetic-pdf";
 
 // Synthetic text, three rotated copies, a monochrome CCITT scan and a blank page.
@@ -130,13 +130,65 @@ describe("PDF.js itself", () => {
 	it("never holds the caller past the timeout when its worker doesn't start", async () => {
 		const forever = new Promise<never>(() => {});
 		const destroy = vi.fn(() => forever);
+		const terminate = vi.fn();
+		class PDFWorker {
+			promise = forever;
+			destroy = terminate;
+		}
 		const extract = await extractWith(() => ({
 			GlobalWorkerOptions: { workerSrc: "/pdf.worker.mjs" },
+			PDFWorker,
 			getDocument: () => ({ promise: forever, destroy }),
 		}));
 		await expect(extract(bytes, { timeoutMs: 20 })).rejects.toMatchObject({ code: "timeout" });
 		expect(destroy).toHaveBeenCalledOnce();
+		expect(terminate).toHaveBeenCalledOnce();
 	}, 2000);
+
+	it("reads one document after another, or two at once, through the app's own worker", async () => {
+		const { GlobalWorkerOptions } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+		// @ts-expect-error It ships no types.
+		const { WorkerMessageHandler } = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+		const { port1, port2 } = new MessageChannel();
+		WorkerMessageHandler.initializeFromPort(port2);
+		port1.start();
+		port2.start();
+		vi.stubGlobal("Worker", MessagePort);
+		GlobalWorkerOptions.workerPort = port1 as unknown as Worker;
+		try {
+			const { extractPdfText: extract } = await import("./documents");
+			for (let round = 0; round < 3; round++) expect((await extract(bytes)).pageCount).toBe(6);
+			// The short one ends while the other is still reading.
+			const short = syntheticPdf({ content: textAt("Total", 20, 100) });
+			const both = await Promise.all([extract(bytes), extract(short)]);
+			expect(both.map(({ pageCount }) => pageCount)).toEqual([6, 1]);
+		} finally {
+			GlobalWorkerOptions.workerPort = null;
+			vi.unstubAllGlobals();
+			port1.close();
+		}
+	});
+});
+
+it("reads what it was given, whatever the caller does with it next", async () => {
+	// Newer than the types this package compiles with.
+	const Resizable = ArrayBuffer as unknown as new (
+		length: number,
+		options: { maxByteLength: number },
+	) => ArrayBuffer & { resize: (length: number) => void };
+	const buffer = new Resizable(1, { maxByteLength: bytes.byteLength });
+	const grown = extractPdfText(new Uint8Array(buffer), { maxBytes: 1 });
+	buffer.resize(bytes.byteLength);
+	new Uint8Array(buffer).set(bytes);
+	await expect(grown).rejects.toMatchObject({ code: "invalid_pdf" });
+
+	const { signal } = new AbortController();
+	const remove = vi.spyOn(signal, "removeEventListener");
+	const options: PdfTextOptions = { signal };
+	const pending = extractPdfText(bytes, options);
+	options.signal = undefined;
+	await pending;
+	expect(remove).toHaveBeenCalledOnce();
 });
 
 it("renders actual ink on the CCITT page before handing it to an OCR adapter", async () => {

@@ -1,0 +1,122 @@
+// The text of one visual row. What matters most is what goes together: two amounts read as one, or an amount with its
+// footnote's number, are wrong data. So pieces join only when nothing says otherwise, and a doubt is a space.
+import type { PdfTextItem } from "./documents";
+
+/** A run measured along its row. */
+export interface RowRun {
+	item: PdfTextItem;
+	start: number;
+	end: number;
+	baseline: number;
+	/** The font's size across the row and along it. */
+	size: number;
+	em: number;
+}
+
+interface Word {
+	runs: RowRun[];
+	start: number;
+	end: number;
+	em: number;
+	/** Neither for a number, which reads left to right in any language. */
+	direction: "ltr" | "rtl" | "neither";
+}
+
+// Shares of the font's size. Pieces of a word touch, on one baseline. PDF.js tells words apart by the same tenth.
+const TOUCHING = 0.1;
+const LEVEL = 0.1;
+const SAME_SIZE = 0.9;
+// Text drawn again this close is a bold made by hand: no letter is this narrow.
+const REDRAWN = 0.1;
+const RUNS_LOOKED_AT = 8;
+// Words further apart than an em are in different columns.
+const COLUMN_GAP = 1;
+
+const RIGHT_TO_LEFT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/gu;
+
+const isLevel = (one: RowRun, other: RowRun, tolerance: number) =>
+	Math.abs(one.baseline - other.baseline) < Math.min(one.size, other.size) * tolerance;
+const isSameSize = (one: RowRun, other: RowRun) =>
+	Math.min(one.size, other.size) > Math.max(one.size, other.size) * SAME_SIZE;
+
+const isRedrawn = (run: RowRun, previous: RowRun) => {
+	const shift = run.start - previous.start;
+	return (
+		run.item.text === previous.item.text &&
+		shift < run.em * REDRAWN &&
+		isLevel(run, previous, REDRAWN) &&
+		isSameSize(run, previous)
+	);
+};
+
+function isSameWord(previous: RowRun, run: RowRun): boolean {
+	if (Math.abs(run.start - previous.end) >= Math.min(run.em, previous.em) * TOUCHING) return false;
+	if (!isLevel(run, previous, LEVEL)) return false;
+	// Small capitals change size within a word. A number doesn't.
+	return isSameSize(run, previous) || (/\p{L}$/u.test(previous.item.text) && /^\p{L}/u.test(run.item.text));
+}
+
+function directionOf(text: string): Word["direction"] {
+	if (text.search(RIGHT_TO_LEFT) >= 0) return "rtl";
+	return /\p{L}/u.test(text) ? "ltr" : "neither";
+}
+
+/** The row's words from left to right, spaces and repeated text gone. */
+function wordsOf(runs: RowRun[]): Word[] {
+	const words: RowRun[][] = [];
+	const kept: RowRun[] = [];
+	let isAfterSpace = false;
+	for (const run of [...runs].sort((one, other) => one.start - other.start)) {
+		if (!run.item.text.trim()) {
+			isAfterSpace = true;
+			continue;
+		}
+		if (kept.slice(-RUNS_LOOKED_AT).some((previous) => isRedrawn(run, previous))) continue;
+		const previous = kept.at(-1);
+		if (previous && !isAfterSpace && isSameWord(previous, run)) words.at(-1)?.push(run);
+		else words.push([run]);
+		kept.push(run);
+		isAfterSpace = false;
+	}
+	return words.map((pieces) => {
+		const [first, last] = [pieces[0] as RowRun, pieces.at(-1) as RowRun];
+		const direction = directionOf(pieces.map(({ item }) => item.text).join(""));
+		const ordered = direction === "rtl" ? pieces.reverse() : pieces;
+		return { runs: ordered, start: first.start, end: last.end, em: last.em, direction };
+	});
+}
+
+const lettersOf = (words: Word[]) => {
+	const text = words.flatMap(({ runs }) => runs.map(({ item }) => item.text)).join("");
+	return { total: text.match(/\p{L}/gu)?.length ?? 0, rightToLeft: text.match(RIGHT_TO_LEFT)?.length ?? 0 };
+};
+
+/** Words in the order they read. Those of the other direction keep theirs while they follow one another. */
+function inReadingOrder(words: Word[]): Word[] {
+	const { total, rightToLeft } = lettersOf(words);
+	const isRightToLeft = rightToLeft * 2 > total;
+	const follows = (word: Word, first: Word) =>
+		// A number after Latin words is part of them: "USD 12".
+		isRightToLeft
+			? first.direction === "ltr" && word.direction !== "rtl"
+			: first.direction === "rtl" && word.direction === "rtl";
+	const groups: Word[][] = [];
+	for (const word of words) {
+		const group = groups.at(-1);
+		const [first, previous] = [group?.[0], group?.at(-1)];
+		const isNear = previous && word.start - previous.end < word.em * COLUMN_GAP;
+		if (group && first && isNear && follows(word, first)) group.push(word);
+		else groups.push([word]);
+	}
+	if (!isRightToLeft) return groups.flatMap((group) => group.reverse());
+	return groups.reverse().flat();
+}
+
+export function readRow(runs: RowRun[]): { text: string; items: PdfTextItem[] } {
+	const words = inReadingOrder(wordsOf(runs));
+	const text = words.map((word) => word.runs.map(({ item }) => item.text).join("")).join(" ");
+	return {
+		text: text.replace(/\s+/g, " ").trim(),
+		items: words.flatMap((word) => word.runs.map(({ item }) => item)),
+	};
+}

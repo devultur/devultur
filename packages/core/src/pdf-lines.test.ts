@@ -66,6 +66,65 @@ describe("the rows of a page", () => {
 		expect(await textsOf(syntheticPdf({ content: overprinted.join("\n") }))).toEqual(["1.20 9.50"]);
 	});
 
+	const textOf = async (...content: string[]) => await textsOf(syntheticPdf({ content: content.join("\n") }));
+
+	it("part an amount from the next one unless they're one word drawn in pieces", async () => {
+		// A space of its own, however thin.
+		expect(await textOf("BT /F1 12 Tf 100 200 Td (1.20) Tj /F1 3 Tf ( ) Tj /F1 12 Tf (9.50) Tj ET")).toEqual([
+			"1.20 9.50",
+		]);
+		// Two points over each other: "1.20" ends at 123.4.
+		const cells = [textAt("1.20", 100, 200), textAt("9.50", 121, 200)].map(form);
+		const over = syntheticPdf({ content: "/A Do /B Do", xObjects: "/A 6 0 R /B 7 0 R" }, cells);
+		expect(await textsOf(over)).toEqual(["1.20 9.50"]);
+		// Off the baseline, whatever its size: a power.
+		expect(await textOf(textAt("10", 100, 200), textAt("2", 113.4, 204))).toEqual(["10 2"]);
+		// A change of size in a number, but not in a word: small capitals.
+		expect(await textOf(textAt("1.20", 100, 200), textAt("9.50", 123.35, 200, 9))).toEqual(["1.20 9.50"]);
+		expect(await textOf(textAt("T", 100, 200), textAt("OTAL", 107.3, 200, 9))).toEqual(["TOTAL"]);
+	});
+
+	it.each([
+		202, 203, 204, 206,
+	])("keep a footnote's number in its row and out of the amount, raised to %i", async (y) => {
+		expect(await textOf(textAt("Total", 40, 200), textAt("123.45", 300, 200), textAt("1", 337, y, 6))).toEqual([
+			"Total 123.45 1",
+		]);
+	});
+
+	it("leave small lines beside a large one in rows of their own", async () => {
+		const small = [textAt("Calle 1", 40, 207, 6), textAt("Piso 2", 40, 200, 6)];
+		expect(await textOf(...small, textAt("900", 300, 200, 14))).toEqual(["Piso 2 900", "Calle 1"]);
+	});
+
+	it("keep every letter of a word drawn one by one", async () => {
+		const letters = [textAt("B", 100, 200), textAt("i", 108, 200), textAt("l", 110.6, 200), textAt("l", 113.2, 200)];
+		expect(await textOf(...letters)).toEqual(["Bill"]);
+	});
+
+	const turnedAt = (text: string, x: number, y: number, slope: number) =>
+		`BT /F1 12 Tf 1 ${slope} ${-slope} 1 ${x} ${y} Tm (${text}) Tj ET`;
+
+	it("hold when some or all of the page is slightly askew", async () => {
+		const cells = [
+			["Lunch", 25, 200],
+			["9.50", 320, 200],
+			["Coffee", 25, 188],
+			["1.20", 320, 188],
+		] as const;
+		const expected = ["Coffee 1.20", "Lunch 9.50"];
+		const amounts = cells.map(([text, x, y]) => turnedAt(text, x, y, x > 100 ? 0.05 : 0));
+		expect((await textOf(...amounts)).sort()).toEqual(expected);
+		const scan = cells.map(([text, x, y]) => turnedAt(text, x - y * 0.05, y + x * 0.05, 0.05));
+		expect((await textOf(...scan)).sort()).toEqual(expected);
+	});
+
+	it("measure as many pieces as the limits allow", async () => {
+		const pieces = Array.from({ length: 35_000 }, () => "1 0 0 1 20 200 Tm (1) Tj 1 0 0 1 20 200 Tm (2) Tj");
+		const [line] = (await read(syntheticPdf({ content: `BT /F1 12 Tf ${pieces.join(" ")} ET` }))).lines;
+		expect(line?.x).toBe(20);
+	}, 20_000);
+
 	it("keep rotated text, a stamp down the margin, out of the rows it crosses", async () => {
 		const stamp = "BT /F1 12 Tf 0 1 -1 0 200 190 Tm (COPIA) Tj ET";
 		expect((await textsOf(syntheticPdf({ content: [...rows, stamp].join("\n") }))).sort()).toEqual([
@@ -126,6 +185,11 @@ describe("the box of a piece of text", () => {
 		const bytes = japanese("UniJIS-UTF16-H", "1 0 0 1 100 200 Tm");
 		expect((await read(bytes, { readCMap })).lines.map((line) => line.text)).toEqual(["Invoice", "銀行123"]);
 		await expect(extractPdfText(bytes)).rejects.toMatchObject({ code: "cmap_missing" });
+		// What a server says instead of the file, with a 200.
+		for (const answer of ["<html>Not Found</html>", ""]) {
+			const readPage = async () => new TextEncoder().encode(answer);
+			await expect(extractPdfText(bytes, { readCMap: readPage })).rejects.toMatchObject({ code: "cmap_missing" });
+		}
 		await expect(extractPdfText(bytes, { readCMap: async () => Promise.reject(new Error("offline")) })).rejects.toThrow(
 			"PDF extraction failed (cmap_missing)",
 		);

@@ -22,8 +22,11 @@ Page numbers start at 1. Boxes are in points from the top left of the page as it
 its rotation applied.
 
 A line is one visual row, from top to bottom of the page, whatever order the PDF drew it in. A bank
-movement's date, description and amount are one line even when they are three columns apart. Its
-`text` joins the items with a space where there is a gap between them.
+movement's date, description and amount are one line even when they are three columns apart.
+
+Its `text` joins two items into one word only when they touch, on one baseline and at one size, and
+puts a space between any others. An amount never takes in its footnote's number (`123.45 1`), or the
+next amount. In exchange, a word drawn in unusual pieces can come out with a space inside.
 
 An item is a piece of text drawn in one go, with its own text, direction and box (`ltr`, `rtl`, or
 `ttb` for vertical writing). To read a column, select items by their boxes. A page of prose in two
@@ -48,6 +51,9 @@ import workerSrc from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"; // Vite
 
 GlobalWorkerOptions.workerSrc = workerSrc;
 ```
+
+Each extraction starts a worker and stops it at the end. To keep one for all of them, set
+`GlobalWorkerOptions.workerPort` to a `Worker` of your own. The extractor never stops that one.
 
 ## CMaps
 
@@ -91,7 +97,7 @@ document's text or password. Its `code` is one of:
 | `password_required` | The document is protected and no `password` was given. |
 | `incorrect_password` | The `password` does not open it. |
 | `invalid_pdf` | The bytes are not a readable PDF. |
-| `cmap_missing` | A font needs a CMap that `readCMap` did not provide. |
+| `cmap_missing` | A font needs a CMap that `readCMap` did not provide, or what it returned is not one. |
 | `limit_exceeded` | One of the size limits was reached. |
 | `aborted` | The `signal` was aborted. |
 | `timeout` | It took longer than `timeoutMs`. |
