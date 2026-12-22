@@ -16,25 +16,86 @@ for (const page of document.pages) {
 }
 ```
 
-The returned page numbers start at 1. Positions are in points from the top left after applying the
-page rotation. Each line follows PDF.js text order and line breaks. Each item retains its text,
-direction and approximate layout box. A layout box can include whitespace. Multi-column layouts
-may require a separate reading-order or table pass.
+## Lines and items
+
+Page numbers start at 1. Boxes are in points from the top left of the page as it is displayed, with
+its rotation applied.
+
+A line is one visual row, from top to bottom of the page, whatever order the PDF drew it in. A bank
+movement's date, description and amount are one line even when they are three columns apart. Its
+`text` joins the items with a space where there is a gap between them.
+
+An item is a piece of text drawn in one go, with its own text, direction and box (`ltr`, `rtl`, or
+`ttb` for vertical writing). To read a column, select items by their boxes. A page of prose in two
+columns has both columns on each line, so split it by the items' `x` first. Tables are not detected.
+
+## Pages without text
 
 `requiresOcr` means no native letters or digits were found. Blank pages also qualify, and a scanned
 page with a digital footer can contain some native text. The extractor does not run OCR, classify
-documents, store output or submit bytes to a service. For a separate OCR pass, configure PDF.js with
-the matching decoder assets (including the WebAssembly files) and check that a rendered scan contains
-ink before recognition.
+documents, store output or submit bytes to a service. For a separate OCR pass, check that a rendered
+scan contains ink before recognition. Rendering is up to PDF.js itself, with its image decoders.
 
-In browsers configure `GlobalWorkerOptions.workerSrc` on the same PDF.js legacy module with the
-matching worker bundle. Only use trusted local asset locations for `wasmUrl` (include the trailing
-slash). Pass an authorized password through `password` for this call only and never log it.
-The input buffer is copied before PDF.js can transfer it.
+## Where it runs
 
-The defaults are 32 MiB, 100 pages, 100,000 text items, 2,000,000 characters and 30 seconds.
-Tune them with `maxBytes`, `maxPages`, `maxItems`, `maxCharacters` and `timeoutMs`. Supply an
-`AbortSignal` as `signal` for cancellation. Timeout and cancellation are cooperative. Run untrusted
-PDFs in an isolated process with separate memory and CPU limits. An extraction failure rejects the
-whole request. Handle `PdfExtractionError.code` as `password_required`, `incorrect_password`,
-`invalid_pdf`, `limit_exceeded`, `aborted` or `timeout`. Invalid limits throw `RangeError`.
+It works in Node.js, browsers and Cloudflare Workers, bundled or not, without configuration. PDF.js
+then reads in the same thread, and the extractor gives the rest of the app a turn at least once per
+page. To keep a browser's main thread free, give PDF.js its worker before the first extraction:
+
+```ts
+import { GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerSrc from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"; // Vite
+
+GlobalWorkerOptions.workerSrc = workerSrc;
+```
+
+## CMaps
+
+Some fonts, mostly Chinese, Japanese and Korean, need a CMap file that ships in `pdfjs-dist/cmaps/`.
+Without it their text can't be read. The extraction then fails with `cmap_missing` instead of
+returning a document with text missing. Pass `readCMap` to provide the files:
+
+```ts
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+
+const pdfjs = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+await extractPdfText(bytes, { readCMap: (filename) => readFile(join(pdfjs, "cmaps", filename)) });
+```
+
+In a browser or a Worker, serve that folder with your own assets and fetch from it:
+
+```ts
+const readCMap = async (filename: string) => {
+  const response = await fetch(new URL(`/cmaps/${filename}`, assetsOrigin));
+  if (!response.ok) throw new Error("CMap not found");
+  return new Uint8Array(await response.arrayBuffer());
+};
+```
+
+## Limits and failures
+
+The defaults are 32 MiB, 100 pages, 100,000 text items, 2,000,000 characters and 30 seconds. Tune
+them with `maxBytes`, `maxPages`, `maxItems`, `maxCharacters` and `timeoutMs`, and cancel with an
+`AbortSignal` in `signal`. Invalid limits throw `RangeError`.
+
+The time limit and the signal act between steps, so a single costly page can overrun them. Run
+untrusted PDFs in an isolated process with its own memory and CPU limits.
+
+A failure rejects the whole request with a `PdfExtractionError`. Its message never includes the
+document's text or password. Its `code` is one of:
+
+| Code | Meaning |
+|---|---|
+| `password_required` | The document is protected and no `password` was given. |
+| `incorrect_password` | The `password` does not open it. |
+| `invalid_pdf` | The bytes are not a readable PDF. |
+| `cmap_missing` | A font needs a CMap that `readCMap` did not provide. |
+| `limit_exceeded` | One of the size limits was reached. |
+| `aborted` | The `signal` was aborted. |
+| `timeout` | It took longer than `timeoutMs`. |
+| `unavailable` | PDF.js is not installed or could not start. The document may be fine. |
+
+Pass an authorized password through `password`. It is used for this call only. Never log it. The
+input buffer is copied, so PDF.js never transfers yours.

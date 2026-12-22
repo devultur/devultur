@@ -1,4 +1,6 @@
+// Native text of a PDF, with where it sits on each page. PDF.js, an optional peer, does the reading and loads on demand.
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { linesOf, placeRun, type TextRun } from "./pdf-lines";
 
 export interface PdfTextOptions {
 	/** Used only to open this document. */
@@ -9,8 +11,11 @@ export interface PdfTextOptions {
 	maxItems?: number;
 	maxCharacters?: number;
 	timeoutMs?: number;
-	/** Trusted location of the PDF.js decoder assets, including the trailing slash. */
-	wasmUrl?: string;
+	/**
+	 * Reads a file of `pdfjs-dist/cmaps/`, like `UniJIS-UTF16-H.bcmap`. Some fonts, mostly Chinese, Japanese and Korean,
+	 * can't be read without theirs, and the extraction then fails with `cmap_missing` rather than lose their text.
+	 */
+	readCMap?: (filename: string) => Promise<Uint8Array>;
 }
 export interface PdfBox {
 	x: number;
@@ -18,11 +23,15 @@ export interface PdfBox {
 	width: number;
 	height: number;
 }
+/** A piece of text drawn in one go: a word, a cell, or part of either. Its box goes from the baseline to the font's top. */
 export interface PdfTextItem extends PdfBox {
 	text: string;
+	/** `ltr`, `rtl`, or `ttb` for vertical writing. */
 	direction: string;
 }
+/** Everything on one visual row of the page, whatever its columns: a movement's date, description and amount. */
 export interface PdfTextLine extends PdfBox {
+	/** Its items' texts, spaced where they're apart. For a column, use the items' boxes. */
 	text: string;
 	items: PdfTextItem[];
 }
@@ -39,10 +48,24 @@ export interface PdfExtraction {
 	pageCount: number;
 	pages: PdfTextPage[];
 }
-type Failure = "password_required" | "incorrect_password" | "invalid_pdf" | "limit_exceeded" | "aborted" | "timeout";
+/**
+ * Why an extraction failed. `unavailable`: PDF.js isn't installed or couldn't start, whatever the document.
+ * `cmap_missing`: see `readCMap`.
+ */
+export type PdfExtractionFailure =
+	| "password_required"
+	| "incorrect_password"
+	| "invalid_pdf"
+	| "cmap_missing"
+	| "limit_exceeded"
+	| "aborted"
+	| "timeout"
+	| "unavailable";
+
+/** Never carries the document's text, its password or PDF.js's own message. */
 export class PdfExtractionError extends Error {
-	readonly code: Failure;
-	constructor(code: Failure) {
+	readonly code: PdfExtractionFailure;
+	constructor(code: PdfExtractionFailure) {
 		super(`PDF extraction failed (${code})`);
 		this.name = "PdfExtractionError";
 		this.code = code;
@@ -53,87 +76,45 @@ function limit(value: number) {
 	return value;
 }
 
+// How long an extraction keeps the thread before the rest of the app gets a turn, in milliseconds.
+const TURN_MS = 20;
+
 interface Budget {
 	items: number;
 	characters: number;
+	/** Throws once the extraction has to stop. */
 	check: () => void;
-}
-function box(x: number, y: number, xx: number, yy: number): PdfBox {
-	return { x: Math.min(x, xx), y: Math.min(y, yy), width: Math.abs(xx - x), height: Math.abs(yy - y) };
-}
-function itemBox(transform: number[], width: number, height: number, scale: number) {
-	const [a, b, , , x, y] = transform;
-	const length = Math.hypot(a, b) || 1;
-	const ux = a / length,
-		uy = b / length;
-	const dx = width * scale * ux,
-		dy = width * scale * uy;
-	const hx = height * scale * uy,
-		hy = -height * scale * ux;
-	return box(
-		Math.min(x, x + dx, x + hx, x + dx + hx),
-		Math.min(y, y + dy, y + hy, y + dy + hy),
-		Math.max(x, x + dx, x + hx, x + dx + hx),
-		Math.max(y, y + dy, y + hy, y + dy + hy),
-	);
+	/** Checks, letting the app's own work in from time to time. */
+	pause: () => Promise<void>;
 }
 
-function lineOf(items: PdfTextItem[]): PdfTextLine {
-	let left = Infinity,
-		top = Infinity,
-		right = -Infinity,
-		bottom = -Infinity;
-	for (const item of items) {
-		left = Math.min(left, item.x);
-		top = Math.min(top, item.y);
-		right = Math.max(right, item.x + item.width);
-		bottom = Math.max(bottom, item.y + item.height);
-	}
-	return {
-		...box(left, top, right, bottom),
-		text: items
-			.map((i) => i.text)
-			.join("")
-			.trim(),
-		items,
-	};
-}
-
-async function extractPage(page: PDFPageProxy, budget: Budget) {
+async function extractPage(page: PDFPageProxy, budget: Budget): Promise<PdfTextPage> {
 	const viewport = page.getViewport({ scale: 1 });
-	const lines: PdfTextLine[] = [];
-	let items: PdfTextItem[] = [];
-	const finish = () => {
-		if (items.length === 0) return;
-		const line = lineOf(items);
-		if (line.text) lines.push(line);
-		items = [];
-	};
+	const runs: ReturnType<typeof placeRun>[] = [];
+	const verticalFonts = new Set<string>();
 	const reader = page.streamTextContent().getReader();
 	try {
 		while (true) {
-			budget.check();
+			await budget.pause();
 			const chunk = await reader.read();
 			if (chunk.done) break;
+			for (const [name, style] of Object.entries(chunk.value.styles as Record<string, { vertical?: boolean }>)) {
+				if (style.vertical) verticalFonts.add(name);
+			}
 			for (const item of chunk.value.items) {
 				if (!("str" in item)) continue;
 				budget.characters -= item.str.length;
 				if (--budget.items < 0 || budget.characters < 0) throw new PdfExtractionError("limit_exceeded");
-				if (item.str) {
-					const [a, b, , , tx, ty] = item.transform;
-					const [x, y] = viewport.convertToViewportPoint(tx, ty);
-					const [xx, yy] = viewport.convertToViewportPoint(tx + a, ty + b);
-					const rect = itemBox([xx - x, yy - y, 0, 0, x, y], item.width, item.height, page.userUnit);
-					items.push({ ...rect, text: item.str, direction: item.dir });
-				}
-				if (item.hasEOL) finish();
+				if (item.str.trim()) runs.push(placeRun(item as TextRun, verticalFonts.has(item.fontName), viewport));
 			}
 		}
-		finish();
 	} finally {
-		reader.releaseLock();
+		// Not only released: a page half read keeps its worker waiting for a reader, and the document from closing. PDF.js
+		// tells the worker only with a reason.
+		void reader.cancel(new Error("Extraction stopped")).catch(() => {});
 		page.cleanup();
 	}
+	const lines = linesOf(runs);
 	return {
 		number: page.pageNumber,
 		width: viewport.width,
@@ -144,51 +125,113 @@ async function extractPage(page: PDFPageProxy, budget: Budget) {
 	};
 }
 
-/** Extract native PDF text in reading order. Boxes use the rotated page's top-left origin, in points. */
+/** PDF.js, reading in this thread unless the app gave it a worker: a bundle can't find the worker's file by itself. */
+async function loadPdfJs() {
+	const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+	const { workerPort, workerSrc } = pdfjs.GlobalWorkerOptions;
+	// The second is what PDF.js sets itself in Node.
+	if (!workerPort && (!workerSrc || workerSrc === "./pdf.worker.mjs")) {
+		// @ts-expect-error It ships no types. Loading it is enough: PDF.js looks for it before its file.
+		await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+	}
+	return pdfjs;
+}
+
+/** Hands PDF.js the CMaps it asks for, and notes one it can't have: PDF.js only drops that font's text. */
+function cMapReader(readCMap: PdfTextOptions["readCMap"]) {
+	const missing = { isAny: false };
+	class CMapFiles {
+		async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+			// The rest (standard fonts, image decoders) only matters to draw a page.
+			if (kind !== "cMapUrl") throw new Error("Not needed to read text");
+			try {
+				if (readCMap) return new Uint8Array(await readCMap(filename));
+			} catch {}
+			missing.isAny = true;
+			throw new Error("CMap not available");
+		}
+	}
+	return { missing, CMapFiles };
+}
+
+const DOCUMENT_ERRORS = new Set(["InvalidPDFException", "UnknownErrorException", "FormatError"]);
+
+function failureOf(error: unknown, hasPassword: boolean): PdfExtractionError {
+	if (error instanceof PdfExtractionError) return error;
+	const name = error instanceof Error ? error.name : "";
+	if (name === "PasswordException") {
+		return new PdfExtractionError(hasPassword ? "incorrect_password" : "password_required");
+	}
+	return new PdfExtractionError(DOCUMENT_ERRORS.has(name) ? "invalid_pdf" : "unavailable");
+}
+
+/**
+ * Extracts a PDF's native text: per page, its visual rows from top to bottom, each with its items. Boxes are in points
+ * from the top left of the page as it's displayed, rotation applied.
+ */
 export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions = {}): Promise<PdfExtraction> {
 	const maxBytes = limit(options.maxBytes ?? 32 * 1024 * 1024);
 	const maxPages = limit(options.maxPages ?? 100);
-	const timeout = limit(options.timeoutMs ?? 30000);
-	if (timeout > 2147483647) throw new RangeError("PDF timeout is too large");
+	const timeout = limit(options.timeoutMs ?? 30_000);
+	if (timeout > 2_147_483_647) throw new RangeError("PDF timeout is too large");
 	if (bytes.byteLength > maxBytes) throw new PdfExtractionError("limit_exceeded");
 	const deadline = Date.now() + timeout;
+	let stoppedBy: PdfExtractionFailure | undefined;
 	const check = () => {
 		if (options.signal?.aborted) throw new PdfExtractionError("aborted");
-		if (Date.now() >= deadline) throw new PdfExtractionError("timeout");
+		// The timer can't fire while PDF.js keeps this thread busy.
+		if (stoppedBy || Date.now() >= deadline) throw new PdfExtractionError(stoppedBy ?? "timeout");
 	};
+	// Without a worker PDF.js reads in this thread, a promise after another: no timer, request or abort gets in between.
+	let turnStart = Date.now();
+	const giveTurn = async () => {
+		await new Promise((resolve) => setTimeout(resolve));
+		turnStart = Date.now();
+		check();
+	};
+	const pause = async () => (Date.now() - turnStart >= TURN_MS ? giveTurn() : check());
 	const budget = {
-		items: limit(options.maxItems ?? 100000),
-		characters: limit(options.maxCharacters ?? 2000000),
+		items: limit(options.maxItems ?? 100_000),
+		characters: limit(options.maxCharacters ?? 2_000_000),
 		check,
+		pause,
 	};
 	check();
-	let task: ReturnType<typeof import("pdfjs-dist/legacy/build/pdf.mjs").getDocument> | undefined;
-	let stop: (code: Failure) => void = () => {};
+	const { missing, CMapFiles } = cMapReader(options.readCMap);
+	let task: { destroy: () => Promise<void> } | undefined;
+	let stop: (code: PdfExtractionFailure) => void = () => {};
 	const stopped = new Promise<never>((_, reject) => {
-		stop = (code) => reject(new PdfExtractionError(code));
+		stop = (code) => {
+			stoppedBy = code;
+			reject(new PdfExtractionError(code));
+		};
 	});
 	const abort = () => stop("aborted");
 	const timer = setTimeout(() => stop("timeout"), timeout);
 	options.signal?.addEventListener("abort", abort, { once: true });
-	async function read() {
-		const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+	async function read(): Promise<PdfExtraction> {
+		const { getDocument } = await loadPdfJs();
 		check();
-		task = getDocument({
+		const opening = getDocument({
 			data: new Uint8Array(bytes),
 			password: options.password,
-			wasmUrl: options.wasmUrl,
+			BinaryDataFactory: CMapFiles,
+			useWorkerFetch: false,
 			disableFontFace: true,
 			useSystemFonts: false,
 			enableXfa: false,
 			verbosity: 0,
 			stopAtErrors: true,
 		});
-		const document = await task.promise;
+		task = opening;
+		const document = await opening.promise;
 		if (document.numPages > maxPages) throw new PdfExtractionError("limit_exceeded");
 		const pages: PdfTextPage[] = [];
 		for (let number = 1; number <= document.numPages; number++) {
-			check();
+			// On every page, whatever the clock says: in a Cloudflare Worker it stands still between turns.
+			await giveTurn();
 			pages.push(await extractPage(await document.getPage(number), budget));
+			if (missing.isAny) throw new PdfExtractionError("cmap_missing");
 		}
 		check();
 		return { pageCount: pages.length, pages };
@@ -196,13 +239,11 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 	try {
 		return await Promise.race([read(), stopped]);
 	} catch (error) {
-		if (error instanceof PdfExtractionError) throw error;
-		if (error instanceof Error && error.name === "PasswordException")
-			throw new PdfExtractionError(options.password ? "incorrect_password" : "password_required");
-		throw new PdfExtractionError("invalid_pdf");
+		throw failureOf(error, options.password !== undefined);
 	} finally {
 		clearTimeout(timer);
 		options.signal?.removeEventListener("abort", abort);
-		await task?.destroy().catch(() => {});
+		// Not awaited: closing waits for a worker still starting, which may never do. It goes on by itself.
+		void task?.destroy().catch(() => {});
 	}
 }

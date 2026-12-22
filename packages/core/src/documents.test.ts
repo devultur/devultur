@@ -1,6 +1,12 @@
-import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractPdfText } from "./documents";
+import { syntheticPdf, textAt } from "./synthetic-pdf";
 
 // Synthetic text, three rotated copies, a monochrome CCITT scan and a blank page.
 const fixture = (name: string) => readFileSync(new URL(`../test/fixtures/${name}.pdf`, import.meta.url));
@@ -52,15 +58,85 @@ it.each([
 ])("rejects the whole result at a limit %o", async (options) => {
 	await expect(extractPdfText(bytes, options)).rejects.toMatchObject({ code: "limit_exceeded" });
 });
-it("can stop an active extraction", async () => {
+
+describe("a page with far more text than asked for", () => {
+	// 20,000 pieces: PDF.js fills its buffer and waits for a reader.
+	const long = syntheticPdf({
+		content: Array.from({ length: 20_000 }, (_, index) => textAt("9", index % 390, 280 - (index % 270), 4)).join("\n"),
+	});
+
+	it.each([{ maxItems: 1 }, { maxCharacters: 30 }])("stops at %o", async (options) => {
+		await expect(extractPdfText(long, options)).rejects.toMatchObject({ code: "limit_exceeded" });
+	}, 5000);
+
+	it("stops when it's aborted halfway or out of time, and the next extraction works", async () => {
+		const controller = new AbortController();
+		const pending = extractPdfText(long, { signal: controller.signal });
+		// The app's own timers get their turn while it reads.
+		setTimeout(() => controller.abort(), 30);
+		await expect(pending).rejects.toMatchObject({ code: "aborted" });
+		await expect(extractPdfText(long, { timeoutMs: 5 })).rejects.toMatchObject({ code: "timeout" });
+		expect((await extractPdfText(bytes)).pageCount).toBe(6);
+	}, 5000);
+});
+
+it("gives the app a turn on every page, even where the clock stands still while it reads", async () => {
+	const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+	let turnCount = 0;
+	const turns = setInterval(() => turnCount++, 0);
+	try {
+		await extractPdfText(bytes);
+	} finally {
+		clearInterval(turns);
+		clock.mockRestore();
+	}
+	expect(turnCount).toBeGreaterThanOrEqual(5);
+});
+
+it("can stop an active extraction, or one not started", async () => {
 	const controller = new AbortController();
 	const pending = extractPdfText(bytes, { signal: controller.signal });
 	controller.abort();
 	await expect(pending).rejects.toMatchObject({ code: "aborted" });
+	await expect(extractPdfText(bytes, { signal: controller.signal })).rejects.toMatchObject({ code: "aborted" });
 });
+
 it("refuses invalid limits and malformed PDFs", async () => {
 	await expect(extractPdfText(bytes, { maxPages: NaN })).rejects.toThrow(RangeError);
 	await expect(extractPdfText(new Uint8Array(0))).rejects.toMatchObject({ code: "invalid_pdf" });
+	await expect(extractPdfText(new TextEncoder().encode("not a PDF"))).rejects.toMatchObject({ code: "invalid_pdf" });
+	await expect(extractPdfText(bytes.subarray(0, 300))).rejects.toMatchObject({ code: "invalid_pdf" });
+});
+
+describe("PDF.js itself", () => {
+	afterEach(() => {
+		vi.doUnmock("pdfjs-dist/legacy/build/pdf.mjs");
+		vi.resetModules();
+	});
+
+	const extractWith = async (pdfjs: () => object) => {
+		vi.resetModules();
+		vi.doMock("pdfjs-dist/legacy/build/pdf.mjs", pdfjs);
+		return (await import("./documents")).extractPdfText;
+	};
+
+	it("is told apart from a bad document when it isn't there", async () => {
+		const extract = await extractWith(() => {
+			throw new Error("Cannot find package 'pdfjs-dist'");
+		});
+		await expect(extract(bytes)).rejects.toMatchObject({ code: "unavailable" });
+	});
+
+	it("never holds the caller past the timeout when its worker doesn't start", async () => {
+		const forever = new Promise<never>(() => {});
+		const destroy = vi.fn(() => forever);
+		const extract = await extractWith(() => ({
+			GlobalWorkerOptions: { workerSrc: "/pdf.worker.mjs" },
+			getDocument: () => ({ promise: forever, destroy }),
+		}));
+		await expect(extract(bytes, { timeoutMs: 20 })).rejects.toMatchObject({ code: "timeout" });
+		expect(destroy).toHaveBeenCalledOnce();
+	}, 2000);
 });
 
 it("renders actual ink on the CCITT page before handing it to an OCR adapter", async () => {
@@ -83,4 +159,32 @@ it("renders actual ink on the CCITT page before handing it to an OCR adapter", a
 	} finally {
 		await task.destroy();
 	}
+});
+
+it("reads in a bundle, where PDF.js can't find its worker's file", async () => {
+	const directory = mkdtempSync(join(tmpdir(), "documents-bundle-"));
+	const outfile = join(directory, "app.mjs");
+	try {
+		await build({
+			stdin: {
+				contents: `import { extractPdfText } from "./documents";
+					const bytes = Uint8Array.from(atob("${bytes.toString("base64")}"), (character) => character.charCodeAt(0));
+					console.log((await extractPdfText(bytes)).pages[0].lines[0].text);`,
+				resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+			},
+			bundle: true,
+			format: "esm",
+			platform: "node",
+			logLevel: "error",
+			outfile,
+		});
+		expect(execFileSync(process.execPath, [outfile], { cwd: directory, encoding: "utf8" }).trim()).toBe("Sample 01");
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}, 30_000);
+
+it("refuses a page it can only read in part", async () => {
+	const damaged = syntheticPdf({ content: `${textAt("Total", 20, 100)} /Missing Do ${textAt("123.45", 80, 100)}` });
+	await expect(extractPdfText(damaged)).rejects.toMatchObject({ code: "invalid_pdf" });
 });
