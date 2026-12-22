@@ -1,4 +1,4 @@
-# Extract native text from PDF bytes
+# Extract text from PDF bytes
 
 Install `pdfjs-dist` (6.4.299 or a compatible 6.x release) alongside `@devultur/core`. The documents
 entry loads PDF.js on demand. Your application obtains the bytes through its normal access checks.
@@ -32,14 +32,76 @@ keep what the PDF drew and where. Text at different angles is never on one line.
 
 An item is a piece of text drawn in one go, with its own text, direction and box (`ltr`, `rtl`, or
 `ttb` for vertical writing). To read a column, select items by their boxes. A page of prose in two
-columns has both columns on each line, so split it by the items' `x` first. Tables are not detected.
+columns has both columns on each line, so split it by the items' `x` first.
+
+To read some pages of a long document, pass their numbers in `pages`. `pageCount` is still the
+document's, and `maxPages` applies to the pages read.
 
 ## Pages without text
 
-`requiresOcr` means no native letters or digits were found. Blank pages also qualify, and a scanned
-page with a digital footer can contain some native text. The extractor does not run OCR, classify
-documents, store output or submit bytes to a service. For a separate OCR pass, check that a rendered
-scan contains ink before recognition. Rendering is up to PDF.js itself, with its image decoders.
+`requiresOcr` means no letters or digits were found. Blank pages also qualify, and a scanned page
+with a digital footer can contain some native text. The extractor does not classify documents, store
+output or submit bytes to a service.
+
+## OCR
+
+Pass your own engine in `ocr` to read scans. The extractor draws the page, asks it for the words,
+and puts them on the same lines as native text:
+
+```ts
+const { pages } = await extractPdfText(bytes, {
+  readWasm: (filename) => readFile(join(pdfjs, "wasm", filename)), // `pdfjs` as in "CMaps" below
+  ocr: async ({ page, grayscale, width, height, signal }) => {
+    const words = await yourEngine.read(grayscale, width, height, { signal });
+    return words.map(({ text, x, y, width, height, score }) => ({ text, x, y, width, height, confidence: score }));
+  },
+});
+```
+
+- **What it reads.** A page without native letters is read whole, unless it is blank. On other pages
+  only the images are read, and native text over them is covered first, so nothing comes out twice.
+  Images that add up to less than 3% of the page, like a logo, are skipped.
+- **What your engine gets.** One byte per pixel, row by row, with white as 255. It is also the body
+  of a binary PGM (`P5`) file. Pages are drawn at 240 dpi, or less sharply when they exceed
+  `maxPixelsPerPage` (12 million by default). `signal` aborts as soon as the extraction stops.
+- **What it returns.** Each word with its box in pixels of that image, and optionally its
+  `confidence` from 0 to 1. If the sheet was scanned turned, add `rotation`: how many degrees
+  clockwise (90, 180 or 270) make the word upright. Boxes stay on the page as it came, and lines
+  follow the way it reads.
+- **What you get.** Items with `source: "ocr"` and their `confidence`, and `ocrApplied` on the page.
+
+Drawing in Node.js needs `@napi-rs/canvas`, which `pdfjs-dist` installs as an optional dependency.
+Cloudflare Workers have no canvas, so run OCR elsewhere. `readWasm` gives PDF.js its decoders. It is
+required with `ocr`, because without them many scans are drawn blank. It is served like `readCMap`.
+
+OCR gets characters wrong with high confidence, most of all the separators of an amount
+(`3.894.325,16` read as `3.894,325,16`). Check amounts against a total or a balance before using them,
+and have a person review what does not add up.
+
+[`examples/document-ocr`](https://github.com/devultur/devultur/tree/main/examples/document-ocr) runs
+Tesseract and PaddleOCR locally and compares them on synthetic statements.
+
+## Tables
+
+`reconstructPdfTable(page)` arranges a page's lines in columns, for native text and OCR alike. It
+finds them by the space most rows leave empty:
+
+```ts
+const table = reconstructPdfTable(page, { region: { x: 0, y: 120, width: page.width, height: 600 } });
+for (const [date, description, debit, credit] of table?.rows ?? []) {
+  // Each cell is null or { text, items, x, y, width, height }.
+}
+```
+
+- An empty cell is `null`, and a column few rows use stays apart, so a credit does not become a debit.
+- There is one table per call. Pass a `region` to leave out titles and totals, or to read each of
+  several tables.
+- If you know the format, pass its `dividers`, in points from the left. They are safer than finding
+  the columns on a page with two or three rows, where a column nobody used cannot be seen.
+- It returns `null` when there are no columns. A description that goes on below is a row of its own,
+  with `null` in the rest. Merged cells and pages scanned sideways are not supported.
+
+What each column means, and which rows are movements, is up to your application.
 
 ## Where it runs
 
@@ -86,7 +148,8 @@ const readCMap = async (filename: string) => {
 ## Limits and failures
 
 The defaults are 32 MiB, 100 pages, 100,000 text items, 2,000,000 characters and 30 seconds. Tune
-them with `maxBytes`, `maxPages`, `maxItems`, `maxCharacters` and `timeoutMs`, and cancel with an
+them with `maxBytes`, `maxPages`, `maxItems`, `maxCharacters` and `timeoutMs` (allow for your engine's
+time when you pass `ocr`), and cancel with an
 `AbortSignal` in `signal`. Invalid limits throw `RangeError`.
 
 The time limit and the signal act between steps, so a single costly page can overrun them. Run
@@ -101,10 +164,12 @@ document's text or password. Its `code` is one of:
 | `incorrect_password` | The `password` does not open it. |
 | `invalid_pdf` | The bytes are not a readable PDF. |
 | `cmap_missing` | A font needs a CMap that `readCMap` did not provide, or what it returned is not one. |
+| `decoder_missing` | `ocr` needs image decoders that `readWasm` did not provide, or what it returned are not them. |
+| `ocr_failed` | Your engine rejected, or returned words without a valid text, box, confidence or rotation. |
 | `limit_exceeded` | One of the size limits was reached. |
 | `aborted` | The `signal` was aborted. |
 | `timeout` | It took longer than `timeoutMs`. |
-| `unavailable` | PDF.js is not installed or could not start. The document may be fine. |
+| `unavailable` | PDF.js is not installed or could not start, or there is no canvas to draw a page for `ocr`. The document may be fine. |
 
 Pass an authorized password through `password`. It is used for this call only. Never log it. The
 input buffer is copied, so PDF.js never transfers yours.

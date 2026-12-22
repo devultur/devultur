@@ -1,10 +1,27 @@
-// Native text of a PDF, with where it sits on each page. PDF.js, an optional peer, does the reading and loads on demand.
+// Text of a PDF, with where it sits on each page: its own, and what the app's OCR reads on its images. PDF.js, an
+// optional peer, does the reading and loads on demand.
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { linesOf, placeRun, type TextRun } from "./pdf-lines";
+import { type PdfOcr, type Recognition, recognizePage } from "./pdf-ocr";
+import { fileReader, loadDecoders, loadPdfJs, workerFor } from "./pdf-runtime";
+
+export type { PdfOcr, PdfOcrImage, PdfOcrWord } from "./pdf-ocr";
+export { type PdfTable, type PdfTableCell, type PdfTableOptions, reconstructPdfTable } from "./pdf-tables";
 
 export interface PdfTextOptions {
 	/** Used only to open this document. */
 	password?: string;
+	/** Only these pages, counted from 1. Those the document doesn't have are left out. */
+	pages?: readonly number[];
+	/**
+	 * Reads a page's image and gives its words. Called for pages without native text and for the images of the others,
+	 * unless they're small, like a logo. Needs `readWasm`, and `@napi-rs/canvas` in Node.js.
+	 */
+	ocr?: PdfOcr;
+	/** Reads a file of `pdfjs-dist/wasm/`: the decoders of scanned images, without which they'd be drawn blank. */
+	readWasm?: (filename: string) => Promise<Uint8Array>;
+	/** Of the image given to `ocr`. A larger page is drawn less sharply. */
+	maxPixelsPerPage?: number;
 	signal?: AbortSignal;
 	maxBytes?: number;
 	maxPages?: number;
@@ -29,6 +46,10 @@ export interface PdfTextItem extends PdfBox {
 	text: string;
 	/** `ltr`, `rtl`, or `ttb` for vertical writing. */
 	direction: string;
+	/** Set on what OCR read. */
+	source?: "ocr";
+	/** From 0 to 1, when the OCR engine gave it. */
+	confidence?: number;
 }
 /** Everything on one visual row of the page, whatever its columns: a movement's date, description and amount. */
 export interface PdfTextLine extends PdfBox {
@@ -41,17 +62,20 @@ export interface PdfTextPage {
 	width: number;
 	height: number;
 	rotation: number;
-	/** No native letters or digits found. A blank page can also have this flag. */
+	/** No letters or digits found after extraction. A blank page can also have this flag. */
 	requiresOcr: boolean;
+	/** Whether OCR read something here: an image with ink. Its words, if any, are among the items. */
+	ocrApplied?: boolean;
 	lines: PdfTextLine[];
 }
 export interface PdfExtraction {
+	/** Of the document, whichever pages were read. */
 	pageCount: number;
 	pages: PdfTextPage[];
 }
 /**
  * Why an extraction failed. `unavailable`: PDF.js isn't installed or couldn't start, whatever the document.
- * `cmap_missing`: see `readCMap`.
+ * `cmap_missing` and `decoder_missing`: see `readCMap` and `readWasm`.
  */
 export type PdfExtractionFailure =
 	| "password_required"
@@ -61,6 +85,8 @@ export type PdfExtractionFailure =
 	| "limit_exceeded"
 	| "aborted"
 	| "timeout"
+	| "decoder_missing"
+	| "ocr_failed"
 	| "unavailable";
 
 /** Never carries the document's text, its password or PDF.js's own message. */
@@ -80,7 +106,7 @@ function limit(value: number) {
 // How long an extraction keeps the thread before the rest of the app gets a turn, in milliseconds.
 const TURN_MS = 20;
 
-interface Budget {
+export interface Budget {
 	items: number;
 	characters: number;
 	/** Throws once the extraction has to stop. */
@@ -89,7 +115,11 @@ interface Budget {
 	pause: () => Promise<void>;
 }
 
-async function extractPage(page: PDFPageProxy, budget: Budget): Promise<PdfTextPage> {
+async function extractPage(
+	page: PDFPageProxy,
+	budget: Budget,
+	recognition: Recognition | undefined,
+): Promise<PdfTextPage> {
 	const viewport = page.getViewport({ scale: 1 });
 	const runs: ReturnType<typeof placeRun>[] = [];
 	const verticalFonts = new Set<string>();
@@ -114,8 +144,8 @@ async function extractPage(page: PDFPageProxy, budget: Budget): Promise<PdfTextP
 		// Not only released: a page half read keeps its worker waiting for a reader, and the document from closing. PDF.js
 		// tells the worker only with a reason.
 		void reader.cancel(new Error("Extraction stopped")).catch(() => {});
-		page.cleanup();
 	}
+	const isRecognized = recognition !== undefined && (await recognizePage(page, runs, recognition, budget));
 	const lines = linesOf(runs);
 	return {
 		number: page.pageNumber,
@@ -123,68 +153,9 @@ async function extractPage(page: PDFPageProxy, budget: Budget): Promise<PdfTextP
 		height: viewport.height,
 		rotation: viewport.rotation,
 		requiresOcr: !lines.some((line) => /[\p{L}\p{N}]/u.test(line.text)),
+		...(isRecognized ? { ocrApplied: true } : {}),
 		lines,
 	};
-}
-
-/** PDF.js, reading in this thread unless the app gave it a worker: a bundle can't find the worker's file by itself. */
-async function loadPdfJs() {
-	const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-	const { workerPort, workerSrc } = pdfjs.GlobalWorkerOptions;
-	// The second is what PDF.js sets itself in Node.
-	if (!workerPort && (!workerSrc || workerSrc === "./pdf.worker.mjs")) {
-		// @ts-expect-error It ships no types. Loading it is enough: PDF.js looks for it before its file.
-		await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
-	}
-	return pdfjs;
-}
-
-type PdfJs = Awaited<ReturnType<typeof loadPdfJs>>;
-
-/**
- * The worker to read with, and how to leave it. PDF.js would close the app's own `workerPort` with every document, and
- * refuse the next one meanwhile.
- */
-function workerFor({ GlobalWorkerOptions, PDFWorker }: PdfJs) {
-	const port = GlobalWorkerOptions.workerPort;
-	const worker = port ? PDFWorker.create({ port, verbosity: 0 }) : new PDFWorker({ verbosity: 0 });
-	let isReady = false;
-	worker.promise.then(
-		() => {
-			isReady = true;
-		},
-		() => {},
-	);
-	const leave = async (task: { destroy: () => Promise<void> } | undefined) => {
-		const closing = task?.destroy().catch(() => {});
-		// The document can't close before its worker starts, which it may never do.
-		if (isReady) await closing;
-		if (!port) worker.destroy();
-	};
-	return { worker, leave };
-}
-
-// How every CMap file starts, after a byte of its own. A server may answer a missing one with a page that says so.
-const CMAP_START = [0xe0, 0x52, ...new TextEncoder().encode("Copyright")];
-const isCMap = (file: Uint8Array) => CMAP_START.every((byte, index) => file[index + 1] === byte);
-
-/** Hands PDF.js the CMaps it asks for, and notes one it can't have: PDF.js only drops that font's text. */
-function cMapReader(readCMap: PdfTextOptions["readCMap"], stopped: Promise<never>) {
-	const missing = { isAny: false };
-	class CMapFiles {
-		async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
-			// The rest (standard fonts, image decoders) only matters to draw a page.
-			if (kind !== "cMapUrl") throw new Error("Not needed to read text");
-			try {
-				// PDF.js closes nothing while it waits for one.
-				const file = readCMap && new Uint8Array(await Promise.race([readCMap(filename), stopped]));
-				if (file && isCMap(file)) return file;
-			} catch {}
-			missing.isAny = true;
-			throw new Error("CMap not available");
-		}
-	}
-	return { missing, CMapFiles };
 }
 
 const DOCUMENT_ERRORS = new Set(["InvalidPDFException", "UnknownErrorException", "FormatError"]);
@@ -199,12 +170,14 @@ function failureOf(error: unknown, hasPassword: boolean): PdfExtractionError {
 }
 
 /**
- * Extracts a PDF's native text: per page, its visual rows from top to bottom, each with its items. Boxes are in points
+ * Extracts a PDF's text: per page, its visual rows from top to bottom, each with its items. Boxes are in points
  * from the top left of the page as it's displayed, rotation applied.
  */
 export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions = {}): Promise<PdfExtraction> {
 	// Both are the caller's, who may change them while it reads.
-	const { password, signal, readCMap } = options;
+	const { password, signal, readCMap, readWasm, ocr } = options;
+	const wanted = options.pages && new Set(options.pages.map(limit));
+	const maxPixels = limit(options.maxPixelsPerPage ?? 12_000_000);
 	const maxBytes = limit(options.maxBytes ?? 32 * 1024 * 1024);
 	const maxPages = limit(options.maxPages ?? 100);
 	const timeout = limit(options.timeoutMs ?? 30_000);
@@ -213,6 +186,8 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 	const data = new Uint8Array(bytes);
 	const deadline = Date.now() + timeout;
 	let stoppedBy: PdfExtractionFailure | undefined;
+	// For the app's OCR, which may outlive the extraction otherwise.
+	const controller = new AbortController();
 	const check = () => {
 		if (signal?.aborted) throw new PdfExtractionError("aborted");
 		// The timer can't fire while PDF.js keeps this thread busy.
@@ -238,10 +213,11 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 	const stopped = new Promise<never>((_, reject) => {
 		stop = (code) => {
 			stoppedBy = code;
+			controller.abort();
 			reject(new PdfExtractionError(code));
 		};
 	});
-	const { missing, CMapFiles } = cMapReader(readCMap, stopped);
+	const { missing, PdfFiles } = fileReader(readCMap, stopped);
 	const abort = () => stop("aborted");
 	const timer = setTimeout(() => stop("timeout"), timeout);
 	signal?.addEventListener("abort", abort, { once: true });
@@ -254,7 +230,7 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 			data,
 			worker,
 			password,
-			BinaryDataFactory: CMapFiles,
+			BinaryDataFactory: PdfFiles,
 			useWorkerFetch: false,
 			disableFontFace: true,
 			useSystemFonts: false,
@@ -264,22 +240,40 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 		});
 		close = () => leave(opening);
 		const document = await opening.promise;
-		if (document.numPages > maxPages) throw new PdfExtractionError("limit_exceeded");
+		const pageCount = document.numPages;
+		const numbers = Array.from({ length: pageCount }, (_, index) => index + 1).filter((number) =>
+			wanted ? wanted.has(number) : true,
+		);
+		if (numbers.length > maxPages) throw new PdfExtractionError("limit_exceeded");
+		const recognition = ocr && {
+			ocr,
+			maxPixels,
+			factory: document.canvasFactory,
+			ops: pdfjs.OPS,
+			signal: controller.signal,
+			prepare: () => loadDecoders(readWasm),
+		};
 		const pages: PdfTextPage[] = [];
-		for (let number = 1; number <= document.numPages; number++) {
+		for (const number of numbers) {
 			// On every page, whatever the clock says: in a Cloudflare Worker it stands still between turns.
 			await giveTurn();
-			pages.push(await extractPage(await document.getPage(number), budget));
+			const page = await document.getPage(number);
+			try {
+				pages.push(await extractPage(page, budget, recognition));
+			} finally {
+				page.cleanup();
+			}
 			if (missing.isAny) throw new PdfExtractionError("cmap_missing");
 		}
 		check();
-		return { pageCount: pages.length, pages };
+		return { pageCount, pages };
 	}
 	try {
 		return await Promise.race([read(), stopped]);
 	} catch (error) {
 		throw failureOf(error, password !== undefined);
 	} finally {
+		controller.abort();
 		clearTimeout(timer);
 		signal?.removeEventListener("abort", abort);
 		// Not awaited: it can take as long as the page PDF.js is on. The caller's time is up.

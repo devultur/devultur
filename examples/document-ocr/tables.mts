@@ -1,0 +1,119 @@
+// End to end: synthetic scans → extractPdfText with OCR → reconstructPdfTable. Counts the cells that come out exact, in
+// their row and column, without telling the extractor where they are.
+
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { extractPdfText, reconstructPdfTable } from "../../packages/core/dist/documents.js";
+import { type Engine, localOcr } from "./local.mts";
+
+const core = createRequire(new URL("../../packages/core/package.json", import.meta.url));
+const pdfjs = core.resolve("pdfjs-dist/package.json");
+// PDF.js's own canvas, which Node.js needs to draw a page.
+const { createCanvas, PDFDocument } = createRequire(pdfjs)("@napi-rs/canvas");
+const readWasm = (filename: string) => readFile(new URL(`wasm/${filename}`, `file://${pdfjs}`));
+
+const PAGE = { width: 595, height: 842 };
+const DESCRIPTIONS = ["Compra en supermercado", "Pago de servicios", "Transferencia recibida", "Abono a cuenta"];
+const SCENARIOS = {
+	clean: {},
+	tilted: { angle: 0.012 },
+	blurred: { angle: 0.006, blur: 1.4 },
+	"digital header": { hasDigitalHeader: true },
+	"150 dpi": { dpi: 150 },
+} satisfies Record<string, Scenario>;
+
+interface Scenario {
+	angle?: number;
+	blur?: number;
+	dpi?: number;
+	hasDigitalHeader?: boolean;
+}
+
+/** The same numbers on every run. */
+function random(seed: number) {
+	let state = seed + 1;
+	return (limit: number) => {
+		state = (state * 48_271) % 2_147_483_647;
+		return state % limit;
+	};
+}
+
+function rowsOf(seed: number, count: number) {
+	const next = random(seed);
+	return Array.from({ length: count }, (_, index) => {
+		const amount = (1000 + next(900_000_000)) / 100;
+		const text = amount.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+		const isCredit = next(5) === 0;
+		const day = String(1 + (index % 28)).padStart(2, "0");
+		return [`${day}/10/2026`, DESCRIPTIONS[next(4)], isCredit ? null : text, isCredit ? text : null];
+	});
+}
+type Row = ReturnType<typeof rowsOf>[number];
+
+function scanOf(rows: Row[], { angle = 0, blur = 0, dpi = 200, hasDigitalHeader }: Scenario): Uint8Array {
+	const scale = dpi / 72;
+	const canvas = createCanvas(Math.round(PAGE.width * scale), Math.round(PAGE.height * scale));
+	const context = canvas.getContext("2d");
+	context.fillStyle = "white";
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.scale(scale, scale);
+	context.rotate(angle);
+	if (blur) context.filter = `blur(${blur}px)`;
+	context.fillStyle = "#222";
+	context.font = '10px "DejaVu Sans"';
+	for (const [index, row] of rows.entries()) {
+		const y = 90 + index * 16;
+		for (const [column, text] of row.entries()) {
+			if (text === null || text === undefined) continue;
+			// Amounts line up on the right, as statements do.
+			const x = [45, 130, 420, 540][column] ?? 0;
+			context.fillText(text, column < 2 ? x : x - context.measureText(text).width, y);
+		}
+	}
+	const pdf = new PDFDocument();
+	const page = pdf.beginPage(PAGE.width, PAGE.height);
+	page.drawImage(canvas, 0, 0, PAGE.width, PAGE.height);
+	if (hasDigitalHeader) {
+		page.font = '14px "DejaVu Sans"';
+		page.fillStyle = "#222";
+		page.fillText("Synthetic statement", 45, 50);
+	}
+	pdf.endPage();
+	return pdf.close();
+}
+
+const region = { x: 0, y: 70, width: PAGE.width, height: PAGE.height };
+for (const engine of process.argv.slice(2) as Engine[]) {
+	const ocr = localOcr(engine);
+	for (const [name, scenario] of Object.entries(SCENARIOS)) {
+		const pages = await Promise.all(
+			[0, 1, 2].map(async (seed) => {
+				const rows = rowsOf(seed, 45);
+				const { pages } = await extractPdfText(scanOf(rows, scenario), { ocr, readWasm, timeoutMs: 120_000 });
+				const table = pages[0] && reconstructPdfTable(pages[0], { region });
+				const read = table?.rows.map((row) => row.map((cell) => cell?.text ?? null)) ?? [];
+				return { rows, read };
+			}),
+		);
+		let [cells, exact, amounts, exactAmounts, exactRows] = [0, 0, 0, 0, 0];
+		for (const { rows, read } of pages) {
+			for (const [index, row] of rows.entries()) {
+				const matches = row.map((text, column) => (read[index]?.[column] ?? null) === text);
+				cells += row.length;
+				exact += matches.filter(Boolean).length;
+				amounts += 1;
+				// The value on its own side, and nothing on the other.
+				if (matches[2] && matches[3]) exactAmounts++;
+				if (matches.every(Boolean) && read.length === rows.length) exactRows++;
+			}
+		}
+		console.log(
+			engine,
+			name,
+			`cells ${exact}/${cells}`,
+			`amounts ${exactAmounts}/${amounts}`,
+			`rows ${exactRows}/${amounts}`,
+			`read ${pages.map(({ read }) => read.length)}`,
+		);
+	}
+}

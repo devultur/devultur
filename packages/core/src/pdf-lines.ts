@@ -52,6 +52,12 @@ const ROWS_LOOKED_AT = 8;
 // scan with its text recognized may differ by. Straight text is no scan's.
 const SAME_ANGLE = Math.PI / 360;
 const STRAIGHT = 1e-6;
+const QUARTERS: readonly Vector[] = [
+	[1, 0],
+	[0, 1],
+	[-1, 0],
+	[0, -1],
+];
 // Where angles start over: one that text isn't drawn at.
 const SEAM = -0.6;
 // What comes before a large amount: a minus, a peso, a currency's code.
@@ -277,11 +283,29 @@ function rowsOf(runs: PlacedRun[]): RowRun[][] {
 	return filled.map((row) => row.runs);
 }
 
-/** The page's visual rows, top to bottom, each with its text the way it reads across the page. */
+/** The quarter turn most of the page's text reads at: a sheet scanned on its side has its first row at the left. */
+function mainReading(runs: PlacedRun[]): Vector {
+	const lengths = new Map<number, number>();
+	for (const run of runs) {
+		if (!run.item.text.trim()) continue;
+		const quarter = (Math.round(angleOf(run) / (Math.PI / 2)) + 4) % 4;
+		lengths.set(quarter, (lengths.get(quarter) ?? 0) + run.length);
+	}
+	const [longest] = [...lengths].sort((one, other) => other[1] - one[1]);
+	return QUARTERS[longest?.[0] ?? 0] ?? [1, 0];
+}
+
+/** The page's visual rows, top to bottom as it reads, each with its text the way it reads across the page. */
 export function linesOf(runs: PlacedRun[]): PdfTextLine[] {
+	const [x, y] = mainReading(runs);
+	// Where a box starts along an axis, whichever way it points.
+	const startOn = (axisX: number, axisY: number, box: PdfBox) =>
+		Math.min(box.x * axisX, (box.x + box.width) * axisX) + Math.min(box.y * axisY, (box.y + box.height) * axisY);
+	const top = (box: PdfBox) => startOn(-y, x, box);
+	const left = (box: PdfBox) => startOn(x, y, box);
 	return byAngle(runs)
 		.flatMap(rowsOf)
 		.map(readRow)
 		.map((row) => ({ ...boundsOf(row.items), ...row }))
-		.sort((one, other) => one.y - other.y || one.x - other.x);
+		.sort((one, other) => top(one) - top(other) || left(one) - left(other));
 }
