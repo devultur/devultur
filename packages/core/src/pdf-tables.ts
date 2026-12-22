@@ -4,7 +4,8 @@ import type { PdfBox, PdfTextItem, PdfTextPage } from "./documents";
 import { readRow } from "./pdf-row-text";
 import { columnsOf, findDividers, MAX_COLUMNS, spansOf, TOO_LARGE } from "./pdf-table-columns";
 import { type Part, wordsOf } from "./pdf-table-numbers";
-import { areThousandsMarked, endOf, type Placed } from "./pdf-table-pieces";
+import { endOf, type Placed } from "./pdf-table-pieces";
+import { spacingOf } from "./pdf-table-spacing";
 import { median, tiltOf } from "./pdf-tilt";
 
 export interface PdfTableCell extends PdfBox {
@@ -118,16 +119,17 @@ export function reconstructPdfTable(page: PdfTextPage, options: PdfTableOptions 
 	const words = leveledRows(page)
 		.map((items) => items.filter((item) => !region || isInside(item, region)).sort((one, other) => one.x - other.x))
 		.filter((items) => items.length > 0);
-	const rows = spansOf(words, areThousandsMarked(words));
+	const spacing = spacingOf(words);
+	const rows = spansOf(words, spacing);
 	const height = median(rows.flat().flatMap(({ items }) => items.map((item) => item.height)));
-	const dividers = options.dividers ? [...options.dividers] : findDividers(rows, height);
+	const dividers = options.dividers ? [...options.dividers] : findDividers(rows, height, spacing);
 	if (dividers.some((x, index) => !Number.isFinite(x) || x <= (dividers[index - 1] ?? 0) || x >= page.width)) {
 		throw new RangeError("Table dividers must go up from the left of the page");
 	}
 	if (dividers.length === 0 || rows.length === 0) return null;
 	const columnCount = dividers.length + 1;
 	if (columnCount > MAX_COLUMNS || rows.length * columnCount > MAX_CELLS) throw new RangeError(TOO_LARGE);
-	const cells = columnsOf(rows, dividers).map((columns) =>
+	const cells = columnsOf(rows, dividers, spacing).map((columns) =>
 		columns.map((spans) => cellOf(spans.flatMap(({ items }) => items))),
 	);
 	return { page: page.number, dividers, rows: cells };

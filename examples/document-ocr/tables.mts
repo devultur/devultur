@@ -27,6 +27,9 @@ const SCENARIOS = {
 	"one-word cells, 1.5°": { angle: 0.026, descriptions: SHORT_DESCRIPTIONS },
 	"one-word cells, -3°": { angle: -0.052, descriptions: SHORT_DESCRIPTIONS },
 	"close columns, 2°": { angle: 0.035, descriptions: SHORT_DESCRIPTIONS, columns: [45, 125, 290, 365] },
+	"spaced thousands": { thousands: " " },
+	"spaced thousands, monospaced": { thousands: " ", font: "DejaVu Sans Mono", columns: [35, 120, 420, 540] },
+	"minus apart, monospaced": { hasMinus: true, font: "DejaVu Sans Mono", columns: [35, 120, 420, 540] },
 } satisfies Record<string, Scenario>;
 
 interface Scenario {
@@ -36,6 +39,9 @@ interface Scenario {
 	hasDigitalHeader?: boolean;
 	descriptions?: string[];
 	columns?: number[];
+	thousands?: string;
+	hasMinus?: boolean;
+	font?: string;
 }
 
 /** The same numbers on every run. */
@@ -47,11 +53,12 @@ function random(seed: number) {
 	};
 }
 
-function rowsOf(seed: number, count: number, descriptions = DESCRIPTIONS) {
+function rowsOf(seed: number, count: number, { descriptions = DESCRIPTIONS, thousands = ".", hasMinus }: Scenario) {
 	const next = random(seed);
 	return Array.from({ length: count }, (_, index) => {
 		const amount = (1000 + next(900_000_000)) / 100;
-		const text = amount.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+		const digits = amount.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+		const text = (hasMinus && next(3) === 0 ? "- " : "") + digits.replaceAll(".", thousands);
 		const isCredit = next(5) === 0;
 		const day = String(1 + (index % 28)).padStart(2, "0");
 		return [`${day}/10/2026`, descriptions[next(4)], isCredit ? null : text, isCredit ? text : null];
@@ -60,7 +67,7 @@ function rowsOf(seed: number, count: number, descriptions = DESCRIPTIONS) {
 type Row = ReturnType<typeof rowsOf>[number];
 
 function scanOf(rows: Row[], scenario: Scenario): Uint8Array {
-	const { angle = 0, blur = 0, dpi = 200, hasDigitalHeader, columns = COLUMNS } = scenario;
+	const { angle = 0, blur = 0, dpi = 200, hasDigitalHeader, columns = COLUMNS, font = "DejaVu Sans" } = scenario;
 	const scale = dpi / 72;
 	const canvas = createCanvas(Math.round(PAGE.width * scale), Math.round(PAGE.height * scale));
 	const context = canvas.getContext("2d");
@@ -73,7 +80,7 @@ function scanOf(rows: Row[], scenario: Scenario): Uint8Array {
 	context.translate(-PAGE.width / 2, -PAGE.height / 2);
 	if (blur) context.filter = `blur(${blur}px)`;
 	context.fillStyle = "#222";
-	context.font = '10px "DejaVu Sans"';
+	context.font = `10px "${font}"`;
 	for (const [index, row] of rows.entries()) {
 		const y = 90 + index * 14;
 		for (const [column, text] of row.entries()) {
@@ -95,13 +102,19 @@ function scanOf(rows: Row[], scenario: Scenario): Uint8Array {
 	return pdf.close();
 }
 
+/** Engines lose some, and an application takes them out of an amount anyway. */
+const withoutSpaces = (text?: string | null) => text?.replaceAll(" ", "") ?? null;
+
 const region = { x: 0, y: 60, width: PAGE.width, height: PAGE.height };
-for (const engine of process.argv.slice(2) as Engine[]) {
+// An engine, and part of a scenario's name to run only that.
+const [engines = "tesseract", only] = process.argv.slice(2);
+for (const engine of engines.split(",") as Engine[]) {
 	const ocr = localOcr(engine);
 	for (const [name, scenario] of Object.entries<Scenario>(SCENARIOS)) {
+		if (only && !name.includes(only)) continue;
 		const pages = await Promise.all(
 			[0, 1, 2].map(async (seed) => {
-				const rows = rowsOf(seed, 45, scenario.descriptions);
+				const rows = rowsOf(seed, 45, scenario);
 				const { pages } = await extractPdfText(scanOf(rows, scenario), { ocr, readWasm, timeoutMs: 120_000 });
 				const table = pages[0] && reconstructPdfTable(pages[0], { region });
 				const read = table?.rows.map((row) => row.map((cell) => cell?.text ?? null)) ?? [];
@@ -111,7 +124,7 @@ for (const engine of process.argv.slice(2) as Engine[]) {
 		let [cells, exact, amounts, exactAmounts, exactRows] = [0, 0, 0, 0, 0];
 		for (const { rows, read } of pages) {
 			for (const [index, row] of rows.entries()) {
-				const matches = row.map((text, column) => (read[index]?.[column] ?? null) === text);
+				const matches = row.map((text, column) => withoutSpaces(read[index]?.[column]) === withoutSpaces(text));
 				cells += row.length;
 				exact += matches.filter(Boolean).length;
 				amounts += 1;

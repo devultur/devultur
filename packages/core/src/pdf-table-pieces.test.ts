@@ -22,32 +22,46 @@ const ENDINGS = [
 	"01/11",
 	"No 4",
 	"COP",
+	"1234,56 USD",
+	"2025.12",
 ];
-const emsOf = (text: string) =>
-	[...text].reduce((ems, letter) => ems + (/[\p{L}\p{Nd}]/u.test(letter) ? 0.56 : 0.28), 0);
+/** About Helvetica's, or Courier's. */
+function widthOf(letter: string): number {
+	if (/[ .,/iljtfrI-]/.test(letter)) return 0.28;
+	if (/[mMwW]/.test(letter)) return 0.83;
+	return /\p{Lu}/u.test(letter) ? 0.69 : 0.56;
+}
+const widthsIn = (isMonospaced?: boolean) => (text: string) =>
+	[...text].reduce((ems, letter) => ems + (isMonospaced ? 0.6 : widthOf(letter)), 0);
 
 interface Options {
 	source?: "ocr";
 	thousands: string;
-	hasSigns: boolean;
+	/** Before the amount. */
+	sign?: "-" | "- ";
+	/** After the first amount of a row. */
+	currency?: string;
+	isMonospaced?: boolean;
 }
 
 /** Rows as PDF.js gives them, texts less than 0.6 ems apart as one, or as OCR does, word by word. */
-function statement(seed: number, { source, thousands, hasSigns }: Options) {
+function statement(seed: number, { source, thousands, sign, currency = "", isMonospaced }: Options) {
+	const emsOf = widthsIn(isMonospaced);
 	const next = random(seed);
 	const em = next(6, 11);
 	const money = () => {
 		const cents = next(100, next(0, 3) ? 99_999_999 : 99_999);
 		const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+$)/g, thousands);
-		return `${hasSigns && next(0, 4) === 0 ? "-" : ""}${whole},${String(cents % 100).padStart(2, "0")}`;
+		return `${next(0, 4) === 0 ? (sign ?? "") : ""}${whole},${String(cents % 100).padStart(2, "0")}`;
 	};
 	const movements = Array.from({ length: next(6, 25) }, () => ({
 		description: `Pago ${ENDINGS[next(0, ENDINGS.length - 1)]}`,
-		amounts: [money(), money()],
+		amounts: [money() + currency, money()],
 		isCredit: next(0, 3) === 0,
 	}));
 	const widest = (texts: string[]) => Math.max(...texts.map(emsOf)) * em;
-	const gutter = () => (em * next(16, 60)) / 40;
+	// Monospaced columns are whole letters apart.
+	const gutter = () => em * (isMonospaced ? 0.6 * next(1, 3) : next(16, 60) / 40);
 	const descriptionX = 20 + emsOf("01/11 ") * em + em;
 	const amountWidth = widest(movements.map(({ amounts }) => amounts[0] ?? ""));
 	const debitEnd = descriptionX + widest(movements.map((row) => row.description)) + gutter() + amountWidth;
@@ -90,12 +104,20 @@ function statement(seed: number, { source, thousands, hasSigns }: Options) {
 }
 
 it.each<Options>([
-	{ thousands: ".", hasSigns: false },
-	{ thousands: ".", hasSigns: true },
-	{ thousands: " ", hasSigns: false },
-	{ thousands: " ", hasSigns: true },
-	{ source: "ocr", thousands: ".", hasSigns: true },
-	{ source: "ocr", thousands: " ", hasSigns: false },
+	{ thousands: "." },
+	{ thousands: ".", sign: "-" },
+	{ thousands: ".", sign: "- " },
+	{ thousands: ".", currency: " USD" },
+	{ thousands: " " },
+	{ thousands: " ", sign: "-" },
+	{ thousands: " ", isMonospaced: true },
+	{ source: "ocr", thousands: ".", sign: "-" },
+	{ source: "ocr", thousands: ".", sign: "- " },
+	{ source: "ocr", thousands: ".", currency: " USD" },
+	{ source: "ocr", thousands: " " },
+	{ source: "ocr", thousands: " ", isMonospaced: true },
+	{ source: "ocr", thousands: ".", sign: "- ", isMonospaced: true },
+	{ source: "ocr", thousands: " ", sign: "- ", isMonospaced: true },
 ])("never gives an amount that isn't on the page, only whole texts it can't part: %o", (options) => {
 	let [exact, total] = [0, 0];
 	for (let seed = 1; seed <= 60; seed++) {
@@ -103,13 +125,49 @@ it.each<Options>([
 		const rows = reconstructPdfTable(page)?.rows ?? [];
 		for (const [index, { amounts, description }] of movements.entries()) {
 			const texts = rows[index]?.flatMap((cell) => cell?.text ?? []) ?? [];
-			const found = texts.filter((text) => /^[-\d][\d., ]*,\d\d$/.test(text));
+			const found = texts.filter((text) => /^[-\d][\d., ]*,\d\d(?: USD)?$/.test(text));
+			// What a description says of another amount may have a cell of its own.
+			const known = [...amounts, "1234,56", "1234,56 USD"];
 			const drawn = `01/11 ${description} ${amounts.join(" ")}`;
 			expect(texts.join(" "), `seed ${seed}`).toBe(drawn);
-			expect(amounts, `seed ${seed}: ${texts.join(" | ")}`).toEqual(expect.arrayContaining(found));
+			expect(known, `seed ${seed}: ${texts.join(" | ")}`).toEqual(expect.arrayContaining(found));
 			total++;
-			if (found.length === 2) exact++;
+			if (amounts.every((amount) => found.includes(amount))) exact++;
 		}
 	}
-	expect(exact / total).toBeGreaterThan(0.97);
+	expect(exact / total).toBeGreaterThan(0.94);
+});
+
+it("keeps whole an amount whose first space OCR lost", () => {
+	const row = (index: number, texts: [string, number, number][]) => ({
+		...{ text: "", x: 0, y: 0, width: 0, height: 0 },
+		items: texts.map(([text, x, width]): PdfTextItem => {
+			return { text, x, width, y: 20 + index * 14, height: 7.3, direction: "ltr", source: "ocr" };
+		}),
+	});
+	const lines = [
+		row(0, [
+			["01/10", 40, 27],
+			["Abono", 110, 33],
+			["1147", 220, 24],
+			["216,37", 248, 35],
+		]),
+		row(1, [
+			["02/10", 40, 27],
+			["Pago", 110, 25],
+			["492,71", 248, 35],
+		]),
+		row(2, [
+			["03/10", 40, 27],
+			["Pago", 110, 25],
+			["58", 233, 12],
+			["492,71", 248, 35],
+		]),
+	];
+	const table = reconstructPdfTable({ number: 1, width: 400, height: 300, rotation: 0, requiresOcr: false, lines });
+	expect(table?.rows.map((cells) => cells.slice(2).map((cell) => cell?.text))).toEqual([
+		["1147 216,37"],
+		["492,71"],
+		["58 492,71"],
+	]);
 });

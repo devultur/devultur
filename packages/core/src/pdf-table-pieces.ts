@@ -4,17 +4,18 @@
 import type { PdfTextItem } from "./documents";
 import { areTwoAmounts } from "./pdf-row-text";
 import {
-	hasOwnThousands,
 	isAmount,
 	isClosing,
 	isDash,
 	isFirstGroups,
+	isFirstGroupsOfOcr,
 	isLongNumber,
 	isNextGroup,
 	isNumber,
 	isOpening,
 	type Part,
 } from "./pdf-table-numbers";
+import type { Spacing } from "./pdf-table-spacing";
 
 /** Text where it would be on a level page, and what it's a part of. */
 export interface Placed extends PdfTextItem {
@@ -24,11 +25,8 @@ export interface Placed extends PdfTextItem {
 	isBound?: boolean;
 }
 
-// Shares of the text's height. Words of a cell are closer than PIECE_GAP, but an amount may be nearer the next column.
-const PIECE_GAP = 0.8;
+// Of the text's height: less than this isn't a space.
 export const WORD_GAP = 0.12;
-// Between groups of thousands. A space is half the height of OCR's boxes, which are only around the ink.
-const GROUP_GAP = 0.65;
 // How much nearer one side has to be than the other to belong to it.
 const NEARER = 0.7;
 const MOST_GROUPS = 6;
@@ -42,26 +40,34 @@ const startsNumber = ({ text }: Placed) => isNumber(text) || isOpening(text) || 
 
 type Side = "before" | "after" | "both" | undefined;
 
-/** The side a dash goes with, or both when nothing tells. */
-function sideOfDash(dash: Placed, gaps: [number, number], before: Placed | undefined, after: Placed | undefined): Side {
-	const [gapBefore, gapAfter] = gaps;
-	const isBefore = before && gapBefore <= PIECE_GAP;
-	const isAfter = after && gapAfter <= PIECE_GAP && startsNumber(after);
-	const ofBefore = isBefore && isNumber(before.text) ? "before" : undefined;
-	if (!isAfter) return ofBefore;
-	if (!isBefore) return "after";
-	const [isWithBefore, isWithAfter] = [isSameItem(dash, before), isSameItem(dash, after)];
+/** How far a word is from the ones beside it, which aren't there when they're too far. */
+interface Sides {
+	before?: Placed;
+	after?: Placed;
+	gapBefore: number;
+	gapAfter: number;
+}
+
+/** The side a dash or a currency goes with, or both when nothing tells. */
+function nearerSide(word: Placed, { before, after, gapBefore, gapAfter }: Sides): Side {
+	const ofBefore = before && isNumber(before.text) ? "before" : undefined;
+	if (!after || !startsNumber(after)) return ofBefore;
+	if (!before) return "after";
+	const [isWithBefore, isWithAfter] = [isSameItem(word, before), isSameItem(word, after)];
 	if (isWithBefore !== isWithAfter) return isWithAfter ? "after" : ofBefore;
 	if (isWithBefore) return "both";
 	if (gapAfter < gapBefore * NEARER) return "after";
 	return gapBefore < gapAfter * NEARER ? ofBefore : "both";
 }
 
-function sideOf(word: Placed, gaps: [number, number], before: Placed | undefined, after: Placed | undefined): Side {
-	if (isDash(word.text)) return sideOfDash(word, gaps, before, after);
-	if (isOpening(word.text)) return after && gaps[1] <= PIECE_GAP && startsNumber(after) ? "after" : undefined;
-	if (isClosing(word.text)) return before && gaps[0] <= PIECE_GAP && isNumber(before.text) ? "before" : undefined;
-	return undefined;
+function sideOf(word: Placed, sides: Sides): Side {
+	const { before, after } = sides;
+	if (isDash(word.text)) return nearerSide(word, sides);
+	if (isClosing(word.text)) return before && isNumber(before.text) ? "before" : undefined;
+	if (!isOpening(word.text)) return undefined;
+	// "101,00 USD 401.000,00". After anything else, a currency is of the number that follows.
+	if (before && isAmount(before.text) && word.text !== "(") return nearerSide(word, sides);
+	return after && startsNumber(after) ? "after" : undefined;
 }
 
 /** A piece as it grows. Its `run` is the number it ends in so far, with its signs. */
@@ -91,6 +97,12 @@ function bind(piece: Piece, word: Placed, gap: number) {
 	piece.touching = word.text;
 }
 
+const isGroupOf = ({ run }: Piece, word: Placed) =>
+	run.length > 0 &&
+	run.length < MOST_GROUPS &&
+	isNextGroup(word.text) &&
+	(isNative(word) ? isFirstGroups : isFirstGroupsOfOcr)(textOf(run));
+
 /** Whether a group of thousands after others is instead an amount after a number. */
 function isOtherAmount({ run }: Piece, word: Placed, isMarked: boolean): boolean {
 	// OCR loses marks, so there a space may be one. And what a sign or a currency starts is a single number.
@@ -101,7 +113,7 @@ function isOtherAmount({ run }: Piece, word: Placed, isMarked: boolean): boolean
 function settle(pieces: Piece[]) {
 	const piece = pieces.at(-1);
 	const first = piece?.run[0];
-	if (!piece?.hasText || !piece.isSpaced || !first) return;
+	if (!piece?.hasText || !piece.isSpaced || !first || first.isBound) return;
 	piece.isSpaced = false;
 	const { words, run, gapBefore, gapInside } = piece;
 	const isKnown = !isSameItem(first, words.at(-run.length - 1));
@@ -123,16 +135,22 @@ function isApart({ run, hasText, touching, words }: Piece, word: Placed, gap: nu
 	return !hasText && isLongNumber(last.text) && isLongNumber(word.text);
 }
 
-/** `isMarked` when the page's own amounts mark their thousands, so a space isn't one. */
-export function piecesOf(row: Placed[], isMarked: boolean): Placed[][] {
+export function piecesOf(row: Placed[], { piece: pieceGap, group: groupGap, isMarked }: Spacing): Placed[][] {
 	const gaps: number[] = [];
 	let reach = Number.NEGATIVE_INFINITY;
-	for (const word of row) {
-		gaps.push((word.x - reach) / word.height);
+	for (const [index, word] of row.entries()) {
+		// A dash is only as high as its line.
+		gaps.push((word.x - reach) / Math.max(word.height, row[index - 1]?.height ?? 0));
 		reach = Math.max(reach, endOf(word));
 	}
 	const sides = row.map((word, index) => {
-		return sideOf(word, [gaps[index] ?? 0, gaps[index + 1] ?? 0], row[index - 1], row[index + 1]);
+		const [gapBefore = 0, gapAfter = 0] = [gaps[index], gaps[index + 1]];
+		return sideOf(word, {
+			before: gapBefore <= pieceGap ? row[index - 1] : undefined,
+			after: gapAfter <= pieceGap ? row[index + 1] : undefined,
+			gapBefore,
+			gapAfter,
+		});
 	});
 	const pieces: Piece[] = [];
 	for (const [index, word] of row.entries()) {
@@ -142,23 +160,25 @@ export function piecesOf(row: Placed[], isMarked: boolean): Placed[][] {
 		const sideBefore = sides[index - 1];
 		if (piece && (side === "before" || side === "both" || sideBefore === "after" || sideBefore === "both")) {
 			bind(piece, word, gap);
-			// Neither amount is known to be without the dash.
-			if (side === "both" || sideBefore === "both") piece.hasText = true;
+			if (side === "both" || sideBefore === "both") {
+				// Neither number is known to be without this, and the next one starts here.
+				piece.hasText = true;
+				piece.run = [word];
+			}
 			continue;
 		}
-		if (!piece || gap > PIECE_GAP || side === "after") {
-			settle(pieces);
-			pieces.push(pieceOf(word));
-			continue;
-		}
-		const isGroup = gap <= GROUP_GAP && piece.run.length > 0 && piece.run.length < MOST_GROUPS;
-		if (isGroup && isNextGroup(word.text) && isFirstGroups(textOf(piece.run))) {
+		if (piece && side !== "after" && gap <= groupGap && isGroupOf(piece, word)) {
 			if (isOtherAmount(piece, word, isMarked)) {
 				pieces.push(pieceOf(word));
 				continue;
 			}
 			bind(piece, word, gap);
 			piece.isSpaced = true;
+			continue;
+		}
+		if (!piece || gap > pieceGap || side === "after") {
+			settle(pieces);
+			pieces.push(pieceOf(word));
 			continue;
 		}
 		settle(pieces);
@@ -176,14 +196,4 @@ export function piecesOf(row: Placed[], isMarked: boolean): Placed[][] {
 	}
 	settle(pieces);
 	return pieces.map(({ words }) => words);
-}
-
-/** Whether amounts mark their thousands. A number like "1 250 000,00" says they don't, whatever else is on the page. */
-export function areThousandsMarked(rows: Placed[][]): boolean {
-	const isSpaced = (row: Placed[]) =>
-		row.some(({ text }, index) => {
-			const [second, third] = [row[index + 1]?.text ?? "", row[index + 2]?.text ?? ""];
-			return isFirstGroups(text) && /^\p{Nd}{3}$/u.test(second) && isNextGroup(third);
-		});
-	return rows.some((row) => row.some(({ text }) => hasOwnThousands(text))) && !rows.some(isSpaced);
 }

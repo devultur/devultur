@@ -105,9 +105,11 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
   description stays whole. PDFs often give a description and the amount after it as one text: each
   cell gets its part, with a box worked out from the letters.
 - What can be read in two ways stays whole in one cell, so check for text where you expect an amount.
-  `cuota 12 500,00` is one, unless other amounts show that thousands have a mark (`1.250,00`). So are
-  `1.250,00 - 9.000,00` as one text, and a whole number after a description (`Factura 1250`). OCR may
-  lose the mark of `12.500,00`, so its `12 500,00` is never parted.
+  `cuota 12 500,00` is one, unless the page's amounts mark their thousands (`1.250,00`). So are
+  `1.250,00 - 9.000,00` as one text, and a whole number after a description (`Factura 1250`).
+- OCR loses marks and spaces, so `12.500,00` may come as `12 500,00`, and `1 147 216,37` as
+  `1147 216,37`. They are never parted: take the spaces out of an amount before reading it. The other
+  side is that a quantity and a price a single space apart come as one.
 - Two columns of text closer than its height, like a date and what follows, may share a cell. So may
   two headers when the limit under them falls inside a word.
 - Text from a scan up to five degrees askew is put level, around the center of the page, before finding

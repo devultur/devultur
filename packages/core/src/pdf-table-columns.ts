@@ -2,6 +2,7 @@
 // which column.
 import { isNumber } from "./pdf-table-numbers";
 import { endOf, type Placed, piecesOf, WORD_GAP } from "./pdf-table-pieces";
+import type { Spacing } from "./pdf-table-spacing";
 
 interface Interval {
 	start: number;
@@ -15,8 +16,7 @@ interface Span extends Interval {
 	row: number;
 }
 
-// Shares of the text's height. Headers of two columns can be closer than two pieces, though not as close as two words.
-const HEADER_GAP = 0.6;
+// Of the text's height.
 const COLUMN_GAP = 0.8;
 // Of the rows with several pieces: how many may be somewhere that is still a gap.
 const FEW_ROWS = 1 / 3;
@@ -49,8 +49,8 @@ function split(items: Placed[], isApart: (before: Placed[], next: Placed, gap: n
 	return pieces;
 }
 
-export const spansOf = (rows: Placed[][], isGrouped: boolean): Span[][] =>
-	rows.map((row, index) => piecesOf(row, isGrouped).map((piece) => spanOf(piece, index)));
+export const spansOf = (rows: Placed[][], spacing: Spacing): Span[][] =>
+	rows.map((row, index) => piecesOf(row, spacing).map((piece) => spanOf(piece, index)));
 
 /** Where few rows have anything, from edge to edge of the page. Each row counts once: its pieces don't overlap. */
 function gapsOf(rows: Span[][]): Interval[] {
@@ -123,12 +123,24 @@ function dividersIn(gap: Interval, spans: Span[], height: number): number[] {
 	return dividers;
 }
 
+/** How many of the dividers, which go up, are to the left of `x`. */
+function countUnder(dividers: readonly number[], x: number): number {
+	let [low, high] = [0, dividers.length];
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if ((dividers[middle] ?? 0) < x) low = middle + 1;
+		else high = middle;
+	}
+	return low;
+}
+
 /** Splits a piece that covers a divider only between two of its words, and only those `gap` apart. */
 function cutAt(dividers: readonly number[], spans: Span[], gap: number): Span[] {
 	return spans.flatMap((span) => {
+		if (span.items.length === 1) return span;
 		const isApart = (_before: Placed[], next: Placed, width: number) => {
 			if (next.isBound || width <= next.height * gap) return false;
-			return dividers.some((x) => x >= next.x - width && x <= next.x);
+			return (dividers[countUnder(dividers, next.x - width)] ?? Number.POSITIVE_INFINITY) <= next.x;
 		};
 		return split(span.items, isApart).map((piece) => spanOf(piece, span.row));
 	});
@@ -137,54 +149,52 @@ function cutAt(dividers: readonly number[], spans: Span[], gap: number): Span[] 
 /** Text goes where it starts, and a number where most of it is. */
 function columnOf({ start, end, isNumber: isNumeric }: Span, dividers: readonly number[]): number {
 	const at = isNumeric ? (start + end) / 2 : start;
-	const index = dividers.findIndex((x) => at < x);
-	return index < 0 ? dividers.length : index;
+	return countUnder(dividers, at) + (dividers[countUnder(dividers, at)] === at ? 1 : 0);
 }
 
 /** Each row's pieces, by column. */
-export function columnsOf(rows: Span[][], dividers: readonly number[]): Span[][][] {
+export function columnsOf(rows: Span[][], dividers: readonly number[], { header: headerGap }: Spacing): Span[][][] {
 	const firstNumbers = rows.findIndex((spans) => spans.some((span) => span.isNumber));
 	return rows.map((spans, index) => {
 		const columns = Array.from({ length: dividers.length + 1 }, (): Span[] => []);
 		// Above the first numbers are the headers, which may be as close as two words.
 		const isHeader = index < firstNumbers;
-		for (const span of cutAt(dividers, spans, isHeader ? WORD_GAP : HEADER_GAP)) {
+		for (const span of cutAt(dividers, spans, isHeader ? WORD_GAP : headerGap)) {
 			columns[columnOf(span, dividers)]?.push(span);
 		}
 		return columns;
 	});
 }
 
-/** Between two amounts that a row has in one column of numbers: it was two columns. */
-function missingDivider(rows: Span[][], dividers: readonly number[]): number | undefined {
-	const table = columnsOf(rows, dividers);
-	for (let column = 0; column <= dividers.length; column++) {
+/** In each column of numbers where a row has two, the middle between them: it was two columns. */
+function missingDividers(rows: Span[][], dividers: readonly number[], spacing: Spacing): number[] {
+	const table = columnsOf(rows, dividers, spacing);
+	return Array.from({ length: dividers.length + 1 }, (_, column) => {
 		const cells = table.map((columns) => columns[column] ?? []).filter((spans) => spans.length > 0);
-		if (cells.filter((spans) => spans.every((span) => span.isNumber)).length * 2 <= cells.length) continue;
+		if (cells.filter((spans) => spans.every((span) => span.isNumber)).length * 2 <= cells.length) return [];
 		for (const spans of cells) {
 			for (const [index, next] of spans.entries()) {
 				const last = spans[index - 1];
-				if (last?.isNumber && next.isNumber && next.start >= last.end) return (last.end + next.start) / 2;
+				if (last?.isNumber && next.isNumber && next.start >= last.end) return [(last.end + next.start) / 2];
 			}
 		}
-	}
-	return undefined;
+		return [];
+	}).flat();
 }
 
-export function findDividers(rows: Span[][], height: number): number[] {
+export function findDividers(rows: Span[][], height: number, spacing: Spacing): number[] {
 	const table = rows.filter((spans) => spans.length > 1);
 	if (table.length < 2) return [];
 	const spans = table.flat();
 	const gaps = gapsOf(table);
 	// There's a limit in each, save the page's sides.
 	if (gaps.length > MAX_COLUMNS + 1) throw new RangeError(TOO_LARGE);
-	const found = gaps.flatMap((gap) => dividersIn(gap, spans, height));
-	const dividers = [...new Set(found)].sort((one, other) => one - other);
-	while (dividers.length < MAX_COLUMNS) {
-		const missing = missingDivider(table, dividers);
-		if (missing === undefined || dividers.includes(missing)) break;
-		dividers.push(missing);
-		dividers.sort((one, other) => one - other);
+	const found = new Set(gaps.flatMap((gap) => dividersIn(gap, spans, height)));
+	const sorted = () => [...found].sort((one, other) => one - other);
+	while (found.size < MAX_COLUMNS) {
+		const { size } = found;
+		for (const missing of missingDividers(table, sorted(), spacing)) found.add(missing);
+		if (found.size === size) break;
 	}
-	return dividers;
+	return sorted();
 }

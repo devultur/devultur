@@ -8,7 +8,7 @@ const matches = (expression: RegExp) => (text: string) => text.length <= LONGEST
 
 /** With cents or thousands: "12,50", "$ 1.250.000", "(1,250.00)", "12.50 CR". Not "12", "2026" or "12.10.2026". */
 export const isAmount = matches(
-	/^[^\p{L}\p{N}]*(?:\p{Lu}{1,3}\p{Sc}?\s?)?[^\p{L}\p{N}]*(?:\p{Nd}{1,3}(?:[.,'’\u066c\s]\p{Nd}{3})+(?:[.,\u066b]\p{Nd}{1,2})?|\p{Nd}+[.,\u066b]\p{Nd}{2})[^\p{L}\p{N}]*(?:CR|DB|DR)?$/u,
+	/^[^\p{L}\p{N}]*(?:\p{Lu}{1,3}\p{Sc}?\s?)?[^\p{L}\p{N}]*(?:\p{Nd}{1,3}(?:[.,'’\u066c\s]\p{Nd}{3})+(?:[.,\u066b]\p{Nd}{1,2})?|\p{Nd}+[.,\u066b]\p{Nd}{2})[^\p{L}\p{N}]*(?:CR|DB|DR|USD|EUR|COP|MXN|ARS|BRL|CLP|PEN|UYU|PYG|BOB|VES|CRC|GTQ|HNL|NIO|DOP|GBP|CHF|CAD|AUD|NZD|JPY|CNY|INR|SEK|NOK|DKK|PLN)?$/u,
 );
 const isPlainNumber = matches(/^[^\p{L}\p{N}]*\p{Nd}[\p{Nd}.,'’\s]*[^\p{L}\p{N}]*$/u);
 export const isNumber = (text: string) => isPlainNumber(text) || isAmount(text);
@@ -16,7 +16,7 @@ export const isNumber = (text: string) => isPlainNumber(text) || isAmount(text);
 export const isLongNumber = matches(/^[^\p{L}\p{N}]*\p{Nd}{3,}[\p{Nd}.,'’]*[^\p{L}\p{N}]*$/u);
 
 export const isDash = matches(/^[-+−–]$/u);
-/** What only goes before a number. Codes are listed, since any other three letters may end a description. */
+/** What goes with a number, more often before it. Codes are listed: any other three letters may end a description. */
 export const isOpening = matches(
 	/^(?:\(|[-+−–(]?(?:\p{Lu}{0,3}\p{Sc})[-+−–]?|USD|EUR|COP|MXN|ARS|BRL|CLP|PEN|UYU|PYG|BOB|VES|CRC|GTQ|HNL|NIO|DOP|GBP|CHF|CAD|AUD|NZD|JPY|CNY|INR|SEK|NOK|DKK|PLN)$/u,
 );
@@ -25,10 +25,12 @@ export const isClosing = matches(/^(?:\)|CR|DB|DR)$/u);
 
 /** "12", "$ 12" and "1 250", which "345,67" may go on with. */
 export const isFirstGroups = matches(/^(?:\p{Lu}{1,3})?[^\p{L}\p{N}]*\p{Nd}{1,3}(?:\s\p{Nd}{3})*$/u);
+/** The same as OCR may read it, with a space lost: "1147" and "216,37". */
+export const isFirstGroupsOfOcr = matches(/^(?:\p{Lu}{1,3})?[^\p{L}\p{N}]*\p{Nd}{1,9}(?:\s\p{Nd}{3})*$/u);
 export const isNextGroup = matches(/^\p{Nd}{3}(?:[.,\u066b]\p{Nd}{1,2})?[^\p{L}\p{N}]*$/u);
-/** An amount that would have a space for its thousands if the page's amounts did: "1.250,00" and "1250,00". */
-export const hasOwnThousands = matches(
-	/^[^\p{L}\p{N}]*(?:\p{Nd}{1,3}(?:[.,'’\u066c]\p{Nd}{3})+|\p{Nd}{4,})[.,\u066b]\p{Nd}{2}[^\p{L}\p{N}]*$/u,
+/** "1.250,00", which says that a page doesn't use a space there. */
+export const isMarkedAmount = matches(
+	/^[^\p{L}\p{N}]*\p{Nd}{1,3}(?:[.,'’\u066c]\p{Nd}{3})+[.,\u066b]\p{Nd}{2}[^\p{L}\p{N}]*$/u,
 );
 
 /** About how wide text is in most fonts, in ems. */
