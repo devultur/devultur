@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { extractPdfText, type PdfTextItem, reconstructPdfTable } from "./documents";
+import { linesOf } from "./pdf-lines";
+import type { PdfOcrWord } from "./pdf-ocr";
+import { placeWords } from "./pdf-ocr-words";
 import { syntheticPdf, textAt } from "./synthetic-pdf";
 
 /** A page with each row's texts at their x, 15 points apart from the top. */
@@ -11,6 +14,17 @@ async function pageOf(rows: [text: string, x: number][][]) {
 }
 const textsOf = (table: ReturnType<typeof reconstructPdfTable>) =>
 	table?.rows.map((row) => row.map((cell) => cell?.text ?? null));
+
+/** The same from words with their boxes, as OCR gives them: 8 points high and 5 wide per letter. */
+function wordsPage(rows: [text: string, x: number][][]) {
+	const lines = rows.map((row, index) => {
+		const items = row.map(([text, x]): PdfTextItem => {
+			return { text, x, y: 20 + index * 15, width: text.length * 5, height: 8, direction: "ltr" };
+		});
+		return { text: "", items, x: 0, y: 0, width: 0, height: 0 };
+	});
+	return { number: 1, width: 400, height: 300, rotation: 0, requiresOcr: false, lines };
+}
 
 describe("reconstructPdfTable", () => {
 	it("finds the columns, and leaves null what a row doesn't have", async () => {
@@ -184,6 +198,151 @@ describe("reconstructPdfTable", () => {
 		expect(textsOf(reconstructPdfTable(page))?.[2]).toEqual(["3/11", "Cuota 3 de 12", "$ 350.000", "$ 1.350.000"]);
 	});
 
+	it("parts the amounts of a row that nearly touch in columns few rows use", async () => {
+		for (const gutter of [1.5, 3, 4, 5, 7]) {
+			const debit = (day: number): [string, number][] => [
+				[`${day}/11`, 20],
+				["Pago", 60],
+				["1.234,50", 150],
+			];
+			const page = await pageOf([
+				...[1, 2, 3, 4, 5, 6].map(debit),
+				[
+					["7/11", 20],
+					["Abono", 60],
+					["234.561,89", 220],
+					["934.561,89", 220 + 40.1 + gutter],
+				],
+			]);
+			expect(textsOf(reconstructPdfTable(page))?.at(-1), `${gutter} points`).toEqual([
+				"7/11",
+				"Abono",
+				null,
+				"234.561,89",
+				"934.561,89",
+			]);
+		}
+	});
+
+	it("keeps a number's pieces together: its sign, its currency and its thousands", () => {
+		const table = reconstructPdfTable(
+			wordsPage([
+				[
+					["01/11", 20],
+					["Pago", 80],
+					["1.250,00", 220],
+				],
+				[
+					["02/11", 20],
+					["Pago", 80],
+					["-", 190],
+					["1.250.000,00", 197],
+				],
+				[
+					["03/11", 20],
+					["Pago", 80],
+					["$", 190],
+					["1.250.000,00", 197],
+				],
+				[
+					["04/11", 20],
+					["Pago", 80],
+					["12", 215],
+					["345,67", 229],
+				],
+				[
+					["05/11", 20],
+					["Pago", 80],
+					["450,00", 230],
+					["CR", 263],
+				],
+			]),
+		);
+		expect(textsOf(table)?.map((row) => [row.length, row[2]])).toEqual([
+			[3, "1.250,00"],
+			[3, "- 1.250.000,00"],
+			[3, "$ 1.250.000,00"],
+			[3, "12 345,67"],
+			[3, "450,00 CR"],
+		]);
+	});
+
+	it("parts long numbers without separators, and leaves a date in one cell", () => {
+		const rows = [1, 2, 3].map((): [string, number][] => [
+			["12", 20],
+			["11", 32],
+			["2026", 44],
+			["1250", 120],
+			["98000", 144],
+		]);
+		expect(textsOf(reconstructPdfTable(wordsPage(rows)))?.[0]).toEqual(["12 11 2026", "1250", "98000"]);
+	});
+
+	it("doesn't let known columns join two amounts or cut a description", () => {
+		const page = wordsPage([
+			[
+				["01/11", 20],
+				["Transferencia", 60],
+				["de", 128],
+				["Maria", 141],
+				["Gomez", 169],
+				["Restrepo", 197],
+				["50,00", 260],
+			],
+			[
+				["02/11", 20],
+				["Pago", 60],
+				["10,00", 230.5],
+				["99,00", 262],
+			],
+		]);
+		const table = reconstructPdfTable(page, { dividers: [50, 210, 255] });
+		expect(textsOf(table)).toEqual([
+			["01/11", "Transferencia de Maria Gomez Restrepo", null, "50,00"],
+			["02/11", "Pago", "10,00", "99,00"],
+		]);
+	});
+
+	it("parts a description from the amount after it when the PDF has them as one text", async () => {
+		const row = (day: number, text: string, amount: string): [string, number][] => [
+			[`${day}/11`, 20],
+			[`${text} ${amount}`, 60],
+			["9.000,00", 260],
+		];
+		const page = await pageOf([
+			...[1, 2, 3, 4, 5, 6].map((day): [string, number][] => [
+				[`${day}/11`, 20],
+				["Pago", 60],
+				["1.250,00", 200],
+				["9.000,00", 260],
+			]),
+			row(7, "Transferencia a otra cuenta de ahorros", "$ 12 345,67"),
+			row(8, "Pago de la factura 1.250,00 de noviembre", "USD"),
+		]);
+		const table = reconstructPdfTable(page);
+		expect(textsOf(table)?.slice(6)).toEqual([
+			["7/11", "Transferencia a otra cuenta de ahorros", "$ 12 345,67", "9.000,00"],
+			["8/11", "Pago de la factura 1.250,00 de noviembre USD", null, "9.000,00"],
+		]);
+		const [text, amount] = [table?.rows[6]?.[1]?.items[0], table?.rows[6]?.[2]?.items[0]];
+		expect((text?.x ?? 0) + (text?.width ?? 0)).toBeLessThan(amount?.x ?? 0);
+	});
+
+	it("tells close headers apart, and leaves whole one that a limit falls inside of", () => {
+		const rows = (x: number) =>
+			[1, 2, 3, 4].map((row): [string, number][] => [
+				[`${row}`, 40],
+				[`${row}.250`, x],
+			]);
+		const headers: [string, number][] = [
+			["Cant.", 20],
+			["Valor", 48],
+		];
+		expect(textsOf(reconstructPdfTable(wordsPage([headers, ...rows(48)])))?.[0]).toEqual(["Cant.", "Valor"]);
+		const wide = wordsPage([[...headers, ["unitario", 75]], ...rows(90)]);
+		expect(textsOf(reconstructPdfTable(wide))?.[0]).toEqual(["Cant. Valor unitario", null]);
+	});
+
 	it("takes a region and known columns", async () => {
 		const page = await pageOf([
 			[
@@ -235,7 +394,7 @@ function randomStatement(seed: number) {
 	const next = random(seed);
 	const height = next(6, 11);
 	const widthOf = (text: string) => (text.length * height) / 2;
-	const gutter = (height * next(9, 39)) / 10;
+	const gutter = (height * next(3, 39)) / 10;
 	const creditShare = [5, 20, 50][next(0, 2)] ?? 0;
 	const longest = next(1, 6);
 	const isWhole = next(0, 2) === 0;
@@ -274,12 +433,60 @@ function randomStatement(seed: number) {
 it("never puts an amount in the wrong column, whatever the widths and gutters", () => {
 	for (let seed = 0; seed < 500; seed++) {
 		const { movements, page } = randomStatement(seed);
-		const columns = new Set(movements.map(({ isCredit }) => isCredit)).size;
-		const hasCredits = movements.some(({ isCredit }) => isCredit);
-		const expected = movements.map(({ date, description, amount, isCredit }) => {
-			const amounts = columns === 1 ? [amount] : isCredit ? [null, amount] : [amount, null];
-			return [date, description, ...amounts];
+		const isMixed = new Set(movements.map(({ isCredit }) => isCredit)).size > 1;
+		const rows = textsOf(reconstructPdfTable(page)) ?? [];
+		const amounts = movements.map(({ amount, isCredit }) =>
+			isMixed ? (isCredit ? [null, amount] : [amount, null]) : [amount],
+		);
+		expect(
+			rows.map((row) => row.slice(isMixed ? -2 : -1)),
+			`seed ${seed}`,
+		).toEqual(amounts);
+		// Dates and descriptions this close to each other may share a cell.
+		const words = movements.map(({ date, description }) => `${date} ${description}`);
+		expect(
+			rows.map((row) =>
+				row
+					.slice(0, isMixed ? -2 : -1)
+					.filter(Boolean)
+					.join(" "),
+			),
+			`seed ${seed}`,
+		).toEqual(words);
+	}
+});
+
+it("keeps the columns of a page scanned askew, with the boxes where they are on it", () => {
+	const right = (text: string, edge: number): [string, number] => [text, edge - text.length * 4.4];
+	for (const degrees of [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3]) {
+		const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+		const movements = Array.from({ length: 50 }, (_, index) => ({
+			amount: `${index + 1}.250,00`,
+			isCredit: index % 4 === 1,
+		}));
+		const words = movements.flatMap(({ amount, isCredit }, index) => {
+			const y = 60 + index * 14;
+			const placed = [
+				["01/11/2026", 60],
+				[["Compra", "Pago", "Abono"][index % 3] ?? "", 150],
+			] as [string, number][];
+			return [...placed, right(amount, isCredit ? 430 : 360)].map(([text, x]): PdfOcrWord => {
+				const width = text.length * 4.4;
+				const corners = [x, x + width].flatMap((cx) =>
+					[y - 6, y].map((cy) => [cx * cos - cy * sin, cx * sin + cy * cos]),
+				);
+				const [xs, ys] = [corners.map(([cx = 0]) => cx + 60), corners.map(([, cy = 0]) => cy + 60)];
+				const [left, top] = [Math.min(...xs), Math.min(...ys)];
+				return { text, x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+			});
 		});
-		expect(textsOf(reconstructPdfTable(page)), `seed ${seed}, credits: ${hasCredits}`).toEqual(expected);
+		const lines = linesOf(placeWords(words, 1));
+		const table = reconstructPdfTable({ number: 1, width: 700, height: 900, rotation: 0, requiresOcr: false, lines });
+		const amounts = movements.map(({ amount, isCredit }) => (isCredit ? [null, amount] : [amount, null]));
+		expect(
+			textsOf(table)?.map((row) => row.slice(2)),
+			`${degrees}°`,
+		).toEqual(amounts);
+		expect(table?.rows[0]?.[0]?.x).toBeCloseTo(words[0]?.x ?? 0);
 	}
 });

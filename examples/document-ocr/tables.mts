@@ -14,6 +14,9 @@ const readWasm = (filename: string) => readFile(new URL(`wasm/${filename}`, `fil
 
 const PAGE = { width: 595, height: 842 };
 const DESCRIPTIONS = ["Compra en supermercado", "Pago de servicios", "Transferencia recibida", "Abono a cuenta"];
+const SHORT_DESCRIPTIONS = ["Compra", "Pago", "Transferencia", "Abono"];
+// Text starts at the first two and amounts end at the others.
+const COLUMNS = [45, 130, 420, 540];
 const SCENARIOS = {
 	clean: {},
 	"tilted 0.7°": { angle: 0.012 },
@@ -21,6 +24,9 @@ const SCENARIOS = {
 	blurred: { angle: 0.006, blur: 1.4 },
 	"digital header": { hasDigitalHeader: true },
 	"150 dpi": { dpi: 150 },
+	"one-word cells, 1.5°": { angle: 0.026, descriptions: SHORT_DESCRIPTIONS },
+	"one-word cells, -3°": { angle: -0.052, descriptions: SHORT_DESCRIPTIONS },
+	"close columns, 2°": { angle: 0.035, descriptions: SHORT_DESCRIPTIONS, columns: [45, 125, 290, 365] },
 } satisfies Record<string, Scenario>;
 
 interface Scenario {
@@ -28,6 +34,8 @@ interface Scenario {
 	blur?: number;
 	dpi?: number;
 	hasDigitalHeader?: boolean;
+	descriptions?: string[];
+	columns?: number[];
 }
 
 /** The same numbers on every run. */
@@ -39,26 +47,30 @@ function random(seed: number) {
 	};
 }
 
-function rowsOf(seed: number, count: number) {
+function rowsOf(seed: number, count: number, descriptions = DESCRIPTIONS) {
 	const next = random(seed);
 	return Array.from({ length: count }, (_, index) => {
 		const amount = (1000 + next(900_000_000)) / 100;
 		const text = amount.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 		const isCredit = next(5) === 0;
 		const day = String(1 + (index % 28)).padStart(2, "0");
-		return [`${day}/10/2026`, DESCRIPTIONS[next(4)], isCredit ? null : text, isCredit ? text : null];
+		return [`${day}/10/2026`, descriptions[next(4)], isCredit ? null : text, isCredit ? text : null];
 	});
 }
 type Row = ReturnType<typeof rowsOf>[number];
 
-function scanOf(rows: Row[], { angle = 0, blur = 0, dpi = 200, hasDigitalHeader }: Scenario): Uint8Array {
+function scanOf(rows: Row[], scenario: Scenario): Uint8Array {
+	const { angle = 0, blur = 0, dpi = 200, hasDigitalHeader, columns = COLUMNS } = scenario;
 	const scale = dpi / 72;
 	const canvas = createCanvas(Math.round(PAGE.width * scale), Math.round(PAGE.height * scale));
 	const context = canvas.getContext("2d");
 	context.fillStyle = "white";
 	context.fillRect(0, 0, canvas.width, canvas.height);
 	context.scale(scale, scale);
+	// Around the middle, or the foot of the page would leave it.
+	context.translate(PAGE.width / 2, PAGE.height / 2);
 	context.rotate(angle);
+	context.translate(-PAGE.width / 2, -PAGE.height / 2);
 	if (blur) context.filter = `blur(${blur}px)`;
 	context.fillStyle = "#222";
 	context.font = '10px "DejaVu Sans"';
@@ -67,7 +79,7 @@ function scanOf(rows: Row[], { angle = 0, blur = 0, dpi = 200, hasDigitalHeader 
 		for (const [column, text] of row.entries()) {
 			if (text === null || text === undefined) continue;
 			// Amounts line up on the right, as statements do.
-			const x = [45, 130, 420, 540][column] ?? 0;
+			const x = columns[column] ?? 0;
 			context.fillText(text, column < 2 ? x : x - context.measureText(text).width, y);
 		}
 	}
@@ -86,10 +98,10 @@ function scanOf(rows: Row[], { angle = 0, blur = 0, dpi = 200, hasDigitalHeader 
 const region = { x: 0, y: 60, width: PAGE.width, height: PAGE.height };
 for (const engine of process.argv.slice(2) as Engine[]) {
 	const ocr = localOcr(engine);
-	for (const [name, scenario] of Object.entries(SCENARIOS)) {
+	for (const [name, scenario] of Object.entries<Scenario>(SCENARIOS)) {
 		const pages = await Promise.all(
 			[0, 1, 2].map(async (seed) => {
-				const rows = rowsOf(seed, 45);
+				const rows = rowsOf(seed, 45, scenario.descriptions);
 				const { pages } = await extractPdfText(scanOf(rows, scenario), { ocr, readWasm, timeoutMs: 120_000 });
 				const table = pages[0] && reconstructPdfTable(pages[0], { region });
 				const read = table?.rows.map((row) => row.map((cell) => cell?.text ?? null)) ?? [];

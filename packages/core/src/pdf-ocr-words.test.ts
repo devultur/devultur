@@ -30,41 +30,87 @@ it("puts words of one row on one line, whatever letters they have", () => {
 	expect(texts([...movements].reverse())).toEqual(EXPECTED);
 });
 
-/** A statement as an engine would box it, `degrees` off: 45 rows of 8-point text, 12 points apart, at 240 dpi. */
-function denseStatement(degrees: number) {
+interface Sheet {
+	degrees: number;
+	/** Points between rows, of 8-point text. */
+	pitch?: number;
+	rowCount?: number;
+	descriptions?: string[];
+	/** An engine that gives a box per cell rather than per word. */
+	isByCell?: boolean;
+}
+
+const LONG = ["Compra en papelería", "Pago", "Transferencia de nómina", "Abono"];
+
+/** A statement as an engine would box it, some degrees off, at 240 dpi. */
+function statement({ degrees, pitch = 12, rowCount = 45, descriptions = LONG, isByCell }: Sheet) {
 	const scale = 240 / 72;
-	const slope = Math.tan((degrees * Math.PI) / 180);
-	const rows = Array.from({ length: 45 }, (_, index) => {
-		const description = ["Compra en papelería", "Pago", "Transferencia de nómina", "Abono"][index % 4] ?? "";
-		const isCredit = index % 3 === 0;
-		return { date: `${(index % 28) + 1}/11/2026`, description, amount: `${index + 1}.250,00`, isCredit };
+	const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+	const rows = Array.from({ length: rowCount }, (_, index) => {
+		const description = descriptions[index % descriptions.length] ?? "";
+		return {
+			date: `${(index % 28) + 1}/11/2026`,
+			description,
+			amount: `${index + 1}.250,00`,
+			isCredit: index % 3 === 0,
+		};
 	});
 	const words = rows.flatMap(({ date, description, amount, isCredit }, index) => {
 		const placed: [string, number][] = [[date, 45]];
 		let x = 130;
-		for (const text of description.split(" ")) {
+		for (const text of isByCell ? [description] : description.split(" ")) {
 			placed.push([text, x]);
 			x += text.length * 4.4 + 2.4;
 		}
 		placed.push([amount, isCredit ? 500 : 380]);
 		return placed.map(([text, left]): PdfOcrWord => {
 			const width = text.length * 4.4;
-			const baseline = 60 + index * 12 + (left + width / 2) * slope;
-			const top = baseline - (/[\p{Lu}\d/bdfhklt]/u.test(text) ? 5.8 : 4.3);
-			const bottom = baseline + (/[gjpqy,]/.test(text) ? 1.6 : 0);
-			// A tilted word's box is taller by what it goes down.
-			const tilt = (Math.abs(slope) * width) / 2;
-			const height = bottom - top + 2 * tilt;
-			return { text, x: left * scale, y: (top - tilt) * scale, width: width * scale, height: height * scale };
+			const top = 60 + index * pitch - (/[\p{Lu}\d/bdfhklt]/u.test(text) ? 5.8 : 4.3);
+			const bottom = 60 + index * pitch + (/[gjpqy,]/.test(text) ? 1.6 : 0);
+			// The box around the turned one.
+			const corners = [left, left + width].flatMap((cx) =>
+				[top, bottom].map((cy) => [cx * cos - cy * sin, cx * sin + cy * cos]),
+			);
+			const xs = corners.map(([cx = 0]) => cx + 60);
+			const ys = corners.map(([, cy = 0]) => cy + 60);
+			const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+			return {
+				text,
+				x: x0 * scale,
+				y: y0 * scale,
+				width: (Math.max(...xs) - x0) * scale,
+				height: (Math.max(...ys) - y0) * scale,
+			};
 		});
 	});
 	const expected = rows.map(({ date, description, amount }) => `${date} ${description} ${amount}`);
 	return { words, expected, scale };
 }
 
-it.each([0, 0.7, 1, 1.5, 2, 3, -0.7, -1, -1.5, -2, -3])("keeps each amount on its row on a page %d° off", (degrees) => {
-	const { words, expected, scale } = denseStatement(degrees);
-	expect(texts(words, scale)).toEqual(expected);
+const ONE_WORD = ["Compra", "Pago", "Abono", "Retiro"];
+
+it.each([
+	0, 0.4, 0.7, 1, 1.5, 2, 3, -0.4, -0.7, -1, -1.5, -2, -3,
+])("keeps amounts on their row on a page %d° off", (degrees) => {
+	for (const sheet of [{}, { isByCell: true }, { descriptions: ONE_WORD, pitch: 13, rowCount: 28 }, { rowCount: 8 }]) {
+		const { words, expected, scale } = statement({ degrees, ...sheet });
+		expect(texts(words, scale), JSON.stringify(sheet)).toEqual(expected);
+	}
+});
+
+it("never puts an amount on another row, though it may leave it alone, with very few", () => {
+	for (const degrees of [-3, -2, -1, 0, 1, 2, 3]) {
+		for (const rowCount of [1, 2, 3, 4, 5]) {
+			const { words, expected, scale } = statement({ degrees, rowCount, descriptions: ONE_WORD });
+			const lines = texts(words, scale);
+			for (const line of lines)
+				expect(
+					expected.some((row) => row.includes(line)),
+					`${degrees}° ${line}`,
+				).toBe(true);
+			if (degrees === 0) expect(lines).toEqual(expected);
+		}
+	}
 });
 
 it("follows a few rows askew", () => {

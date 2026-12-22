@@ -6,6 +6,7 @@ import type { Budget } from "./pdf-budget";
 import { imagesOf } from "./pdf-images";
 import type { PlacedRun } from "./pdf-lines";
 import { placeWords } from "./pdf-ocr-words";
+import { median } from "./pdf-tilt";
 
 /** What there is to read on a page: the images it draws, or all of it when it has no text of its own. */
 export interface PdfOcrImage {
@@ -61,6 +62,11 @@ const MASK_MARGIN = 0.22;
 // Sines. Text up to five degrees off is of a scan put askew.
 const STRAIGHT = 1e-3;
 const MOST_ASKEW = 0.087;
+// In points: larger text, if it's also several times the page's own, is a stamp across it.
+const STAMP_SIZE = 30;
+const STAMP_RATIO = 3;
+const USUAL_SIZE = 10;
+const ENOUGH_RUNS = 5;
 
 const hasLetters = ({ item }: PlacedRun) => /[\p{L}\p{N}]/u.test(item.text);
 const areaOf = ({ width, height }: PdfBox) => width * height;
@@ -104,17 +110,23 @@ function askewBoxes({ origin, reading, length, size }: PlacedRun, margin: number
 }
 
 /**
- * What native text covers. Text at an angle is a watermark, and covering it would take the scan under it: what OCR makes
- * of it is the lesser harm.
+ * What native text covers. Text at an angle or far larger than the rest is a watermark or a stamp, and covering it would
+ * take the scan under it: what OCR makes of it is the lesser harm.
  */
-function coverOf(run: PlacedRun, scale: number): PdfBox[] {
+function coverOf(run: PlacedRun, stampSize: number, scale: number): PdfBox[] {
 	const { item, reading } = run;
-	if (!item.text.trim()) return [];
+	if (!item.text.trim() || run.size > stampSize) return [];
 	const askew = Math.min(Math.abs(reading[0]), Math.abs(reading[1]));
 	if (askew > MOST_ASKEW) return [];
 	const margin = item.height * MASK_MARGIN;
 	if (askew > STRAIGHT) return askewBoxes(run, run.size * MASK_MARGIN, scale);
 	return [{ x: item.x - margin, y: item.y - margin, width: item.width + 2 * margin, height: item.height + 2 * margin }];
+}
+
+/** The size from which text is a stamp. On a page with little text, its own may be the stamp. */
+function stampSizeOf(runs: PlacedRun[]): number {
+	const sizes = runs.filter(hasLetters).map(({ size }) => size);
+	return Math.max(STAMP_SIZE, STAMP_RATIO * (sizes.length < ENOUGH_RUNS ? USUAL_SIZE : median(sizes)));
 }
 
 /** The drawing in gray: only its regions, without the native text in them. Nothing when there's no ink left. */
@@ -130,7 +142,8 @@ function readable(target: Target, regions: PdfBox[], runs: PlacedRun[], scale: n
 			}
 		});
 	}
-	for (const box of runs.flatMap((run) => coverOf(run, scale))) {
+	const stampSize = stampSizeOf(runs);
+	for (const box of runs.flatMap((run) => coverOf(run, stampSize, scale))) {
 		eachRow(box, scale, width, height, (from, to) => pixels.fill(WHITE, from, to));
 	}
 	let inkPixels = 0;

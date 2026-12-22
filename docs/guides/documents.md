@@ -62,7 +62,8 @@ const { pages } = await extractPdfText(bytes, {
 - **What it reads.** A page without native letters is read whole, unless it is blank. On other pages
   only the images are read, and native text over them is covered first, so nothing comes out twice.
   Images that add up to less than 3% of the page, like a logo, are skipped. A watermark drawn at an
-  angle is not covered, to keep the scan under it, so the engine may read some of it.
+  angle, or a stamp much larger than the page's text, is not covered, to keep the scan under it, so
+  the engine may read some of it.
 - **What your engine gets.** One byte per pixel, row by row, with white as 255. It is also the body
   of a binary PGM (`P5`) file. Pages are drawn at 240 dpi, or less sharply when they exceed
   `maxPixelsPerPage` (12 million by default). `signal` aborts as soon as the extraction stops.
@@ -98,9 +99,15 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
 ```
 
 - An empty cell is `null`, and a column few rows use stays apart, so a credit does not become a debit.
-  Two amounts never share a cell because they nearly touch.
-- Text goes to the column where it starts and numbers to the one where they end, so a long description
-  stays whole.
+  Two amounts that nearly touch stay in two cells, unless less than a tenth of an em is between them:
+  the PDF then gives them as one text.
+- Text goes to the column where it starts and numbers to the one that has most of them, so a long
+  description stays whole. When a PDF gives a description and its amount as one text, each cell gets
+  its part, with a box worked out from the letters.
+- Two columns of text closer than its height, like a date and what follows, may share a cell. So may
+  two headers when the limit under them falls inside a word.
+- A page scanned up to five degrees askew is put level around its center before finding the columns.
+  Cells keep the boxes they have on the page, but `region` and `dividers` apply to the level one.
 - There is one table per call. Pass a `region` to leave out titles and totals, or to read each of
   several tables.
 - If you know the format, pass its `dividers`, in points from the left. They are safer than finding

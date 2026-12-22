@@ -25,9 +25,12 @@ export interface PlacedRun {
 	/** The font's size across the row and along it. */
 	size: number;
 	em: number;
+	/** The row OCR words were found to be on. Those of two rows are never on one line, however near. */
+	ocrRow?: number;
 }
 
 interface Row {
+	ocrRow?: number;
 	/** Its largest run's. */
 	baseline: number;
 	size: number;
@@ -228,18 +231,23 @@ function rowsNear(rows: Row[], baseline: number): Row[] {
 		.sort((one, other) => distanceTo(one) - distanceTo(other));
 }
 
+const mayShareRow = (one: { ocrRow?: number }, other: { ocrRow?: number }) =>
+	one.ocrRow === undefined || other.ocrRow === undefined || one.ocrRow === other.ocrRow;
+
 /** Rows of runs that are level with each other. */
 function levelRows(runs: RowRun[]): Row[] {
 	const rows: Row[] = [];
 	// From the largest, which set the rows.
 	for (const run of [...runs].sort((one, other) => other.size - one.size || one.baseline - other.baseline)) {
 		let row = rowsNear(rows, run.baseline).find(
-			({ baseline, size }) => Math.abs(baseline - run.baseline) <= Math.min(size, run.size) * LEVEL,
+			(near) =>
+				Math.abs(near.baseline - run.baseline) <= Math.min(near.size, run.size) * LEVEL && mayShareRow(near, run),
 		);
 		if (!row) {
 			row = { baseline: run.baseline, size: run.size, runs: [], starts: new Set(), ends: new Set() };
 			rows.splice(indexFrom(rows, run.baseline), 0, row);
 		}
+		row.ocrRow ??= run.ocrRow;
 		addTo(row, [run]);
 	}
 	return rows;
@@ -256,10 +264,13 @@ function joinRows(rows: Row[]) {
 					near !== small &&
 					near.runs.length > 0 &&
 					near.size >= small.size &&
+					mayShareRow(near, small) &&
 					belongsTo(near, small) &&
 					!shareColumn(near, small),
 			);
-			if (row) addTo(row, small.runs.splice(0));
+			if (!row) continue;
+			row.ocrRow ??= small.ocrRow;
+			addTo(row, small.runs.splice(0));
 		}
 	}
 }
@@ -267,9 +278,9 @@ function joinRows(rows: Row[]) {
 /** The rows of the runs that read at one angle. */
 function rowsOf(runs: PlacedRun[], axis: Vector): RowRun[][] {
 	const across: Vector = [-axis[1], axis[0]];
-	const placed = runs.map(({ item, origin, length, size, em }): RowRun => {
+	const placed = runs.map(({ item, origin, length, size, em, ocrRow }): RowRun => {
 		const start = dot(origin, axis);
-		return { item, start, end: start + length, baseline: dot(origin, across), size: size || em, em };
+		return { item, start, end: start + length, baseline: dot(origin, across), size: size || em, em, ocrRow };
 	});
 	const rows = levelRows(placed.filter((run) => run.item.text.trim()));
 	joinRows(rows);

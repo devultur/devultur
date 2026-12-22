@@ -32,11 +32,14 @@ when it is exact and in its own column. The columns are found, not given. Measur
 | Scan | Tesseract, standard model | Tesseract, fast model | PaddleOCR |
 |---|---:|---:|---:|
 | 200 dpi | 134/135 | 134/135 | 135/135 |
-| Tilted 0.7° | 135/135 | 133/135 | 135/135 |
-| Tilted 2° | 135/135 | 134/135 | 135/135 |
+| Tilted 0.7° | 134/135 | 129/135 | 135/135 |
+| Tilted 2° | 134/135 | 134/135 | 135/135 |
 | Blurred | 135/135 | 135/135 | 135/135 |
 | With a digital header | 134/135 | 134/135 | 135/135 |
 | 150 dpi | 126/135 | 121/135 | 135/135 |
+| Tilted 1.5°, one word per cell | 134/135 | 133/135 | 135/135 |
+| Tilted -3°, one word per cell | 121/135 | 134/135 | 135/135 |
+| Tilted 2°, columns close together | 135/135 | 135/135 | 135/135 |
 
 Every row was found in all of them. The misread amounts have a separator changed
 (`3.894.325,16` → `3.894,325,16`) or a digit added, which a check against the balance catches.

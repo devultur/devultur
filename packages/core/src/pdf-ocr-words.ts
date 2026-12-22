@@ -3,31 +3,21 @@
 import type { PdfBox } from "./documents";
 import type { PlacedRun } from "./pdf-lines";
 import type { PdfOcrWord } from "./pdf-ocr";
+import { type Leveled, median, tiltOf } from "./pdf-tilt";
 
 type Rotation = NonNullable<PdfOcrWord["rotation"]>;
 type Axis = readonly [x: number, y: number];
 
-interface Placed {
+interface Placed extends Leveled {
 	word: PdfOcrWord;
-	/** Along the way it reads, and across it, down from the top. */
-	start: number;
-	end: number;
-	middle: number;
-	height: number;
 }
 
 // The way text reads on a page that has to be turned this far clockwise.
 const READING: Record<Rotation, Axis> = { 0: [1, 0], 90: [0, -1], 180: [-1, 0], 270: [0, 1] };
-// Shares of the height. Words this close are level enough on any tilted page to be told of one row, and say how tilted.
-const PHRASE_GAP = 3;
-const OVERLAP = 0.5;
-const MIN_PAIRS = 3;
 // How much of the shorter word's height two words of a row share, at least. A word that two rows may claim, one nearly
 // as much as the other, stays on its own: an amount on the wrong row is worse than one on none.
 const SHARED_HEIGHT = 0.4;
 const RIVAL = 0.6;
-
-const median = (values: number[]) => [...values].sort((one, other) => one - other)[values.length >> 1] ?? 0;
 
 function measure(word: PdfOcrWord, [x, y]: Axis): Placed {
 	const along = [word.x * x + word.y * y, (word.x + word.width) * x + (word.y + word.height) * y] as const;
@@ -42,7 +32,7 @@ function measure(word: PdfOcrWord, [x, y]: Axis): Placed {
 }
 
 /** Of the shorter one's height, how much of it the other is level with. */
-function shareOf(one: Placed, other: Placed): number {
+function shareOf(one: Leveled, other: Leveled): number {
 	const reach = (one.height + other.height) / 2 - Math.abs(one.middle - other.middle);
 	return Math.min(1, reach / Math.min(one.height, other.height));
 }
@@ -72,69 +62,64 @@ class Shelves<T> {
 	}
 }
 
-/**
- * How much the rows go down for each step along them. Told by words next to each other: over a wide gap, the row a word
- * is level with may be the next one.
- */
-function slopeOf(words: Placed[], height: number): number {
-	const slopes: number[] = [];
-	const open = new Shelves<Placed>(height);
-	for (const word of words) {
-		const previous = open.near(word.middle).filter((other) => word.start - other.end < height * PHRASE_GAP);
-		const [nearest] = previous
-			.filter((other) => word.start > other.end - height / 2 && shareOf(other, word) > OVERLAP)
-			.sort((one, other) => other.end - one.end);
-		if (nearest) {
-			const step = (word.start + word.end - nearest.start - nearest.end) / 2;
-			slopes.push((word.middle - nearest.middle) / step);
-			open.remove(nearest.middle, nearest);
-		}
-		open.add(word.middle, word);
-	}
-	return slopes.length < MIN_PAIRS ? 0 : median(slopes);
+/** The words on a page put level: its rows straight, around `pivot`, and each box without the height its tilt gives it. */
+function level(words: Placed[], slope: number, pivot: number): Placed[] {
+	return words.map((word) => {
+		const { start, end, middle, height } = word;
+		return {
+			...word,
+			middle: middle - slope * ((start + end) / 2 - pivot),
+			height: Math.max(height / 2, height - Math.abs(slope) * (end - start)),
+		};
+	});
 }
 
-interface Row {
-	words: Placed[];
-	last: Placed;
-}
-
-function rowsOf(words: Placed[], height: number): Placed[][] {
-	const rows: Row[] = [];
-	const shelves = new Shelves<Row>(height);
-	for (const word of words) {
+/** For each word, sorted by where it starts, the one before it on its row, or -1. */
+function previousOf(words: Placed[], height: number): number[] {
+	const shelves = new Shelves<number>(height);
+	const at = (index: number) => words[index] as Placed;
+	return words.map((word, index) => {
+		// The last word of each row so far.
 		const [best, rival] = shelves
 			.near(word.middle)
-			.filter(({ last }) => word.start > last.end - Math.min(last.height, word.height) / 2)
-			.map((row) => ({ row, share: shareOf(row.last, word) }))
+			.filter((last) => word.start > at(last).end - Math.min(at(last).height, word.height) / 2)
+			.map((last) => ({ last, share: shareOf(at(last), word) }))
 			.sort((one, other) => other.share - one.share);
-		if (best && best.share > SHARED_HEIGHT && (rival?.share ?? 0) < best.share * RIVAL) {
-			shelves.remove(best.row.last.middle, best.row);
-			best.row.words.push(word);
-			best.row.last = word;
-			shelves.add(word.middle, best.row);
-			continue;
-		}
-		const row = { words: [word], last: word };
-		rows.push(row);
-		shelves.add(word.middle, row);
-	}
-	return rows.map((row) => row.words);
+		const isSure = best && best.share > SHARED_HEIGHT && (rival?.share ?? 0) < best.share * RIVAL;
+		if (isSure) shelves.remove(at(best.last).middle, best.last);
+		shelves.add(word.middle, index);
+		return isSure ? best.last : -1;
+	});
 }
 
-function placeTurned(words: PdfOcrWord[], rotation: Rotation, scale: number): PlacedRun[] {
+function rowsOf(words: Placed[], previous: number[]): Placed[][] {
+	const rows: Placed[][] = [];
+	const rowOf: Placed[][] = [];
+	for (const [index, word] of words.entries()) {
+		const row = rowOf[previous[index] ?? -1] ?? [];
+		if (row.length === 0) rows.push(row);
+		row.push(word);
+		rowOf[index] = row;
+	}
+	return rows;
+}
+
+function placeTurned(words: PdfOcrWord[], rotation: Rotation, scale: number, firstRow: number): PlacedRun[] {
 	const reading = READING[rotation];
 	const [x, y] = reading;
 	const measured = words.map((word) => measure(word, reading)).sort((one, other) => one.start - other.start);
 	const height = median(measured.map((word) => word.height));
-	const slope = slopeOf(measured, height);
-	// Leveled around the middle, so OCR rows stay near native ones.
+	const { slope, rivals } = tiltOf([...measured].sort((one, other) => one.middle - other.middle));
+	// Around the middle, so OCR rows stay near native ones.
 	const pivot = median(measured.map(({ start, end }) => (start + end) / 2));
-	const leveled = measured.map((word) => ({
-		...word,
-		middle: word.middle - slope * ((word.start + word.end) / 2 - pivot),
-	}));
-	return rowsOf(leveled, height).flatMap((row) => {
+	const leveled = level(measured, slope, pivot);
+	const previous = previousOf(leveled, height);
+	// The page could be at another angle: only what's on one row at both stays together.
+	for (const rival of rivals) {
+		const others = previousOf(level(measured, rival, pivot), height);
+		for (const [index, other] of others.entries()) if (other !== previous[index]) previous[index] = -1;
+	}
+	return rowsOf(leveled, previous).flatMap((row, index) => {
 		const baseline = median(row.map((word) => word.middle + word.height / 2));
 		const size = median(row.map((word) => word.height)) / scale;
 		return row.map(({ word, start, end }): PlacedRun => {
@@ -152,6 +137,7 @@ function placeTurned(words: PdfOcrWord[], rotation: Rotation, scale: number): Pl
 				length: (end - start) / scale,
 				size,
 				em: size,
+				ocrRow: firstRow + index,
 			};
 		});
 	});
@@ -165,5 +151,8 @@ export function placeWords(words: readonly PdfOcrWord[], scale: number): PlacedR
 		if (group) group.push(word);
 		else byRotation.set(word.rotation ?? 0, [word]);
 	}
-	return [...byRotation].flatMap(([rotation, turned]) => placeTurned(turned, rotation, scale));
+	return [...byRotation].flatMap(([rotation, turned], index) =>
+		// No page has as many rows as words, so the numbers of one direction don't reach the next one's.
+		placeTurned(turned, rotation, scale, index * words.length),
+	);
 }

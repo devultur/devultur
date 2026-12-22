@@ -11,6 +11,7 @@ export interface RowRun {
 	/** The font's size across the row and along it. */
 	size: number;
 	em: number;
+	ocrRow?: number;
 }
 
 interface Word {

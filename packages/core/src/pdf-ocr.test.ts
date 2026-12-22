@@ -79,6 +79,24 @@ it("reads a page whose letters are drawn as shapes", async () => {
 	expect(pages[0]).toMatchObject({ ocrApplied: true, lines: [{ text: "One" }] });
 });
 
+it("leaves the scan under a large stamp, not under the page's own large text", async () => {
+	const isCovered = async (text: string) => {
+		const seen: boolean[] = [];
+		const content = `${blackImage(400, 300, 0, 0)} ${text}`;
+		const ocr = async (image: PdfOcrImage) => {
+			seen.push(grayAt(image, 60, 170) === 255);
+			return [];
+		};
+		await extractPdfText(syntheticPdf({ content }), { ocr });
+		return seen[0];
+	};
+	const printed = (size: number) => [280, 240, 60, 40, 20].map((y) => textAt("Printed", 20, y, size)).join(" ");
+	expect(await isCovered(textAt("COPIA", 40, 120, 90))).toBe(false);
+	expect(await isCovered(`${printed(8)} ${textAt("COPIA", 40, 120, 90)}`)).toBe(false);
+	expect(await isCovered(textAt("Title", 40, 122, 28))).toBe(true);
+	expect(await isCovered(`${printed(20)} ${textAt("Title", 40, 120, 40)}`)).toBe(true);
+});
+
 it("covers text askew by its shape, and leaves the scan under a diagonal watermark", async () => {
 	const turned = (degrees: number, size: number, x: number, y: number) => {
 		const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
