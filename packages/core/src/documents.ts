@@ -13,7 +13,8 @@ export interface PdfTextOptions {
 	timeoutMs?: number;
 	/**
 	 * Reads a file of `pdfjs-dist/cmaps/`, like `UniJIS-UTF16-H.bcmap`. Some fonts, mostly Chinese, Japanese and Korean,
-	 * can't be read without theirs, and the extraction then fails with `cmap_missing` rather than lose their text.
+	 * can't be read without theirs, and the extraction then fails with `cmap_missing` rather than lose their text. It must
+	 * return the whole file or reject: one cut short can't be told apart.
 	 */
 	readCMap?: (filename: string) => Promise<Uint8Array>;
 }
@@ -31,7 +32,7 @@ export interface PdfTextItem extends PdfBox {
 }
 /** Everything on one visual row of the page, whatever its columns: a movement's date, description and amount. */
 export interface PdfTextLine extends PdfBox {
-	/** Its items' texts, spaced where they're apart. For a column, use the items' boxes. */
+	/** Its items' texts, spaced where they're apart: a best reading of the row. The items and their boxes are exact. */
 	text: string;
 	items: PdfTextItem[];
 }
@@ -168,14 +169,15 @@ const CMAP_START = [0xe0, 0x52, ...new TextEncoder().encode("Copyright")];
 const isCMap = (file: Uint8Array) => CMAP_START.every((byte, index) => file[index + 1] === byte);
 
 /** Hands PDF.js the CMaps it asks for, and notes one it can't have: PDF.js only drops that font's text. */
-function cMapReader(readCMap: PdfTextOptions["readCMap"]) {
+function cMapReader(readCMap: PdfTextOptions["readCMap"], stopped: Promise<never>) {
 	const missing = { isAny: false };
 	class CMapFiles {
 		async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
 			// The rest (standard fonts, image decoders) only matters to draw a page.
 			if (kind !== "cMapUrl") throw new Error("Not needed to read text");
 			try {
-				const file = readCMap && new Uint8Array(await readCMap(filename));
+				// PDF.js closes nothing while it waits for one.
+				const file = readCMap && new Uint8Array(await Promise.race([readCMap(filename), stopped]));
 				if (file && isCMap(file)) return file;
 			} catch {}
 			missing.isAny = true;
@@ -231,7 +233,6 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 		pause,
 	};
 	check();
-	const { missing, CMapFiles } = cMapReader(readCMap);
 	let close: (() => Promise<void>) | undefined;
 	let stop: (code: PdfExtractionFailure) => void = () => {};
 	const stopped = new Promise<never>((_, reject) => {
@@ -240,6 +241,7 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 			reject(new PdfExtractionError(code));
 		};
 	});
+	const { missing, CMapFiles } = cMapReader(readCMap, stopped);
 	const abort = () => stop("aborted");
 	const timer = setTimeout(() => stop("timeout"), timeout);
 	signal?.addEventListener("abort", abort, { once: true });

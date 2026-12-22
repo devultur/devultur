@@ -32,20 +32,24 @@ interface Row {
 	baseline: number;
 	size: number;
 	runs: RowRun[];
-	/** Where its runs end, in quarters of its size: a footnote's number follows one of them. */
+	/** Where its runs start and end, in quarters of its size: a raised piece is beside one of them. */
+	starts: Set<number>;
 	ends: Set<number>;
 }
 
 // Shares of the font's size. Baselines further apart than SAME_ROW are other rows, except for a RAISED smaller piece.
 const SAME_ROW = 0.5;
+const LEVEL = 0.1;
 const RAISED = 0.6;
 const SMALLER = 0.8;
 // Rows a run is compared with on each side of its baseline: enough for the sizes one spot of a page can mix.
 const ROWS_LOOKED_AT = 8;
-// Text turned less than this many radians reads straight. If this share of a page's text does, the rest is measured
-// along it too: only a scan with its text recognized is all askew.
-const STRAIGHT = 0.001;
-const STRAIGHT_SHARE = 0.25;
+// Text at different angles never shares a row: it can't be told which. Half a degree, in radians, is what the lines of a
+// scan with its text recognized may differ by.
+const SAME_ANGLE = Math.PI / 360;
+// Where angles start over: one that text isn't drawn at.
+const SEAM = -0.6;
+const isSign = (text: string) => /^[^\p{L}\p{N}\s]+$/u.test(text);
 
 const unit = ([x, y]: Vector): Vector => {
 	const length = Math.hypot(x, y) || 1;
@@ -96,29 +100,45 @@ export function placeRun(run: TextRun, isVertical: boolean, viewport: PageViewpo
 	};
 }
 
-/** The way a group of runs reads, for all to be measured along one axis: each along its own would drift apart. */
-function axisOf(runs: PlacedRun[], heading: number): Vector {
-	const quarter = Math.round(heading / 9) * (Math.PI / 2);
-	const straight: Vector = [Math.round(Math.cos(quarter)), Math.round(Math.sin(quarter))];
-	let straightLength = 0;
-	let total = 0;
-	let sum: Vector = [0, 0];
-	for (const { reading, length } of runs) {
-		total += length;
-		sum = [sum[0] + reading[0] * length, sum[1] + reading[1] * length];
-		if (Math.hypot(reading[0] - straight[0], reading[1] - straight[1]) < STRAIGHT) straightLength += length;
+const angleOf = ({ reading }: PlacedRun) => {
+	const angle = Math.atan2(reading[1], reading[0]);
+	return angle < SEAM ? angle + 2 * Math.PI : angle;
+};
+
+/** The runs by the angle they read at. */
+function byAngle(runs: PlacedRun[]): PlacedRun[][] {
+	const sorted = runs.map((run) => ({ run, angle: angleOf(run) })).sort((one, other) => one.angle - other.angle);
+	const groups: PlacedRun[][] = [];
+	let last = Number.NEGATIVE_INFINITY;
+	for (const { run, angle } of sorted) {
+		if (angle - last > SAME_ANGLE) groups.push([]);
+		groups.at(-1)?.push(run);
+		last = angle;
 	}
-	return straightLength > 0 && straightLength >= total * STRAIGHT_SHARE ? straight : unit(sum);
+	return groups;
+}
+
+/** The way a group reads, for all its runs to be measured along one axis: each along its own would drift apart. */
+function axisOf(runs: PlacedRun[]): Vector {
+	let sum: Vector = [0, 0];
+	for (const { item, reading, length } of runs) {
+		if (item.text.trim()) sum = [sum[0] + reading[0] * length, sum[1] + reading[1] * length];
+	}
+	return sum[0] || sum[1] ? unit(sum) : (runs[0]?.reading ?? [1, 0]);
 }
 
 const quarterOf = (row: Row, position: number) => Math.floor((position * 4) / row.size);
 
-/** Smaller, raised, and right after a piece of the row: a footnote's number, an ordinal or the cents of a price. */
+/**
+ * Smaller, raised, and right after a piece of the row: a footnote's number, an ordinal or the cents of a price. Or right
+ * before it, a sign: the minus or the peso of a large total.
+ */
 function isRaisedIn(row: Row, run: RowRun): boolean {
 	const rise = row.baseline - run.baseline;
 	if (run.size > row.size * SMALLER || rise < 0 || rise > row.size * RAISED) return false;
-	const quarter = quarterOf(row, run.start);
-	return [-2, -1, 0, 1].some((offset) => row.ends.has(quarter + offset));
+	const isBeside = (edges: Set<number>, position: number) =>
+		[-2, -1, 0, 1].some((offset) => edges.has(quarterOf(row, position) + offset));
+	return isBeside(row.ends, run.start) || (isSign(run.item.text) && isBeside(row.starts, run.end));
 }
 
 /** The first of the rows, sorted by baseline, that isn't above this one. */
@@ -139,15 +159,18 @@ function rowFor(rows: Row[], run: RowRun, index: number): Row | undefined {
 	const near = rows
 		.slice(Math.max(0, index - ROWS_LOOKED_AT), index + ROWS_LOOKED_AT)
 		.sort((one, other) => distanceTo(one) - distanceTo(other));
+	const nearest = near[0];
+	if (nearest && distanceTo(nearest) <= run.size * LEVEL) return nearest;
+	// Before the nearest baseline, which for the cents of a price may be the line above's.
 	return (
-		near.find((row) => distanceTo(row) <= Math.min(run.size, row.size) * SAME_ROW) ??
-		near.find((row) => isRaisedIn(row, run))
+		near.find((row) => isRaisedIn(row, run)) ??
+		near.find((row) => distanceTo(row) <= Math.min(run.size, row.size) * SAME_ROW)
 	);
 }
 
-/** The rows of the runs that read one way. */
-function rowsOf(runs: PlacedRun[], heading: number): RowRun[][] {
-	const axis = axisOf(runs, heading);
+/** The rows of the runs that read at one angle. */
+function rowsOf(runs: PlacedRun[]): RowRun[][] {
+	const axis = axisOf(runs);
 	const across: Vector = [-axis[1], axis[0]];
 	const rows: Row[] = [];
 	const placed = runs.map(({ item, origin, length, size, em }): RowRun => {
@@ -162,10 +185,11 @@ function rowsOf(runs: PlacedRun[], heading: number): RowRun[][] {
 		let row = rowFor(rows, run, index);
 		if (!row) {
 			if (isSpace(run)) continue;
-			row = { baseline: run.baseline, size: run.size, runs: [], ends: new Set() };
+			row = { baseline: run.baseline, size: run.size, runs: [], starts: new Set(), ends: new Set() };
 			rows.splice(index, 0, row);
 		}
 		row.runs.push(run);
+		row.starts.add(quarterOf(row, run.start));
 		row.ends.add(quarterOf(row, run.end));
 	}
 	return rows.map((row) => row.runs);
@@ -173,16 +197,8 @@ function rowsOf(runs: PlacedRun[], heading: number): RowRun[][] {
 
 /** The page's visual rows, top to bottom, each with its text the way it reads across the page. */
 export function linesOf(runs: PlacedRun[]): PdfTextLine[] {
-	// To the nearest 10°: rotated text never shares a row with the rest.
-	const byHeading = new Map<number, PlacedRun[]>();
-	for (const run of runs) {
-		const heading = (Math.round((Math.atan2(run.reading[1], run.reading[0]) * 18) / Math.PI) + 36) % 36;
-		const group = byHeading.get(heading);
-		if (group) group.push(run);
-		else byHeading.set(heading, [run]);
-	}
-	return [...byHeading]
-		.flatMap(([heading, group]) => rowsOf(group, heading))
+	return byAngle(runs)
+		.flatMap(rowsOf)
 		.map(readRow)
 		.map((row) => ({ ...boundsOf(row.items), ...row }))
 		.sort((one, other) => one.y - other.y || one.x - other.x);

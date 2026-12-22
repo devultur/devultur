@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { getEventListeners } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractPdfText, type PdfTextOptions } from "./documents";
-import { syntheticPdf, textAt } from "./synthetic-pdf";
+import { japaneseFont, syntheticPdf, textAt } from "./synthetic-pdf";
 
 // Synthetic text, three rotated copies, a monochrome CCITT scan and a blank page.
 const fixture = (name: string) => readFileSync(new URL(`../test/fixtures/${name}.pdf`, import.meta.url));
@@ -158,6 +159,16 @@ describe("PDF.js itself", () => {
 		try {
 			const { extractPdfText: extract } = await import("./documents");
 			for (let round = 0; round < 3; round++) expect((await extract(bytes)).pageCount).toBe(6);
+			// Nor does one cut short leave anything behind on it, whatever it was waiting for.
+			const japanese = syntheticPdf(
+				{ content: "BT /F2 20 Tf 100 200 Td <9280884C> Tj ET", fonts: "/F2 6 0 R" },
+				japaneseFont("UniJIS-UTF16-H", 7),
+			);
+			const isIdle = () => expect(getEventListeners(port1, "message")).toHaveLength(1);
+			await vi.waitFor(isIdle);
+			const readCMap = () => new Promise<never>(() => {});
+			await expect(extract(japanese, { readCMap, timeoutMs: 50 })).rejects.toMatchObject({ code: "timeout" });
+			await vi.waitFor(isIdle);
 			// Some start as others end.
 			const short = syntheticPdf({ content: textAt("Total", 20, 100) });
 			const overlapping: ReturnType<typeof extract>[] = [];

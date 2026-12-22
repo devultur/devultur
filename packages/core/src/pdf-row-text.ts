@@ -24,15 +24,19 @@ interface Word {
 
 // Shares of the font's size. Pieces of a word touch, on one baseline. PDF.js tells words apart by the same tenth.
 const TOUCHING = 0.1;
+// Two digits, though, may be two cells that nearly touch.
+const TOUCHING_DIGITS = 0.04;
 const LEVEL = 0.1;
 const SAME_SIZE = 0.9;
 // Text drawn again this close is a bold made by hand: no letter is this narrow.
 const REDRAWN = 0.1;
 const RUNS_LOOKED_AT = 8;
-// Words further apart than an em are in different columns.
+// Words further apart than an em are in different columns, and numbers closer than any space are parts of one.
 const COLUMN_GAP = 1;
+const NUMBER_GAP = 0.25;
 
-const RIGHT_TO_LEFT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/gu;
+// Letters only: digits read from the left in these scripts too.
+const RIGHT_TO_LEFT = /(?=\p{L})[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/gu;
 
 const isLevel = (one: RowRun, other: RowRun, tolerance: number) =>
 	Math.abs(one.baseline - other.baseline) < Math.min(one.size, other.size) * tolerance;
@@ -49,8 +53,15 @@ const isRedrawn = (run: RowRun, previous: RowRun) => {
 	);
 };
 
-function isSameWord(previous: RowRun, run: RowRun): boolean {
-	if (Math.abs(run.start - previous.end) >= Math.min(run.em, previous.em) * TOUCHING) return false;
+const AMOUNT = /^[^\p{L}\p{N}]*\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}{3})*[.,\u066b]\p{Nd}{2}[^\p{L}\p{N}]*$/u;
+
+/** Whether a run goes on with a word that ends in `previous`. */
+function isSameWord(word: RowRun[], previous: RowRun, run: RowRun): boolean {
+	const areDigits = /\p{Nd}$/u.test(previous.item.text) && /^\p{Nd}/u.test(run.item.text);
+	const tolerance = Math.min(run.em, previous.em) * (areDigits ? TOUCHING_DIGITS : TOUCHING);
+	if (Math.abs(run.start - previous.end) >= tolerance) return false;
+	// Two whole amounts are two, touching or not.
+	if (areDigits && AMOUNT.test(run.item.text) && AMOUNT.test(word.map(({ item }) => item.text).join(""))) return false;
 	if (!isLevel(run, previous, LEVEL)) return false;
 	// Small capitals change size within a word. A number doesn't.
 	return isSameSize(run, previous) || (/\p{L}$/u.test(previous.item.text) && /^\p{L}/u.test(run.item.text));
@@ -73,7 +84,8 @@ function wordsOf(runs: RowRun[]): Word[] {
 		}
 		if (kept.slice(-RUNS_LOOKED_AT).some((previous) => isRedrawn(run, previous))) continue;
 		const previous = kept.at(-1);
-		if (previous && !isAfterSpace && isSameWord(previous, run)) words.at(-1)?.push(run);
+		const word = words.at(-1);
+		if (word && previous && !isAfterSpace && isSameWord(word, previous, run)) word.push(run);
 		else words.push([run]);
 		kept.push(run);
 		isAfterSpace = false;
@@ -95,17 +107,18 @@ const lettersOf = (words: Word[]) => {
 function inReadingOrder(words: Word[]): Word[] {
 	const { total, rightToLeft } = lettersOf(words);
 	const isRightToLeft = rightToLeft * 2 > total;
-	const follows = (word: Word, first: Word) =>
-		// A number after Latin words is part of them: "USD 12".
-		isRightToLeft
-			? first.direction === "ltr" && word.direction !== "rtl"
-			: first.direction === "rtl" && word.direction === "rtl";
+	const follows = (word: Word, previous: Word, first: Word) => {
+		const gap = (word.start - previous.end) / word.em;
+		if (!isRightToLeft) return first.direction === "rtl" && word.direction === "rtl" && gap < COLUMN_GAP;
+		if (word.direction === "rtl" || first.direction === "rtl") return false;
+		// "USD 12", or "1 234.50" and "(12.50)" drawn in pieces.
+		return gap < (first.direction === "ltr" ? COLUMN_GAP : NUMBER_GAP);
+	};
 	const groups: Word[][] = [];
 	for (const word of words) {
 		const group = groups.at(-1);
 		const [first, previous] = [group?.[0], group?.at(-1)];
-		const isNear = previous && word.start - previous.end < word.em * COLUMN_GAP;
-		if (group && first && isNear && follows(word, first)) group.push(word);
+		if (group && first && previous && follows(word, previous, first)) group.push(word);
 		else groups.push([word]);
 	}
 	if (!isRightToLeft) return groups.flatMap((group) => group.reverse());

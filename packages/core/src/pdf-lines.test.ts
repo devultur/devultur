@@ -79,6 +79,16 @@ describe("the rows of a page", () => {
 		expect(await textsOf(over)).toEqual(["1.20 9.50"]);
 		// Off the baseline, whatever its size: a power.
 		expect(await textOf(textAt("10", 100, 200), textAt("2", 113.4, 204))).toEqual(["10 2"]);
+		// Cells with only a rule between them, and two whole amounts that touch.
+		for (const x of [124, 123.35]) {
+			const [one, other] = [textAt("1.20", 100, 200), textAt("9.50", x, 200)].map(form);
+			const ruled = { content: "/A Do /B Do", xObjects: "/A 6 0 R /B 7 0 R" };
+			expect(await textsOf(syntheticPdf(ruled, [one ?? "", other ?? ""]))).toEqual(["1.20 9.50"]);
+		}
+		// Whole numbers too, half a point apart: "100" is 20 wide.
+		const units = [textAt("100", 100, 200), textAt("250", 120.7, 200)].map(form);
+		const beside = syntheticPdf({ content: "/A Do /B Do", xObjects: "/A 6 0 R /B 7 0 R" }, units);
+		expect(await textsOf(beside)).toEqual(["100 250"]);
 		// A change of size in a number, but not in a word: small capitals.
 		expect(await textOf(textAt("1.20", 100, 200), textAt("9.50", 123.35, 200, 9))).toEqual(["1.20 9.50"]);
 		expect(await textOf(textAt("T", 100, 200), textAt("OTAL", 107.3, 200, 9))).toEqual(["TOTAL"]);
@@ -90,6 +100,18 @@ describe("the rows of a page", () => {
 		expect(await textOf(textAt("Total", 40, 200), textAt("123.45", 300, 200), textAt("1", 337, y, 6))).toEqual([
 			"Total 123.45 1",
 		]);
+	});
+
+	it("keep raised cents with their price, not with the line above", async () => {
+		const prices = [textAt("2", 300, 215, 18), textAt("3", 300, 200, 18)];
+		const cents = [textAt("49", 310, 225, 10), textAt("99", 310, 210, 10)];
+		const names = [textAt("Tea", 40, 215), textAt("Milk", 40, 200)];
+		expect(await textOf(...names, ...prices, ...cents)).toEqual(["Tea 2 49", "Milk 3 99"]);
+	});
+
+	it("keep a small sign with the large total it's centered on", async () => {
+		expect(await textOf(textAt("-", 296, 200, 10), textAt("900", 300, 194, 26))).toEqual(["- 900"]);
+		expect(await textOf(textAt("$", 293, 203, 10), textAt("900", 300, 194, 26))).toEqual(["$ 900"]);
 	});
 
 	it("leave small lines beside a large one in rows of their own", async () => {
@@ -105,7 +127,7 @@ describe("the rows of a page", () => {
 	const turnedAt = (text: string, x: number, y: number, slope: number) =>
 		`BT /F1 12 Tf 1 ${slope} ${-slope} 1 ${x} ${y} Tm (${text}) Tj ET`;
 
-	it("hold when some or all of the page is slightly askew", async () => {
+	it("hold when the page is slightly askew, whatever is printed over it", async () => {
 		const cells = [
 			["Lunch", 25, 200],
 			["9.50", 320, 200],
@@ -113,10 +135,13 @@ describe("the rows of a page", () => {
 			["1.20", 320, 188],
 		] as const;
 		const expected = ["Coffee 1.20", "Lunch 9.50"];
-		const amounts = cells.map(([text, x, y]) => turnedAt(text, x, y, x > 100 ? 0.05 : 0));
-		expect((await textOf(...amounts)).sort()).toEqual(expected);
+		const header = textAt("Customer invoice for December", 25, 270, 18);
 		const scan = cells.map(([text, x, y]) => turnedAt(text, x - y * 0.05, y + x * 0.05, 0.05));
 		expect((await textOf(...scan)).sort()).toEqual(expected);
+		expect((await textOf(header, ...scan)).sort()).toEqual([expected[0], "Customer invoice for December", expected[1]]);
+		// Text at another angle has no row to share: better on its own than in the wrong one.
+		const amounts = cells.map(([text, x, y]) => turnedAt(text, x, y, x > 100 ? 0.05 : 0));
+		expect((await textOf(...amounts)).sort()).toEqual(["1.20", "9.50", "Coffee", "Lunch"]);
 	});
 
 	it("measure as many pieces as the limits allow", async () => {

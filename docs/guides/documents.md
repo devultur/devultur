@@ -24,9 +24,11 @@ its rotation applied.
 A line is one visual row, from top to bottom of the page, whatever order the PDF drew it in. A bank
 movement's date, description and amount are one line even when they are three columns apart.
 
-Its `text` joins two items into one word only when they touch, on one baseline and at one size, and
-puts a space between any others. An amount never takes in its footnote's number (`123.45 1`), or the
-next amount. In exchange, a word drawn in unusual pieces can come out with a space inside.
+Its `text` is a best reading of the row. Two items join into one word only when they touch, on one
+baseline and at one size, and any others get a space, so an amount stays apart from its footnote's
+number (`123.45 1`) and from the next amount. In exchange, a word drawn in unusual pieces can come
+out with a space inside. When a value matters, as an amount does, check it against `items`, which
+keep what the PDF drew and where. Text at different angles is never on one line.
 
 An item is a piece of text drawn in one go, with its own text, direction and box (`ltr`, `rtl`, or
 `ttb` for vertical writing). To read a column, select items by their boxes. A page of prose in two
@@ -59,7 +61,8 @@ Each extraction starts a worker and stops it at the end. To keep one for all of 
 
 Some fonts, mostly Chinese, Japanese and Korean, need a CMap file that ships in `pdfjs-dist/cmaps/`.
 Without it their text can't be read. The extraction then fails with `cmap_missing` instead of
-returning a document with text missing. Pass `readCMap` to provide the files:
+returning a document with text missing. Pass `readCMap` to provide the files. It must return the whole
+file or reject:
 
 ```ts
 import { readFile } from "node:fs/promises";
