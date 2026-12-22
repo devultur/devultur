@@ -1,5 +1,12 @@
 # @devultur/self-host
 
+## 1.9.0
+
+### Patch Changes
+
+- Updated dependencies [[`e643662`](https://github.com/devultur/devultur/commit/e643662b35b0fe5064f18dd60a8967f348b03b23)]:
+  - @devultur/core@1.9.0
+
 ## 1.8.1
 
 ### Patch Changes

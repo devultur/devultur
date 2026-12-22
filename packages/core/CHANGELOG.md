@@ -1,5 +1,11 @@
 # @devultur/core
 
+## 1.9.0
+
+### Minor Changes
+
+- [#105](https://github.com/devultur/devultur/pull/105) [`e643662`](https://github.com/devultur/devultur/commit/e643662b35b0fe5064f18dd60a8967f348b03b23) Thanks [@demarchenac](https://github.com/demarchenac)! - Add an opt-in `@devultur/core/documents` entry that extracts a PDF's native text: per page, its visual rows with the text and box of each item, the page rotation and whether it needs OCR. It runs in Node.js, browsers and Cloudflare Workers, bundled or not. Requires the optional `pdfjs-dist` peer.
+
 ## 1.8.1
 
 ### Patch Changes
