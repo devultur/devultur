@@ -59,7 +59,7 @@ const GROUPED =
 	/^[^\p{L}\p{N}]*\p{Nd}{1,3}([.,\u066c])\p{Nd}{3}(?:\1\p{Nd}{3})*(?!\1)[.,\u066b]\p{Nd}{2}[^\p{L}\p{N}]*$/u;
 
 const textOf = (runs: RowRun[]) => runs.map(({ item }) => item.text).join("");
-const areTwoAmounts = (one: string, other: string) =>
+export const areTwoAmounts = (one: string, other: string) =>
 	AMOUNT.test(one) && AMOUNT.test(other) && !GROUPED.test(one + other);
 
 /** Whether a run goes on with a word that ends in `previous`. */

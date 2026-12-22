@@ -22,6 +22,15 @@ function boxOf(matrix: Matrix): PdfBox {
 	return { x, y, width: Math.abs(a) + Math.abs(c), height: Math.abs(b) + Math.abs(d) };
 }
 
+const isImage = (operator: number, ops: typeof OPS) =>
+	operator === ops.paintImageXObject ||
+	operator === ops.paintInlineImageXObject ||
+	operator === ops.paintImageMaskXObject ||
+	operator === ops.paintImageXObjectRepeat ||
+	operator === ops.paintImageMaskXObjectRepeat ||
+	operator === ops.paintInlineImageXObjectGroup ||
+	operator === ops.paintImageMaskXObjectGroup;
+
 /** The transforms an operator draws images with. PDF.js joins equal or small ones, like a scan's strips, in one. */
 function placements(ops: typeof OPS, operator: number, args: unknown): Matrix[] {
 	const list = (args ?? []) as unknown[];
@@ -67,11 +76,25 @@ export function imageBoxes({ fnArray, argsArray }: Operators, ops: typeof OPS, b
 	return boxes;
 }
 
-/** Boxes of the page's images, in points of the displayed page and cut to it. */
-export async function imagesOf(page: PDFPageProxy, ops: typeof OPS): Promise<PdfBox[]> {
+interface PageImages {
+	/** In points of the displayed page, and cut to it. */
+	boxes: PdfBox[];
+	/** Something is filled with a pattern that draws an image: it may be anywhere. */
+	hasPattern: boolean;
+	/** To be asked once the page is drawn: whether an image couldn't be decoded, which leaves its place blank. */
+	haveFailed: () => boolean;
+}
+
+const isPatternOf = (args: unknown, ops: typeof OPS) => {
+	const [kind, , pattern] = (args ?? []) as [unknown, unknown, Operators | undefined];
+	return kind === "TilingPattern" && !!pattern?.fnArray?.some((operator) => isImage(operator, ops));
+};
+
+export async function imagesOf(page: PDFPageProxy, ops: typeof OPS): Promise<PageImages> {
 	const { width, height, transform } = page.getViewport({ scale: 1 });
-	const operators = await page.getOperatorList({ annotationMode: 0 });
-	return imageBoxes(operators, ops, transform).flatMap((box) => {
+	const operators = await page.getOperatorList({ annotationMode: 0, intent: "print" });
+	const { fnArray, argsArray } = operators;
+	const boxes = imageBoxes(operators, ops, transform).flatMap((box) => {
 		const x = Math.max(0, box.x);
 		const y = Math.max(0, box.y);
 		const visible = {
@@ -82,4 +105,20 @@ export async function imagesOf(page: PDFPageProxy, ops: typeof OPS): Promise<Pdf
 		};
 		return visible.width > 0 && visible.height > 0 ? [visible] : [];
 	});
+	// Asked before the page is drawn: PDF.js forgets its images right after.
+	const failed = new Set<string>();
+	for (const [index, operator] of fnArray.entries()) {
+		if (!isImage(operator, ops)) continue;
+		const [image] = (argsArray[index] ?? []) as [string | { data?: unknown } | undefined];
+		const id = typeof image === "string" ? image : image?.data;
+		if (typeof id !== "string") continue;
+		(id.startsWith("g_") ? page.commonObjs : page.objs).get(id, (data: unknown) => {
+			if (!data) failed.add(id);
+		});
+	}
+	const hasPattern = argsArray.some((args, index) => {
+		const operator = fnArray[index];
+		return (operator === ops.setFillColorN || operator === ops.setStrokeColorN) && isPatternOf(args, ops);
+	});
+	return { boxes, hasPattern, haveFailed: () => failed.size > 0 };
 }

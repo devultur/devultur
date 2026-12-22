@@ -40,7 +40,8 @@ document's, and `maxPages` applies to the pages read.
 ## Pages without text
 
 `requiresOcr` means no letters or digits were found. Blank pages also qualify, and a scanned page
-with a digital footer can contain some native text. The extractor does not classify documents, store
+with a digital footer can contain some native text. With `ocr`, it can also mean that an image of the
+page is damaged and may have had more to read. The extractor does not classify documents, store
 output or submit bytes to a service.
 
 ## OCR
@@ -60,21 +61,24 @@ const { pages } = await extractPdfText(bytes, {
 
 - **What it reads.** A page without native letters is read whole, unless it is blank. On other pages
   only the images are read, and native text over them is covered first, so nothing comes out twice.
-  Images that add up to less than 3% of the page, like a logo, are skipped.
+  Images that add up to less than 3% of the page, like a logo, are skipped. A watermark drawn at an
+  angle is not covered, to keep the scan under it, so the engine may read some of it.
 - **What your engine gets.** One byte per pixel, row by row, with white as 255. It is also the body
   of a binary PGM (`P5`) file. Pages are drawn at 240 dpi, or less sharply when they exceed
   `maxPixelsPerPage` (12 million by default). `signal` aborts as soon as the extraction stops.
 - **What it returns.** Each word with its box in pixels of that image, and optionally its
   `confidence` from 0 to 1. If the sheet was scanned turned, add `rotation`: how many degrees
   clockwise (90, 180 or 270) make the word upright. Boxes stay on the page as it came, and lines
-  follow the way it reads.
+  follow the way it reads. A few degrees of tilt need nothing from you. A word that could belong to
+  two rows gets a line of its own.
 - **What you get.** Items with `source: "ocr"` and their `confidence`, and `ocrApplied` on the page.
 
 Drawing in Node.js needs `@napi-rs/canvas`, which `pdfjs-dist` installs as an optional dependency.
-Cloudflare Workers have no canvas, so run OCR elsewhere. `readWasm` gives PDF.js its decoders. It is
-required with `ocr`, because without them many scans are drawn blank. It is served like `readCMap`.
+In a browser, call it from the page and not from a Web Worker. Cloudflare Workers have no canvas, so
+run OCR elsewhere. `readWasm` gives PDF.js its decoders. It is required with `ocr`, even for digital
+documents, because without them many scans are drawn blank. It is served like `readCMap`.
 
-OCR gets characters wrong with high confidence, most of all the separators of an amount
+OCR gets characters wrong with high confidence, above all the separators of an amount
 (`3.894.325,16` read as `3.894,325,16`). Check amounts against a total or a balance before using them,
 and have a person review what does not add up.
 
@@ -94,6 +98,9 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
 ```
 
 - An empty cell is `null`, and a column few rows use stays apart, so a credit does not become a debit.
+  Two amounts never share a cell because they nearly touch.
+- Text goes to the column where it starts and numbers to the one where they end, so a long description
+  stays whole.
 - There is one table per call. Pass a `region` to leave out titles and totals, or to read each of
   several tables.
 - If you know the format, pass its `dividers`, in points from the left. They are safer than finding

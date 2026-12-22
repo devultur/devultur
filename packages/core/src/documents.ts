@@ -1,6 +1,7 @@
 // Text of a PDF, with where it sits on each page: its own, and what the app's OCR reads on its images. PDF.js, an
 // optional peer, does the reading and loads on demand.
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { Budget } from "./pdf-budget";
 import { linesOf, placeRun, type TextRun } from "./pdf-lines";
 import { type PdfOcr, type Recognition, recognizePage } from "./pdf-ocr";
 import { fileReader, loadDecoders, loadPdfJs, workerFor } from "./pdf-runtime";
@@ -15,7 +16,7 @@ export interface PdfTextOptions {
 	pages?: readonly number[];
 	/**
 	 * Reads a page's image and gives its words. Called for pages without native text and for the images of the others,
-	 * unless they're small, like a logo. Needs `readWasm`, and `@napi-rs/canvas` in Node.js.
+	 * unless they're small, like a logo. Always needs `readWasm`, and `@napi-rs/canvas` in Node.js.
 	 */
 	ocr?: PdfOcr;
 	/** Reads a file of `pdfjs-dist/wasm/`: the decoders of scanned images, without which they'd be drawn blank. */
@@ -62,9 +63,12 @@ export interface PdfTextPage {
 	width: number;
 	height: number;
 	rotation: number;
-	/** No letters or digits found after extraction. A blank page can also have this flag. */
+	/**
+	 * No letters or digits found after extraction, or an image of it can't be decoded and may have some. A blank page can
+	 * also have this flag.
+	 */
 	requiresOcr: boolean;
-	/** Whether OCR read something here: an image with ink. Its words, if any, are among the items. */
+	/** Whether `ocr` was given an image of this page. Its words, if any, are among the items. */
 	ocrApplied?: boolean;
 	lines: PdfTextLine[];
 }
@@ -106,15 +110,6 @@ function limit(value: number) {
 // How long an extraction keeps the thread before the rest of the app gets a turn, in milliseconds.
 const TURN_MS = 20;
 
-export interface Budget {
-	items: number;
-	characters: number;
-	/** Throws once the extraction has to stop. */
-	check: () => void;
-	/** Checks, letting the app's own work in from time to time. */
-	pause: () => Promise<void>;
-}
-
 async function extractPage(
 	page: PDFPageProxy,
 	budget: Budget,
@@ -145,15 +140,15 @@ async function extractPage(
 		// tells the worker only with a reason.
 		void reader.cancel(new Error("Extraction stopped")).catch(() => {});
 	}
-	const isRecognized = recognition !== undefined && (await recognizePage(page, runs, recognition, budget));
-	const lines = linesOf(runs);
+	const recognized = recognition && (await recognizePage(page, runs, recognition, budget));
+	const lines = linesOf(recognized?.runs ?? runs);
 	return {
 		number: page.pageNumber,
 		width: viewport.width,
 		height: viewport.height,
 		rotation: viewport.rotation,
-		requiresOcr: !lines.some((line) => /[\p{L}\p{N}]/u.test(line.text)),
-		...(isRecognized ? { ocrApplied: true } : {}),
+		requiresOcr: !!recognized?.hasFailedImages || !lines.some((line) => /[\p{L}\p{N}]/u.test(line.text)),
+		...(recognized?.isApplied ? { ocrApplied: true } : {}),
 		lines,
 	};
 }
@@ -222,6 +217,8 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 	const timer = setTimeout(() => stop("timeout"), timeout);
 	signal?.addEventListener("abort", abort, { once: true });
 	async function read(): Promise<PdfExtraction> {
+		// Before PDF.js decodes any image, which it does as soon as it's asked where they are.
+		if (ocr) await loadDecoders(readWasm);
 		const pdfjs = await loadPdfJs();
 		check();
 		const { worker, leave } = workerFor(pdfjs);
@@ -251,7 +248,6 @@ export async function extractPdfText(bytes: Uint8Array, options: PdfTextOptions 
 			factory: document.canvasFactory,
 			ops: pdfjs.OPS,
 			signal: controller.signal,
-			prepare: () => loadDecoders(readWasm),
 		};
 		const pages: PdfTextPage[] = [];
 		for (const number of numbers) {

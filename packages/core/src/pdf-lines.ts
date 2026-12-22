@@ -265,8 +265,7 @@ function joinRows(rows: Row[]) {
 }
 
 /** The rows of the runs that read at one angle. */
-function rowsOf(runs: PlacedRun[]): RowRun[][] {
-	const axis = axisOf(runs);
+function rowsOf(runs: PlacedRun[], axis: Vector): RowRun[][] {
 	const across: Vector = [-axis[1], axis[0]];
 	const placed = runs.map(({ item, origin, length, size, em }): RowRun => {
 		const start = dot(origin, axis);
@@ -304,8 +303,18 @@ export function linesOf(runs: PlacedRun[]): PdfTextLine[] {
 	const top = (box: PdfBox) => startOn(-y, x, box);
 	const left = (box: PdfBox) => startOn(x, y, box);
 	return byAngle(runs)
-		.flatMap(rowsOf)
-		.map(readRow)
-		.map((row) => ({ ...boundsOf(row.items), ...row }))
-		.sort((one, other) => top(one) - top(other) || left(one) - left(other));
+		.flatMap((group) => {
+			const axis = axisOf(group);
+			const isMain = dot(axis, [x, y]) > 1 - STRAIGHT;
+			return rowsOf(group, axis).map((row) => {
+				const { items, text } = readRow(row);
+				const box = boundsOf(items);
+				// On a page scanned askew a row's box reaches the ones around it. Its runs were leveled.
+				const isLeveled = isMain && row.some(({ item }) => item.source === "ocr");
+				const rowTop = isLeveled ? Math.min(...row.map(({ baseline, size }) => baseline - size)) : top(box);
+				return { line: { ...box, text, items }, top: rowTop, left: left(box) };
+			});
+		})
+		.sort((one, other) => one.top - other.top || one.left - other.left)
+		.map(({ line }) => line);
 }

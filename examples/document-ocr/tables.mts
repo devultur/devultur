@@ -16,7 +16,8 @@ const PAGE = { width: 595, height: 842 };
 const DESCRIPTIONS = ["Compra en supermercado", "Pago de servicios", "Transferencia recibida", "Abono a cuenta"];
 const SCENARIOS = {
 	clean: {},
-	tilted: { angle: 0.012 },
+	"tilted 0.7°": { angle: 0.012 },
+	"tilted 2°": { angle: 0.035 },
 	blurred: { angle: 0.006, blur: 1.4 },
 	"digital header": { hasDigitalHeader: true },
 	"150 dpi": { dpi: 150 },
@@ -62,7 +63,7 @@ function scanOf(rows: Row[], { angle = 0, blur = 0, dpi = 200, hasDigitalHeader 
 	context.fillStyle = "#222";
 	context.font = '10px "DejaVu Sans"';
 	for (const [index, row] of rows.entries()) {
-		const y = 90 + index * 16;
+		const y = 90 + index * 14;
 		for (const [column, text] of row.entries()) {
 			if (text === null || text === undefined) continue;
 			// Amounts line up on the right, as statements do.
@@ -82,7 +83,7 @@ function scanOf(rows: Row[], { angle = 0, blur = 0, dpi = 200, hasDigitalHeader 
 	return pdf.close();
 }
 
-const region = { x: 0, y: 70, width: PAGE.width, height: PAGE.height };
+const region = { x: 0, y: 60, width: PAGE.width, height: PAGE.height };
 for (const engine of process.argv.slice(2) as Engine[]) {
 	const ocr = localOcr(engine);
 	for (const [name, scenario] of Object.entries(SCENARIOS)) {

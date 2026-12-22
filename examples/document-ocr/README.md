@@ -25,17 +25,18 @@ It needs Node.js 24 and the DejaVu Sans font.
 
 ## Results
 
-Three pages of 45 movements per scenario, with date, description, debit and credit. An amount counts
+Three pages of 45 movements per scenario, 14 points apart, with date, description, debit and credit. An amount counts
 when it is exact and in its own column. The columns are found, not given. Measured on December 22,
 2026 with Tesseract 5.5.4 and PP-OCRv6 through RapidOCR.
 
 | Scan | Tesseract, standard model | Tesseract, fast model | PaddleOCR |
 |---|---:|---:|---:|
-| 200 dpi | 132/135 | 131/135 | 135/135 |
-| Tilted 0.7° | 133/135 | 132/135 | 135/135 |
+| 200 dpi | 134/135 | 134/135 | 135/135 |
+| Tilted 0.7° | 135/135 | 133/135 | 135/135 |
+| Tilted 2° | 135/135 | 134/135 | 135/135 |
 | Blurred | 135/135 | 135/135 | 135/135 |
-| With a digital header | 132/135 | 131/135 | 135/135 |
-| 150 dpi | 127/135 | 122/135 | 135/135 |
+| With a digital header | 134/135 | 134/135 | 135/135 |
+| 150 dpi | 126/135 | 121/135 | 135/135 |
 
 Every row was found in all of them. The misread amounts have a separator changed
 (`3.894.325,16` → `3.894,325,16`) or a digit added, which a check against the balance catches.

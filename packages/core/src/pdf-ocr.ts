@@ -1,7 +1,8 @@
 // Reads with the app's own OCR what a page shows as an image. PDF.js draws the page; what it already has as text is
 // covered first, so nothing is read twice.
 import type { OPS, PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { type Budget, type PdfBox, PdfExtractionError } from "./documents";
+import { type PdfBox, PdfExtractionError } from "./documents";
+import type { Budget } from "./pdf-budget";
 import { imagesOf } from "./pdf-images";
 import type { PlacedRun } from "./pdf-lines";
 import { placeWords } from "./pdf-ocr-words";
@@ -34,8 +35,6 @@ export interface Recognition {
 	factory: object;
 	ops: typeof OPS;
 	signal: AbortSignal;
-	/** Has what drawing a page needs ready, or throws. */
-	prepare: () => Promise<void>;
 }
 
 interface Target {
@@ -59,18 +58,12 @@ const INK = 220;
 const MIN_INK_PIXELS = 150;
 // Around native text, as a share of its height: letters go below their baseline, and boxes aren't exact.
 const MASK_MARGIN = 0.22;
+// Sines. Text up to five degrees off is of a scan put askew.
+const STRAIGHT = 1e-3;
+const MOST_ASKEW = 0.087;
 
 const hasLetters = ({ item }: PlacedRun) => /[\p{L}\p{N}]/u.test(item.text);
 const areaOf = ({ width, height }: PdfBox) => width * height;
-
-/** Where to look for text: nowhere on a page whose only images are small, everywhere on one without text of its own. */
-async function regionsOf(page: PDFPageProxy, runs: PlacedRun[], ops: typeof OPS): Promise<PdfBox[]> {
-	const { width, height } = page.getViewport({ scale: 1 });
-	if (!runs.some(hasLetters)) return [{ x: 0, y: 0, width, height }];
-	const images = await imagesOf(page, ops);
-	const covered = images.reduce((total, image) => total + areaOf(image), 0);
-	return covered >= width * height * MIN_IMAGES_SHARE ? images : [];
-}
 
 /** Calls `paint` with the part of each pixel row that falls in the box. */
 function eachRow(box: PdfBox, scale: number, width: number, height: number, paint: (from: number, to: number) => void) {
@@ -80,6 +73,48 @@ function eachRow(box: PdfBox, scale: number, width: number, height: number, pain
 	if (right <= left) return;
 	for (let row = Math.max(0, Math.floor(box.y * scale)); row < bottom; row++)
 		paint(row * width + left, row * width + right);
+}
+
+/** The part of a line where `from + step * x` is between two values. */
+function where(from: number, step: number, low: number, high: number): [number, number] {
+	if (Math.abs(step) < 1e-9) return from >= low && from <= high ? [-Infinity, Infinity] : [0, 0];
+	const ends = [(low - from) / step, (high - from) / step] as const;
+	return [Math.min(...ends), Math.max(...ends)];
+}
+
+/** Boxes, a pixel row high, over text that reads a bit askew, as in a scan with its text recognized. */
+function askewBoxes({ origin, reading, length, size }: PlacedRun, margin: number, scale: number): PdfBox[] {
+	const [x, y] = reading;
+	const corners = [
+		[-margin, -size - margin],
+		[length + margin, -size - margin],
+		[-margin, margin],
+		[length + margin, margin],
+	].map(([along = 0, down = 0]) => origin[1] + along * y + down * x);
+	const top = Math.max(0, Math.floor(Math.min(...corners) * scale));
+	const rows = Math.min(MAX_SIDE, Math.ceil(Math.max(...corners) * scale)) - top;
+	return Array.from({ length: Math.max(0, rows) }, (_, index) => {
+		const rowTop = (top + index) / scale;
+		const down = rowTop - origin[1];
+		const alongText = where(down * y - origin[0] * x, x, -margin, length + margin);
+		const acrossText = where(down * x + origin[0] * y, -y, -size - margin, margin);
+		const start = Math.max(alongText[0], acrossText[0]);
+		return { x: start, y: rowTop, width: Math.min(alongText[1], acrossText[1]) - start, height: 0.5 / scale };
+	});
+}
+
+/**
+ * What native text covers. Text at an angle is a watermark, and covering it would take the scan under it: what OCR makes
+ * of it is the lesser harm.
+ */
+function coverOf(run: PlacedRun, scale: number): PdfBox[] {
+	const { item, reading } = run;
+	if (!item.text.trim()) return [];
+	const askew = Math.min(Math.abs(reading[0]), Math.abs(reading[1]));
+	if (askew > MOST_ASKEW) return [];
+	const margin = item.height * MASK_MARGIN;
+	if (askew > STRAIGHT) return askewBoxes(run, run.size * MASK_MARGIN, scale);
+	return [{ x: item.x - margin, y: item.y - margin, width: item.width + 2 * margin, height: item.height + 2 * margin }];
 }
 
 /** The drawing in gray: only its regions, without the native text in them. Nothing when there's no ink left. */
@@ -95,15 +130,7 @@ function readable(target: Target, regions: PdfBox[], runs: PlacedRun[], scale: n
 			}
 		});
 	}
-	for (const { item } of runs) {
-		if (!item.text.trim()) continue;
-		const margin = item.height * MASK_MARGIN;
-		const box = {
-			x: item.x - margin,
-			y: item.y - margin,
-			width: item.width + 2 * margin,
-			height: item.height + 2 * margin,
-		};
+	for (const box of runs.flatMap((run) => coverOf(run, scale))) {
 		eachRow(box, scale, width, height, (from, to) => pixels.fill(WHITE, from, to));
 	}
 	let inkPixels = 0;
@@ -125,7 +152,13 @@ async function draw(page: PDFPageProxy, regions: PdfBox[], runs: PlacedRun[], op
 	const factory = options.factory as CanvasFactory;
 	const target = factory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
 	try {
-		const task = page.render({ canvas: target.canvas, viewport, annotationMode: 0 });
+		const task = page.render({
+			canvas: target.canvas,
+			viewport,
+			annotationMode: 0,
+			// A browser gives a page drawn for the screen no turn while its tab is hidden.
+			intent: "print",
+		});
 		const cancel = () => task.cancel();
 		options.signal.addEventListener("abort", cancel, { once: true });
 		try {
@@ -160,20 +193,35 @@ function validWord(word: PdfOcrWord, image: { width: number; height: number }): 
 	return { text, confidence, rotation, x, y, width, height };
 }
 
-/** Adds to `runs` what OCR reads on the page. False when there was nothing to read. */
+interface Recognized {
+	/** The page's native runs and what OCR read. */
+	runs: PlacedRun[];
+	/** Whether the engine was given an image. */
+	isApplied: boolean;
+	hasFailedImages: boolean;
+}
+
 export async function recognizePage(
 	page: PDFPageProxy,
 	runs: PlacedRun[],
 	options: Recognition,
 	budget: Budget,
-): Promise<boolean> {
-	const regions = await regionsOf(page, runs, options.ops);
+): Promise<Recognized> {
+	const { width, height } = page.getViewport({ scale: 1 });
+	const wholePage = [{ x: 0, y: 0, width, height }];
+	const images = await imagesOf(page, options.ops);
 	budget.check();
-	if (regions.length === 0) return false;
-	await options.prepare();
-	const image = await draw(page, regions, runs, options);
+	// A font may give no letters for text that can be seen: then it's drawn, not covered, and read like the rest.
+	const isNative = runs.some(hasLetters);
+	const covered = images.boxes.reduce((total, box) => total + areaOf(box), 0);
+	const isWorthReading = covered >= width * height * MIN_IMAGES_SHARE;
+	const unread = { runs, isApplied: false, hasFailedImages: false };
+	if (isNative && !images.hasPattern && !isWorthReading) return unread;
+	const regions = isNative && !images.hasPattern ? images.boxes : wholePage;
+	const image = await draw(page, regions, isNative ? runs : [], options);
 	budget.check();
-	if (!image) return false;
+	const hasFailedImages = images.haveFailed();
+	if (!image) return { ...unread, hasFailedImages };
 	const { scale, ...drawing } = image;
 	const read = async () => options.ocr({ page: page.pageNumber, ...drawing, signal: options.signal });
 	const answer = await read().catch(() => {
@@ -185,6 +233,6 @@ export async function recognizePage(
 	budget.items -= words.length;
 	budget.characters -= words.reduce((total, { text }) => total + text.length, 0);
 	if (budget.items < 0 || budget.characters < 0) throw new PdfExtractionError("limit_exceeded");
-	runs.push(...placeWords(words, scale));
-	return true;
+	const placed = placeWords(words, scale);
+	return { runs: isNative || words.length === 0 ? [...runs, ...placed] : placed, isApplied: true, hasFailedImages };
 }

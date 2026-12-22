@@ -79,6 +79,84 @@ it("reads a page whose letters are drawn as shapes", async () => {
 	expect(pages[0]).toMatchObject({ ocrApplied: true, lines: [{ text: "One" }] });
 });
 
+it("covers text askew by its shape, and leaves the scan under a diagonal watermark", async () => {
+	const turned = (degrees: number, size: number, x: number, y: number) => {
+		const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+		return `BT /F1 ${size} Tf ${cos} ${sin} ${-sin} ${cos} ${x} ${y} Tm (CONFIDENTIAL COPY) Tj ET`;
+	};
+	const seen: number[][] = [];
+	const at = (image: PdfOcrImage, points: [number, number][]) => points.map(([x, y]) => grayAt(image, x, y) ?? -1);
+	const page = (text: string) => syntheticPdf({ content: `${blackImage(400, 300, 0, 0)} ${text}` });
+	// 12-point text from (50, 150), 3 degrees up: about 130 points long, so it ends 7 points higher.
+	const ocr = async (image: PdfOcrImage) => {
+		seen.push(
+			at(image, [
+				[55, 146],
+				[170, 140],
+				[170, 149],
+				[55, 132],
+			]),
+		);
+		return [];
+	};
+	await extractPdfText(page(turned(3, 12, 50, 150)), { ocr });
+	expect(seen).toEqual([[255, 255, 0, 0]]);
+
+	const gray = vi.fn(async (image: PdfOcrImage) => {
+		expect(
+			at(image, [
+				[100, 200],
+				[200, 100],
+				[300, 50],
+			]),
+		).toEqual([0, 0, 0]);
+		return [one];
+	});
+	const { pages } = await extractPdfText(page(turned(45, 40, 40, 20)), { ocr: gray });
+	expect(gray).toHaveBeenCalledOnce();
+	expect(pages[0]?.lines.map((line) => line.text)).toContain("One");
+});
+
+it("reads text whose font doesn't say its letters, instead of what it gives for them", async () => {
+	const toUnicode = "beginbfrange\n<00> <ff> <e000>\nendbfrange";
+	const extras = [
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>",
+		`<< /Length ${toUnicode.length} >>\nstream\n${toUnicode}\nendstream`,
+	];
+	const pdf = syntheticPdf({ content: "BT /F2 40 Tf 50 150 Td (Total) Tj ET", fonts: "/F2 6 0 R" }, extras);
+	const ocr = vi.fn(async () => [word("Total", 170, 400)]);
+	expect((await extractPdfText(pdf)).pages[0]?.requiresOcr).toBe(true);
+	const { pages } = await extractPdfText(pdf, { ocr });
+	expect(ocr).toHaveBeenCalledOnce();
+	expect(pages[0]).toMatchObject({ requiresOcr: false, lines: [{ text: "Total" }] });
+	expect(pages[0]?.lines[0]?.items).toHaveLength(1);
+});
+
+it("says there may be more to read when an image can't be decoded", async () => {
+	const header = textAt("Header", 30, 250);
+	const broken =
+		"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter [/ASCIIHexDecode /DCTDecode] /Length 41 >>\nstream\nffd8ffe000104a46494600010100000100010000>\nendstream";
+	const content = `q 300 0 0 150 20 20 cm /Im1 Do Q ${header}`;
+	const ocr = vi.fn(async () => [one]);
+	const { pages } = await extractPdfText(syntheticPdf({ content, xObjects: "/Im1 6 0 R" }, [broken]), { ocr });
+	expect(ocr).not.toHaveBeenCalled();
+	expect(pages[0]).toMatchObject({ requiresOcr: true, lines: [{ text: "Header" }] });
+});
+
+it("reads a page that fills shapes with a pattern of images", async () => {
+	const tile = blackImage(200, 100, 0, 0);
+	const pattern = `<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 200 100] /XStep 200 /YStep 100 /Resources << >> /Length ${tile.length} >>\nstream\n${tile}\nendstream`;
+	const content = `/Pattern cs /P1 scn 20 20 200 100 re f 0 g ${textAt("Header", 30, 250)}`;
+	const pdf = new TextDecoder().decode(syntheticPdf({ content, xObjects: ">> /Pattern << /P1 6 0 R" }, [pattern]));
+	const ocr = vi.fn(async (image: PdfOcrImage) => {
+		expect(grayAt(image, 120, 230)).toBe(0);
+		return [word("Scanned", 400, 800)];
+	});
+	const { pages } = await extractPdfText(new TextEncoder().encode(pdf), { ocr });
+	expect(ocr).toHaveBeenCalledOnce();
+	expect(pages[0]?.lines.map((line) => line.text)).toEqual(["Header", "Scanned"]);
+});
+
 it("draws a page less sharply rather than over the limit of pixels", async () => {
 	const sizes: number[][] = [];
 	const ocr = async ({ width, height, grayscale }: PdfOcrImage) => {

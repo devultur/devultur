@@ -1,6 +1,7 @@
 // Rows and columns of a table, from where its text sits. Lines already give the rows. A column is known by the
 // whitespace beside it, which most rows share whatever their values' lengths.
 import type { PdfBox, PdfTextItem, PdfTextPage } from "./documents";
+import { areTwoAmounts, readRow } from "./pdf-row-text";
 
 export interface PdfTableCell extends PdfBox {
 	text: string;
@@ -22,102 +23,183 @@ export interface PdfTableOptions {
 	dividers?: readonly number[];
 }
 
-/** From `start` to `end`, across the page. */
-interface Span {
+interface Interval {
 	start: number;
 	end: number;
 }
 
-// Shares of the text's height. Words of a cell are closer than a column's gap.
-const COLUMN_GAP = 1.3;
+/** What a row has in one place: a cell, or a part of one. It never goes to two columns. */
+interface Span extends Interval {
+	items: PdfTextItem[];
+	isNumber: boolean;
+}
+
+// Shares of the text's height. Words of a cell are closer than PIECE_GAP, but an amount may be nearer the next column.
+const PIECE_GAP = 0.8;
 const WORD_GAP = 0.12;
-// Of the rows with several columns: how many leave a gap empty for it to be one.
-const MOST_ROWS = 0.6;
+// Headers of two columns can be closer than two pieces, though not as close as two words.
+const HEADER_GAP = 0.6;
+const COLUMN_GAP = 0.8;
+// Of the rows with several pieces: how many may be somewhere that is still a gap.
+const FEW_ROWS = 1 / 3;
 const MAX_COLUMNS = 256;
 const MAX_CELLS = 250_000;
 
-const byPosition = (one: PdfTextItem, other: PdfTextItem) => one.x - other.x;
+// With cents or thousands: "12,50", "$ 1.250.000", "(1,250.00)", "12.50 CR". Not "12", "2026" or "12.10.2026".
+const AMOUNT =
+	/^[^\p{L}\p{N}]*(?:\p{Lu}{1,3}\p{Sc}?\s?)?[^\p{L}\p{N}]*(?:\p{Nd}{1,3}(?:[.,'’\u066c\s]\p{Nd}{3})+(?:[.,\u066b]\p{Nd}{1,2})?|\p{Nd}+[.,\u066b]\p{Nd}{2})[^\p{L}\p{N}]*(?:CR|DB|DR)?$/u;
+const NUMBER = /^[^\p{L}\p{N}]*\p{Nd}[\p{Nd}.,'’\s]*[^\p{L}\p{N}]*$/u;
 
-function cellOf(items: PdfTextItem[]): PdfTableCell | null {
-	if (items.length === 0) return null;
-	const x = Math.min(...items.map((item) => item.x));
-	const y = Math.min(...items.map((item) => item.y));
-	const right = Math.max(...items.map((item) => item.x + item.width));
-	const bottom = Math.max(...items.map((item) => item.y + item.height));
-	let text = "";
-	let reach = x;
+const endOf = ({ x, width }: PdfTextItem) => x + width;
+const median = (values: number[]) => [...values].sort((one, other) => one - other)[values.length >> 1] ?? 0;
+
+function spanOf(items: PdfTextItem[]): Span {
+	const text = items
+		.map((item) => item.text)
+		.join(" ")
+		.trim();
+	return {
+		items,
+		start: Math.min(...items.map(({ x }) => x)),
+		end: Math.max(...items.map(endOf)),
+		isNumber: NUMBER.test(text) || AMOUNT.test(text),
+	};
+}
+
+/** A row's items, from left to right, split wherever `isApart` says. */
+function split(items: PdfTextItem[], isApart: (before: PdfTextItem[], next: PdfTextItem, gap: number) => boolean) {
+	const pieces: PdfTextItem[][] = [];
+	let reach = 0;
 	for (const item of items) {
-		if (text && item.x - reach > item.height * WORD_GAP) text += " ";
-		text += item.text;
-		reach = Math.max(reach, item.x + item.width);
+		const piece = pieces.at(-1);
+		if (piece && !isApart(piece, item, item.x - reach)) piece.push(item);
+		else pieces.push([item]);
+		reach = piece?.includes(item) ? Math.max(reach, endOf(item)) : endOf(item);
 	}
-	return { x, y, width: right - x, height: bottom - y, text: text.replace(/\s+/g, " ").trim(), items };
+	return pieces;
 }
 
-/** The pieces of a row that a column's gap parts. */
-function spansOf(row: PdfTextItem[]): Span[] {
-	const spans: Span[] = [];
-	for (const { x, width, height, text } of row) {
-		if (!text.trim()) continue;
-		const last = spans.at(-1);
-		if (last && x - last.end <= height * COLUMN_GAP) last.end = Math.max(last.end, x + width);
-		else spans.push({ start: x, end: x + width });
-	}
-	return spans;
+/** An amount is a piece of its own: what's before it may be a description that reaches its column. */
+function piecesOf(items: PdfTextItem[]): Span[] {
+	const isApart = (before: PdfTextItem[], next: PdfTextItem, gap: number) => {
+		const last = before.at(-1) as PdfTextItem;
+		if (gap > next.height * PIECE_GAP) return true;
+		const text = before.map((item) => item.text).join("");
+		if (areTwoAmounts(text, next.text) || areTwoAmounts(last.text, next.text)) return true;
+		return gap > next.height * WORD_GAP && (AMOUNT.test(next.text) || AMOUNT.test(last.text));
+	};
+	return split(items, isApart).map(spanOf);
 }
 
-/** Where most rows with several pieces have none. */
-function commonGaps(rows: Span[][]): Span[] {
-	const edges = rows.flatMap((spans) =>
-		spans.slice(1).flatMap(({ start }, index) => [
-			{ at: (spans[index] as Span).end, change: 1 },
-			{ at: start, change: -1 },
-		]),
-	);
-	const needed = Math.max(2, Math.ceil(rows.length * MOST_ROWS));
-	const gaps: Span[] = [];
+/** Where few rows have anything, from edge to edge of the page. Each row counts once: its pieces don't overlap. */
+function gapsOf(rows: Span[][]): Interval[] {
+	const most = Math.floor(rows.length * FEW_ROWS);
+	const edges = rows
+		.flat()
+		.flatMap(({ start, end }) => [
+			{ at: start, change: 1 },
+			{ at: end, change: -1 },
+		])
+		.sort((one, other) => one.at - other.at || one.change - other.change);
+	const gaps: Interval[] = [];
 	let count = 0;
-	let start = 0;
-	for (const { at, change } of edges.sort((one, other) => one.at - other.at || one.change - other.change)) {
-		if (change === 1 && count === needed - 1) start = at;
-		if (change === -1 && count === needed && at > start) gaps.push({ start, end: at });
+	let start: number | undefined = Number.NEGATIVE_INFINITY;
+	for (const { at, change } of edges) {
 		count += change;
+		if (start === undefined && count <= most) start = at;
+		if (start !== undefined && count > most) {
+			if (at > start) gaps.push({ start, end: at });
+			start = undefined;
+		}
 	}
+	if (start !== undefined) gaps.push({ start, end: Number.POSITIVE_INFINITY });
 	return gaps;
 }
 
-/**
- * What a piece takes of its column. A long value that enters a gap most rows leave empty stops there, and one that
- * crosses it, like a total's label, isn't of any column. One inside the gap is of a column few rows use.
- */
-function columnPart(span: Span, gaps: Span[]): Span[] {
-	let { start, end } = span;
-	for (const gap of gaps) {
-		if (span.start < gap.start && span.end > gap.end) return [];
-		if (span.start < gap.start && span.end > gap.start) end = Math.min(end, gap.start);
-		if (span.start < gap.end && span.end > gap.end) start = Math.max(start, gap.end);
+/** Spans that overlap, or nearly, as one. */
+function clustersOf(spans: Span[], height: number): Interval[] {
+	const clusters: Interval[] = [];
+	for (const { start, end } of [...spans].sort((one, other) => one.start - other.start)) {
+		const last = clusters.at(-1);
+		if (last && start - last.end < height * COLUMN_GAP) last.end = Math.max(last.end, end);
+		else clusters.push({ start, end });
 	}
-	return [{ start, end }];
+	return clusters;
 }
 
-/** The middle of every space between columns, whether or not a row has something on both sides: debits and credits. */
-function findDividers(rows: PdfTextItem[][]): number[] {
-	const table = rows.map((items) => ({ items, spans: spansOf(items) })).filter(({ spans }) => spans.length > 1);
-	const gaps = commonGaps(table.map(({ spans }) => spans));
-	if (gaps.length === 0) return [];
-	const heights = table.flatMap(({ items }) => items.map(({ height }) => height)).sort((one, other) => one - other);
-	const wide = (heights[heights.length >> 1] ?? 0) * COLUMN_GAP;
-	const parts = table
-		.flatMap(({ spans }) => spans.flatMap((span) => columnPart(span, gaps)))
-		.sort((one, other) => one.start - other.start);
+/**
+ * The limits between columns in a gap. The columns beside it reach as far in as their longest value. What sits inside is
+ * of a column few rows use, like the credits of an account. What crosses it all, like a total's label, says nothing.
+ */
+function dividersIn(gap: Interval, spans: Span[], height: number): number[] {
+	const touching = spans.filter(({ start, end }) => start < gap.end && end > gap.start);
+	const entersLeft = touching.filter(({ start, end }) => start < gap.start && end <= gap.end);
+	const entersRight = touching.filter(({ start, end }) => start >= gap.start && end > gap.end);
+	const inside = touching.filter(({ start, end }) => start >= gap.start && end <= gap.end);
+	const left = Math.max(gap.start, ...entersLeft.map(({ end }) => end));
+	const right = Math.min(gap.end, ...entersRight.map(({ start }) => start));
+	const columns = clustersOf(inside, height);
 	const dividers: number[] = [];
-	let reach = parts[0]?.end ?? 0;
-	for (const { start, end } of parts) {
-		const isCommon = gaps.some((gap) => gap.start < start && gap.end > reach);
-		if (start - reach > wide || (start > reach && isCommon)) dividers.push((reach + start) / 2);
-		reach = Math.max(reach, end);
+	let reach = left;
+	for (const { start, end } of columns) {
+		// Where they overlap, text starts in its own column and a number ends in its own.
+		if (Number.isFinite(reach)) dividers.push(reach < start ? (reach + start) / 2 : start);
+		reach = end;
+	}
+	if (Number.isFinite(reach) && Number.isFinite(right)) {
+		if (reach <= right) dividers.push((reach + right) / 2);
+		else dividers.push(columns.length > 0 ? reach : (reach + right) / 2);
 	}
 	return dividers;
+}
+
+function findDividers(rows: PdfTextItem[][]): number[] {
+	const table = rows.map(piecesOf).filter((spans) => spans.length > 1);
+	if (table.length < 2) return [];
+	const spans = table.flat();
+	const height = median(spans.flatMap(({ items }) => items.map((item) => item.height)));
+	const dividers = gapsOf(table).flatMap((gap) => dividersIn(gap, spans, height));
+	return [...new Set(dividers)].sort((one, other) => one - other);
+}
+
+/** Splits a piece that covers a divider only between two of its words, and only those `gap` apart. */
+function cutAt(dividers: readonly number[], spans: Span[], gap: number): Span[] {
+	return spans.flatMap((span) => {
+		const isApart = (before: PdfTextItem[], next: PdfTextItem, width: number) => {
+			const reach = Math.max(...before.map(endOf));
+			return width > next.height * gap && dividers.some((x) => x >= reach && x <= next.x);
+		};
+		return split(span.items, isApart).map(spanOf);
+	});
+}
+
+/** Text goes where it starts, and a number where it ends: that's how they line up. */
+function columnOf({ start, end, isNumber }: Span, dividers: readonly number[]): number {
+	const index = dividers.findIndex((x) => (isNumber ? end <= x : start < x));
+	return index < 0 ? dividers.length : index;
+}
+
+function cellOf(items: PdfTextItem[]): PdfTableCell | null {
+	if (items.length === 0) return null;
+	const row = readRow(
+		items.map((item) => ({
+			item,
+			start: item.x,
+			end: endOf(item),
+			baseline: item.y + item.height,
+			size: item.height,
+			em: item.height,
+		})),
+	);
+	const x = Math.min(...items.map((item) => item.x));
+	const y = Math.min(...items.map((item) => item.y));
+	return {
+		x,
+		y,
+		width: Math.max(...items.map(endOf)) - x,
+		height: Math.max(...items.map((item) => item.y + item.height)) - y,
+		...row,
+	};
 }
 
 function isInside(item: PdfTextItem, region: PdfBox): boolean {
@@ -133,8 +215,12 @@ function isInside(item: PdfTextItem, region: PdfBox): boolean {
 export function reconstructPdfTable(page: PdfTextPage, options: PdfTableOptions = {}): PdfTable | null {
 	const { region } = options;
 	const rows = page.lines
-		.map(({ items }) => items.filter((item) => !region || isInside(item, region)).sort(byPosition))
-		.filter((row) => row.some(({ text }) => text.trim()));
+		.map(({ items }) =>
+			items
+				.filter((item) => item.text.trim() && (!region || isInside(item, region)))
+				.sort((one, other) => one.x - other.x),
+		)
+		.filter((row) => row.length > 0);
 	const dividers = options.dividers ? [...options.dividers] : findDividers(rows);
 	if (dividers.some((x, index) => !Number.isFinite(x) || x <= (dividers[index - 1] ?? 0) || x >= page.width)) {
 		throw new RangeError("Table dividers must go up from the left of the page");
@@ -144,9 +230,8 @@ export function reconstructPdfTable(page: PdfTextPage, options: PdfTableOptions 
 	if (columnCount > MAX_COLUMNS || rows.length * columnCount > MAX_CELLS) throw new RangeError("Table too large");
 	const cells = rows.map((row) => {
 		const columns = Array.from({ length: columnCount }, (): PdfTextItem[] => []);
-		for (const item of row) {
-			const index = dividers.findIndex((x) => item.x + item.width / 2 < x);
-			columns.at(index)?.push(item);
+		for (const span of cutAt(dividers, piecesOf(row), options.dividers ? 0 : HEADER_GAP)) {
+			columns[columnOf(span, dividers)]?.push(...span.items);
 		}
 		return columns.map(cellOf);
 	});
