@@ -1,13 +1,7 @@
 // The columns of a table's rows: the pieces of text in each row, where the space between them is, and which piece goes in
 // which column.
-import type { PdfTextItem } from "./documents";
-import { areOneNumber, areTwoNumbers, isAmount, isNumber, type Part } from "./pdf-table-numbers";
-
-/** Text of one cell where it would be on a level page, and what it's a part of. */
-export interface Placed extends PdfTextItem {
-	of: PdfTextItem;
-	part: Part;
-}
+import { isNumber } from "./pdf-table-numbers";
+import { endOf, type Placed, piecesOf, WORD_GAP } from "./pdf-table-pieces";
 
 interface Interval {
 	start: number;
@@ -21,17 +15,14 @@ interface Span extends Interval {
 	row: number;
 }
 
-// Shares of the text's height. Words of a cell are closer than PIECE_GAP, but an amount may be nearer the next column.
-const PIECE_GAP = 0.8;
-const WORD_GAP = 0.12;
-// Headers of two columns can be closer than two pieces, though not as close as two words.
+// Shares of the text's height. Headers of two columns can be closer than two pieces, though not as close as two words.
 const HEADER_GAP = 0.6;
 const COLUMN_GAP = 0.8;
 // Of the rows with several pieces: how many may be somewhere that is still a gap.
 const FEW_ROWS = 1 / 3;
 export const MAX_COLUMNS = 256;
+export const TOO_LARGE = "Table too large";
 
-export const endOf = ({ x, width }: PdfTextItem) => x + width;
 const textOf = (items: Placed[]) =>
 	items
 		.map((item) => item.text)
@@ -39,8 +30,9 @@ const textOf = (items: Placed[]) =>
 		.trim();
 
 function spanOf(items: Placed[], row: number): Span {
-	const start = Math.min(...items.map(({ x }) => x));
-	return { items, start, end: Math.max(...items.map(endOf)), isNumber: isNumber(textOf(items)), row };
+	const start = items.reduce((least, { x }) => Math.min(least, x), Number.POSITIVE_INFINITY);
+	const end = items.reduce((most, item) => Math.max(most, endOf(item)), Number.NEGATIVE_INFINITY);
+	return { items, start, end, isNumber: isNumber(textOf(items)), row };
 }
 
 /** A row's items, from left to right, split wherever `isApart` says. */
@@ -57,19 +49,8 @@ function split(items: Placed[], isApart: (before: Placed[], next: Placed, gap: n
 	return pieces;
 }
 
-/** An amount is a piece of its own: what's before it may be a description that reaches its column. */
-export function piecesOf(items: Placed[], row: number): Span[] {
-	const isApart = (before: Placed[], next: Placed, gap: number) => {
-		const last = before.at(-1)?.text ?? "";
-		const text = textOf(before);
-		if (areOneNumber(text, next.text, gap / next.height)) return false;
-		if (gap > next.height * PIECE_GAP) return true;
-		const areTwo = areTwoNumbers(text, next.text) || areTwoNumbers(last, next.text);
-		if (gap <= next.height * WORD_GAP) return areTwo && isAmount(next.text);
-		return areTwo || isAmount(next.text) || isAmount(text) || isAmount(last);
-	};
-	return split(items, isApart).map((piece) => spanOf(piece, row));
-}
+export const spansOf = (rows: Placed[][], isGrouped: boolean): Span[][] =>
+	rows.map((row, index) => piecesOf(row, isGrouped).map((piece) => spanOf(piece, index)));
 
 /** Where few rows have anything, from edge to edge of the page. Each row counts once: its pieces don't overlap. */
 function gapsOf(rows: Span[][]): Interval[] {
@@ -145,9 +126,9 @@ function dividersIn(gap: Interval, spans: Span[], height: number): number[] {
 /** Splits a piece that covers a divider only between two of its words, and only those `gap` apart. */
 function cutAt(dividers: readonly number[], spans: Span[], gap: number): Span[] {
 	return spans.flatMap((span) => {
-		const isApart = (before: Placed[], next: Placed, width: number) => {
-			const reach = Math.max(...before.map(endOf));
-			return width > next.height * gap && dividers.some((x) => x >= reach && x <= next.x);
+		const isApart = (_before: Placed[], next: Placed, width: number) => {
+			if (next.isBound || width <= next.height * gap) return false;
+			return dividers.some((x) => x >= next.x - width && x <= next.x);
 		};
 		return split(span.items, isApart).map((piece) => spanOf(piece, span.row));
 	});
@@ -194,7 +175,10 @@ export function findDividers(rows: Span[][], height: number): number[] {
 	const table = rows.filter((spans) => spans.length > 1);
 	if (table.length < 2) return [];
 	const spans = table.flat();
-	const found = gapsOf(table).flatMap((gap) => dividersIn(gap, spans, height));
+	const gaps = gapsOf(table);
+	// There's a limit in each, save the page's sides.
+	if (gaps.length > MAX_COLUMNS + 1) throw new RangeError(TOO_LARGE);
+	const found = gaps.flatMap((gap) => dividersIn(gap, spans, height));
 	const dividers = [...new Set(found)].sort((one, other) => one - other);
 	while (dividers.length < MAX_COLUMNS) {
 		const missing = missingDivider(table, dividers);

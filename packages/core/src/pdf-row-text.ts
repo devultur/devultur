@@ -32,6 +32,8 @@ const SAME_SIZE = 0.9;
 // Text drawn again this close is a bold made by hand: no letter is this narrow.
 const REDRAWN = 0.1;
 const RUNS_LOOKED_AT = 8;
+// In runs, which may be of a letter each.
+const LONGEST_AMOUNT = 24;
 // Words further apart than an em are in different columns, and numbers closer than any space are parts of one.
 const COLUMN_GAP = 1;
 const NUMBER_GAP = 0.25;
@@ -69,7 +71,7 @@ function isSameWord(word: RowRun[], previous: RowRun, run: RowRun): boolean {
 	const tolerance = Math.min(run.em, previous.em) * (areDigits ? TOUCHING_DIGITS : TOUCHING);
 	if (Math.abs(run.start - previous.end) >= tolerance) return false;
 	// Two whole amounts are two, touching or not.
-	if (areTwoAmounts(textOf(word), run.item.text)) return false;
+	if (areTwoAmounts(textOf(word.slice(-LONGEST_AMOUNT)), run.item.text)) return false;
 	if (!isLevel(run, previous, LEVEL)) return false;
 	// Small capitals change size within a word. A number doesn't.
 	return isSameSize(run, previous) || (/\p{L}$/u.test(previous.item.text) && /^\p{L}/u.test(run.item.text));

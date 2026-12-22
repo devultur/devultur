@@ -2,8 +2,9 @@
 // whitespace beside it, which most rows share whatever their values' lengths.
 import type { PdfBox, PdfTextItem, PdfTextPage } from "./documents";
 import { readRow } from "./pdf-row-text";
-import { columnsOf, endOf, findDividers, MAX_COLUMNS, type Placed, piecesOf } from "./pdf-table-columns";
-import { type Part, splitNumbers } from "./pdf-table-numbers";
+import { columnsOf, findDividers, MAX_COLUMNS, spansOf, TOO_LARGE } from "./pdf-table-columns";
+import { type Part, wordsOf } from "./pdf-table-numbers";
+import { areThousandsMarked, endOf, type Placed } from "./pdf-table-pieces";
 import { median, tiltOf } from "./pdf-tilt";
 
 export interface PdfTableCell extends PdfBox {
@@ -34,10 +35,13 @@ const MAX_CELLS = 250_000;
 /** The page's own items, or what a cell has of one it shares with another. */
 function itemsOf(placed: Placed[]): PdfTextItem[] {
 	const parts = new Map<PdfTextItem, Part[]>();
-	for (const { of, part } of placed) parts.set(of, [...(parts.get(of) ?? []), part]);
+	for (const { of, part } of placed) {
+		const own = parts.get(of);
+		if (own) own.push(part);
+		else parts.set(of, [part]);
+	}
 	return [...parts].map(([item, own]) => {
-		const from = Math.min(...own.map((part) => part.from));
-		const to = Math.max(...own.map((part) => part.to));
+		const [from, to] = [own[0]?.from ?? 0, own.at(-1)?.to ?? 1];
 		if (from === 0 && to === 1) return item;
 		const text = own.map((part) => part.text).join(" ");
 		return { ...item, text, x: item.x + from * item.width, width: (to - from) * item.width };
@@ -75,21 +79,18 @@ function isInside(item: PdfTextItem, region: PdfBox): boolean {
 }
 
 /**
- * The rows with each item where it would be on a level page. Only OCR gives pages askew, and only by a few degrees, but
- * that moves the foot of a column as far as the next one.
+ * The rows with each item where it would be on a level page. Only OCR gives text askew, and only by a few degrees, but
+ * that moves the foot of a column as far as the next one. The page's own text beside a scan is where it is.
  */
 function leveledRows(page: PdfTextPage): Placed[][] {
 	const rows = page.lines.map(({ items }) => items.filter((item) => item.text.trim()));
-	const isScan = rows.some((items) => items.some((item) => item.source === "ocr"));
-	const boxes = rows.flat().map((item) => ({
-		start: item.x,
-		end: endOf(item),
-		middle: item.y + item.height / 2,
-		height: item.height,
-	}));
-	const slope = isScan ? tiltOf(boxes).slope : 0;
+	const boxes = rows
+		.flat()
+		.filter((item) => item.source === "ocr")
+		.map((item) => ({ start: item.x, end: endOf(item), middle: item.y + item.height / 2, height: item.height }));
+	const { slope } = tiltOf(boxes);
 	const levelOf = (item: PdfTextItem): PdfTextItem => {
-		if (slope === 0) return item;
+		if (slope === 0 || item.source !== "ocr") return item;
 		const height = Math.max(item.height / 2, item.height - Math.abs(slope) * item.width);
 		const middle = item.y + item.height / 2;
 		// What the tilt adds to the width of a box is at its sides, by its height.
@@ -100,7 +101,7 @@ function leveledRows(page: PdfTextPage): Placed[][] {
 	return rows.map((items) =>
 		items.flatMap((item) => {
 			const level = levelOf(item);
-			return splitNumbers(item).map((part): Placed => {
+			return wordsOf(item).map((part): Placed => {
 				const width = (part.to - part.from) * level.width;
 				return { ...level, text: part.text, x: level.x + part.from * level.width, width, of: item, part };
 			});
@@ -114,10 +115,10 @@ function leveledRows(page: PdfTextPage): Placed[][] {
  */
 export function reconstructPdfTable(page: PdfTextPage, options: PdfTableOptions = {}): PdfTable | null {
 	const { region } = options;
-	const rows = leveledRows(page)
+	const words = leveledRows(page)
 		.map((items) => items.filter((item) => !region || isInside(item, region)).sort((one, other) => one.x - other.x))
-		.filter((items) => items.length > 0)
-		.map(piecesOf);
+		.filter((items) => items.length > 0);
+	const rows = spansOf(words, areThousandsMarked(words));
 	const height = median(rows.flat().flatMap(({ items }) => items.map((item) => item.height)));
 	const dividers = options.dividers ? [...options.dividers] : findDividers(rows, height);
 	if (dividers.some((x, index) => !Number.isFinite(x) || x <= (dividers[index - 1] ?? 0) || x >= page.width)) {
@@ -125,7 +126,7 @@ export function reconstructPdfTable(page: PdfTextPage, options: PdfTableOptions 
 	}
 	if (dividers.length === 0 || rows.length === 0) return null;
 	const columnCount = dividers.length + 1;
-	if (columnCount > MAX_COLUMNS || rows.length * columnCount > MAX_CELLS) throw new RangeError("Table too large");
+	if (columnCount > MAX_COLUMNS || rows.length * columnCount > MAX_CELLS) throw new RangeError(TOO_LARGE);
 	const cells = columnsOf(rows, dividers).map((columns) =>
 		columns.map((spans) => cellOf(spans.flatMap(({ items }) => items))),
 	);

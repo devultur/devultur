@@ -102,12 +102,17 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
   Two amounts that nearly touch stay in two cells, unless less than a tenth of an em is between them:
   the PDF then gives them as one text.
 - Text goes to the column where it starts and numbers to the one that has most of them, so a long
-  description stays whole. When a PDF gives a description and its amount as one text, each cell gets
-  its part, with a box worked out from the letters.
+  description stays whole. PDFs often give a description and the amount after it as one text: each
+  cell gets its part, with a box worked out from the letters.
+- What can be read in two ways stays whole in one cell, so check for text where you expect an amount.
+  `cuota 12 500,00` is one, unless other amounts show that thousands have a mark (`1.250,00`). So are
+  `1.250,00 - 9.000,00` as one text, and a whole number after a description (`Factura 1250`). OCR may
+  lose the mark of `12.500,00`, so its `12 500,00` is never parted.
 - Two columns of text closer than its height, like a date and what follows, may share a cell. So may
   two headers when the limit under them falls inside a word.
-- A page scanned up to five degrees askew is put level around its center before finding the columns.
-  Cells keep the boxes they have on the page, but `region` and `dividers` apply to the level one.
+- Text from a scan up to five degrees askew is put level, around the center of the page, before finding
+  the columns. Cells keep the boxes they have on the page, but `region` and `dividers` apply to the
+  level text. The PDF's own text stays where it is.
 - There is one table per call. Pass a `region` to leave out titles and totals, or to read each of
   several tables.
 - If you know the format, pass its `dividers`, in points from the left. They are safer than finding
