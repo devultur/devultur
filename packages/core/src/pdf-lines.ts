@@ -198,7 +198,7 @@ function isAlignedWith(row: Row, small: Row): boolean {
 	const distance = row.baseline - small.baseline;
 	const isOff = Math.abs(distance) <= size * OFF;
 	const isCentered = Math.abs(distance - (row.size - small.size) * MIDDLE) <= size * LEVEL;
-	return (isOff || isCentered) && !shareColumn(row, small);
+	return isOff || isCentered;
 }
 
 /** The first of the rows, sorted by baseline, that isn't above this one. */
@@ -246,7 +246,12 @@ function joinRows(rows: Row[]) {
 		for (const small of fromSmallest) {
 			if (small.runs.length === 0) continue;
 			const row = rowsNear(rows, small.baseline).find(
-				(near) => near !== small && near.runs.length > 0 && near.size >= small.size && belongsTo(near, small),
+				(near) =>
+					near !== small &&
+					near.runs.length > 0 &&
+					near.size >= small.size &&
+					belongsTo(near, small) &&
+					!shareColumn(near, small),
 			);
 			if (row) addTo(row, small.runs.splice(0));
 		}

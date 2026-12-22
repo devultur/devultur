@@ -132,6 +132,10 @@ describe("the rows of a page", () => {
 		const small = [textAt("Subtotal", 40, 210, 9), textAt("10.00", 120, 210, 9), textAt("Tax", 40, 200, 9)];
 		const content = [...small, textAt("0.80", 120, 200, 9), textAt("10.80", 270, 200, 32)];
 		expect((await textOf(...content)).sort()).toEqual(["Subtotal 10.00", "Tax 0.80 10.80"]);
+		// Nor when a label could be a currency's code.
+		const tax = [textAt("TAX", 40, 212, 8), textAt("0.80", 120, 212, 8)];
+		const fees = [textAt("Fees", 40, 200, 8), textAt("1.00", 120, 200, 8), textAt("11.80", 270, 200, 32)];
+		expect((await textOf(...tax, ...fees)).sort()).toEqual(["Fees 1.00 11.80", "TAX 0.80"]);
 	});
 
 	it("keep a price tag whole, its currency and cents raised", async () => {
