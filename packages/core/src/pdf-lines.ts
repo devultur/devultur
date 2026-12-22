@@ -54,7 +54,8 @@ const SAME_ANGLE = Math.PI / 360;
 const STRAIGHT = 1e-6;
 // Where angles start over: one that text isn't drawn at.
 const SEAM = -0.6;
-const isSign = (text: string) => /^[^\p{L}\p{N}\s]+$/u.test(text);
+// What comes before a large amount: a minus, a peso, a currency's code.
+const isPrefix = (text: string) => /^(?:[^\p{L}\p{N}\s]+|\p{Lu}{1,3}\p{Sc}?)$/u.test(text);
 
 const unit = ([x, y]: Vector): Vector => {
 	const length = Math.hypot(x, y) || 1;
@@ -159,7 +160,7 @@ function addTo(row: Row, runs: RowRun[]) {
 
 /**
  * Whether a whole row is pieces of a larger one, raised and right after its text: footnotes' numbers, ordinals, the cents
- * of prices. Or right before it, signs. One that has anything else is a row of its own, however near.
+ * of prices. Or right before it, a sign or a currency. One that has anything else is a row of its own, however near.
  */
 function isRaisedOn(row: Row, small: Row): boolean {
 	const rise = row.baseline - small.baseline;
@@ -172,14 +173,32 @@ function isRaisedOn(row: Row, small: Row): boolean {
 		.every((run) => {
 			const isNext = Math.abs(run.start - reach) < run.size * NEXT_TO;
 			reach = run.end;
-			return isNext || isBeside(row.ends, run.start) || (isSign(run.item.text) && isBeside(row.starts, run.end));
+			return isNext || isBeside(row.ends, run.start) || (isPrefix(run.item.text) && isBeside(row.starts, run.end));
 		});
+}
+
+/** Whether two rows have text in the same column, one over the other. */
+function shareColumn(row: Row, small: Row): boolean {
+	const runs = [...row.runs, ...small.runs].sort((one, other) => one.start - other.start);
+	const ends = new Map([
+		[row, Number.NEGATIVE_INFINITY],
+		[small, Number.NEGATIVE_INFINITY],
+	]);
+	const ofSmall = new Set(small.runs);
+	return runs.some((run) => {
+		const [own, other] = ofSmall.has(run) ? [small, row] : [row, small];
+		if ((ends.get(other) ?? 0) - run.start > small.size * NEXT_TO) return true;
+		ends.set(own, Math.max(ends.get(own) ?? 0, run.end));
+		return false;
+	});
 }
 
 function isAlignedWith(row: Row, small: Row): boolean {
 	const size = Math.min(row.size, small.size);
 	const distance = row.baseline - small.baseline;
-	return Math.abs(distance) <= size * OFF || Math.abs(distance - (row.size - small.size) * MIDDLE) <= size * LEVEL;
+	const isOff = Math.abs(distance) <= size * OFF;
+	const isCentered = Math.abs(distance - (row.size - small.size) * MIDDLE) <= size * LEVEL;
+	return (isOff || isCentered) && !shareColumn(row, small);
 }
 
 /** The first of the rows, sorted by baseline, that isn't above this one. */

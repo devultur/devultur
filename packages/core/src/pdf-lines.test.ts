@@ -128,6 +128,17 @@ describe("the rows of a page", () => {
 		]);
 	});
 
+	it("keep two small rows apart beside one large total", async () => {
+		const small = [textAt("Subtotal", 40, 210, 9), textAt("10.00", 120, 210, 9), textAt("Tax", 40, 200, 9)];
+		const content = [...small, textAt("0.80", 120, 200, 9), textAt("10.80", 270, 200, 32)];
+		expect((await textOf(...content)).sort()).toEqual(["Subtotal 10.00", "Tax 0.80 10.80"]);
+	});
+
+	it("keep a price tag whole, its currency and cents raised", async () => {
+		const tag = [textAt("USD", 275, 210, 10), textAt("2", 300, 200, 24), textAt("99", 314, 210, 12)];
+		expect(await textOf(textAt("Milk", 40, 200), ...tag)).toEqual(["Milk USD 2 99"]);
+	});
+
 	it("keep a straight table to itself under headers a hair askew", async () => {
 		const table = [
 			textAt("Tea", 20, 200, 8),
