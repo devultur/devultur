@@ -37,16 +37,21 @@ interface Row {
 	ends: Set<number>;
 }
 
-// Shares of the font's size. Baselines further apart than SAME_ROW are other rows, except for a RAISED smaller piece.
-const SAME_ROW = 0.5;
-const LEVEL = 0.1;
+// Shares of the font's size. Runs of a row are nearly level. What's left on its own may still be a RAISED smaller piece
+// of the row below, or a row drawn a bit off, or centered on, a larger one's.
+const LEVEL = 0.25;
+const OFF = 0.5;
 const RAISED = 0.6;
 const SMALLER = 0.8;
-// Rows a run is compared with on each side of its baseline: enough for the sizes one spot of a page can mix.
+const NEXT_TO = 0.3;
+// The middle of a digit is this high.
+const MIDDLE = 0.35;
+// Rows compared on each side of a baseline: enough for the sizes one spot of a page can mix.
 const ROWS_LOOKED_AT = 8;
 // Text at different angles never shares a row: it can't be told which. Half a degree, in radians, is what the lines of a
-// scan with its text recognized may differ by.
+// scan with its text recognized may differ by. Straight text is no scan's.
 const SAME_ANGLE = Math.PI / 360;
+const STRAIGHT = 1e-6;
 // Where angles start over: one that text isn't drawn at.
 const SEAM = -0.6;
 const isSign = (text: string) => /^[^\p{L}\p{N}\s]+$/u.test(text);
@@ -105,17 +110,32 @@ const angleOf = ({ reading }: PlacedRun) => {
 	return angle < SEAM ? angle + 2 * Math.PI : angle;
 };
 
+const isStraight = (angle: number) => {
+	const quarters = angle / (Math.PI / 2);
+	return Math.abs(quarters - Math.round(quarters)) < STRAIGHT;
+};
+
 /** The runs by the angle they read at. */
 function byAngle(runs: PlacedRun[]): PlacedRun[][] {
 	const sorted = runs.map((run) => ({ run, angle: angleOf(run) })).sort((one, other) => one.angle - other.angle);
-	const groups: PlacedRun[][] = [];
-	let last = Number.NEGATIVE_INFINITY;
+	const straight = new Map<number, PlacedRun[]>();
+	const askew: PlacedRun[][] = [];
+	let first = Number.NEGATIVE_INFINITY;
 	for (const { run, angle } of sorted) {
-		if (angle - last > SAME_ANGLE) groups.push([]);
-		groups.at(-1)?.push(run);
-		last = angle;
+		if (isStraight(angle)) {
+			const quarter = Math.round(angle / (Math.PI / 2));
+			const group = straight.get(quarter);
+			if (group) group.push(run);
+			else straight.set(quarter, [run]);
+			continue;
+		}
+		if (angle - first > SAME_ANGLE) {
+			askew.push([]);
+			first = angle;
+		}
+		askew.at(-1)?.push(run);
 	}
-	return groups;
+	return [...straight.values(), ...askew];
 }
 
 /** The way a group reads, for all its runs to be measured along one axis: each along its own would drift apart. */
@@ -129,16 +149,37 @@ function axisOf(runs: PlacedRun[]): Vector {
 
 const quarterOf = (row: Row, position: number) => Math.floor((position * 4) / row.size);
 
+function addTo(row: Row, runs: RowRun[]) {
+	for (const run of runs) {
+		row.runs.push(run);
+		row.starts.add(quarterOf(row, run.start));
+		row.ends.add(quarterOf(row, run.end));
+	}
+}
+
 /**
- * Smaller, raised, and right after a piece of the row: a footnote's number, an ordinal or the cents of a price. Or right
- * before it, a sign: the minus or the peso of a large total.
+ * Whether a whole row is pieces of a larger one, raised and right after its text: footnotes' numbers, ordinals, the cents
+ * of prices. Or right before it, signs. One that has anything else is a row of its own, however near.
  */
-function isRaisedIn(row: Row, run: RowRun): boolean {
-	const rise = row.baseline - run.baseline;
-	if (run.size > row.size * SMALLER || rise < 0 || rise > row.size * RAISED) return false;
+function isRaisedOn(row: Row, small: Row): boolean {
+	const rise = row.baseline - small.baseline;
+	if (small.size > row.size * SMALLER || rise < 0 || rise > row.size * RAISED) return false;
 	const isBeside = (edges: Set<number>, position: number) =>
 		[-2, -1, 0, 1].some((offset) => edges.has(quarterOf(row, position) + offset));
-	return isBeside(row.ends, run.start) || (isSign(run.item.text) && isBeside(row.starts, run.end));
+	let reach = Number.NEGATIVE_INFINITY;
+	return [...small.runs]
+		.sort((one, other) => one.start - other.start)
+		.every((run) => {
+			const isNext = Math.abs(run.start - reach) < run.size * NEXT_TO;
+			reach = run.end;
+			return isNext || isBeside(row.ends, run.start) || (isSign(run.item.text) && isBeside(row.starts, run.end));
+		});
+}
+
+function isAlignedWith(row: Row, small: Row): boolean {
+	const size = Math.min(row.size, small.size);
+	const distance = row.baseline - small.baseline;
+	return Math.abs(distance) <= size * OFF || Math.abs(distance - (row.size - small.size) * MIDDLE) <= size * LEVEL;
 }
 
 /** The first of the rows, sorted by baseline, that isn't above this one. */
@@ -153,46 +194,63 @@ function indexFrom(rows: Row[], baseline: number): number {
 	return low;
 }
 
-/** The nearest row a run belongs to. */
-function rowFor(rows: Row[], run: RowRun, index: number): Row | undefined {
-	const distanceTo = (row: Row) => Math.abs(row.baseline - run.baseline);
-	const near = rows
+/** The rows around a baseline, the nearest first. */
+function rowsNear(rows: Row[], baseline: number): Row[] {
+	const index = indexFrom(rows, baseline);
+	const distanceTo = (row: Row) => Math.abs(row.baseline - baseline);
+	return rows
 		.slice(Math.max(0, index - ROWS_LOOKED_AT), index + ROWS_LOOKED_AT)
 		.sort((one, other) => distanceTo(one) - distanceTo(other));
-	const nearest = near[0];
-	if (nearest && distanceTo(nearest) <= run.size * LEVEL) return nearest;
-	// Before the nearest baseline, which for the cents of a price may be the line above's.
-	return (
-		near.find((row) => isRaisedIn(row, run)) ??
-		near.find((row) => distanceTo(row) <= Math.min(run.size, row.size) * SAME_ROW)
-	);
+}
+
+/** Rows of runs that are level with each other. */
+function levelRows(runs: RowRun[]): Row[] {
+	const rows: Row[] = [];
+	// From the largest, which set the rows.
+	for (const run of [...runs].sort((one, other) => other.size - one.size || one.baseline - other.baseline)) {
+		let row = rowsNear(rows, run.baseline).find(
+			({ baseline, size }) => Math.abs(baseline - run.baseline) <= Math.min(size, run.size) * LEVEL,
+		);
+		if (!row) {
+			row = { baseline: run.baseline, size: run.size, runs: [], starts: new Set(), ends: new Set() };
+			rows.splice(indexFrom(rows, run.baseline), 0, row);
+		}
+		addTo(row, [run]);
+	}
+	return rows;
+}
+
+/** Moves to the row they're part of those that are pieces of a larger one, then those that are just off it. */
+function joinRows(rows: Row[]) {
+	const fromSmallest = [...rows].sort((one, other) => one.size - other.size);
+	for (const belongsTo of [isRaisedOn, isAlignedWith]) {
+		for (const small of fromSmallest) {
+			if (small.runs.length === 0) continue;
+			const row = rowsNear(rows, small.baseline).find(
+				(near) => near !== small && near.runs.length > 0 && near.size >= small.size && belongsTo(near, small),
+			);
+			if (row) addTo(row, small.runs.splice(0));
+		}
+	}
 }
 
 /** The rows of the runs that read at one angle. */
 function rowsOf(runs: PlacedRun[]): RowRun[][] {
 	const axis = axisOf(runs);
 	const across: Vector = [-axis[1], axis[0]];
-	const rows: Row[] = [];
 	const placed = runs.map(({ item, origin, length, size, em }): RowRun => {
 		const start = dot(origin, axis);
 		return { item, start, end: start + length, baseline: dot(origin, across), size: size || em, em };
 	});
-	// The largest set the rows, so a raised piece never does. Spaces come last: they only part what's there.
-	const isSpace = (run: RowRun) => Number(!run.item.text.trim());
-	placed.sort((one, other) => isSpace(one) - isSpace(other) || other.size - one.size || one.baseline - other.baseline);
-	for (const run of placed) {
-		const index = indexFrom(rows, run.baseline);
-		let row = rowFor(rows, run, index);
-		if (!row) {
-			if (isSpace(run)) continue;
-			row = { baseline: run.baseline, size: run.size, runs: [], starts: new Set(), ends: new Set() };
-			rows.splice(index, 0, row);
-		}
-		row.runs.push(run);
-		row.starts.add(quarterOf(row, run.start));
-		row.ends.add(quarterOf(row, run.end));
+	const rows = levelRows(placed.filter((run) => run.item.text.trim()));
+	joinRows(rows);
+	const filled = rows.filter((row) => row.runs.length > 0);
+	// Spaces only part what's there.
+	for (const space of placed.filter((run) => !run.item.text.trim())) {
+		const [row] = rowsNear(filled, space.baseline);
+		if (row && Math.abs(row.baseline - space.baseline) <= row.size * OFF) row.runs.push(space);
 	}
-	return rows.map((row) => row.runs);
+	return filled.map((row) => row.runs);
 }
 
 /** The page's visual rows, top to bottom, each with its text the way it reads across the page. */

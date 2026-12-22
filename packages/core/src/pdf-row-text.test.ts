@@ -24,6 +24,13 @@ it("keeps the digits of any script in order, and the parts of a number drawn apa
 	expect(read(["(", 40, 4], ["123.45", 45.5, 36.7], [")", 83.5, 4], ["סכום", 280, 30])).toBe("סכום ( 123.45 )");
 });
 
+it("joins an amount set in two weights, and keeps two columns of them in one order", () => {
+	expect(read(["1,23", 40, 23.4], ["4.56", 63.4, 23.4])).toBe("1,234.56");
+	expect(read(["1.20", 40, 23.4], ["9.50", 63.4, 23.4])).toBe("1.20 9.50");
+	expect(read(["9.50", 40, 23.4], ["11.20", 65.4, 30], ["סכום", 280, 30])).toBe("סכום 11.20 9.50");
+	expect(read(["9.50", 40, 23.4], ["1.20", 72, 23.4], ["סכום", 280, 30])).toBe("סכום 1.20 9.50");
+});
+
 it("keeps the words of the other language in their order", () => {
 	expect(read(["Net", 40, 18], ["30", 61, 13], ["days", 78, 24], ["תנאי תשלום לחשבונית", 280, 120])).toBe(
 		"תנאי תשלום לחשבונית Net 30 days",

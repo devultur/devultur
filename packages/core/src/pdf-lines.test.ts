@@ -114,6 +114,37 @@ describe("the rows of a page", () => {
 		expect(await textOf(textAt("$", 293, 203, 10), textAt("900", 300, 194, 26))).toEqual(["$ 900"]);
 	});
 
+	it("center a small label on its large total, and leave the row above it whole", async () => {
+		expect(await textOf(textAt("Total", 40, 200, 10), textAt("-", 296, 200, 10), textAt("900", 300, 194, 26))).toEqual([
+			"Total - 900",
+		]);
+		const shipping = [textAt("Shipping", 40, 211), textAt("12.30", 300, 212, 9)];
+		const total = [textAt("TOTAL", 220, 200, 22), textAt("300", 330, 200, 22)];
+		expect(await textOf(...shipping, ...total)).toEqual(["Shipping 12.30", "TOTAL 300"]);
+		const discount = [textAt("Discount", 40, 211, 10), textAt("-", 316, 211, 10), textAt("5", 340, 211, 10)];
+		expect(await textOf(...discount, textAt("Due", 40, 200, 20), textAt("900", 320, 200, 20))).toEqual([
+			"Discount - 5",
+			"Due 900",
+		]);
+	});
+
+	it("keep a straight table to itself under headers a hair askew", async () => {
+		const table = [
+			textAt("Tea", 20, 200, 8),
+			textAt("9.50", 740, 200, 8),
+			textAt("Coffee", 20, 192, 8),
+			textAt("1.20", 740, 192, 8),
+		];
+		const askew = (text: string, y: number, slope: number) =>
+			`BT /F1 12 Tf 1 ${slope} ${-slope} 1 20 ${y} Tm (${text}) Tj ET`;
+		const headers = [askew("Customer invoice", 270, 0.008), askew("Payment due on receipt", 240, 0.008)];
+		const bytes = syntheticPdf({
+			content: [...headers, ...table].join("\n"),
+			page: "/CropBox [0 0 800 300] /MediaBox [0 0 800 300]",
+		});
+		expect(await textsOf(bytes)).toEqual(["Customer invoice", "Payment due on receipt", "Tea 9.50", "Coffee 1.20"]);
+	});
+
 	it("leave small lines beside a large one in rows of their own", async () => {
 		const small = [textAt("Calle 1", 40, 207, 6), textAt("Piso 2", 40, 200, 6)];
 		expect(await textOf(...small, textAt("900", 300, 200, 14))).toEqual(["Piso 2 900", "Calle 1"]);

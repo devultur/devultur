@@ -54,6 +54,13 @@ const isRedrawn = (run: RowRun, previous: RowRun) => {
 };
 
 const AMOUNT = /^[^\p{L}\p{N}]*\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}{3})*[.,\u066b]\p{Nd}{2}[^\p{L}\p{N}]*$/u;
+// With its thousands apart: "1,23" and "4.56" are pieces of one, "1.20" and "9.50" aren't.
+const GROUPED =
+	/^[^\p{L}\p{N}]*\p{Nd}{1,3}([.,\u066c])\p{Nd}{3}(?:\1\p{Nd}{3})*(?!\1)[.,\u066b]\p{Nd}{2}[^\p{L}\p{N}]*$/u;
+
+const textOf = (runs: RowRun[]) => runs.map(({ item }) => item.text).join("");
+const areTwoAmounts = (one: string, other: string) =>
+	AMOUNT.test(one) && AMOUNT.test(other) && !GROUPED.test(one + other);
 
 /** Whether a run goes on with a word that ends in `previous`. */
 function isSameWord(word: RowRun[], previous: RowRun, run: RowRun): boolean {
@@ -61,7 +68,7 @@ function isSameWord(word: RowRun[], previous: RowRun, run: RowRun): boolean {
 	const tolerance = Math.min(run.em, previous.em) * (areDigits ? TOUCHING_DIGITS : TOUCHING);
 	if (Math.abs(run.start - previous.end) >= tolerance) return false;
 	// Two whole amounts are two, touching or not.
-	if (areDigits && AMOUNT.test(run.item.text) && AMOUNT.test(word.map(({ item }) => item.text).join(""))) return false;
+	if (areTwoAmounts(textOf(word), run.item.text)) return false;
 	if (!isLevel(run, previous, LEVEL)) return false;
 	// Small capitals change size within a word. A number doesn't.
 	return isSameSize(run, previous) || (/\p{L}$/u.test(previous.item.text) && /^\p{L}/u.test(run.item.text));
@@ -92,14 +99,14 @@ function wordsOf(runs: RowRun[]): Word[] {
 	}
 	return words.map((pieces) => {
 		const [first, last] = [pieces[0] as RowRun, pieces.at(-1) as RowRun];
-		const direction = directionOf(pieces.map(({ item }) => item.text).join(""));
+		const direction = directionOf(textOf(pieces));
 		const ordered = direction === "rtl" ? pieces.reverse() : pieces;
 		return { runs: ordered, start: first.start, end: last.end, em: last.em, direction };
 	});
 }
 
 const lettersOf = (words: Word[]) => {
-	const text = words.flatMap(({ runs }) => runs.map(({ item }) => item.text)).join("");
+	const text = words.map(({ runs }) => textOf(runs)).join("");
 	return { total: text.match(/\p{L}/gu)?.length ?? 0, rightToLeft: text.match(RIGHT_TO_LEFT)?.length ?? 0 };
 };
 
@@ -111,6 +118,7 @@ function inReadingOrder(words: Word[]): Word[] {
 		const gap = (word.start - previous.end) / word.em;
 		if (!isRightToLeft) return first.direction === "rtl" && word.direction === "rtl" && gap < COLUMN_GAP;
 		if (word.direction === "rtl" || first.direction === "rtl") return false;
+		if (areTwoAmounts(textOf(previous.runs), textOf(word.runs))) return false;
 		// "USD 12", or "1 234.50" and "(12.50)" drawn in pieces.
 		return gap < (first.direction === "ltr" ? COLUMN_GAP : NUMBER_GAP);
 	};
@@ -127,7 +135,7 @@ function inReadingOrder(words: Word[]): Word[] {
 
 export function readRow(runs: RowRun[]): { text: string; items: PdfTextItem[] } {
 	const words = inReadingOrder(wordsOf(runs));
-	const text = words.map((word) => word.runs.map(({ item }) => item.text).join("")).join(" ");
+	const text = words.map((word) => textOf(word.runs)).join(" ");
 	return {
 		text: text.replace(/\s+/g, " ").trim(),
 		items: words.flatMap((word) => word.runs.map(({ item }) => item)),
