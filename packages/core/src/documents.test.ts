@@ -158,10 +158,15 @@ describe("PDF.js itself", () => {
 		try {
 			const { extractPdfText: extract } = await import("./documents");
 			for (let round = 0; round < 3; round++) expect((await extract(bytes)).pageCount).toBe(6);
-			// The short one ends while the other is still reading.
+			// Some start as others end.
 			const short = syntheticPdf({ content: textAt("Total", 20, 100) });
-			const both = await Promise.all([extract(bytes), extract(short)]);
-			expect(both.map(({ pageCount }) => pageCount)).toEqual([6, 1]);
+			const overlapping: ReturnType<typeof extract>[] = [];
+			for (let index = 0; index < 40; index++) {
+				overlapping.push(extract(short, { timeoutMs: 3000 }));
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+			const texts = (await Promise.all(overlapping)).map(({ pages }) => pages[0]?.lines[0]?.text);
+			expect(new Set(texts)).toEqual(new Set(["Total"]));
 		} finally {
 			GlobalWorkerOptions.workerPort = null;
 			vi.unstubAllGlobals();
