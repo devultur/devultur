@@ -40,6 +40,15 @@ describe("placeOfStorageKey", () => {
 		expect(placeOfStorageKey(key, "").kind).toBe("reserved");
 	});
 
+	it("treats a file whose own name ends like a lock prefix as any other, once the root is known", () => {
+		for (const key of ["private/asset/front__lock", "public/asset/door__lock-audit/a.png"]) {
+			expect(placeOfStorageKey(`${ROOT}${key}`, ROOT)).toEqual({ kind: "object", root: ROOT, key });
+			// Without it, this could be the lock record of a prefix with a "public" of its own.
+			expect(placeOfStorageKey(`${ROOT}${key}`).kind).toBe("reserved");
+		}
+		expect(placeOfStorageKey("public/__lock/private/file/f1/a.pdf", "").kind).toBe("reserved");
+	});
+
 	it.each([
 		["app1-public/file/f1/a.pdf", undefined],
 		["other/private/f/1/a", ROOT],

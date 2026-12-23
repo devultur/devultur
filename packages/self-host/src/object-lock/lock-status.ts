@@ -60,12 +60,14 @@ const RESERVED_SEGMENT = /__lock(?:-audit)?$/;
 
 export function placeOfStorageKey(storageKey: string, root?: string): KeyPlace {
 	const segments = storageKey.split("/");
-	if (segments.some((segment) => RESERVED_SEGMENT.test(segment))) return { kind: "reserved" };
-	if (root !== undefined) {
+	if (root !== undefined && storageKey.startsWith(root)) {
 		const key = storageKey.slice(root.length);
-		const isWorkerKey = storageKey.startsWith(root) && VISIBILITY_SEGMENTS.has(key.split("/")[0] ?? "");
-		return isWorkerKey ? { kind: "object", root, key } : { kind: "unrecognized" };
+		const [visibility = "", type = ""] = key.split("/");
+		// Past a known root, a file's own name may end like a lock prefix ("front__lock"). Its type never does.
+		if (VISIBILITY_SEGMENTS.has(visibility) && !RESERVED_SEGMENT.test(type)) return { kind: "object", root, key };
 	}
+	if (segments.some((segment) => RESERVED_SEGMENT.test(segment))) return { kind: "reserved" };
+	if (root !== undefined) return { kind: "unrecognized" };
 	const first = segments.findIndex((segment) => VISIBILITY_SEGMENTS.has(segment));
 	if (first < 0) return { kind: "unrecognized" };
 	const inferredRoot = first === 0 ? "" : `${segments.slice(0, first).join("/")}/`;
