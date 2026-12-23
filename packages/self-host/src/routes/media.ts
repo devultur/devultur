@@ -10,6 +10,7 @@ import {
 	visibilityFromKey,
 } from "@devultur/core";
 import { type Context, Hono } from "hono";
+import { inBackground } from "../background";
 import { contentDispositionAttachment, loadStorageKey, storageKey, storagePrefix, verifyViewerToken } from "../helpers";
 import { imageOriginUrl, readImageOriginScope, serveCloudflareTransform } from "../image/cloudflare";
 import {
@@ -185,7 +186,7 @@ media.get("/:key{.+}", async (context) => {
 	const authorize = async () => !imageParams || isImageTransformAllowed(context, { key, params: imageParams });
 
 	if (imageParams && workerParams) {
-		const variant = await resolveWorkerVariant({
+		const work = resolveWorkerVariant({
 			env: context.env,
 			fullKey,
 			original: object,
@@ -194,6 +195,12 @@ media.get("/:key{.+}", async (context) => {
 			origin,
 			authorize,
 		});
+		// It goes on if the visitor leaves: others may be waiting for it in the queue, or for the same master.
+		void inBackground(
+			context,
+			work.catch(() => undefined),
+		);
+		const variant = await work;
 		if (variant.kind === "refused") return redirectToOriginal(context, requestUrl, variant.reason);
 		if (variant.kind === "variant") {
 			object = variant.object;

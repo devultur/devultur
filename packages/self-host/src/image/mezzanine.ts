@@ -4,6 +4,7 @@
 import type { WorkerEnv } from "../types";
 import { fetchCloudflareImage, type ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
+import { MAX_ABANDONED_MS } from "./encode-queue";
 import type { ImageTransformParams } from "./params";
 import { DerivedKind, loadDecryptor, storeDerived } from "./storage";
 import { type Dimensions, isUpscale, megapixels, mimeOfFormat, planResize, variantPrefix } from "./transform-plan";
@@ -74,15 +75,25 @@ export function canServeFromMezzanine(
 
 // Concurrent requests for the same original within an isolate share the generation. Across isolates there can be a
 // duplicate mezzanine (both valid; the last PUT wins), never a corrupt one: it's validated before storing.
-const inFlight = new Map<string, Promise<MezzanineResult>>();
+const inFlight = new Map<string, { run: Promise<MezzanineResult>; startedAt: number }>();
 
+/** The promise belongs to the request that started it: if the runtime ends that request, it never settles. */
 export function resolveMezzanine(request: MezzanineRequest): Promise<MezzanineResult> {
 	const key = mezzanineKey(request.fullKey, request.original.httpMetadata?.contentType ?? "");
 	const pending = inFlight.get(key);
-	if (pending) return pending;
+	if (pending && Date.now() - pending.startedAt < MAX_ABANDONED_MS) return joined(pending.run);
 	const run = loadOrCreate(request, key).finally(() => inFlight.delete(key));
-	inFlight.set(key, run);
+	inFlight.set(key, { run, startedAt: Date.now() });
 	return run;
+}
+
+/** Waits for another request's master, for a limited time: that request may end meanwhile. */
+async function joined(run: Promise<MezzanineResult>): Promise<MezzanineResult> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const abandoned = new Promise<MezzanineResult>((resolve) => {
+		timer = setTimeout(() => resolve({ kind: "fallback", reason: "mezzanine_abandoned" }), MAX_ABANDONED_MS);
+	});
+	return Promise.race([run, abandoned]).finally(() => clearTimeout(timer));
 }
 
 async function loadOrCreate(request: MezzanineRequest, key: string): Promise<MezzanineResult> {
