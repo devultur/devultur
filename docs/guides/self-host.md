@@ -574,10 +574,11 @@ the edge cache.
 - **Deleting** an original also deletes its variants and their keys.
 - **Variants per image.** Anyone who can load an image can ask for any size and quality, and each new combination
   takes CPU time and storage. An original keeps about 300 variants. The stored ones keep working, and a new combination
-  past them answers `302` to the original, which comes at its own size, shape and weight: give the image a width in CSS,
-  and `object-fit: cover` if you crop. Ask for a fixed set of widths (`<Image widths>` does) instead of the exact size of
-  each screen, or raise the limit with `IMAGE_TRANSFORMS_MAX_VARIANTS` (digits only). What Cloudflare Images transforms
-  isn't stored, so it doesn't count and this limit doesn't stop it: only the plugin below does.
+  past them answers `302` to the original, which comes at its own size, shape and weight: give the image a width in CSS
+  and, if you crop, an `aspect-ratio` with `object-fit: cover`. Ask for a fixed set of widths (`<Image widths>` does)
+  instead of the exact size of each screen, or raise the limit with `IMAGE_TRANSFORMS_MAX_VARIANTS` (digits only). What
+  Cloudflare Images transforms isn't stored, so it doesn't count and this limit doesn't stop it: only the plugin below
+  does.
 - **Only your sizes.** One visitor who asks for random sizes can use up an image's limit, and then everyone gets the
   original for the sizes that weren't stored yet. A plugin that accepts only the widths your pages use prevents it: see
   [`authorizeImageTransform`](plugins.md#hooks). To recover an image, delete the objects under `<key>/__variants/` in the

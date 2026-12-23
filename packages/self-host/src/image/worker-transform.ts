@@ -7,6 +7,7 @@ import type { ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
 import { canServeFromMezzanine, type DecodableSource, resolveMezzanine } from "./mezzanine";
 import type { ImageTransformParams } from "./params";
+import { recentCounts } from "./recent-counts";
 import { countVariants, DerivedKind, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
 import {
 	type Dimensions,
@@ -121,8 +122,8 @@ async function mezzanineSource(
 
 // An isolate serves concurrent requests and the memory budget is PER isolate: two 4 MP decodes at the
 // same time don't fit. They're serialized (an in-memory queue on the isolate); other requests keep going without waiting.
-// A task never waits for I/O: when a visitor leaves, what their request was waiting for never settles, and everything
-// behind it in the queue would wait forever.
+// A task doesn't wait for I/O, as long as the bundle inlines the codecs' `import()` like wrangler's does: when a visitor
+// leaves, what their request was waiting for never settles, and everything behind it in the queue would wait forever.
 let transformQueue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
@@ -132,22 +133,19 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 }
 
 // How many variants of each original this isolate has encoded, for the last originals it worked on.
-const encodedVariants = new Map<string, number>();
+const encodedVariants = recentCounts(MAX_COUNTED_ORIGINALS);
 
 /**
  * Is there room for one more variant? The stored ones are listed before the queue. The decision is made when its turn
  * comes, adding the ones encoded meanwhile: requests that arrive together would all see room for theirs.
  */
 async function variantSlot(env: WorkerEnv, fullKey: string): Promise<() => boolean> {
-	const encoded = () => encodedVariants.get(fullKey) ?? 0;
 	const max = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
-	const before = encoded();
+	const before = encodedVariants.of(fullKey);
 	const stored = await countVariants(env.MEDIA_BUCKET, fullKey, max);
 	return () => {
-		if (stored + encoded() - before >= max) return false;
-		encodedVariants.set(fullKey, encoded() + 1);
-		const [oldest] = encodedVariants.keys();
-		if (encodedVariants.size > MAX_COUNTED_ORIGINALS) encodedVariants.delete(oldest);
+		if (stored + encodedVariants.of(fullKey) - before >= max) return false;
+		encodedVariants.add(fullKey);
 		return true;
 	};
 }
