@@ -9,7 +9,8 @@ import {
 	workerWithMiddleware,
 } from "../plugins/worker-secret-auth-test-env";
 import { updateRequestState } from "../request-state";
-import type { TranscodeContainerNamespace } from "../transcode/cloudflare";
+import type { ContainerLaunchRequest, TranscodeContainerNamespace } from "../transcode/cloudflare";
+import { JOB_TICKET_HEADER } from "../transcode/job-ticket";
 
 // Original retention: with `DELETE_RAW_AFTER_TRANSCODE` the raw (and its L4 key) gets deleted once the transcode
 // finishes SUCCESSFULLY; without it, it's retained; a failure never touches it. A re-transcode with no raw responds
@@ -23,8 +24,11 @@ const RAW_L4_KEY = `${RAW_KEY}/key-1`;
 function memoryBucket(keys: string[], lockedKeys: string[] = []) {
 	const objects = new Set(keys);
 	const lock = JSON.stringify({ hold: true });
+	// Like R2's `version`: every upload to a key gets another one.
+	const versions = new Map<string, string>();
 	return {
 		objects,
+		versions,
 		put: async (key: string) => {
 			objects.add(key);
 			return { key };
@@ -38,6 +42,7 @@ function memoryBucket(keys: string[], lockedKeys: string[] = []) {
 			return {
 				size: 10,
 				uploaded: new Date(0),
+				version: versions.get(key) ?? "v1",
 				customMetadata: { ...enc, ...(lockedKeys.includes(key) ? { lock } : {}) },
 			};
 		},
@@ -53,9 +58,14 @@ function memoryBucket(keys: string[], lockedKeys: string[] = []) {
 
 function setup(options: { deleteRaw?: boolean; objects?: string[]; lockedKeys?: string[] } = {}) {
 	const kv = new Map<string, string>();
+	const tickets: Array<string | undefined> = [];
+	const launch = async ({ env }: ContainerLaunchRequest) => {
+		tickets.push(env.JOB_TICKET);
+		return { alreadyRunning: false };
+	};
 	const namespace: TranscodeContainerNamespace = {
 		idFromName: (name) => name as unknown as DurableObjectId,
-		get: () => ({ launch: async () => ({ alreadyRunning: false }), cancel: async () => {} }),
+		get: () => ({ launch, cancel: async () => {} }),
 	};
 	const mediaBucket = memoryBucket(options.objects ?? [RAW_KEY], options.lockedKeys);
 	const keysBucket = memoryBucket([RAW_L4_KEY, "private/video/vid1/hls/key-2"]);
@@ -87,7 +97,14 @@ function setup(options: { deleteRaw?: boolean; objects?: string[]; lockedKeys?: 
 	const transcode = () => send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
 	const webhook = async (event: Record<string, unknown>) =>
 		send("/v1/webhooks/transcode", await jobReport({ videoId: "vid1", ...event }, env.DELIVERY_SIGN_SECRET));
-	return { send, transcode, webhook, mediaBucket, keysBucket, kv };
+	/** The report of the run launched in `position` (0 = the first one), with the ticket it was launched with. */
+	const reportOfRun = (position: number, event: Record<string, unknown>) =>
+		send("/v1/webhooks/transcode", {
+			method: "POST",
+			body: JSON.stringify({ videoId: "vid1", ...event }),
+			headers: { [JOB_TICKET_HEADER]: tickets[position] ?? "" },
+		});
+	return { send, transcode, webhook, reportOfRun, mediaBucket, keysBucket, kv };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -102,6 +119,22 @@ describe("original retention after transcode", () => {
 
 		expect(mediaBucket.objects.has(RAW_KEY)).toBe(false);
 		expect([...keysBucket.objects]).toEqual(["private/video/vid1/hls/key-2"]);
+	});
+
+	it("keeps a raw uploaded again since the run was launched, until its own run completes", async () => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const { transcode, reportOfRun, mediaBucket, keysBucket } = setup({ deleteRaw: true });
+		await transcode();
+		mediaBucket.versions.set(RAW_KEY, "v2");
+		await transcode();
+
+		expect((await reportOfRun(0, { event: "transcode.complete", duration: 42 })).status).toBe(200);
+		expect(mediaBucket.objects.has(RAW_KEY)).toBe(true);
+		expect(keysBucket.objects.has(RAW_L4_KEY)).toBe(true);
+
+		await reportOfRun(1, { event: "transcode.complete", duration: 42 });
+		expect(mediaBucket.objects.has(RAW_KEY)).toBe(false);
 	});
 
 	it("keeps a locked raw even when asked to delete it, and the webhook still succeeds", async () => {

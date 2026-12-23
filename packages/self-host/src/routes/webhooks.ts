@@ -8,7 +8,12 @@ import { markTranscodeCompleted } from "../object-lock/transcode-marker";
 import { getPluginHooks } from "../plugin-hooks";
 import type { RequestState } from "../request-state";
 import { addRouteResult } from "../route-result";
-import { JOB_TICKET_HEADER, verifyJobLocation, verifyJobTicket } from "../transcode/job-ticket";
+import {
+	JOB_TICKET_HEADER,
+	verifyJobLocation,
+	verifyJobOriginalVersion,
+	verifyJobTicket,
+} from "../transcode/job-ticket";
 import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../transcode/metrics";
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
@@ -56,7 +61,9 @@ webhooks.post("/transcode", async (context) => {
 	if (body.event === "transcode.complete") {
 		// The raw is retained unless the config asked to delete it on completion (`deleteOriginalOnSuccess`): only
 		// after a successful transcode; a `transcode.failed` never touches it.
-		const disposal = await disposeRawAfterTranscode(context, body.videoId, eventTarget);
+		const originalVersion = await verifyJobOriginalVersion(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
+		const run = { videoId: body.videoId, ...(originalVersion ? { originalVersion } : {}) };
+		const disposal = await disposeRawAfterTranscode(context, run, eventTarget);
 		if (disposal === "deleted") addRouteResult(context, { originalDeleted: true });
 		if (disposal === "retained") addRouteResult(context, { originalRetained: true });
 		const location = await verifyJobLocation(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
