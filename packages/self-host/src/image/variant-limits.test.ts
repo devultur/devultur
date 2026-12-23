@@ -1,5 +1,8 @@
 // What stops someone who can reach an image from generating variants without end: a limit per original, and a plugin.
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createWorker, defaultPlugins, type WorkerPlugin } from "../index";
+import { WORKER_SECRETS } from "../plugins/worker-secret-auth-test-env";
+import { updateRequestState } from "../request-state";
 import { type MemoryBucket, mediaApp, memoryBucket, sampleJpeg, viewerToken } from "./test-support";
 import { DEFAULT_MAX_STORED_VARIANTS } from "./transform-plan";
 
@@ -7,6 +10,9 @@ vi.mock("./wasm-modules", async () => (await import("./test-support")).diskWasmM
 
 const PHOTO = "public/image/a/photo.jpg";
 const GIF = "public/image/a/anim.gif";
+const ANIMATED = "public/image/a/anim.webp";
+/** The header of a 1×1 WebP with the animation flag. */
+const animatedWebp = Uint8Array.from("RIFF\0\0\0\0WEBPVP8X\n\0\0\0\x02".padEnd(30, "\0"), (char) => char.charCodeAt(0));
 
 let jpeg: Uint8Array<ArrayBuffer>;
 beforeAll(async () => {
@@ -41,6 +47,46 @@ describe("the limit of variants per original", () => {
 		expect(bucket.objects.size).toBe(stored);
 		expect(cloudflare).not.toHaveBeenCalled();
 		expect((await request(`/v1/media/${PHOTO}?w=10`)).status).toBe(200);
+
+		// The long names go too: any of them left would ask for the variant again.
+		const longNames = await request(`/v1/media/${PHOTO}?width=30&height=5&quality=80`);
+		expect(longNames.headers.get("Location")).toBe(`/v1/media/${PHOTO}`);
+	});
+
+	it("holds when the requests arrive together", async () => {
+		const bucket = await bucketWith();
+		stubCloudflare();
+		const request = mediaApp({ MEDIA_BUCKET: bucket, IMAGE_TRANSFORMS_MAX_VARIANTS: "2" });
+		const widths = [10, 11, 12, 13, 14, 15];
+		const responses = await Promise.all(widths.map((width) => request(`/v1/media/${PHOTO}?w=${width}`)));
+		expect(responses.map(({ status }) => status).sort()).toEqual([200, 200, 302, 302, 302, 302]);
+		expect(bucket.objects.size).toBe(1 + 2);
+	});
+
+	it("applies to a large original, whose master counts as one", async () => {
+		const bucket = await bucketWith(1);
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const master = await sampleJpeg(72, 48);
+		const headers = { "content-type": "image/jpeg", "content-length": String(master.byteLength) };
+		vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(master.slice(), { headers }));
+		// 96×64 is over 0.004 megapixels: the variants come from the master.
+		const env = { MEDIA_BUCKET: bucket, IMAGE_TRANSFORMS_MAX_MEGAPIXELS: "0.004", IMAGE_TRANSFORMS_MAX_VARIANTS: "2" };
+		expect((await mediaApp(env)(`/v1/media/${PHOTO}?w=40`)).status).toBe(302);
+		expect(bucket.objects.has(`${PHOTO}/__variants/mezzanine.jpeg`)).toBe(true);
+		expect(bucket.objects.size).toBe(3);
+	});
+
+	it.each([
+		["a size too large for the Worker", PHOTO, "?w=2000&fit=contain"],
+		["an animated image", ANIMATED, "?w=10"],
+	])("neither counts nor refuses what is never stored: %s", async (_name, key, query) => {
+		const bucket = await bucketWith(1, key);
+		if (key === ANIMATED) await bucket.put(key, animatedWebp, { httpMetadata: { contentType: "image/webp" } });
+		const list = vi.spyOn(bucket, "list");
+		stubCloudflare();
+		const request = mediaApp({ MEDIA_BUCKET: bucket, IMAGE_TRANSFORMS_MAX_VARIANTS: "1" });
+		expect(await (await request(`/v1/media/${key}${query}`)).text()).toBe("cf");
+		expect(list).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -92,6 +138,44 @@ describe("a plugin that authorizes transforms", () => {
 		expect([allow, refuse, never].map((hook) => hook.mock.calls.length)).toEqual([1, 1, 0]);
 		expect(bucket.objects.size).toBe(1);
 		expect(cloudflare).not.toHaveBeenCalled();
+	});
+
+	it("refuses when it fails, so the image still loads", async () => {
+		const failure = vi.spyOn(console, "error").mockImplementation(() => {});
+		stubCloudflare();
+		const broken = () => {
+			throw new Error("binding not configured");
+		};
+		const request = mediaApp({ MEDIA_BUCKET: await bucketWith() }, { authorizeImageTransform: [broken] });
+		expect((await request(`/v1/media/${PHOTO}?w=10`)).status).toBe(302);
+		expect((await request(`/v1/media/${PHOTO}`)).status).toBe(200);
+		expect(failure).toHaveBeenCalledOnce();
+	});
+
+	it("is registered with `createWorker` and gets the key without the storage prefix", async () => {
+		stubCloudflare();
+		const bucket = await bucketWith(0, `tenant/${PHOTO}`);
+		const authorize = vi.fn(() => false);
+		const plugin: WorkerPlugin = {
+			name: "sizes",
+			middleware: {
+				afterAuth: [
+					async (context, next) => {
+						updateRequestState(context, { storagePrefix: "tenant/" });
+						await next();
+					},
+				],
+			},
+			authorizeImageTransform: authorize,
+		};
+		const response = await createWorker({ plugins: [...defaultPlugins(), plugin] }).request(
+			`https://media.test/v1/media/${PHOTO}?w=10`,
+			{},
+			{ MEDIA_BUCKET: bucket, DELIVERY_SIGN_SECRET: "secret", ...WORKER_SECRETS } as never,
+			{ waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext,
+		);
+		expect(response.status).toBe(302);
+		expect(authorize.mock.calls).toEqual([[expect.anything(), { key: PHOTO, params: { width: 10 } }]]);
 	});
 
 	it("is asked once when the Worker leaves the variant to Cloudflare Images", async () => {

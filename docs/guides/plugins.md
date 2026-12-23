@@ -137,20 +137,23 @@ to tie a grant to the credential that issued it, for example to refuse it once t
 **`authorizeImageTransform`** runs before an [image variant](self-host.md#image-transforms) that isn't stored is
 generated, by the Worker or by Cloudflare Images. It gets the `key` of the original (without the storage prefix) and the
 `params`. Return `false` to refuse it: the request is redirected to the original, so the image still loads. Every hook
-must allow it. A stored variant is served without asking. Variants from Cloudflare Images (a GIF's, for example) are
-never stored, so each request for one asks. For example, to limit how many new variants each address can generate, with
-a [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/):
+must allow it, and one that throws refuses. A stored variant is served without asking. Variants from Cloudflare Images
+(a GIF's, for example) are never stored, so each request for one asks, and so does each new size of an image that already
+has all the variants it may have. For example, to accept only the widths your pages ask for:
 
 ```typescript
-const limitNewVariants: WorkerPlugin = {
-  name: "limit-new-variants",
-  authorizeImageTransform: async (context) => {
-    const address = context.req.header("CF-Connecting-IP") ?? "unknown";
-    const { success } = await context.env.NEW_VARIANTS.limit({ key: address });
-    return success;
-  },
+const WIDTHS = new Set([320, 640, 960, 1280, 1920]);
+
+const onlyOurSizes: WorkerPlugin = {
+  name: "only-our-sizes",
+  authorizeImageTransform: (_context, { params }) =>
+    WIDTHS.has(params.width ?? 0) && !params.height && !params.fit && !params.quality,
 };
 ```
+
+If your app can't list its sizes, count each address in the hook with a
+[rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). That only slows
+down a visitor who asks for random sizes.
 
 **`authorizeLockChange`** runs before the Worker changes a lock ([Retention and holds](object-lock.md)):
 `PUT /v1/lock/<key>` once per change, and `POST /v1/lock/hold` once per page. It gets:

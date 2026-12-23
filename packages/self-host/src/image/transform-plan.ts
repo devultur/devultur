@@ -76,9 +76,9 @@ export function parseMaxMegapixels(raw: string | undefined): number {
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_WORKER_MEGAPIXELS;
 }
 
+/** Digits only: `1.000` or `1,000` would otherwise mean 1. Anything else, and 0, is the default. */
 export function parseMaxVariants(raw: string | undefined): number {
-	const parsed = Number.parseInt(raw ?? "", 10);
-	return parsed > 0 ? parsed : DEFAULT_MAX_STORED_VARIANTS;
+	return (/^\d+$/.test(raw ?? "") && Number(raw)) || DEFAULT_MAX_STORED_VARIANTS;
 }
 
 export function mimeOfFormat(format: OutputFormat): string {

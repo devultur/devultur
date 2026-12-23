@@ -28,8 +28,8 @@ const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 
 export type WorkerVariant =
 	| { kind: "variant"; storageKey: string; object: R2ObjectBody; generated: boolean }
-	/** The original has all the variants it may have, or a plugin refused this one: the original is served instead. */
-	| { kind: "refused" }
+	/** A plugin refused this variant, or the original has all the ones it may have: the original is served instead. */
+	| { kind: "refused"; reason: "plugin" | "max_variants" }
 	| { kind: "fallback"; reason: string };
 
 type Fallback = Extract<WorkerVariant, { kind: "fallback" }>;
@@ -58,7 +58,7 @@ export async function resolveWorkerVariant(request: WorkerVariantRequest): Promi
 	const storageKey = workerVariantKey(request.fullKey, request.params, request.accept);
 	const existing = await request.env.MEDIA_BUCKET.get(storageKey);
 	if (existing) return { kind: "variant", storageKey, object: existing, generated: false };
-	if (!(await request.authorize())) return { kind: "refused" };
+	if (!(await request.authorize())) return { kind: "refused", reason: "plugin" };
 
 	// Any failure in the path (codec, memory, R2, Cloudflare) doesn't break the request: it falls back to Cloudflare Images.
 	try {
@@ -82,8 +82,6 @@ async function generateVariant(request: WorkerVariantRequest, storageKey: string
 	const dimensions = header ? readImageDimensions(header, sourceType) : null;
 	if (!header || !dimensions) return fallback("unreadable_header");
 	if (isAnimatedImage(header, sourceType)) return fallback("animated");
-	const maxVariants = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
-	if (await hasMaxVariants(env.MEDIA_BUCKET, fullKey, maxVariants)) return { kind: "refused" };
 
 	const maxMegapixels = parseMaxMegapixels(env.IMAGE_TRANSFORMS_MAX_MEGAPIXELS);
 	const isWithinBudget = megapixels(dimensions) <= maxMegapixels && original.size <= MAX_SOURCE_BYTES;
@@ -96,7 +94,12 @@ async function generateVariant(request: WorkerVariantRequest, storageKey: string
 	if (!fitsWorkerBudget(source.dimensions, maxMegapixels, plan)) return fallback("megapixels");
 
 	const format = resolveOutputFormat(resolveRequestedFormat(params, request.accept), sourceType);
-	const output = await oneAtATime(() => runCodecs(source, params, format));
+	const maxVariants = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
+	// Counted when its turn comes, not on arrival: requests that arrive together would all see room for theirs.
+	const output = await oneAtATime(async () =>
+		(await hasMaxVariants(env.MEDIA_BUCKET, fullKey, maxVariants)) ? null : runCodecs(source, params, format),
+	);
+	if (!output) return { kind: "refused", reason: "max_variants" };
 	await storeDerived(env, storageKey, output.body, output.contentType, original, DerivedKind.VARIANT);
 
 	const stored = await env.MEDIA_BUCKET.get(storageKey);

@@ -246,10 +246,18 @@ export function withPluginClaims(
 	return { ...decision.claims, ...claims };
 }
 
-/** Runs the `authorizeImageTransform` hooks in plugin order: all of them must allow it. No hook: allowed. */
+/**
+ * Runs the `authorizeImageTransform` hooks in plugin order: all of them must allow it. No hook: allowed. One that throws
+ * refuses, and the original is served: a plugin's failure doesn't break the image.
+ */
 export async function isImageTransformAllowed(context: AnyContext, request: ImageTransformRequest): Promise<boolean> {
-	for (const hook of getPluginHooks(context).authorizeImageTransform) {
-		if (!(await hook(context, request))) return false;
+	try {
+		for (const hook of getPluginHooks(context).authorizeImageTransform) {
+			if (!(await hook(context, request))) return false;
+		}
+		return true;
+	} catch (error) {
+		console.error("[image-transforms] authorizeImageTransform failed:", error);
+		return false;
 	}
-	return true;
 }

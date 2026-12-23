@@ -3,6 +3,7 @@ import {
 	DEFAULT_MAX_WORKER_MEGAPIXELS,
 	fitsWorkerBudget,
 	parseMaxMegapixels,
+	parseMaxVariants,
 	planResize,
 	resolveOutputFormat,
 	resolveRequestedFormat,
@@ -94,6 +95,20 @@ describe("flags and guard", () => {
 		expect(parseMaxMegapixels(undefined)).toBe(4);
 		expect(parseMaxMegapixels("nope")).toBe(DEFAULT_MAX_WORKER_MEGAPIXELS);
 		expect(parseMaxMegapixels("12")).toBe(12);
+	});
+
+	it.each([
+		["500", 500],
+		["1200", 1200],
+		[undefined, 300],
+		["", 300],
+		["0", 300],
+		["-5", 300],
+		["1,000", 300],
+		["1.000", 300],
+		["1e6", 300],
+	])("reads the limit of variants %j as %i", (raw, expected) => {
+		expect(parseMaxVariants(raw)).toBe(expected);
 	});
 
 	it("rejects sources above the megapixel budget", () => {

@@ -194,7 +194,7 @@ media.get("/:key{.+}", async (context) => {
 			origin,
 			authorize,
 		});
-		if (variant.kind === "refused") return redirectToOriginal(context, requestUrl);
+		if (variant.kind === "refused") return redirectToOriginal(context, requestUrl, variant.reason);
 		if (variant.kind === "variant") {
 			object = variant.object;
 			servedKey = variant.storageKey;
@@ -206,7 +206,7 @@ media.get("/:key{.+}", async (context) => {
 	}
 
 	if (imageParams && !isServingVariant) {
-		if (!workerParams && !(await authorize())) return redirectToOriginal(context, requestUrl);
+		if (!workerParams && !(await authorize())) return redirectToOriginal(context, requestUrl, "plugin");
 		return serveCloudflareTransform({
 			origin,
 			secret: context.env.DELIVERY_SIGN_SECRET,
@@ -268,7 +268,8 @@ media.get("/:key{.+}", async (context) => {
 });
 
 // The original instead of a variant that was refused, so the image still loads. Not cached: the next request may get it.
-function redirectToOriginal(context: Context<WorkerApp>, requestUrl: URL): Response {
+function redirectToOriginal(context: Context<WorkerApp>, requestUrl: URL, reason: string): Response {
+	console.log(`[image-transforms] redirected to the original: ${reason}`);
 	context.header("Cache-Control", "no-store");
 	return context.redirect(originalPath(requestUrl), 302);
 }
