@@ -46,7 +46,7 @@ webhooks.post("/transcode", async (context) => {
 		return context.json({ error: "The report doesn't carry its job's ticket", code: "job_ticket_invalid" }, 401);
 	}
 	// For the middlewares that run after the route.
-	if (body.event === "transcode.complete") addRouteResult(context, { transcodeJob: job });
+	addRouteResult(context, { transcodeJob: job });
 	// The launching scope's webhook, from the job ticket (the callback has no scope of its own). None named: this
 	// request's.
 	const resolvers = getPluginHooks(context).resolveWebhookTarget;

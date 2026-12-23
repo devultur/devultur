@@ -124,16 +124,19 @@ describe("job ticket through the Worker", () => {
 		return { send, launches, facts, kv };
 	}
 
-	it("hands the runner a ticket with the plugin context, and publishes the job of a completion that echoes it", async () => {
+	it.each([
+		"transcode.started",
+		"transcode.complete",
+		"transcode.failed",
+	])("hands the runner a ticket with the plugin context, and publishes the job of a %s that echoes it", async (event) => {
 		const { send, launches, facts } = setup();
 		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
 		const ticket = launches[0]?.env.JOB_TICKET;
 		expect(ticket).toBeTruthy();
 
-		const complete = JSON.stringify({ event: "transcode.complete", videoId: "vid1", duration: 10 });
 		const res = await send("/v1/webhooks/transcode", {
 			method: "POST",
-			body: complete,
+			body: JSON.stringify({ event, videoId: "vid1", duration: 10 }),
 			headers: { [JOB_TICKET_HEADER]: ticket as string },
 		});
 		expect(res.status).toBe(200);
