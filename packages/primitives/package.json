@@ -1,6 +1,6 @@
 {
 	"name": "@devultur/primitives",
-	"version": "1.10.1",
+	"version": "1.11.0",
 	"description": "Framework-free media UI for Devultur: HLS errors, captions and storyboard parsing, uploads with progress, image baking and playback metrics, shared by every framework adapter",
 	"keywords": [
 		"media",

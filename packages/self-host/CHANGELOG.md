@@ -1,5 +1,46 @@
 # @devultur/self-host
 
+## 1.11.0
+
+### Minor Changes
+
+- [#113](https://github.com/devultur/devultur/pull/113) [`8a82c63`](https://github.com/devultur/devultur/commit/8a82c6377e3e9902925b333df96acc55fe7e9572) Thanks [@demarchenac](https://github.com/demarchenac)! - Limit the variants an image can have. Anyone who can load an image could generate a new variant for every size and
+  quality, without end. An original now keeps about 300: past them, a new combination redirects to the original and the
+  stored ones keep working. If your app asks for the exact size of each screen instead of a fixed set of widths, raise
+  `IMAGE_TRANSFORMS_MAX_VARIANTS` before upgrading. The new `authorizeImageTransform` plugin hook decides on each variant
+  before it's generated, for example to accept only the widths your pages use.
+
+### Patch Changes
+
+- [#116](https://github.com/devultur/devultur/pull/116) [`f4fbc90`](https://github.com/devultur/devultur/commit/f4fbc90496ab88705e9ff519087040a41e247a4d) Thanks [@demarchenac](https://github.com/demarchenac)! - Let a transcode of more than an hour read its original until the end. The runner's download token lasted one hour, so a
+  very large private video failed at the poster, and one that waited longer than that in a runner's queue failed at once.
+  The token now lasts as long as the job (24 hours) and only reads the files of its own video; before, it read any private
+  file under the same storage prefix.
+
+- [#116](https://github.com/devultur/devultur/pull/116) [`f4fbc90`](https://github.com/devultur/devultur/commit/f4fbc90496ab88705e9ff519087040a41e247a4d) Thanks [@demarchenac](https://github.com/demarchenac)! - Answer `401` instead of `500` to a viewer token whose signature isn't valid base64.
+
+- [#116](https://github.com/devultur/devultur/pull/116) [`f4fbc90`](https://github.com/devultur/devultur/commit/f4fbc90496ab88705e9ff519087040a41e247a4d) Thanks [@demarchenac](https://github.com/demarchenac)! - Keep an original that was uploaded again while its video was being transcoded. With `deleteOriginalOnSuccess`, the
+  earlier run deleted the new original when it completed, before the new run could read it.
+
+- [#116](https://github.com/devultur/devultur/pull/116) [`f4fbc90`](https://github.com/devultur/devultur/commit/f4fbc90496ab88705e9ff519087040a41e247a4d) Thanks [@demarchenac](https://github.com/demarchenac)! - Refuse a transcode report (`POST /v1/webhooks/transcode`) that doesn't carry the signed ticket of its own job:
+  `401 job_ticket_invalid`. Before, `TRANSCODE_WEBHOOK_SECRET` alone was enough to end the job of any video, which also
+  deletes its original when the Worker doesn't keep originals. The transcode script has always sent the ticket, so jobs
+  already running finish normally. Only a runner that reports by itself, without the script, has to send its `JOB_TICKET`
+  variable in the `X-Devultur-Job` header. Changing `DELIVERY_SIGN_SECRET` invalidates the tickets of the jobs running then.
+
+  `@devultur/convex` lists the new code, `job_ticket_invalid`: an app that writes its own labels for every error code has to
+  add one for it.
+
+  Plugins now get the job of every report in `getRouteResult(context).transcodeJob`. Before, only a completion had it, so a
+  plugin couldn't tell whose transcode had failed.
+
+- [#115](https://github.com/devultur/devultur/pull/115) [`0dec765`](https://github.com/devultur/devultur/commit/0dec7658397c777942e273399555776f1746f12c) Thanks [@demarchenac](https://github.com/demarchenac)! - Fix images that stopped loading for everyone after one visitor left. A new size is now made even if whoever asked for it
+  leaves, because others may be waiting: for the master of a large original, or for their turn to encode when the bundler
+  keeps the codecs as separate files (`wrangler deploy` inlines them). The runtime gives that work 30 seconds, so nobody
+  waits longer than that for someone else's: Cloudflare Images makes their size.
+- Updated dependencies []:
+  - @devultur/core@1.11.0
+
 ## 1.10.1
 
 ### Patch Changes

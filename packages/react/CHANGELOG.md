@@ -1,5 +1,17 @@
 # @devultur/react
 
+## 1.11.0
+
+### Patch Changes
+
+- [#117](https://github.com/devultur/devultur/pull/117) [`f8df43d`](https://github.com/devultur/devultur/commit/f8df43db0ee648e595063069fb93819103d33653) Thanks [@demarchenac](https://github.com/demarchenac)! - Fix the URLs of `useVideoProcessing`. For the keys that uploads return (`private/video/{id}/raw/…`), `playlistUrl`,
+  `thumbnailUrl` and `vttUrls` pointed to a video called "video". They now point to the outputs of that video, in its own
+  visibility. The hook also stopped following the video, and could render without end, when the app passed a new client on
+  every render. `MediaRouterLike`, the client the hook takes, is now exported, and its page shows how to write one.
+- Updated dependencies []:
+  - @devultur/core@1.11.0
+  - @devultur/primitives@1.11.0
+
 ## 1.10.1
 
 ### Patch Changes
