@@ -122,10 +122,12 @@ export function reconstructPdfTable(page: PdfTextPage, options: PdfTableOptions 
 	const spacing = spacingOf(words);
 	const rows = spansOf(words, spacing);
 	const height = median(rows.flat().flatMap(({ items }) => items.map((item) => item.height)));
-	const dividers = options.dividers ? [...options.dividers] : findDividers(rows, height, spacing);
-	if (dividers.some((x, index) => !Number.isFinite(x) || x <= (dividers[index - 1] ?? 0) || x >= page.width)) {
+	const given = options.dividers ? [...options.dividers] : undefined;
+	if (given?.some((x, index) => !Number.isFinite(x) || x <= (given[index - 1] ?? 0) || x >= page.width)) {
 		throw new RangeError("Table dividers must go up from the left of the page");
 	}
+	// The ones found may be off the page, as some of its text is.
+	const dividers = given ?? findDividers(rows, height, spacing);
 	if (dividers.length === 0 || rows.length === 0) return null;
 	const columnCount = dividers.length + 1;
 	if (columnCount > MAX_COLUMNS || rows.length * columnCount > MAX_CELLS) throw new RangeError(TOO_LARGE);

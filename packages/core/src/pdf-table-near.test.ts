@@ -162,3 +162,41 @@ it("leaves the dash of a zero with its currency, not with the next amount", () =
 	);
 	expect(table?.[1]?.at(-1)).toBe("$ 283.477,75");
 });
+
+it.each([
+	0, 0.048, 0.119, 0.16,
+])("keeps whole the amounts of Courier fitted to a pitch, with %f points between letters", (added) => {
+	const [size, letter] = [8, 4.8 + added];
+	const lines = ["559 687,79", "1 850,00", "310 400,00", "12 500,00"].map((amount, index) => {
+		const cells: [string, number][] = [
+			["Producto", 0],
+			[String(25 - index), 20 - 2],
+		];
+		let column = 36 - amount.length;
+		for (const group of amount.split(" ")) {
+			cells.push([group, column]);
+			column += group.length + 1;
+		}
+		const items = cells.map(([text, at]): PdfTextItem => {
+			// PDF.js leaves out what is added after the last letter.
+			const width = text.length * letter - added;
+			return { text, x: 20 + at * letter, y: index * 12, width, height: size, direction: "ltr" };
+		});
+		return { text: "", x: 0, y: 0, width: 0, height: 0, items };
+	});
+	const page: PdfTextPage = { number: 1, width: 600, height: 800, rotation: 0, requiresOcr: false, lines };
+	expect(textsOf(page)?.map((row) => row.at(-1))).toEqual(["559 687,79", "1 850,00", "310 400,00", "12 500,00"]);
+});
+
+it("arranges a page with text to the left of it", () => {
+	const rows = ["12,50", "8,00", "310,00"].map((amount): [string, number][] => [
+		["Pago", -80],
+		["-20", -20],
+		[amount, 90],
+	]);
+	expect(textsOf(pageOf(rows))).toEqual([
+		["Pago", "-20", "12,50"],
+		["Pago", "-20", "8,00"],
+		["Pago", "-20", "310,00"],
+	]);
+});
