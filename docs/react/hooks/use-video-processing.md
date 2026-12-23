@@ -41,6 +41,9 @@ function VideoUploadForm({ uploadedKey }) {
 }
 ```
 
+The client can live inside the component, where your viewer token is: the hook uses the latest one it got. If an effect of
+yours depends on `vttUrls`, create the client with `useMemo`, because a new client gives a new object.
+
 ## Parameters
 
 | Parameter | Type | Description |

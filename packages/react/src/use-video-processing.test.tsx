@@ -17,7 +17,10 @@ const client: MediaRouterLike = {
 const LOCALES = ["es-CO"];
 
 it("asks the latest client the app passed", async () => {
-	const clientThatSees = (status: string): MediaRouterLike => ({ ...client, getTranscodeStatus: async () => ({ status }) });
+	const clientThatSees = (status: string): MediaRouterLike => ({
+		...client,
+		getTranscodeStatus: async () => ({ status }),
+	});
 	const { result, rerender } = renderHook(
 		({ media }) => useVideoProcessing(media, "private/video/abc/raw/clip.mp4", { pollInterval: 5 }),
 		{ initialProps: { media: clientThatSees("running") } },
