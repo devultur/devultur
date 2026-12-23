@@ -1,5 +1,5 @@
 // Columns so close that only the rest of the page tells a number, a sign or an empty cell from what's beside it.
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type PdfTextItem, type PdfTextPage, reconstructPdfTable } from "./documents";
 
 const widthsIn = (widths: Record<string, number>, digit: number) => (text: string) =>
@@ -163,29 +163,62 @@ it("leaves the dash of a zero with its currency, not with the next amount", () =
 	expect(table?.[1]?.at(-1)).toBe("$ 283.477,75");
 });
 
-it.each([
-	0, 0.048, 0.119, 0.16,
-])("keeps whole the amounts of Courier fitted to a pitch, with %f points between letters", (added) => {
-	const [size, letter] = [8, 4.8 + added];
-	const lines = ["559 687,79", "1 850,00", "310 400,00", "12 500,00"].map((amount, index) => {
-		const cells: [string, number][] = [
-			["Producto", 0],
-			[String(25 - index), 20 - 2],
-		];
-		let column = 36 - amount.length;
-		for (const group of amount.split(" ")) {
-			cells.push([group, column]);
-			column += group.length + 1;
-		}
-		const items = cells.map(([text, at]): PdfTextItem => {
-			// PDF.js leaves out what is added after the last letter.
-			const width = text.length * letter - added;
-			return { text, x: 20 + at * letter, y: index * 12, width, height: size, direction: "ltr" };
+describe("Courier fitted to a pitch", () => {
+	const amounts = ["559 687,79", "1 850,00", "310 400,00", "12 500,00", "725 000,00", "850 000,00"];
+	/** PDF.js leaves out what is added after the last letter. */
+	function fittedPage(added: number, foreign: PdfTextItem[] = []): PdfTextPage {
+		const letter = 4.8 + added;
+		const lines = amounts.map((amount, index) => {
+			const cells: [string, number][] = [
+				["Producto", 0],
+				[String(25 - index), 18],
+			];
+			let column = 36 - amount.length;
+			for (const group of amount.split(" ")) {
+				cells.push([group, column]);
+				column += group.length + 1;
+			}
+			const items = cells.map(([text, at]): PdfTextItem => {
+				const width = text.length * letter - added;
+				return { text, x: 20 + at * letter, y: 40 + index * 12, width, height: 8, direction: "ltr" };
+			});
+			return { text: "", x: 0, y: 0, width: 0, height: 0, items };
 		});
-		return { text: "", x: 0, y: 0, width: 0, height: 0, items };
+		const heading = { text: "", x: 0, y: 0, width: 0, height: 0, items: foreign };
+		const page = { number: 1, width: 600, height: 800, rotation: 0, requiresOcr: false };
+		return { ...page, lines: foreign.length > 0 ? [heading, ...lines] : lines };
+	}
+
+	it.each([0, 0.048, 0.119, 0.16])("keeps its amounts whole with %f points between letters", (added) => {
+		expect(textsOf(fittedPage(added))?.map((row) => row.at(-1))).toEqual(amounts);
 	});
-	const page: PdfTextPage = { number: 1, width: 600, height: 800, rotation: 0, requiresOcr: false, lines };
-	expect(textsOf(page)?.map((row) => row.at(-1))).toEqual(["559 687,79", "1 850,00", "310 400,00", "12 500,00"]);
+
+	it.each([
+		["another font", 5.56, 0.119],
+		["another size", 6, 0.119],
+		["another size", 6, 0.0649],
+	])("keeps them whole under an account number in %s", (_, digit, added) => {
+		const width = 11 * digit;
+		const account: PdfTextItem = { text: "12345678901", x: 120, y: 10, width, height: 10, direction: "ltr" };
+		const table = textsOf(fittedPage(added, [account]));
+		expect(table?.slice(1).map((row) => row.at(-1))).toEqual(amounts);
+	});
+});
+
+it("parts regular quantities from bold amounts of one length", () => {
+	const widthIn = (text: string) => (text.includes(",") ? VERDANA_BOLD : widthsIn({}, 0.636))(text);
+	const quantities = ["25", "3", "19", "2"];
+	const prices = ["495,00", "850,00", "310,00", "125,00"];
+	const rows = prices.map((price, index): [string, number][] => {
+		return [
+			["Producto", 20],
+			[quantities[index] ?? "", 100],
+			[price, 106.5 + widthIn(price)],
+		];
+	});
+	expect(textsOf(pageOf(rows, widthIn))?.map((row) => row.slice(1))).toEqual(
+		prices.map((price, index) => [quantities[index], price]),
+	);
 });
 
 it("arranges a page with text to the left of it", () => {

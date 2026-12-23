@@ -2,6 +2,7 @@
 // "500,00" are a number or two.
 
 import { dashesOf } from "./pdf-table-dashes";
+import { monospacedGapOf } from "./pdf-table-font";
 import { isFirstGroups, isMarkedAmount, isNextGroup } from "./pdf-table-numbers";
 import type { Placed } from "./pdf-table-pieces";
 import { median } from "./pdf-tilt";
@@ -58,25 +59,10 @@ const MOST = 0.75;
 const OUTLIER = 3;
 // Of a digit's width: no scan is as good.
 const EXACT = 0.02;
-// Of the page's own text, whose widths are exact but for rounding. Marks are under 0.6 digits in other fonts, which is
-// far more than that. But the "/" of a date in Verdana Bold is only 0.02 ems narrower than a digit.
-const WIDE_NATIVE_MARK = 0.8;
-const NEAR_NUMBER = 0.03;
-const NEAR_WORD = 0.015;
-const ENOUGH_LENGTHS = 3;
-// What a PDF adds between letters, or takes, in letters.
-const MOST_ADDED = 0.25;
-const MOST_TAKEN = 0.05;
 
 // Amounts and groups of thousands. Dates have digits and marks in a fixed proportion, which hides how wide each is, and
 // other numbers may be of a notice in another font.
 const FIGURE = /^\p{Nd}{1,3}(?:[.,'’]\p{Nd}{3})*(?:[.,]\p{Nd}{2})?$/u;
-const DIGITS = /^\p{Nd}+$/u;
-// Marks that are narrow in any other font: "$" is often as wide as a digit, and so is ",%" for two of them.
-const MARKED_DIGITS = /^(?=.*[.,'’\s])\p{Nd}[\p{Nd}.,'’\s]*$/u;
-const MARKS = /[.,'’\s]/g;
-const DATES = /^\p{Nd}{1,4}(?:[/-]\p{Nd}{1,4}){1,2}$/u;
-const LONG_WORDS = /^\p{L}{5,}$/u;
 const LETTERS = /^\p{L}{3,}$/u;
 
 interface Sample {
@@ -161,51 +147,9 @@ function letterWidthOf(rows: Placed[][]): number | undefined {
 	return digit / (heights[heights.length >> 2] ?? 1);
 }
 
-interface NativeText {
-	text: string;
-	letters: number;
-	/** As a share of its height. */
-	width: number;
-}
-
-/** The median width of the texts with as many letters. */
-function widthOfThose(letters: number, texts: NativeText[]): number {
-	return median(texts.filter((text) => text.letters === letters).map(({ width }) => width));
-}
-
-/**
- * How far apart a space leaves two of the page's own numbers when their font has one width for every letter, as a share
- * of their height, or 0. In such a font the width of any text is as many letters, less what the PDF adds after each.
- */
-function nativeSpaceOf(rows: Placed[][]): number {
-	const items = [...new Set(rows.flat().map(({ of }) => of))].filter(({ source }) => source !== "ocr");
-	const texts = items.map(({ text, width, height }): NativeText => {
-		return { text, letters: text.length, width: width / (height || 1) };
-	});
-	const digits = texts.filter(({ text }) => DIGITS.test(text));
-	const marked = texts.filter(({ text }) => MARKED_DIGITS.test(text));
-	// Digits have one width in most fonts. Marks don't have it in any other, and words and dates only by chance.
-	const words = texts.filter(({ text }) => LONG_WORDS.test(text) || DATES.test(text));
-	const proof = marked.length > 0 ? marked : words;
-	if (digits.length === 0 || proof.length === 0) return 0;
-
-	const lengthsOf = (some: NativeText[]) => new Set(some.map(({ letters }) => letters));
-	const all = [...digits, ...proof];
-	// Any two lengths are on a line. Words prove more against digits alone, if there are enough of them.
-	const measured = marked.length === 0 && lengthsOf(digits).size > 1 ? digits : all;
-	if (measured === all && lengthsOf(all).size < ENOUGH_LENGTHS) return 0;
-	const [least, most] = [Math.min(...lengthsOf(measured)), Math.max(...lengthsOf(measured))];
-	const letter = (widthOfThose(most, measured) - widthOfThose(least, measured)) / (most - least);
-	const added = letter * least - widthOfThose(least, measured);
-	if (added > letter * MOST_ADDED || added < -letter * MOST_TAKEN) return 0;
-	const digit = median(digits.map(({ width, letters }) => width / letters));
-	const isAlike = ({ text, letters, width }: NativeText) => {
-		const marks = text.match(MARKS)?.length ?? 0;
-		if (marks > 0 && letters * digit - width > marks * digit * (1 - WIDE_NATIVE_MARK)) return false;
-		return Math.abs(letters * letter - added - width) <= (marks > 0 ? NEAR_NUMBER : NEAR_WORD);
-	};
-	return proof.filter(isAlike).length >= proof.length * MOST ? letter + Math.max(0, added) : 0;
-}
+/** What the page itself gives as text, not what OCR read. */
+const nativeItemsOf = (rows: Placed[][]) =>
+	[...new Set(rows.flat().map(({ of }) => of))].filter(({ source }) => source !== "ocr");
 
 /** Whole texts only: what a description says is about something else. "12 500,00" is as good as "1.250,00". */
 function areThousandsMarked(rows: Placed[][]): boolean {
@@ -234,7 +178,7 @@ export function spacingOf(rows: Placed[][]): Spacing {
 		sign: Math.max(piece, signGap),
 		group: groupOf(known === undefined ? UNKNOWN_GROUP : USUAL.group),
 		longGroup: groupOf(USUAL.group),
-		text: Math.max(TEXT_GAP, TEXT_SPACE * nativeSpaceOf(rows)),
+		text: Math.max(TEXT_GAP, TEXT_SPACE * monospacedGapOf(nativeItemsOf(rows))),
 		header: Math.max(USUAL.header, MONOSPACED.header * letter),
 		isMarked,
 		emptyCells,
