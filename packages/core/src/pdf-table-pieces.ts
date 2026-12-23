@@ -29,6 +29,8 @@ export interface Placed extends PdfTextItem {
 export const WORD_GAP = 0.12;
 // Before a mark that OCR gave as the start of a word.
 const CUT_GAP = 0.5;
+// PDF.js gives as one text what is closer than 0.6 ems, so numbers of two texts are only one when a font changes.
+const NATIVE_GROUP = 0.61;
 // How much nearer one side has to be than the other to belong to it.
 export const NEARER = 0.7;
 const MOST_GROUPS = 6;
@@ -36,6 +38,9 @@ const MOST_GROUPS = 6;
 export const endOf = ({ x, width }: PdfTextItem) => x + width;
 const textOf = (words: Placed[]) => words.map(({ text }) => text).join(" ");
 const isNative = ({ of }: Placed) => of.source !== "ocr";
+/** Texts of the page itself that are farther than what could be a space. */
+const areFarTexts = (one: Placed, other: Placed, gap: number) =>
+	isNative(one) && isNative(other) && !isSameItem(one, other) && gap > NATIVE_GROUP;
 /** Words of one item: how far apart they are isn't known. */
 const isSameItem = (one: Placed, other?: Placed) => one.of === other?.of;
 const startsNumber = ({ text }: Placed) => isNumber(text) || isOpening(text) || isDash(text);
@@ -54,7 +59,8 @@ interface Sides {
 function nearerSide(word: Placed, { before, after, gapBefore, gapAfter }: Sides): Side {
 	const ofBefore = before && isNumber(before.text) ? "before" : undefined;
 	if (!after || !startsNumber(after)) return ofBefore;
-	if (!before) return "after";
+	// "$ - 12,50": what a currency has after is its amount.
+	if (!before || isOpening(before.text)) return "after";
 	const [isWithBefore, isWithAfter] = [isSameItem(word, before), isSameItem(word, after)];
 	if (isWithBefore !== isWithAfter) return isWithAfter ? "after" : ofBefore;
 	if (isWithBefore) return "both";
@@ -101,6 +107,7 @@ function bind(piece: Piece, word: Placed, gap: number) {
 
 function isGroupOf({ run }: Piece, word: Placed, gap: number, { group, longGroup }: Spacing): boolean {
 	if (gap > group || run.length === 0 || run.length >= MOST_GROUPS || !isNextGroup(word.text)) return false;
+	if (areFarTexts(run.at(-1) as Placed, word, gap)) return false;
 	const groups = textOf(run);
 	return isFirstGroups(groups) || (!isNative(word) && gap <= longGroup && isFirstGroupsOfOcr(groups));
 }
@@ -141,6 +148,7 @@ function isApart({ run, hasText, touching, words }: Piece, word: Placed, gap: nu
 	const last = words.at(-1) as Placed;
 	if (gap <= WORD_GAP && !isSameItem(word, last)) return areTwoAmounts(touching, word.text);
 	if (isAmount(word.text)) return true;
+	if (isNumber(last.text) && isNumber(word.text) && areFarTexts(last, word, gap)) return true;
 	if (isAmount(last.text) || (!hasText && isAmount(textOf(run)))) return true;
 	return !hasText && isLongNumber(last.text) && isLongNumber(word.text);
 }

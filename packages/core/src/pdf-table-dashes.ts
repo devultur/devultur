@@ -1,6 +1,6 @@
 // What a lone dash is: the minus sign of the number beside it, or what an empty cell has. A sign goes along with its
 // number, farther left the longer it is, while an empty cell's dash is always where its column says.
-import { isAmount, isDash, isFirstGroups, isNextGroup, isNumber } from "./pdf-table-numbers";
+import { isAmount, isDash, isFirstGroups, isNextGroup, isNumber, isOpening } from "./pdf-table-numbers";
 import { endOf, NEARER, type Placed } from "./pdf-table-pieces";
 import { median } from "./pdf-tilt";
 
@@ -10,14 +10,18 @@ const SAME_GAP = 0.25;
 const SAME_EDGE = 0.3;
 const ENOUGH_SIGNS = 3;
 const MOST = 0.75;
+const ENOUGH_PLAIN = 3;
+const SOME = 1 / 3;
 
 interface Dash {
 	word: Placed;
 	end: number;
 	/** Where the number after it ends. */
 	column: number;
-	/** To that number. 0 when they're in one text, as "- 12,50" is. */
+	/** To what follows, that number or its currency. 0 when they're in one text, as "- 12,50" is. */
 	gap: number;
+	/** To the number itself. A currency may have a place of its own, as far from any number as the column says. */
+	numberGap: number;
 }
 
 /** Whether at least `count` of the values, which go up, are within `reach` of `at`. */
@@ -58,14 +62,14 @@ class Places {
 	#keyOf(column: number, gap: number) {
 		return [Math.round(column / this.#size), Math.round(gap / SAME_GAP)] as const;
 	}
-	add({ column, gap, end }: Dash) {
-		const key = this.#keyOf(column, gap).join();
+	add({ column, numberGap, end }: Dash) {
+		const key = this.#keyOf(column, numberGap).join();
 		const { least, most } = this.#ends.get(key) ?? { least: end, most: end };
 		this.#ends.set(key, { least: Math.min(least, end), most: Math.max(most, end) });
 	}
 	/** Whether another dash is as far from a number of the same column, and farther than `reach` from this one. */
-	hasElsewhere({ column, gap, end }: Dash, reach: number): boolean {
-		const [columnKey, gapKey] = this.#keyOf(column, gap);
+	hasElsewhere({ column, numberGap, end }: Dash, reach: number): boolean {
+		const [columnKey, gapKey] = this.#keyOf(column, numberGap);
 		return [-1, 0, 1].some((left) =>
 			[-1, 0, 1].some((up) => {
 				const ends = this.#ends.get([columnKey + left, gapKey + up].join());
@@ -130,10 +134,13 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 			const isOver = gapBefore <= 2 * space && !!before && startOf(end) < endOf(before) - reach;
 			if ((gapBefore <= space || isOver) && !isOfNext) continue;
 			if (hasNear(ends, end, reach, 2) || hasNear(endsBefore, end, reach, 1)) emptyCells.add(word);
-			else if (next && isNumber(next.text)) {
-				let last = index + 1;
+			else if (next) {
+				let last = isOpening(next.text) ? index + 2 : index + 1;
+				const number = row[last];
+				if (!number || !isNumber(number.text)) continue;
 				while (row[last + 1] && !isWhole(row[last] as Placed, row[last + 1])) last++;
-				dashes.push({ word, end, column: endOf(row[last] ?? next), gap: gapBetween(word, next) });
+				const [gap, numberGap] = [gapBetween(word, next), gapBetween(word, number)];
+				dashes.push({ word, end, column: endOf(row[last] ?? number), gap, numberGap });
 			}
 		}
 	}
@@ -142,11 +149,12 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 	for (const group of groupsOf(dashes, 2 * reach)) {
 		const [first] = group;
 		if (!first || group.length < 2) continue;
-		const isSameGap = group.every(({ gap }) => Math.abs(gap - first.gap) <= 2 * SAME_GAP);
+		const isSameGap = group.every(({ numberGap }) => Math.abs(numberGap - first.numberGap) <= 2 * SAME_GAP);
 		// All before numbers as long: signs if a space is all there is, or if others in the column are as far from numbers
 		// of another length.
-		// Numbers of the column don't all have one: then it says something of those that do.
-		const isSpace = first.gap <= space && hasNear(plainEnds, first.column, reach, 1);
+		// Other numbers of the column have none: then it says something of those that do. An opening balance isn't enough.
+		const enoughPlain = Math.max(ENOUGH_PLAIN, group.length * SOME);
+		const isSpace = first.gap <= space && hasNear(plainEnds, first.column, reach, Math.ceil(enoughPlain));
 		const isSign = isSameGap && (isSpace || places.hasElsewhere(first, 2 * reach));
 		if (!isSign) for (const { word } of group) emptyCells.add(word);
 	}

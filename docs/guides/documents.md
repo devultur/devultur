@@ -107,12 +107,15 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
 - What can be read in two ways stays whole in one cell, so check for text where you expect an amount.
   `cuota 12 500,00` is one, unless the page's amounts mark their thousands (`1.250,00`). So are
   `1.250,00 - 9.000,00` as one text, and a whole number after a description (`Factura 1250`).
+- A PDF gives as one text what it draws less than 0.6 ems apart. With spaces between thousands, a quantity that near its
+  price is read as part of it: `15` and `495 614,57` come as `15 495 614,57`. `dividers` don't part a number either.
 - OCR loses marks and spaces, so `12.500,00` may come as `12 500,00`, and `1 147 216,37` as
   `1147 216,37`. They are never parted: take the spaces out of an amount before reading it. The other
   side is that a quantity and a price a single space apart come as one.
 - A lone `-` beside an amount is its minus sign or an empty cell, depending on how far it is and whether it moves with
   the amounts. A page with few rows may not settle it: then it stays in a cell of its own, or whole with the amounts
   beside it. Check for a `-` before or after an amount if your documents have signs apart ("- 12.50", "12.50 -").
+  A column of nothing but dashes, right after an amount, looks like its sign.
 - Two columns of text closer than its height, like a date and what follows, may share a cell. So may
   two headers when the limit under them falls inside a word.
 - Text from a scan up to five degrees askew is put level, around the center of the page, before finding
