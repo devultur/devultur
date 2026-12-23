@@ -38,7 +38,7 @@ export const AUDIO_CODEC = "mp4a.40.2";
  * the master declares, and a slow-motion clip (120 or 240 fps) would cost two or four times the encode. A slower source
  * keeps its own rate.
  */
-const MAX_FRAME_RATE = 60;
+export const MAX_FRAME_RATE = 60;
 
 const h264Args = (rendition: Rendition) => `-profile:v high -level:v ${rendition.h264Level} -fpsmax ${MAX_FRAME_RATE}`;
 

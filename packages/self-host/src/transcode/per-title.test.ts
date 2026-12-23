@@ -111,6 +111,11 @@ describe("ffmpeg args with per-title encoding", () => {
 		);
 	});
 
+	it("measures a source at the frame rate that its outputs will have", () => {
+		const plan = planTranscode({ hls: {} }, MaxResolution.P1080, { reportsOutputs: true });
+		expect(perTitleScript(plan)).toContain(" -fpsmax 60 ");
+	});
+
 	it("the job script probes BEFORE setup and reports complexity + parameters in transcode.complete", () => {
 		const script = buildScript({
 			videoId: "v1",
