@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { captionPath, videoHlsPlaylistPath, videoThumbnailPath } from "@devultur/core";
+import { captionPath, extractId, videoHlsPlaylistPath, videoThumbnailPath, visibilityFromKey } from "@devultur/core";
 import type { MediaRouterLike } from "./types";
 
 type VideoProcessingStatus = "idle" | "starting" | "transcoding" | "captioning" | "ready" | "error";
@@ -24,6 +24,13 @@ interface UseVideoProcessingReturn {
 	transcriptId: string | null;
 	error: string | null;
 	start: () => void;
+}
+
+/** The key of an output next to the video's own: `private/video/{id}/raw/a.mp4` → `private/video/{id}/hls/playlist.m3u8`. */
+function outputKeyOf(videoKey: string, outputPath: (id: string) => string): string {
+	const visibility = visibilityFromKey(videoKey);
+	const path = outputPath(extractId(videoKey));
+	return visibility ? `${visibility}/${path}` : path;
 }
 
 /**
@@ -53,12 +60,6 @@ export function useVideoProcessing(
 	const captionTranscriptIdRef = React.useRef<string | null>(null);
 	const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 	const startedRef = React.useRef(false);
-
-	const videoId = React.useMemo(() => {
-		if (!videoKey) return null;
-		const parts = videoKey.split("/");
-		return parts[1] ?? null;
-	}, [videoKey]);
 
 	const cleanup = React.useCallback(() => {
 		if (intervalRef.current) {
@@ -149,17 +150,18 @@ export function useVideoProcessing(
 	}, [autoStart, videoKey, start, cleanup]);
 
 	React.useEffect(() => {
-		if (!captionsReady || !videoId || stableLocales.length === 0) return;
+		if (!captionsReady || !videoKey || stableLocales.length === 0) return;
 		const urls: Record<string, string> = {};
 		for (const locale of stableLocales) {
-			urls[locale] = media.getMediaUrl(captionPath(videoId, locale));
+			urls[locale] = media.getMediaUrl(outputKeyOf(videoKey, (id) => captionPath(id, locale)));
 		}
 		setVttUrls(urls);
-	}, [captionsReady, videoId, stableLocales, media]);
+	}, [captionsReady, videoKey, stableLocales, media]);
 
-	const playlistUrl = transcodeReady && videoId ? media.getMediaUrl(videoHlsPlaylistPath(videoId)) : null;
-
-	const thumbnailUrl = transcodeReady && videoId ? media.getMediaUrl(videoThumbnailPath(videoId)) : null;
+	const urlOf = (outputPath: (id: string) => string) =>
+		transcodeReady && videoKey ? media.getMediaUrl(outputKeyOf(videoKey, outputPath)) : null;
+	const playlistUrl = urlOf(videoHlsPlaylistPath);
+	const thumbnailUrl = urlOf(videoThumbnailPath);
 
 	return {
 		status,

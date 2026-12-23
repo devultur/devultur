@@ -69,6 +69,7 @@ export { UploadZone, type UploadZoneProps } from "./parts/upload-zone";
 export { VideoPlayer, type VideoPlayerProps } from "./parts/video-player";
 export type {
 	CaptionTrack,
+	MediaRouterLike,
 	ProgressContextValue,
 	ProgressProviderProps,
 	QualityLevel,

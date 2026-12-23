@@ -7,7 +7,7 @@ hook drives the full lifecycle for you.
 
 ```tsx
 import { useVideoProcessing } from "@devultur/react";
-import { media } from "@/lib/media";
+import { processing } from "@/lib/processing"; // your client: see the hook's page
 
 function VideoUploadForm({ uploadedKey }) {
   const {
@@ -18,7 +18,7 @@ function VideoUploadForm({ uploadedKey }) {
     thumbnailUrl,
     vttUrls,       // { "es-CO": "https://..." }
     error,
-  } = useVideoProcessing(media, uploadedKey, {
+  } = useVideoProcessing(processing, uploadedKey, {
     locales: ["es-CO", "en"],
     // preset: "hero",   // optional — omit it to use the Worker's default preset
     pollInterval: 5000,     // default: 5s
@@ -31,8 +31,8 @@ function VideoUploadForm({ uploadedKey }) {
 }
 ```
 
-The hook triggers `media.transcode()` and `media.requestCaptions()` automatically,
-tracks progress, and cleans up on unmount.
+The hook starts the transcode and the captions through that client, tracks progress, and cleans up on unmount.
+[Its page](../react/hooks/use-video-processing.md) shows how to write the client.
 
 For manual control, pass `autoStart: false` and call `start()` yourself.
 
