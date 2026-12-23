@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { captionPath, videoHlsPlaylistPath, videoThumbnailPath } from "@devultur/core";
+import { captionPath, extractId, videoHlsPlaylistPath, videoThumbnailPath, visibilityFromKey } from "@devultur/core";
 import type { MediaRouterLike } from "./types";
 
 type VideoProcessingStatus = "idle" | "starting" | "transcoding" | "captioning" | "ready" | "error";
@@ -26,6 +26,13 @@ interface UseVideoProcessingReturn {
 	start: () => void;
 }
 
+/** The key of an output next to the video's own: `private/video/{id}/raw/a.mp4` → `private/video/{id}/hls/playlist.m3u8`. */
+function outputKeyOf(videoKey: string, outputPath: (id: string) => string): string {
+	const visibility = visibilityFromKey(videoKey);
+	const path = outputPath(extractId(videoKey));
+	return visibility ? `${visibility}/${path}` : path;
+}
+
 /**
  * Drives transcode and caption jobs for an uploaded video, polling until playlist and captions are ready.
  */
@@ -45,20 +52,19 @@ export function useVideoProcessing(
 	const [captionsReady, setCaptionsReady] = React.useState(stableLocales.length === 0);
 	const [error, setError] = React.useState<string | null>(null);
 	const [transcriptId, setTranscriptId] = React.useState<string | null>(null);
-	const [vttUrls, setVttUrls] = React.useState<Record<string, string>>({});
 
+	// An app that writes its client while rendering (its viewer token only exists then) passes a new one every time: the
+	// polling uses the latest and doesn't stop because of it.
+	const mediaRef = React.useRef(media);
+	React.useEffect(() => {
+		mediaRef.current = media;
+	}, [media]);
 	const transcodeReadyRef = React.useRef(false);
 	const captionsReadyRef = React.useRef(stableLocales.length === 0);
 	const transcodeJobIdRef = React.useRef<string | null>(null);
 	const captionTranscriptIdRef = React.useRef<string | null>(null);
 	const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 	const startedRef = React.useRef(false);
-
-	const videoId = React.useMemo(() => {
-		if (!videoKey) return null;
-		const parts = videoKey.split("/");
-		return parts[1] ?? null;
-	}, [videoKey]);
 
 	const cleanup = React.useCallback(() => {
 		if (intervalRef.current) {
@@ -72,7 +78,7 @@ export function useVideoProcessing(
 
 		if (transcodeJobIdRef.current && !transcodeReadyRef.current) {
 			try {
-				const result = await media.getTranscodeStatus(transcodeJobIdRef.current);
+				const result = await mediaRef.current.getTranscodeStatus(transcodeJobIdRef.current);
 				if (result.status === "completed") {
 					transcodeReadyRef.current = true;
 					setTranscodeReady(true);
@@ -91,7 +97,7 @@ export function useVideoProcessing(
 
 		if (captionTranscriptIdRef.current && !captionsReadyRef.current) {
 			try {
-				const result = await media.getCaptionsStatus(captionTranscriptIdRef.current);
+				const result = await mediaRef.current.getCaptionsStatus(captionTranscriptIdRef.current);
 				if (result.status === "completed") {
 					captionsReadyRef.current = true;
 					setCaptionsReady(true);
@@ -115,7 +121,7 @@ export function useVideoProcessing(
 		} else if (transcodeReadyRef.current && !captionsReadyRef.current) {
 			setStatus("captioning");
 		}
-	}, [media, cleanup]);
+	}, [cleanup]);
 
 	const start = React.useCallback(async () => {
 		if (!videoKey || startedRef.current) return;
@@ -124,12 +130,12 @@ export function useVideoProcessing(
 		setError(null);
 
 		try {
-			const transcodeResult = await media.transcode(videoKey, { preset });
+			const transcodeResult = await mediaRef.current.transcode(videoKey, { preset });
 			transcodeJobIdRef.current = transcodeResult.jobId;
 			setStatus("transcoding");
 
 			if (stableLocales.length > 0) {
-				const captionResult = await media.requestCaptions(videoKey, stableLocales);
+				const captionResult = await mediaRef.current.requestCaptions(videoKey, stableLocales);
 				captionTranscriptIdRef.current = captionResult.transcriptId;
 				setTranscriptId(captionResult.transcriptId);
 			}
@@ -139,7 +145,7 @@ export function useVideoProcessing(
 			setError(err instanceof Error ? err.message : "Processing failed");
 			setStatus("error");
 		}
-	}, [videoKey, media, preset, stableLocales, pollInterval, poll]);
+	}, [videoKey, preset, stableLocales, pollInterval, poll]);
 
 	React.useEffect(() => {
 		if (autoStart && videoKey && !startedRef.current) {
@@ -148,18 +154,16 @@ export function useVideoProcessing(
 		return cleanup;
 	}, [autoStart, videoKey, start, cleanup]);
 
-	React.useEffect(() => {
-		if (!captionsReady || !videoId || stableLocales.length === 0) return;
-		const urls: Record<string, string> = {};
-		for (const locale of stableLocales) {
-			urls[locale] = media.getMediaUrl(captionPath(videoId, locale));
-		}
-		setVttUrls(urls);
-	}, [captionsReady, videoId, stableLocales, media]);
+	const vttUrls = React.useMemo(() => {
+		if (!captionsReady || !videoKey) return {};
+		const urlOfCaptions = (locale: string) => media.getMediaUrl(outputKeyOf(videoKey, (id) => captionPath(id, locale)));
+		return Object.fromEntries(stableLocales.map((locale) => [locale, urlOfCaptions(locale)]));
+	}, [captionsReady, videoKey, stableLocales, media]);
 
-	const playlistUrl = transcodeReady && videoId ? media.getMediaUrl(videoHlsPlaylistPath(videoId)) : null;
-
-	const thumbnailUrl = transcodeReady && videoId ? media.getMediaUrl(videoThumbnailPath(videoId)) : null;
+	const urlOf = (outputPath: (id: string) => string) =>
+		transcodeReady && videoKey ? media.getMediaUrl(outputKeyOf(videoKey, outputPath)) : null;
+	const playlistUrl = urlOf(videoHlsPlaylistPath);
+	const thumbnailUrl = urlOf(videoThumbnailPath);
 
 	return {
 		status,

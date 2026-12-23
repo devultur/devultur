@@ -8,6 +8,7 @@ export interface MediaRouterLike {
 	getTranscodeStatus(jobId: string): Promise<{ status: string; error?: string }>;
 	requestCaptions(key: string, locales: string[]): Promise<{ transcriptId: string }>;
 	getCaptionsStatus(transcriptId: string): Promise<{ status: string; error?: string }>;
+	/** The delivery URL of a key, such as `private/video/{id}/hls/playlist.m3u8`. */
 	getMediaUrl(key: string): string;
 }
 
