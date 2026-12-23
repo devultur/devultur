@@ -9,6 +9,8 @@ export interface TranscodeStatusRecord {
 	/** Job that wrote the record: re-transcoding the same video doesn't inherit the previous job's status. */
 	jobRef: string;
 	runner?: string;
+	/** Of a `completed` job, in seconds. In this record, so whoever sees that the job ended sees it too. */
+	duration?: number;
 	error?: string;
 	reason?: string;
 	retriable?: boolean;
@@ -28,7 +30,10 @@ export function statusChangeFor(event: Record<string, unknown>): StatusChange | 
 			// The first heartbeat (before downloading the input) is the signal that "the runner started".
 			return event.phase === "downloading" ? { status: TranscodeStatus.RUNNING } : null;
 		case "transcode.complete":
-			return { status: TranscodeStatus.COMPLETED };
+			return {
+				status: TranscodeStatus.COMPLETED,
+				...(typeof event.duration === "number" ? { duration: event.duration } : {}),
+			};
 		case "transcode.failed":
 			return {
 				status: TranscodeStatus.FAILED,
@@ -63,8 +68,9 @@ export async function applyStatusEvent(kv: KVNamespace, event: Record<string, un
 
 	const current = await readStatus(kv, videoId);
 	if (!current) return;
-	// A late `failed` (e.g. the container-crash notice) doesn't clobber a `completed`.
-	if (current.status === TranscodeStatus.COMPLETED) return;
+	// A late `failed` (e.g. the container-crash notice) doesn't clobber a `completed`. Another `completed` does: it's
+	// from a later transcode of the same video, and its duration is the one that counts.
+	if (current.status === TranscodeStatus.COMPLETED && change.status !== TranscodeStatus.COMPLETED) return;
 
 	const record: TranscodeStatusRecord = {
 		jobRef: current.jobRef,
