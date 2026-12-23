@@ -97,15 +97,18 @@ function bind(piece: Piece, word: Placed, gap: number) {
 	piece.touching = word.text;
 }
 
-const isGroupOf = ({ run }: Piece, word: Placed) =>
-	run.length > 0 &&
-	run.length < MOST_GROUPS &&
-	isNextGroup(word.text) &&
-	(isNative(word) ? isFirstGroups : isFirstGroupsOfOcr)(textOf(run));
+function isGroupOf({ run }: Piece, word: Placed, gap: number, { group, longGroup }: Spacing): boolean {
+	if (gap > group || run.length === 0 || run.length >= MOST_GROUPS || !isNextGroup(word.text)) return false;
+	const groups = textOf(run);
+	return isFirstGroups(groups) || (!isNative(word) && gap <= longGroup && isFirstGroupsOfOcr(groups));
+}
 
-/** Whether a word is the cents of "503 060,", which OCR gave apart. */
-const isEndingOf = ({ run }: Piece, word: Placed) =>
-	/^\p{Nd}{1,2}$/u.test(word.text) && /\p{Nd}[.,\u066b]$/u.test(run.at(-1)?.text ?? "");
+/** Whether a word goes on with a number that OCR cut at a mark: "503 060," and "31", or "457" and ".533,87". */
+function isEndingOf({ run }: Piece, word: Placed): boolean {
+	const last = run.at(-1)?.text ?? "";
+	if (/^\p{Nd}{1,3}$/u.test(word.text)) return /\p{Nd}[.,\u066b]$/u.test(last);
+	return /^[.,\u066b]\p{Nd}{2,3}(?!\p{Nd})/u.test(word.text) && /\p{Nd}$/u.test(last);
+}
 
 /** Whether a group of thousands after others is instead an amount after a number. */
 function isOtherAmount({ run }: Piece, word: Placed, isMarked: boolean): boolean {
@@ -139,10 +142,8 @@ function isApart({ run, hasText, touching, words }: Piece, word: Placed, gap: nu
 	return !hasText && isLongNumber(last.text) && isLongNumber(word.text);
 }
 
-export function piecesOf(
-	row: Placed[],
-	{ piece: pieceGap, group: groupGap, sign: signGap, isMarked }: Spacing,
-): Placed[][] {
+export function piecesOf(row: Placed[], spacing: Spacing): Placed[][] {
+	const { piece: pieceGap, sign: signGap, isMarked, emptyCells } = spacing;
 	const gaps: number[] = [];
 	let reach = Number.NEGATIVE_INFINITY;
 	for (const [index, word] of row.entries()) {
@@ -151,6 +152,7 @@ export function piecesOf(
 		reach = Math.max(reach, endOf(word));
 	}
 	const sides = row.map((word, index) => {
+		if (emptyCells.has(word)) return undefined;
 		const [gapBefore = 0, gapAfter = 0] = [gaps[index], gaps[index + 1]];
 		return sideOf(word, {
 			before: gapBefore <= pieceGap ? row[index - 1] : undefined,
@@ -174,7 +176,7 @@ export function piecesOf(
 			}
 			continue;
 		}
-		if (piece && side !== "after" && gap <= groupGap && isGroupOf(piece, word)) {
+		if (piece && side !== "after" && isGroupOf(piece, word, gap, spacing)) {
 			if (isOtherAmount(piece, word, isMarked)) {
 				pieces.push(pieceOf(word));
 				continue;
