@@ -349,6 +349,10 @@ do {
   passed) isn't laid out like the Worker's, so its lock record can't be found. It's never deleted: it comes back in
   `retained` with `unrecognized: true`. A key with a segment ending in `__lock` or `__lock-audit` (a lock record or
   audit object, even under a storage prefix with no trailing `/`) is never touched, and is counted in `skippedCount`.
+  That includes a file of yours with such a name (`private/asset/front__lock`), unless you pass `root`; what is
+  inside a folder with such a name (`private/asset/x__lock/a.png`) stays either way. `root` has to
+  be the exact storage prefix: with a shorter or longer one, locks are looked up in the wrong place. Lock records and
+  audit objects stay whatever it is.
 - **Same resolution as the routes.** The upload's lock, or the lock record bound to the stored version (a record left
   by a replaced version is ignored). An unreadable record counts as held (`unreadable: true`). Each object's own lock
   is checked on the version read (HEAD) right before its delete. A video's files inherit from its raws, and an image's

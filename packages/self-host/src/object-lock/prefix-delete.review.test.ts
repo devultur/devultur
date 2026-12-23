@@ -68,6 +68,37 @@ describe("what a prefix delete never deletes", () => {
 		expect(buckets.media.objects.has(sidecarKey(ROOT, "private/file/f1/a.pdf"))).toBe(true);
 	});
 
+	it.each([
+		["", ROOT, "private/file/f1/a.pdf"],
+		["private/acme/", "", "private/file/f1/a.pdf"],
+		["private/acme/", "", "docs/a.pdf"],
+		["tenants/private/acme/", "tenants/", "private/file/f1/a.pdf"],
+	])("the lock records of storage prefix %j, with root %j, for %s", async (storagePrefix, root, held) => {
+		const buckets = lockBuckets();
+		await buckets.putObject(held, { root: storagePrefix });
+		await buckets.setSidecar(held, { hold: true }, storagePrefix);
+		const audit = `${storagePrefix}__lock-audit/2030-01-01/1-u.json`;
+		await buckets.media.put(audit, "{}");
+
+		const [result] = await deleteUntilDone({ ...all(buckets, storagePrefix), root });
+		expect(result?.skippedCount).toBe(2);
+		expect(buckets.media.objects.has(sidecarKey(storagePrefix, held))).toBe(true);
+		expect(buckets.media.objects.has(audit)).toBe(true);
+	});
+
+	it("only a file named like a lock record, once the root is known", async () => {
+		const buckets = lockBuckets();
+		await buckets.putObject("private/file/f1/a.pdf");
+		await buckets.setSidecar("private/file/f1/a.pdf", { hold: true });
+		await buckets.media.put(`${ROOT}__lock-audit/2030-01-01/1-u.json`, "{}");
+		await buckets.putObject("private/asset/front__lock");
+
+		const [result] = await deleteUntilDone({ ...all(buckets, ROOT), root: ROOT });
+		expect(result).toMatchObject({ deletedCount: 1, retainedCount: 1, skippedCount: 2 });
+		expect(buckets.hasMedia("private/asset/front__lock")).toBe(false);
+		expect(buckets.hasMedia("private/file/f1/a.pdf")).toBe(true);
+	});
+
 	it("a folder key written after the call started (an upload in flight)", async () => {
 		const buckets = lockBuckets();
 		await buckets.putObject("private/video/v1/raw/clip.mp4");

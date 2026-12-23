@@ -40,6 +40,31 @@ describe("placeOfStorageKey", () => {
 		expect(placeOfStorageKey(key, "").kind).toBe("reserved");
 	});
 
+	it("treats a file whose own name ends like a lock prefix as any other, once the root is known", () => {
+		for (const key of ["private/asset/front__lock", "public/asset/door__lock-audit/a.png"]) {
+			expect(placeOfStorageKey(`${ROOT}${key}`, ROOT)).toEqual({ kind: "object", root: ROOT, key });
+			// Without it, this could be the lock record of a prefix with a "public" of its own.
+			expect(placeOfStorageKey(`${ROOT}${key}`).kind).toBe("reserved");
+		}
+		expect(placeOfStorageKey("public/__lock/private/file/f1/a.pdf", "").kind).toBe("reserved");
+	});
+
+	it.each([
+		["__lock/private/file/f1/a.pdf", "__lock/"],
+		["apps/a1/__lock/private/file/f1/a.pdf", "apps/a1/__lock/"],
+		["app1-__lock/private/file/f1/a.pdf", "app1-__lock/"],
+		["private/acme/__lock/private/file/f1/a.pdf", ""],
+		// The record of a key uploaded without "public" or "private".
+		["private/acme/__lock/docs/a.pdf", ""],
+		["private/acme/__lock-audit/2030-01-01/1-u.json", ""],
+		["private/acme/app-__lock/public/file/f1/a.pdf", ""],
+		["private/acme/app-__lock-audit/2030-01-01/1-u.json", ""],
+		["tenants/private/acme/__lock/private/file/f1/a.pdf", "tenants/"],
+		["tenants/private/acme/__lock-audit/2030-01-01/1-u.json", "tenants/"],
+	])("never treats %s as an object, even with the wrong root %s", (key, root) => {
+		expect(placeOfStorageKey(key, root).kind).toBe("reserved");
+	});
+
 	it.each([
 		["app1-public/file/f1/a.pdf", undefined],
 		["other/private/f/1/a", ROOT],
