@@ -518,6 +518,9 @@ export const handleWebhookEvent = internalMutation({
 				await ctx.db.patch(record._id, {
 					transcodeStatus: record.captionsPending ? MediaStatus.CAPTIONING : MediaStatus.READY,
 					transcodeProgress: undefined,
+					transcodeError: undefined,
+					failureReason: undefined,
+					retriable: undefined,
 					duration: args.duration,
 					playlistUrl: args.playlistKey,
 					thumbnailKey: args.thumbnailKey,

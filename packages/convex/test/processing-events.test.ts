@@ -69,6 +69,14 @@ describe("handleWebhookEvent", () => {
 		await apply(failed, 10);
 		await apply(complete, 20);
 		expect(await record()).toMatchObject({ transcodeStatus: "ready" });
+		expect((await record())?.transcodeError).toBeUndefined();
+	});
+
+	it("ignores captions older than the last ones", async () => {
+		const { apply, record } = await withVideo();
+		await apply({ ...captionsComplete, locales: ["en", "es"] }, 20);
+		await apply(captionsComplete, 10);
+		expect(await record()).toMatchObject({ captionLocales: ["en", "es"] });
 	});
 
 	it("doesn't compare captions with the transcode", async () => {

@@ -841,7 +841,8 @@ event to its records: `media.deleted` removes the record and its captions, `medi
 `originalDeleted`. Each event is applied once (by id, remembered 7 days by an hourly cron) and only when it's newer than
 the last one applied to the record (and than the record itself), since events arrive unordered. A transcode or captions
 event sent through the webhook is also ignored when it's older than the last one of its kind applied to the video, so a
-retried `transcode.failed` doesn't undo a later `transcode.complete`.
+retried `transcode.failed` doesn't undo a later `transcode.complete`. For that, the webhook has to take both types
+(`MEDIA_WEBHOOK_EVENTS`): a job's bare `callbackUrl` event doesn't say when it happened, so nothing is compared with it.
 
 Point the Worker's webhook at the component's route and give both the same signing secret:
 
