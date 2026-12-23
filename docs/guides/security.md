@@ -45,7 +45,9 @@ tokenless-cacheable). The mechanism differs by type:
 - **Image / file — AES-CTR at rest.** The object is encrypted on upload; the worker decrypts on delivery,
   including `Range` requests and image transforms. Transform variants of an encrypted image are stored
   encrypted too, each with its own key. Transparent to `<img>`. CTR (not GCM) is deliberate: it stays within the Worker memory limit for large files and is
-  seek-friendly, giving the confidentiality that is the real goal.
+  seek-friendly, giving the confidentiality that is the real goal. It takes CPU time, around 15 ms per MB in our tests:
+  for files of more than 1 GB, raise [`limits.cpu_ms`](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)
+  in your Worker, which stops a request at 30 seconds of CPU by default.
 - **Video — AES-128 HLS.** FFmpeg encrypts each segment; the playlist carries a token-gated
   `#EXT-X-KEY` and hls.js decrypts client-side. Real in-transit protection. The **raw original, the
   thumbnail and the `.vtt` captions** of a private video are also encrypted at rest (AES-CTR), so nothing
