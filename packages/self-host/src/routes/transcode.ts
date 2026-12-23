@@ -1,7 +1,6 @@
 import {
 	extractId,
 	generateId,
-	relativeMediaPath,
 	resolveSecurity,
 	resolveTranscodePreset,
 	type SecurityPolicy,
@@ -149,8 +148,7 @@ transcode.post("/", async (context) => {
 	// Download token to fetch the raw: the delivery gate requires a valid viewer token for private
 	// media (the upload credential is NOT one). This service token, WITHOUT binding (the
 	// transcode machine has a different UA/IP), passes the gate and the worker decrypts the raw if it's encrypted. For public video the gate ignores it (tokenless delivery).
-	// It reads this raw and nothing else (`res`; a key without a visibility has no path to bind it to).
-	const readablePath = relativeMediaPath(body.key);
+	// It only reads this video: the gate compares its subject (viewer-token-claims.ts).
 	const nowSeconds = Math.floor(Date.now() / 1000);
 	// As long as the job: a large original is read again after the encode, and a runner may queue the job for hours.
 	const requestedExp = nowSeconds + KV_JOB_TTL_SECONDS;
@@ -168,7 +166,6 @@ transcode.post("/", async (context) => {
 				typ: SERVICE_TOKEN_TYPE,
 				...scopeClaim([TokenScope.MEDIA_READ]),
 				...audienceClaim(scope.storagePrefix),
-				...(readablePath ? { res: readablePath } : {}),
 				bind: { sessionBinding: false, ipBinding: false },
 				iat: nowSeconds,
 				exp: cappedExpiry(requestedExp, decision.expiresAt, (epochMs) => Math.floor(epochMs / 1000)),

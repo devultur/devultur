@@ -1,4 +1,5 @@
-import { coversScope, isWithinPathPrefix, relativeMediaPath, TokenScope } from "@devultur/core";
+import { coversScope, extractId, isWithinPathPrefix, relativeMediaPath, TokenScope } from "@devultur/core";
+import { isServiceToken, SERVICE_SUBJECT_PREFIX } from "../helpers";
 import { readTokenScopes } from "../token-claims";
 
 // Claims that bind a verified viewer token to part of the bucket: `aud` = storage prefix it was issued under (without
@@ -38,6 +39,11 @@ function isOutsideResource(payload: Record<string, unknown>, key: string): boole
 	return relativePath === null || !isWithinPathPrefix(relativePath, payload.res);
 }
 
+/** The transcode runner's token reads the files of its own video, whatever the shape of their key. */
+function isOtherVideo(payload: Record<string, unknown>, key: string): boolean {
+	return isServiceToken(payload) && payload.sub !== `${SERVICE_SUBJECT_PREFIX}${extractId(key)}`;
+}
+
 function lacksReadScope(payload: Record<string, unknown>): boolean {
 	const scopes = readTokenScopes(payload);
 	return scopes !== undefined && !coversScope(scopes, TokenScope.MEDIA_READ);
@@ -45,7 +51,7 @@ function lacksReadScope(payload: Record<string, unknown>): boolean {
 
 function rejectionReason(payload: Record<string, unknown>, target: ClaimTarget): ClaimRejectionReason | null {
 	if (isOtherAudience(payload, target.storagePrefix)) return "audience";
-	if (isOutsideResource(payload, target.key)) return "resource";
+	if (isOutsideResource(payload, target.key) || isOtherVideo(payload, target.key)) return "resource";
 	if (lacksReadScope(payload)) return "scope";
 	return null;
 }
