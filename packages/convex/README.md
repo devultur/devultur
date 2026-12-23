@@ -839,7 +839,10 @@ or hold changed, a file replaced, a video's original deleted after its transcode
 [Media webhooks](https://github.com/devultur/devultur/blob/main/docs/guides/webhooks.md)). The component applies each
 event to its records: `media.deleted` removes the record and its captions, `media.changed` sets its `lock`, `etag` and
 `originalDeleted`. Each event is applied once (by id, remembered 7 days by an hourly cron) and only when it's newer than
-the last one applied to the record (and than the record itself), since events arrive unordered.
+the last one applied to the record (and than the record itself), since events arrive unordered. A transcode or captions
+event sent through the webhook is also ignored when it's older than the last one of its kind applied to the video, so a
+retried `transcode.failed` doesn't undo a later `transcode.complete`. For that, the webhook has to take both types
+(`MEDIA_WEBHOOK_EVENTS`): a job's bare `callbackUrl` event doesn't say when it happened, so nothing is compared with it.
 
 Point the Worker's webhook at the component's route and give both the same signing secret:
 

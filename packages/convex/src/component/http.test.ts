@@ -90,10 +90,15 @@ describe("component webhook receiver, signed", () => {
 		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
 		const data = { event: "transcode.started" as const, videoId: "v1", totalSegments: 1, duration: 2 };
 
-		const { response, runMutation } = await signed(createWebhookEvent("transcode.started", data));
+		const event = createWebhookEvent("transcode.started", data);
+
+		const { response, runMutation } = await signed(event);
 
 		expect(response.status).toBe(200);
-		expect(runMutation).toHaveBeenCalledWith("handleWebhookEvent", data);
+		expect(runMutation).toHaveBeenCalledWith("handleWebhookEvent", {
+			...data,
+			envelope: { occurredAt: event.occurredAt, id: event.id },
+		});
 	});
 
 	it("acknowledges a signed webhook.test without running anything", async () => {

@@ -1,5 +1,5 @@
 import type { WorkerClient } from "@devultur/core";
-import { DEFAULT_TOKEN_EXPIRY_SECONDS, extractId, MediaEventName, MediaStatus } from "@devultur/core";
+import { DEFAULT_TOKEN_EXPIRY_SECONDS, extractId, isNewerEvent, MediaEventName, MediaStatus } from "@devultur/core";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
@@ -451,6 +451,7 @@ export const getCourseProgress = query({
 export const handleWebhookEvent = internalMutation({
 	args: {
 		event: v.string(),
+		envelope: v.optional(v.object({ occurredAt: v.string(), id: v.string() })),
 		videoId: v.string(),
 		currentSegment: v.optional(v.number()),
 		totalSegments: v.optional(v.number()),
@@ -477,6 +478,13 @@ export const handleWebhookEvent = internalMutation({
 				.first();
 		}
 		if (!record) return;
+
+		if (args.envelope) {
+			// Transcoding and captioning run on their own: each is only compared with its own last event.
+			const lastApplied = args.event.startsWith("captions.") ? "captionsEvent" : "transcodeEvent";
+			if (!isNewerEvent(args.envelope, record[lastApplied])) return;
+			await ctx.db.patch(record._id, { [lastApplied]: args.envelope });
+		}
 
 		const searchTextFill = missingSearchText(record);
 		if (searchTextFill.searchText !== undefined) await ctx.db.patch(record._id, searchTextFill);
@@ -510,6 +518,9 @@ export const handleWebhookEvent = internalMutation({
 				await ctx.db.patch(record._id, {
 					transcodeStatus: record.captionsPending ? MediaStatus.CAPTIONING : MediaStatus.READY,
 					transcodeProgress: undefined,
+					transcodeError: undefined,
+					failureReason: undefined,
+					retriable: undefined,
 					duration: args.duration,
 					playlistUrl: args.playlistKey,
 					thumbnailKey: args.thumbnailKey,
