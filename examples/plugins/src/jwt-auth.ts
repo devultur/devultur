@@ -69,6 +69,8 @@ export function jwtAuth(options: JwtAuthOptions = {}): WorkerPlugin {
 		if (storagePrefix !== null) {
 			updateRequestState(context, {
 				storagePrefix,
+				// The same URL is another file for another tenant, and copies are kept by URL.
+				...(storagePrefix ? { cacheScope: storagePrefix } : {}),
 				// Your backend reads its private media with its own token: no viewer token needed.
 				access: { authenticated: true, trustedRead: path.startsWith("/v1/media/") },
 			});
