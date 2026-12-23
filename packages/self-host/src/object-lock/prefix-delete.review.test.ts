@@ -69,12 +69,12 @@ describe("what a prefix delete never deletes", () => {
 	});
 
 	it.each([
-		["", ROOT],
-		["private/acme/", ""],
-		["tenants/private/acme/", "tenants/"],
-	])("the lock records of storage prefix %j, with root %j", async (storagePrefix, root) => {
+		["", ROOT, "private/file/f1/a.pdf"],
+		["private/acme/", "", "private/file/f1/a.pdf"],
+		["private/acme/", "", "docs/a.pdf"],
+		["tenants/private/acme/", "tenants/", "private/file/f1/a.pdf"],
+	])("the lock records of storage prefix %j, with root %j, for %s", async (storagePrefix, root, held) => {
 		const buckets = lockBuckets();
-		const held = "private/file/f1/a.pdf";
 		await buckets.putObject(held, { root: storagePrefix });
 		await buckets.setSidecar(held, { hold: true }, storagePrefix);
 		const audit = `${storagePrefix}__lock-audit/2030-01-01/1-u.json`;

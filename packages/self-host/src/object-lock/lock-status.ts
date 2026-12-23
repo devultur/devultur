@@ -58,8 +58,8 @@ export type ObjectPlace = Extract<KeyPlace, { kind: "object" }>;
 const VISIBILITY_SEGMENTS = new Set(["public", "private"]);
 // Any segment ending like a lock prefix: a storage prefix with no trailing `/` glues it to the segment before.
 const RESERVED_SEGMENT = /__lock(?:-audit)?$/;
-// "{…}__lock/private/…" and "{…}__lock-audit/2030-01-01/…": what the Worker writes, whatever the root says.
-const LOCK_RECORD = /__lock\/(?:public|private)\/|__lock-audit\/\d{4}-\d{2}-\d{2}\//;
+// "{…}__lock/{any key}" and "{…}__lock-audit/2030-01-01/…": what the Worker writes, whatever the root says.
+const LOCK_RECORD = /__lock\/|__lock-audit\/\d{4}-\d{2}-\d{2}\//;
 
 export function placeOfStorageKey(storageKey: string, root?: string): KeyPlace {
 	if (LOCK_RECORD.test(storageKey)) return { kind: "reserved" };

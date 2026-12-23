@@ -54,6 +54,8 @@ describe("placeOfStorageKey", () => {
 		["apps/a1/__lock/private/file/f1/a.pdf", "apps/a1/__lock/"],
 		["app1-__lock/private/file/f1/a.pdf", "app1-__lock/"],
 		["private/acme/__lock/private/file/f1/a.pdf", ""],
+		// The record of a key uploaded without "public" or "private".
+		["private/acme/__lock/docs/a.pdf", ""],
 		["private/acme/__lock-audit/2030-01-01/1-u.json", ""],
 		["private/acme/app-__lock/public/file/f1/a.pdf", ""],
 		["private/acme/app-__lock-audit/2030-01-01/1-u.json", ""],
