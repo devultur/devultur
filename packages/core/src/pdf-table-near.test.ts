@@ -4,12 +4,15 @@ import { type PdfTextItem, type PdfTextPage, reconstructPdfTable } from "./docum
 
 const widthOf = (text: string) => [...text].reduce((sum, letter) => sum + (/[ .,]/.test(letter) ? 2.8 : 5.6), 0);
 
-/** Rows of 10-point text as PDF.js gives it, what is less than 0.6 ems apart as one. Numbers are given by their end. */
-function pageOf(rows: [text: string, x: number][][]): PdfTextPage {
+/**
+ * Rows of 10-point text as PDF.js gives it, what is less than 0.6 ems apart as one. Numbers are given by their end, and
+ * letters are `wide` times those of Helvetica.
+ */
+function pageOf(rows: [text: string, x: number][][], wide = 1): PdfTextPage {
 	const lines = rows.map((cells, index) => {
 		const items: PdfTextItem[] = [];
 		for (const [text, at] of cells) {
-			const width = widthOf(text);
+			const width = widthOf(text) * wide;
 			const x = /^\p{L}/u.test(text) ? at : at - width;
 			const last = items.at(-1);
 			if (last && x - (last.x + last.width) < 6) {
@@ -24,17 +27,19 @@ function pageOf(rows: [text: string, x: number][][]): PdfTextPage {
 const textsOf = (page: PdfTextPage) =>
 	reconstructPdfTable(page)?.rows.map((row) => row.map((cell) => cell?.text ?? null));
 
-it("parts a quantity from a price with spaced thousands that nearly fills its column", () => {
-	const prices = ["495 614,57", "1 850,00", "310 400,00", "12 500,00"];
+it.each([
+	["cents", 1, ["495 614,57", "1 850,00", "310 400,00", "12 500,00"]],
+	["cents", 1.144, ["495 614,57", "1 850,00", "310 400,00", "12 500,00"]],
+	["cents", 1.28, ["495 614,57", "1 850,00", "310 400,00", "12 500,00"]],
+	["whole amounts", 1.144, ["495 614", "1 850", "310 400", "12 500"]],
+	["whole amounts", 1.28, ["495 614", "1 850", "310 400", "12 500"]],
+])("parts a quantity from a price that nearly fills its column: %s in letters %f as wide", (_, wide, prices) => {
+	const priceEnd = 106.3 + widthOf(prices[0] ?? "") * wide;
 	const rows = prices.map((price, index): [string, number][] => {
-		return [
-			["Producto", 20],
-			[String(15 + index), 100],
-			[price, 157.4],
-			[`${index + 7} 434 218,55`, 250],
-		];
+		const total: [string, number] = [`${index + 7} 434 218,55`, priceEnd + 100];
+		return [["Producto", 20], [String(15 + index), 100], [price, priceEnd], total];
 	});
-	expect(textsOf(pageOf(rows))).toEqual(
+	expect(textsOf(pageOf(rows, wide))).toEqual(
 		prices.map((price, index) => ["Producto", String(15 + index), price, `${index + 7} 434 218,55`]),
 	);
 });

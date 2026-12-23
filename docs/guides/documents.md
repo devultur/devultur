@@ -109,6 +109,8 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
   `1.250,00 - 9.000,00` as one text, and a whole number after a description (`Factura 1250`).
 - A PDF gives as one text what it draws less than 0.6 ems apart. With spaces between thousands, a quantity that near its
   price is read as part of it: `15` and `495 614,57` come as `15 495 614,57`. `dividers` don't part a number either.
+  In a stretched or very wide monospaced font it's the other way around: when no number has a mark and the rest of the
+  page is in another font, `1 250 000` may come as three cells.
 - OCR loses marks and spaces, so `12.500,00` may come as `12 500,00`, and `1 147 216,37` as
   `1147 216,37`. They are never parted: take the spaces out of an amount before reading it. The other
   side is that a quantity and a price a single space apart come as one.

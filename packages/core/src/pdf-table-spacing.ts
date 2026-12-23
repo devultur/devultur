@@ -11,6 +11,8 @@ export interface Spacing {
 	piece: number;
 	/** Between groups of thousands. */
 	group: number;
+	/** The most a space is between two texts of the page itself. */
+	text: number;
 	/** Headers of two columns can be closer than two pieces, though not as close as two words. */
 	header: number;
 	/** Between a minus sign and its number. */
@@ -33,6 +35,9 @@ const MARKED_GROUP = 0.65;
 // Beside a dash, which has more around it in a monospaced font.
 const SPACE = 0.6;
 const LETTER_SPACE = 1.65;
+// PDF.js gives as one text what is closer than 0.6 ems, which only a space of a wide monospaced font isn't.
+const TEXT_GAP = 0.61;
+const TEXT_LETTER = 1.05;
 // When there's no telling the font: the widest space of the narrowest monospaced one.
 const UNKNOWN_GROUP = 1.5;
 const MONOSPACED = { piece: 1.65, group: 1.65, header: 1.6 };
@@ -48,6 +53,7 @@ const INDEPENDENT = 0.05;
 const ENOUGH_WORDS = 3;
 const SAME_WIDTH = 0.3;
 const MOST = 0.75;
+const SOME = 0.25;
 // Times the usual distance. Misread numbers have digits too many or too few.
 const OUTLIER = 3;
 // Of a digit's width: no scan is as good.
@@ -56,6 +62,8 @@ const EXACT = 0.02;
 // Amounts and groups of thousands. Dates have digits and marks in a fixed proportion, which hides how wide each is, and
 // other numbers may be of a notice in another font.
 const FIGURE = /^\p{Nd}{1,3}(?:[.,'’]\p{Nd}{3})*(?:[.,]\p{Nd}{2})?$/u;
+const DIGITS = /^\p{Nd}+$/u;
+const MARKED_DIGITS = /^(?=.*\p{Nd})[^\p{L}]*[^\p{L}\p{Nd}][^\p{L}]*$/u;
 const LETTERS = /^\p{L}{3,}$/u;
 
 interface Sample {
@@ -140,6 +148,24 @@ function letterWidthOf(rows: Placed[][]): number | undefined {
 	return digit / (heights[heights.length >> 2] ?? 1);
 }
 
+/**
+ * The width of a letter, as a share of the text's height, when the page's own numbers are in a font with only one, or 0.
+ * Marks and spaces are narrower than digits in any other.
+ */
+function nativeLetterOf(rows: Placed[][]): number {
+	const texts = [...new Set(rows.flat().map(({ of }) => of))].filter(({ source }) => source !== "ocr");
+	const widthsOfThose = (pattern: RegExp) =>
+		texts
+			.filter(({ text }) => pattern.test(text))
+			.map(({ text, width, height }) => width / (height || 1) / text.length);
+	const digit = median(widthsOfThose(DIGITS));
+	const marked = widthsOfThose(MARKED_DIGITS);
+	const others = marked.length > 0 ? marked : widthsOfThose(LETTERS);
+	const alike = others.filter((width) => Math.abs(width - digit) <= digit * EXACT);
+	// Dates and descriptions may be in another font, but no number of one is as wide as its digits.
+	return alike.length > 0 && alike.length >= others.length * SOME ? digit : 0;
+}
+
 /** Whole texts only: what a description says is about something else. "12 500,00" is as good as "1.250,00". */
 function areThousandsMarked(rows: Placed[][]): boolean {
 	const isWhole = ({ part }: Placed) => part.from === 0 && part.to === 1;
@@ -167,6 +193,7 @@ export function spacingOf(rows: Placed[][]): Spacing {
 		sign: Math.max(piece, signGap),
 		group: groupOf(known === undefined ? UNKNOWN_GROUP : USUAL.group),
 		longGroup: groupOf(USUAL.group),
+		text: Math.max(TEXT_GAP, TEXT_LETTER * nativeLetterOf(rows)),
 		header: Math.max(USUAL.header, MONOSPACED.header * letter),
 		isMarked,
 		emptyCells,

@@ -29,10 +29,6 @@ export interface Placed extends PdfTextItem {
 export const WORD_GAP = 0.12;
 // Before a mark that OCR gave as the start of a word.
 const CUT_GAP = 0.5;
-// PDF.js gives as one text what is closer than 0.6 ems, so numbers of two texts are only one when a font changes.
-const NATIVE_GROUP = 0.61;
-// Except in fonts where a space, as wide as any letter, is wider than that.
-const NATIVE_LETTER = 1.05;
 // How much nearer one side has to be than the other to belong to it.
 export const NEARER = 0.7;
 const MOST_GROUPS = 6;
@@ -40,12 +36,9 @@ const MOST_GROUPS = 6;
 export const endOf = ({ x, width }: PdfTextItem) => x + width;
 const textOf = (words: Placed[]) => words.map(({ text }) => text).join(" ");
 const isNative = ({ of }: Placed) => of.source !== "ocr";
-const letterOf = ({ of }: Placed) => of.width / (of.height || 1) / of.text.length;
-/** Texts of the page itself that are farther than what could be a space. */
-function areFarTexts(one: Placed, other: Placed, gap: number): boolean {
-	if (!isNative(one) || !isNative(other) || isSameItem(one, other)) return false;
-	return gap > Math.max(NATIVE_GROUP, NATIVE_LETTER * letterOf(one), NATIVE_LETTER * letterOf(other));
-}
+/** Texts of the page itself that are farther than a space, so they're never one number. */
+const areFarTexts = (one: Placed, other: Placed, gap: number, textGap: number) =>
+	isNative(one) && isNative(other) && !isSameItem(one, other) && gap > textGap;
 /** Words of one item: how far apart they are isn't known. */
 const isSameItem = (one: Placed, other?: Placed) => one.of === other?.of;
 const startsNumber = ({ text }: Placed) => isNumber(text) || isOpening(text) || isDash(text);
@@ -111,9 +104,9 @@ function bind(piece: Piece, word: Placed, gap: number) {
 	piece.touching = word.text;
 }
 
-function isGroupOf({ run }: Piece, word: Placed, gap: number, { group, longGroup }: Spacing): boolean {
+function isGroupOf({ run }: Piece, word: Placed, gap: number, { group, longGroup, text: textGap }: Spacing): boolean {
 	if (gap > group || run.length === 0 || run.length >= MOST_GROUPS || !isNextGroup(word.text)) return false;
-	if (areFarTexts(run.at(-1) as Placed, word, gap)) return false;
+	if (areFarTexts(run.at(-1) as Placed, word, gap, textGap)) return false;
 	const groups = textOf(run);
 	return isFirstGroups(groups) || (!isNative(word) && gap <= longGroup && isFirstGroupsOfOcr(groups));
 }
@@ -150,11 +143,11 @@ function settle(pieces: Piece[]) {
 }
 
 /** Whether a word starts a piece of its own. */
-function isApart({ run, hasText, touching, words }: Piece, word: Placed, gap: number): boolean {
+function isApart({ run, hasText, touching, words }: Piece, word: Placed, gap: number, textGap: number): boolean {
 	const last = words.at(-1) as Placed;
 	if (gap <= WORD_GAP && !isSameItem(word, last)) return areTwoAmounts(touching, word.text);
 	if (isAmount(word.text)) return true;
-	if (isNumber(last.text) && isNumber(word.text) && areFarTexts(last, word, gap)) return true;
+	if (isNumber(last.text) && isNumber(word.text) && areFarTexts(last, word, gap, textGap)) return true;
 	if (isAmount(last.text) || (!hasText && isAmount(textOf(run)))) return true;
 	return !hasText && isLongNumber(last.text) && isLongNumber(word.text);
 }
@@ -219,7 +212,7 @@ export function piecesOf(row: Placed[], spacing: Spacing): Placed[][] {
 		}
 		settle(pieces);
 		piece = pieces.at(-1) as Piece;
-		if (isApart(piece, word, gap)) {
+		if (isApart(piece, word, gap, spacing.text)) {
 			pieces.push(pieceOf(word));
 			continue;
 		}
