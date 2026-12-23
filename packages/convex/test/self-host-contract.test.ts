@@ -274,18 +274,27 @@ async function uploadThroughComponent(
 
 /** The transcode runner reports `transcode.complete` to the Worker, which forwards it to the component. */
 async function completeTranscode(contract: Contract) {
-	const videoId = contract.container.launches.at(-1)?.env.VIDEO_ID;
+	const launch = contract.container.launches.at(-1);
 	const callback = await contract.send("/v1/webhooks/transcode", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", Authorization: `Bearer ${TRANSCODE_WEBHOOK_SECRET}` },
+		headers: reportHeaders(launch?.env),
 		body: JSON.stringify({
 			event: MediaEventName.TRANSCODE_COMPLETE,
-			videoId,
+			videoId: launch?.env.VIDEO_ID,
 			duration: 12,
 			playlistKey: "master.m3u8",
 		}),
 	});
 	expect(callback.status).toBe(200);
+}
+
+/** What the transcode script sends with every report: the runners' secret and its own job's ticket. */
+function reportHeaders(launchEnv: Record<string, string> | undefined) {
+	return {
+		"Content-Type": "application/json",
+		Authorization: `Bearer ${launchEnv?.CALLBACK_SECRET}`,
+		"X-Devultur-Job": launchEnv?.JOB_TICKET ?? "",
+	};
 }
 
 beforeEach(() => {
@@ -336,10 +345,10 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 		expect(launch?.env.CALLBACK_SECRET).toBe(TRANSCODE_WEBHOOK_SECRET);
 		const videoId = launch?.env.VIDEO_ID;
 
-		// The runner reports completion to the Worker with TRANSCODE_WEBHOOK_SECRET (what the transcode script sends).
+		// The runner reports completion to the Worker with TRANSCODE_WEBHOOK_SECRET and its job's ticket.
 		const callback = await contract.send("/v1/webhooks/transcode", {
 			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${TRANSCODE_WEBHOOK_SECRET}` },
+			headers: reportHeaders(launch?.env),
 			body: JSON.stringify({ event: MediaEventName.TRANSCODE_COMPLETE, videoId, duration: 12 }),
 		});
 		expect(callback.status).toBe(200);

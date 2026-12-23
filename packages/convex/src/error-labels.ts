@@ -121,6 +121,7 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	transcode_not_configured: "Video processing isn't set up.",
 	transcode_runner_unavailable: "Video processing is busy right now. Try again later.",
 	transcode_launch_failed: "The video couldn't be processed.",
+	job_ticket_invalid: "The video couldn't be processed.",
 	original_not_retained: "The original video is no longer available, so it can't be processed again. Upload it again.",
 	locale_not_allowed: "Captions aren't available in this language.",
 	captions_provider_rate_limited: "Captions are busy right now. Try again later.",
