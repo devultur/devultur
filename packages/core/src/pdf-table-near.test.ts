@@ -2,17 +2,20 @@
 import { expect, it } from "vitest";
 import { type PdfTextItem, type PdfTextPage, reconstructPdfTable } from "./documents";
 
+const widthsIn = (widths: Record<string, number>, digit: number) => (text: string) =>
+	[...text].reduce((sum, letter) => sum + 10 * (widths[letter] ?? digit), 0);
+const DEJAVU = widthsIn({ " ": 0.318, ",": 0.318, "%": 0.95 }, 0.636);
+const VERDANA_BOLD = widthsIn({ " ": 0.342, ",": 0.361, "/": 0.689 }, 0.711);
 const widthOf = (text: string) => [...text].reduce((sum, letter) => sum + (/[ .,]/.test(letter) ? 2.8 : 5.6), 0);
 
 /**
- * Rows of 10-point text as PDF.js gives it, what is less than 0.6 ems apart as one. Numbers are given by their end, and
- * letters are `wide` times those of Helvetica.
+ * Rows of 10-point text as PDF.js gives it, what is less than 0.6 ems apart as one. Numbers are given by their end.
  */
-function pageOf(rows: [text: string, x: number][][], wide = 1): PdfTextPage {
+function pageOf(rows: [text: string, x: number][][], widthIn = widthOf): PdfTextPage {
 	const lines = rows.map((cells, index) => {
 		const items: PdfTextItem[] = [];
 		for (const [text, at] of cells) {
-			const width = widthOf(text) * wide;
+			const width = widthIn(text);
 			const x = /^\p{L}/u.test(text) ? at : at - width;
 			const last = items.at(-1);
 			if (last && x - (last.x + last.width) < 6) {
@@ -34,13 +37,32 @@ it.each([
 	["whole amounts", 1.144, ["495 614", "1 850", "310 400", "12 500"]],
 	["whole amounts", 1.28, ["495 614", "1 850", "310 400", "12 500"]],
 ])("parts a quantity from a price that nearly fills its column: %s in letters %f as wide", (_, wide, prices) => {
-	const priceEnd = 106.3 + widthOf(prices[0] ?? "") * wide;
+	const widthIn = (text: string) => widthOf(text) * wide;
+	const priceEnd = 106.3 + widthIn(prices[0] ?? "");
 	const rows = prices.map((price, index): [string, number][] => {
 		const total: [string, number] = [`${index + 7} 434 218,55`, priceEnd + 100];
 		return [["Producto", 20], [String(15 + index), 100], [price, priceEnd], total];
 	});
-	expect(textsOf(pageOf(rows, wide))).toEqual(
+	expect(textsOf(pageOf(rows, widthIn))).toEqual(
 		prices.map((price, index) => ["Producto", String(15 + index), price, `${index + 7} 434 218,55`]),
+	);
+});
+
+it.each([
+	["a tax with cents", DEJAVU, "Producto", ["495 614,57", "310 400,00", "725 000,00"], "19,00%"],
+	["dates and whole amounts", VERDANA_BOLD, "04/11", ["495", "310", "725"], "7425"],
+])("doesn't take a font for a monospaced one by its other signs: %s", (_, widthIn, first, prices, last) => {
+	const priceEnd = 106.3 + widthIn(prices[0] ?? "");
+	const rows = prices.map((price, index): [string, number][] => {
+		return [
+			[first, first === "04/11" ? 60 : 20],
+			[String(15 + index), 100],
+			[price, priceEnd],
+			[last, priceEnd + 60],
+		];
+	});
+	expect(textsOf(pageOf(rows, widthIn))).toEqual(
+		prices.map((price, index) => [first, String(15 + index), price, last]),
 	);
 });
 

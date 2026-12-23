@@ -58,12 +58,16 @@ const SOME = 0.25;
 const OUTLIER = 3;
 // Of a digit's width: no scan is as good.
 const EXACT = 0.02;
+// The page itself gives them exact. In Verdana Bold a date is 0.6% narrower than its digits.
+const SAME_LETTER = 0.003;
 
 // Amounts and groups of thousands. Dates have digits and marks in a fixed proportion, which hides how wide each is, and
 // other numbers may be of a notice in another font.
 const FIGURE = /^\p{Nd}{1,3}(?:[.,'’]\p{Nd}{3})*(?:[.,]\p{Nd}{2})?$/u;
 const DIGITS = /^\p{Nd}+$/u;
-const MARKED_DIGITS = /^(?=.*\p{Nd})[^\p{L}]*[^\p{L}\p{Nd}][^\p{L}]*$/u;
+// Only with marks that are narrow in any other font: "$" is often as wide as a digit, and so is ",%" for two of them.
+const MARKED_DIGITS = /^(?=.*[.,'’\s])\p{Nd}[\p{Nd}.,'’\s]*$/u;
+const DATES = /^\p{Nd}+(?:[/-]\p{Nd}+)+$/u;
 const LETTERS = /^\p{L}{3,}$/u;
 
 interface Sample {
@@ -150,7 +154,7 @@ function letterWidthOf(rows: Placed[][]): number | undefined {
 
 /**
  * The width of a letter, as a share of the text's height, when the page's own numbers are in a font with only one, or 0.
- * Marks and spaces are narrower than digits in any other.
+ * Marks and spaces are narrower than digits in any other. Without them, words and dates tell.
  */
 function nativeLetterOf(rows: Placed[][]): number {
 	const texts = [...new Set(rows.flat().map(({ of }) => of))].filter(({ source }) => source !== "ocr");
@@ -160,8 +164,8 @@ function nativeLetterOf(rows: Placed[][]): number {
 			.map(({ text, width, height }) => width / (height || 1) / text.length);
 	const digit = median(widthsOfThose(DIGITS));
 	const marked = widthsOfThose(MARKED_DIGITS);
-	const others = marked.length > 0 ? marked : widthsOfThose(LETTERS);
-	const alike = others.filter((width) => Math.abs(width - digit) <= digit * EXACT);
+	const others = marked.length > 0 ? marked : [...widthsOfThose(LETTERS), ...widthsOfThose(DATES)];
+	const alike = others.filter((width) => Math.abs(width - digit) <= digit * SAME_LETTER);
 	// Dates and descriptions may be in another font, but no number of one is as wide as its digits.
 	return alike.length > 0 && alike.length >= others.length * SOME ? digit : 0;
 }
