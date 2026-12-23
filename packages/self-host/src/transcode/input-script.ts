@@ -15,9 +15,13 @@ export const DOWNLOAD_HEADROOM = 2;
  */
 export const INPUT_ARGS = `\${INPUT_URL:+-reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 30 -headers "Authorization: Bearer $DOWNLOAD_TOKEN"} -i "\${INPUT_URL:-/tmp/input}"`;
 
-/** Shell that sets `INPUT_URL` (stream) or downloads to /tmp/input (and leaves `INPUT_URL` empty). */
+/**
+ * Shell that sets `INPUT_URL` (stream) or downloads to /tmp/input (and leaves `INPUT_URL` empty). Also defines
+ * `can_fetch_source`, which asks the worker for one byte of it.
+ */
 export function inputScript(): string[] {
 	return [
+		`can_fetch_source() { curl ${RETRIED} -r 0-0 "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN" > /dev/null; }`,
 		'SOURCE_URL="$WORKER_URL/v1/media/$INPUT_KEY"',
 		// The size from a HEAD; unknown (no Content-Length, HEAD refused) → 0, which downloads as before.
 		`INPUT_BYTES=$(curl -sS -I "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN" 2>/dev/null | tr -d '\\r' | sed -n 's/^[Cc]ontent-[Ll]ength: *//p' | tail -1 || true)`,
@@ -33,9 +37,9 @@ export function inputScript(): string[] {
 		'INPUT_URL=""',
 		'if [ "$IS_STREAMED" = true ]; then',
 		'  INPUT_URL="$SOURCE_URL"',
-		// One byte first: when the worker doesn't serve the source, ffmpeg only says it can't read it, which would be
-		// reported as a problem of the file.
-		`  curl ${RETRIED} -r 0-0 "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN" > /dev/null`,
+		// When the worker doesn't serve the source, ffmpeg only says it can't read it, which would be reported as a problem
+		// of the file.
+		"  can_fetch_source",
 		'  echo "[transcode] streaming input from the worker ($INPUT_BYTES bytes, $FREE_BYTES free on disk)"',
 		"else",
 		// The input (raw, private) is downloaded with the service download token, not the upload credential: the
