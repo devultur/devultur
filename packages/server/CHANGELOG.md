@@ -1,5 +1,12 @@
 # @devultur/server
 
+## 1.10.0
+
+### Patch Changes
+
+- Updated dependencies [[`f839cd2`](https://github.com/devultur/devultur/commit/f839cd2522d691e87b1c3b25513e31b7a594b2ae)]:
+  - @devultur/core@1.10.0
+
 ## 1.9.0
 
 ### Patch Changes
