@@ -34,9 +34,9 @@ function stubMasterFromCloudflare(body: Uint8Array = master, contentType = "imag
 	);
 }
 
-async function largeOriginal() {
+async function largeOriginal(key = ORIGINAL) {
 	const bucket = memoryBucket();
-	await bucket.put(ORIGINAL, original, { httpMetadata: { contentType: "image/jpeg" } });
+	await bucket.put(key, original, { httpMetadata: { contentType: "image/jpeg" } });
 	return bucket;
 }
 
@@ -124,6 +124,25 @@ describe("mezzanine flow", () => {
 		vi.setSystemTime(Date.now() + 30_000);
 		expect((await request(`/v1/media/${ORIGINAL}?w=20&format=jpeg`)).status).toBe(200);
 		expect(cloudflare).toHaveBeenCalledTimes(2);
+	});
+
+	it("asks Cloudflare for the size when the visitor whose master it was waiting for leaves", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		const cloudflare = stubMasterFromCloudflare();
+		cloudflare.mockImplementationOnce(() => new Promise(() => {}));
+		// Its master stays pending in the isolate: no other test may ask for it.
+		const abandoned = "public/image/a/abandoned.jpg";
+		const bucket = await largeOriginal(abandoned);
+		const request = mediaApp({ MEDIA_BUCKET: bucket, ...TINY_BUDGET });
+		void request(`/v1/media/${abandoned}?w=40&format=jpeg`);
+		await vi.waitFor(() => expect(cloudflare).toHaveBeenCalledOnce());
+
+		const waiting = request(`/v1/media/${abandoned}?w=20&format=jpeg`);
+		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect((await waiting).status).toBe(200);
+		expect(cloudflare).toHaveBeenCalledTimes(2);
+		expect([...bucket.objects.keys()]).toEqual([abandoned]);
 	});
 
 	it("stores the master encrypted with its own key when the original is private", async () => {

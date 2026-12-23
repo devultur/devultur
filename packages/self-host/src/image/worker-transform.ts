@@ -5,6 +5,7 @@
 import type { WorkerEnv } from "../types";
 import type { ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
+import { inTurn } from "./encode-queue";
 import { canServeFromMezzanine, type DecodableSource, resolveMezzanine } from "./mezzanine";
 import type { ImageTransformParams } from "./params";
 import { recentCounts } from "./recent-counts";
@@ -97,7 +98,7 @@ async function generateVariant(request: WorkerVariantRequest, storageKey: string
 
 	const format = resolveOutputFormat(resolveRequestedFormat(params, request.accept), sourceType);
 	const takeSlot = await variantSlot(env, fullKey);
-	const output = await oneAtATime(async () => (takeSlot() ? runCodecs(source, params, format) : null));
+	const output = await inTurn(async () => (takeSlot() ? runCodecs(source, params, format) : null));
 	if (!output) return { kind: "refused", reason: "max_variants" };
 	await storeDerived(env, storageKey, output.body, output.contentType, original, DerivedKind.VARIANT);
 
@@ -118,19 +119,6 @@ async function mezzanineSource(
 		return fallback("beyond_mezzanine");
 	}
 	return mezzanine.source;
-}
-
-// An isolate serves concurrent requests and the memory budget is PER isolate: two 4 MP decodes at the
-// same time don't fit. They're serialized (an in-memory queue on the isolate); other requests keep going without waiting.
-// When a visitor leaves, what their request was waiting for never settles, and everything behind it in the queue would
-// wait forever. So a task doesn't wait for I/O. A bundle that keeps the codecs' `import()` as separate files (wrangler's
-// inlines them) does wait for those: the media route keeps the work going with `waitUntil`.
-let transformQueue: Promise<unknown> = Promise.resolve();
-
-function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
-	const run = transformQueue.then(task, task);
-	transformQueue = run.catch(() => undefined);
-	return run;
 }
 
 // How many variants of each original this isolate has encoded, for the last originals it worked on.

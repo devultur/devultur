@@ -4,6 +4,7 @@
 import type { WorkerEnv } from "../types";
 import { fetchCloudflareImage, type ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
+import { MAX_ABANDONED_MS } from "./encode-queue";
 import type { ImageTransformParams } from "./params";
 import { DerivedKind, loadDecryptor, storeDerived } from "./storage";
 import { type Dimensions, isUpscale, megapixels, mimeOfFormat, planResize, variantPrefix } from "./transform-plan";
@@ -12,8 +13,6 @@ import { type Dimensions, isUpscale, megapixels, mimeOfFormat, planResize, varia
 const MEZZANINE_QUALITY = 90;
 // Margin so Cloudflare's rounding doesn't leave the master just barely above the cap.
 const MEZZANINE_PIXEL_HEADROOM = 0.98;
-// How long the runtime keeps a request's work going once its visitor leaves (`waitUntil`).
-const MAX_SHARED_MS = 30_000;
 
 export interface DecodableSource {
 	bytes: Uint8Array<ArrayBuffer>;
@@ -82,10 +81,19 @@ const inFlight = new Map<string, { run: Promise<MezzanineResult>; startedAt: num
 export function resolveMezzanine(request: MezzanineRequest): Promise<MezzanineResult> {
 	const key = mezzanineKey(request.fullKey, request.original.httpMetadata?.contentType ?? "");
 	const pending = inFlight.get(key);
-	if (pending && Date.now() - pending.startedAt < MAX_SHARED_MS) return pending.run;
+	if (pending && Date.now() - pending.startedAt < MAX_ABANDONED_MS) return joined(pending.run);
 	const run = loadOrCreate(request, key).finally(() => inFlight.delete(key));
 	inFlight.set(key, { run, startedAt: Date.now() });
 	return run;
+}
+
+/** Waits for another request's master, for a limited time: that request may end meanwhile. */
+async function joined(run: Promise<MezzanineResult>): Promise<MezzanineResult> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const abandoned = new Promise<MezzanineResult>((resolve) => {
+		timer = setTimeout(() => resolve({ kind: "fallback", reason: "mezzanine_abandoned" }), MAX_ABANDONED_MS);
+	});
+	return Promise.race([run, abandoned]).finally(() => clearTimeout(timer));
 }
 
 async function loadOrCreate(request: MezzanineRequest, key: string): Promise<MezzanineResult> {
