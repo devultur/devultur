@@ -2,7 +2,12 @@ import { encodeEncryptionMeta } from "@devultur/core";
 import type { MiddlewareHandler } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loggedAudits } from "../object-lock/audit-test-support";
-import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
+import {
+	jobReport,
+	WORKER_SECRETS,
+	withWorkerAuth,
+	workerWithMiddleware,
+} from "../plugins/worker-secret-auth-test-env";
 import { updateRequestState } from "../request-state";
 import type { TranscodeContainerNamespace } from "../transcode/cloudflare";
 
@@ -80,8 +85,8 @@ function setup(options: { deleteRaw?: boolean; objects?: string[]; lockedKeys?: 
 	const send = (path: string, init?: RequestInit) =>
 		app.request(`https://media.example${path}`, withWorkerAuth(init), env as never, { waitUntil() {} } as never);
 	const transcode = () => send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
-	const webhook = (event: Record<string, unknown>) =>
-		send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify({ videoId: "vid1", ...event }) });
+	const webhook = async (event: Record<string, unknown>) =>
+		send("/v1/webhooks/transcode", await jobReport({ videoId: "vid1", ...event }, env.DELIVERY_SIGN_SECRET));
 	return { send, transcode, webhook, mediaBucket, keysBucket, kv };
 }
 

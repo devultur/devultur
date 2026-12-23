@@ -1,7 +1,12 @@
 import type { TranscodeSettings } from "@devultur/core";
 import type { MiddlewareHandler } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
+import {
+	jobReport,
+	WORKER_SECRETS,
+	withWorkerAuth,
+	workerWithMiddleware,
+} from "../plugins/worker-secret-auth-test-env";
 import { updateRequestState } from "../request-state";
 import type { TranscodeContainerNamespace } from "../transcode/cloudflare";
 import { readTranscodeOutputs } from "../transcode/outputs-report";
@@ -140,7 +145,7 @@ describe("transcode.complete → client webhook", () => {
 		});
 		const { transcode, send } = setup();
 		await transcode({ preset: "hero", callbackUrl: "https://client.example/hook" });
-		await send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify(completion) });
+		await send("/v1/webhooks/transcode", await jobReport(completion, "delivery"));
 
 		expect(forwarded).toEqual([
 			{
@@ -187,7 +192,7 @@ describe("transcode.complete → client webhook", () => {
 		});
 		const { transcode, send } = setup(undefined, "https://media.example.com");
 		await transcode({ preset: "hero", callbackUrl: "https://client.example/hook" });
-		await send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify(completion) });
+		await send("/v1/webhooks/transcode", await jobReport(completion, "delivery"));
 		expect(forwarded[0]?.posterUrls).toEqual({
 			jpg: "https://media.example.com/v1/media/public/video/vid1/thumbnails/poster.jpg",
 			avif: "https://media.example.com/v1/media/public/video/vid1/thumbnails/poster.jpg?format=avif",

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KvPrefix } from "../helpers";
 import { createWorker } from "../index";
+import { jobReport } from "../plugins/worker-secret-auth-test-env";
 import { CAPTION_KEY, type LockedFixture, lockedFixture, MP4_KEY, RAW_KEY } from "./worker-fixture";
 
 // Every route of `createWorker()` that can change stored bytes (or a lock) must go through the lock guard. This test
@@ -24,13 +25,11 @@ async function expectRetentionActive(response: Response, verb = "deleted"): Prom
 const ROUTES: Record<string, Classification> = {
 	"POST /v1/metrics/playback": { nonDestructive: "answers 204 and stores nothing" },
 	"POST /v1/webhooks/transcode": {
-		guarded: async ({ send, kv, isIntact }) => {
+		guarded: async ({ send, kv, env, isIntact }) => {
 			vi.spyOn(console, "log").mockImplementation(() => {});
 			kv.set(`${KvPrefix.TRANSCODE_RAW}:vid1`, JSON.stringify({ storageKey: RAW_KEY, deleteOnComplete: true }));
-			const response = await send("/v1/webhooks/transcode", {
-				method: "POST",
-				body: JSON.stringify({ event: "transcode.complete", videoId: "vid1", duration: 1 }),
-			});
+			const done = { event: "transcode.complete", videoId: "vid1", duration: 1 };
+			const response = await send("/v1/webhooks/transcode", await jobReport(done, env.DELIVERY_SIGN_SECRET));
 			// Not a 409: the transcode did finish, the raw just isn't deleted (decision 6).
 			expect(response.status).toBe(200);
 			expect(isIntact()).toBe(true);
@@ -233,12 +232,10 @@ describe("outputs of an in-progress transcode job", () => {
 
 	it("protects the outputs once the job completes", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => {});
-		const { send, kv } = lockedFixture();
+		const { send, kv, env } = lockedFixture();
 		startJob(kv);
-		const complete = await send("/v1/webhooks/transcode", {
-			method: "POST",
-			body: JSON.stringify({ event: "transcode.complete", videoId: "vid1", duration: 1 }),
-		});
+		const done = { event: "transcode.complete", videoId: "vid1", duration: 1 };
+		const complete = await send("/v1/webhooks/transcode", await jobReport(done, env.DELIVERY_SIGN_SECRET));
 		expect(complete.status).toBe(200);
 
 		await expectRetentionActive(await putMp4(send), "overwritten");

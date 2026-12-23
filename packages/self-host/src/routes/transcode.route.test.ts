@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isServiceToken, verifyViewerToken } from "../helpers";
 import { createWorker } from "../index";
-import { WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
+import { jobReport, WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
 import type { ContainerLaunchRequest, TranscodeContainerNamespace } from "../transcode/cloudflare";
 
 // POST /v1/transcode launches on the chosen runner, and GET /:jobId responds with the state the script's
@@ -44,8 +44,8 @@ function setup(options: { launchError?: Error } = {}) {
 	const app = createWorker();
 	const send = (path: string, init?: RequestInit) =>
 		app.request(`https://media.example${path}`, withWorkerAuth(init), env as never, { waitUntil() {} } as never);
-	const webhook = (event: Record<string, unknown>) =>
-		send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify({ videoId: "vid1", ...event }) });
+	const webhook = async (event: Record<string, unknown>) =>
+		send("/v1/webhooks/transcode", await jobReport({ videoId: "vid1", ...event }, env.DELIVERY_SIGN_SECRET));
 	return { send, webhook, launches, kv };
 }
 
