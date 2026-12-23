@@ -4,6 +4,7 @@ import type { Hono, MiddlewareHandler } from "hono";
 import type { WebhookTargetResolver } from "./media-events/target";
 import type {
 	AuthorizeGrantHook,
+	AuthorizeImageTransformHook,
 	AuthorizeLockChangeHook,
 	BeforeLinkRedeemHook,
 	IssueCredentialHook,
@@ -48,6 +49,8 @@ export interface WorkerPlugin {
 	beforeLinkRedeem?: BeforeLinkRedeemHook;
 	/** Before a download grant is used, or revoked by its public id. */
 	authorizeGrant?: AuthorizeGrantHook;
+	/** Before an image variant that isn't stored is generated: `false` serves the original instead. */
+	authorizeImageTransform?: AuthorizeImageTransformHook;
 	/** Before `PUT /v1/lock` changes a lock: refuse it, or approve a governance bypass. */
 	authorizeLockChange?: AuthorizeLockChangeHook;
 	/** After every lock event, with its audit record. Runs after the response. */
@@ -93,6 +96,9 @@ export function composePlugins(plugins: readonly WorkerPlugin[]): ComposedPlugin
 			issueCredential: plugins.flatMap((plugin) => (plugin.issueCredential ? [plugin.issueCredential] : [])),
 			beforeLinkRedeem: plugins.flatMap((plugin) => (plugin.beforeLinkRedeem ? [plugin.beforeLinkRedeem] : [])),
 			authorizeGrant: plugins.flatMap((plugin) => (plugin.authorizeGrant ? [plugin.authorizeGrant] : [])),
+			authorizeImageTransform: plugins.flatMap((plugin) =>
+				plugin.authorizeImageTransform ? [plugin.authorizeImageTransform] : [],
+			),
 			authorizeLockChange: plugins.flatMap((plugin) =>
 				plugin.authorizeLockChange ? [plugin.authorizeLockChange] : [],
 			),

@@ -43,6 +43,7 @@ interface WorkerPlugin {
   issueCredential?: (context: Context, request: CredentialRequest) => CredentialDecision | Promise<CredentialDecision>;
   beforeLinkRedeem?: (context: Context, link: DownloadLinkInfo) => Response | null | Promise<Response | null>;
   authorizeGrant?: (context: Context, request: GrantAccessRequest) => Response | null | Promise<Response | null>;
+  authorizeImageTransform?: (context: Context, request: ImageTransformRequest) => boolean | Promise<boolean>;
   authorizeLockChange?: (context: Context, request: LockChangeRequest) => LockChangeDecision | Promise<LockChangeDecision>;
   onLockAudit?: (context: Context, record: LockAuditRecord) => void | Promise<void>;
   onMediaEvent?: (context: Context, event: WebhookEvent) => void | Promise<void>;
@@ -132,6 +133,24 @@ request's storage prefix: `action` is `head`, `issue-link`, `delete-file` or `re
 (the owner, by its public id). It also gets the `grant` (its key, caps, `linksIssued`, metadata and the plugin `context`
 it was issued with, never its secret). Return a `Response` to refuse (a refused link spends nothing), or `null`. Use it
 to tie a grant to the credential that issued it, for example to refuse it once that credential is revoked.
+
+**`authorizeImageTransform`** runs before an [image variant](self-host.md#image-transforms) that isn't stored is
+generated, by the Worker or by Cloudflare Images. It gets the `key` of the original (without the storage prefix) and the
+`params`. Return `false` to refuse it: the request is redirected to the original, so the image still loads. Every hook
+must allow it. A stored variant is served without asking. Variants from Cloudflare Images (a GIF's, for example) are
+never stored, so each request for one asks. For example, to limit how many new variants each address can generate, with
+a [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/):
+
+```typescript
+const limitNewVariants: WorkerPlugin = {
+  name: "limit-new-variants",
+  authorizeImageTransform: async (context) => {
+    const address = context.req.header("CF-Connecting-IP") ?? "unknown";
+    const { success } = await context.env.NEW_VARIANTS.limit({ key: address });
+    return success;
+  },
+};
+```
 
 **`authorizeLockChange`** runs before the Worker changes a lock ([Retention and holds](object-lock.md)):
 `PUT /v1/lock/<key>` once per change, and `POST /v1/lock/hold` once per page. It gets:

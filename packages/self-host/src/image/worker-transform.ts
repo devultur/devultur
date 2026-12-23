@@ -7,7 +7,7 @@ import type { ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
 import { canServeFromMezzanine, type DecodableSource, resolveMezzanine } from "./mezzanine";
 import type { ImageTransformParams } from "./params";
-import { DerivedKind, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
+import { DerivedKind, hasMaxVariants, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
 import {
 	type Dimensions,
 	fitsWorkerBudget,
@@ -15,6 +15,7 @@ import {
 	type OutputFormat,
 	outputQuality,
 	parseMaxMegapixels,
+	parseMaxVariants,
 	planResize,
 	resolveOutputFormat,
 	resolveRequestedFormat,
@@ -27,6 +28,8 @@ const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 
 export type WorkerVariant =
 	| { kind: "variant"; storageKey: string; object: R2ObjectBody; generated: boolean }
+	/** The original has all the variants it may have, or a plugin refused this one: the original is served instead. */
+	| { kind: "refused" }
 	| { kind: "fallback"; reason: string };
 
 type Fallback = Extract<WorkerVariant, { kind: "fallback" }>;
@@ -42,6 +45,8 @@ export interface WorkerVariantRequest {
 	accept: string | undefined;
 	/** The original for Cloudflare, in case the mezzanine needs to be requested. */
 	origin: ImageOrigin;
+	/** Asked once, before anything is generated here or in Cloudflare. A stored variant is served without asking. */
+	authorize: () => Promise<boolean>;
 }
 
 /** Variant key without touching R2 (also works as the edge's cache key). */
@@ -53,6 +58,7 @@ export async function resolveWorkerVariant(request: WorkerVariantRequest): Promi
 	const storageKey = workerVariantKey(request.fullKey, request.params, request.accept);
 	const existing = await request.env.MEDIA_BUCKET.get(storageKey);
 	if (existing) return { kind: "variant", storageKey, object: existing, generated: false };
+	if (!(await request.authorize())) return { kind: "refused" };
 
 	// Any failure in the path (codec, memory, R2, Cloudflare) doesn't break the request: it falls back to Cloudflare Images.
 	try {
@@ -76,6 +82,8 @@ async function generateVariant(request: WorkerVariantRequest, storageKey: string
 	const dimensions = header ? readImageDimensions(header, sourceType) : null;
 	if (!header || !dimensions) return fallback("unreadable_header");
 	if (isAnimatedImage(header, sourceType)) return fallback("animated");
+	const maxVariants = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
+	if (await hasMaxVariants(env.MEDIA_BUCKET, fullKey, maxVariants)) return { kind: "refused" };
 
 	const maxMegapixels = parseMaxMegapixels(env.IMAGE_TRANSFORMS_MAX_MEGAPIXELS);
 	const isWithinBudget = megapixels(dimensions) <= maxMegapixels && original.size <= MAX_SOURCE_BYTES;

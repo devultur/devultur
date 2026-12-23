@@ -572,5 +572,11 @@ the edge cache.
 - **Private and encrypted images.** Variants of a private image stay private. If the original is
   encrypted at rest, its variants are encrypted too, each with its own key.
 - **Deleting** an original also deletes its variants and their keys.
+- **Variants per image.** Anyone who can load an image can ask for any size and quality, and each new combination
+  takes CPU time and storage. An original keeps at most 300 variants (`IMAGE_TRANSFORMS_MAX_VARIANTS`); past them, a
+  new combination answers `302` to the original, so the image still loads, and the stored ones keep working. Ask for a
+  fixed set of widths (`<Image widths>` does) instead of the exact size of each screen. What Cloudflare Images
+  transforms isn't stored, so it doesn't count. To limit it, or to limit each visitor, use an
+  [`authorizeImageTransform`](plugins.md#hooks) plugin.
 
 Set `IMAGE_TRANSFORMS = "cloudflare"` to send every transform to Cloudflare Images instead.

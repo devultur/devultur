@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { Hono } from "hono";
 import { signViewerToken } from "../helpers";
+import { PLUGIN_HOOKS_VARIABLE, type PluginHooks } from "../plugin-hooks";
 import { updateRequestState } from "../request-state";
 import { media } from "../routes/media";
 import type { WorkerApp } from "../types";
@@ -88,15 +89,16 @@ export function memoryBucket() {
 		async delete(keys: string | string[]) {
 			for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);
 		},
-		async list({ prefix }: { prefix: string }) {
+		async list({ prefix, limit = 1_000, cursor = "0" }: { prefix: string; limit?: number; cursor?: string }) {
 			const keys = [...objects.keys()].filter((key) => key.startsWith(prefix));
+			const end = Number(cursor) + limit;
 			return {
-				objects: keys.map((key) => ({
+				objects: keys.slice(Number(cursor), end).map((key) => ({
 					key,
 					size: objects.get(key)?.body.byteLength ?? 0,
 					uploaded: objects.get(key)?.uploaded ?? new Date(0),
 				})),
-				truncated: false,
+				...(end < keys.length ? { truncated: true, cursor: String(end) } : { truncated: false }),
 			};
 		},
 	};
@@ -106,11 +108,12 @@ export type MemoryBucket = ReturnType<typeof memoryBucket>;
 
 export const DELIVERY_SECRET = "delivery-secret";
 
-/** The media route mounted at `/v1/media` with `env`. Returns a `request(path, init)`. */
-export function mediaApp(env: Record<string, unknown>) {
+/** The media route mounted at `/v1/media` with `env` and the plugins' `hooks`. Returns a `request(path, init)`. */
+export function mediaApp(env: Record<string, unknown>, hooks: Partial<PluginHooks> = {}) {
 	const app = new Hono<WorkerApp>();
 	app.use("*", async (context, next) => {
 		updateRequestState(context, { storagePrefix: "" });
+		context.set(PLUGIN_HOOKS_VARIABLE, hooks as PluginHooks);
 		await next();
 	});
 	app.route("/v1/media", media);

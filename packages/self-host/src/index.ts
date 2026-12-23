@@ -83,6 +83,7 @@ export type { ComposedPlugins, PluginMiddleware, PluginRoute, WorkerPlugin } fro
 export type {
 	AllowedCredential,
 	AuthorizeGrantHook,
+	AuthorizeImageTransformHook,
 	AuthorizeLockChangeHook,
 	BeforeLinkRedeemHook,
 	CredentialDecision,
@@ -90,6 +91,7 @@ export type {
 	CredentialRequest,
 	GrantAccessRequest,
 	GrantAction,
+	ImageTransformRequest,
 	IssueCredentialHook,
 	LockChangeAction,
 	LockChangeDecision,

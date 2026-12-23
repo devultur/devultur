@@ -3,6 +3,9 @@
 import { decodeEncryptionMeta, decryptChunk } from "@devultur/core";
 import { encryptForStorage, loadStorageKey } from "../helpers";
 import type { WorkerEnv } from "../types";
+import { variantPrefix } from "./transform-plan";
+
+const MAX_LIST_PAGE = 1_000;
 
 // What gets downloaded to read dimensions and animation without fetching the whole file. A JPEG's SOF can come after
 // an EXIF (≤ 64 KB) and ICC profiles across several APP2 segments → 256 KB covers the real-world cases.
@@ -33,6 +36,19 @@ export async function loadDecryptor(
 	const loaded = await loadStorageKey(env.KEYS_BUCKET, objectKey, enc.keyId);
 	if (!loaded) return null;
 	return (bytes) => decryptChunk(bytes, loaded.key, enc.iv, 0);
+}
+
+/** Does the original already have `max` stored variants? One `list`, for a variant that is about to be generated. */
+export async function hasMaxVariants(bucket: R2Bucket, objectKey: string, max: number): Promise<boolean> {
+	let count = 0;
+	let cursor: string | undefined;
+	do {
+		const limit = Math.min(MAX_LIST_PAGE, max - count);
+		const page = await bucket.list({ prefix: variantPrefix(objectKey), limit, cursor });
+		count += page.objects.length;
+		cursor = page.truncated ? page.cursor : undefined;
+	} while (cursor && count < max);
+	return count >= max;
 }
 
 /** First KB of the object, in plaintext. */

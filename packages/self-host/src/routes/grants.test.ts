@@ -34,6 +34,7 @@ const noHooks: PluginHooks = {
 	issueCredential: [],
 	beforeLinkRedeem: [],
 	authorizeGrant: [],
+	authorizeImageTransform: [],
 	authorizeLockChange: [],
 	onLockAudit: [],
 	onMediaEvent: [],
