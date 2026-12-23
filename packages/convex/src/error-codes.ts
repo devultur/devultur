@@ -82,6 +82,7 @@ export const DEVULTUR_ERROR_CODES = [
 	"transcode_not_configured",
 	"transcode_runner_unavailable",
 	"transcode_launch_failed",
+	"job_ticket_invalid",
 	"original_not_retained",
 	"locale_not_allowed",
 	"captions_provider_rate_limited",

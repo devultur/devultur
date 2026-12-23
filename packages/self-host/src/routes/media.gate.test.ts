@@ -82,6 +82,7 @@ describe("media gate (visibility)", () => {
 
 	it("private with a malformed or invalid token → 401", async () => {
 		expect((await request("/v1/media/private/image/abc/foto.jpg", "not-a-jwt")).status).toBe(401);
+		expect((await request("/v1/media/private/image/abc/foto.jpg", "a.b.!")).status).toBe(401);
 		expect((await request("/v1/media/private/image/abc/foto.jpg", await signToken({ sub: "u" }, "other"))).status).toBe(
 			401,
 		);

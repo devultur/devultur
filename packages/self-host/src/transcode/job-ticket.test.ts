@@ -124,16 +124,19 @@ describe("job ticket through the Worker", () => {
 		return { send, launches, facts, kv };
 	}
 
-	it("hands the runner a ticket with the plugin context, and publishes the job of a completion that echoes it", async () => {
+	it.each([
+		"transcode.started",
+		"transcode.complete",
+		"transcode.failed",
+	])("hands the runner a ticket with the plugin context, and publishes the job of a %s that echoes it", async (event) => {
 		const { send, launches, facts } = setup();
 		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
 		const ticket = launches[0]?.env.JOB_TICKET;
 		expect(ticket).toBeTruthy();
 
-		const complete = JSON.stringify({ event: "transcode.complete", videoId: "vid1", duration: 10 });
 		const res = await send("/v1/webhooks/transcode", {
 			method: "POST",
-			body: complete,
+			body: JSON.stringify({ event, videoId: "vid1", duration: 10 }),
 			headers: { [JOB_TICKET_HEADER]: ticket as string },
 		});
 		expect(res.status).toBe(200);
@@ -150,10 +153,27 @@ describe("job ticket through the Worker", () => {
 		expect([...kv.keys()].filter((key) => key.startsWith("webhook-target:"))).toEqual([]);
 	});
 
-	it("publishes no job for a callback without a ticket (a runner launched before it existed)", async () => {
-		const { send, facts } = setup();
-		const complete = JSON.stringify({ event: "transcode.complete", videoId: "vid1", duration: 10 });
-		await send("/v1/webhooks/transcode", { method: "POST", body: complete });
+	it("refuses a report without the ticket of its video, and changes nothing", async () => {
+		const { send, launches, facts, kv } = setup();
+		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
+		const before = new Map(kv);
+		const report = async (event: string, videoId: string, ticket?: string) => {
+			const response = await send("/v1/webhooks/transcode", {
+				method: "POST",
+				body: JSON.stringify({ event, videoId, duration: 10 }),
+				headers: ticket ? { [JOB_TICKET_HEADER]: ticket } : {},
+			});
+			return [response.status, ((await response.json()) as { code?: string }).code];
+		};
+
+		const ofAnother = (await signJobTicket(SECRET, { videoId: "vid2" })).ticket;
+		const forged = (await signJobTicket("guess", { videoId: "vid1" })).ticket;
+		const refused = [401, "job_ticket_invalid"];
+		for (const event of ["transcode.complete", "transcode.failed", "transcode.progress"]) {
+			for (const ticket of [undefined, ofAnother, forged]) expect(await report(event, "vid1", ticket)).toEqual(refused);
+		}
+		expect(await report("transcode.complete", "vid2", launches[0]?.env.JOB_TICKET)).toEqual(refused);
+		expect(kv).toEqual(before);
 		expect(facts.at(-1)?.transcodeJob).toBeUndefined();
 	});
 });

@@ -28,10 +28,19 @@ export interface JobLocation {
 	folder: string;
 }
 
+export interface JobTicketDetails {
+	videoId: string;
+	context?: PluginContext;
+	location?: JobLocation;
+	webhookScope?: string | null;
+	/** R2's `version` of the original this run reads: every upload to the same key gets another one. */
+	originalVersion?: string;
+}
+
 /** Signs the ticket of a new run of `videoId`. */
 export async function signJobTicket(
 	secret: string,
-	job: { videoId: string; context?: PluginContext; location?: JobLocation; webhookScope?: string | null },
+	job: JobTicketDetails,
 	nowMs = Date.now(),
 ): Promise<{ ticket: string; runId: string }> {
 	const runId = generateId();
@@ -47,10 +56,17 @@ export async function signJobTicket(
 			...(job.location ? { loc: { root: job.location.root, folder: job.location.folder } } : {}),
 			// `""`: launched without a webhook. Absent: a ticket signed before the claim existed.
 			...(job.webhookScope !== undefined ? { wh: job.webhookScope ?? "" } : {}),
+			...(job.originalVersion ? { raw: job.originalVersion } : {}),
 		},
 		ticketKey(secret),
 	);
 	return { ticket, runId };
+}
+
+/** The claims of a ticket for `videoId`, or null when it is missing, forged, expired or for another video. */
+async function verifiedClaims(secret: string, ticket: string | undefined, videoId: string) {
+	const claims = await verifyViewerToken(ticket, ticketKey(secret));
+	return claims?.typ === JOB_TICKET_TYPE && claims.sub === videoId ? claims : null;
 }
 
 /** The job of a callback for `videoId`, or null when the ticket is missing, forged, expired or for another video. */
@@ -59,8 +75,8 @@ export async function verifyJobTicket(
 	ticket: string | undefined,
 	videoId: string,
 ): Promise<TranscodeJob | null> {
-	const claims = await verifyViewerToken(ticket, ticketKey(secret));
-	if (claims?.typ !== JOB_TICKET_TYPE || claims.sub !== videoId) return null;
+	const claims = await verifiedClaims(secret, ticket, videoId);
+	if (!claims) return null;
 	// A ticket issued with the old context field must not become a job without an owner.
 	if ("ctx" in claims && !isRecord(claims.context)) return null;
 	if (typeof claims.jti !== "string" || typeof claims.iat !== "number") return null;
@@ -81,8 +97,8 @@ export async function verifyJobLocation(
 	ticket: string | undefined,
 	videoId: string,
 ): Promise<JobLocation | null> {
-	const claims = await verifyViewerToken(ticket, ticketKey(secret));
-	if (claims?.typ !== JOB_TICKET_TYPE || claims.sub !== videoId || !isRecord(claims.loc)) return null;
+	const claims = await verifiedClaims(secret, ticket, videoId);
+	if (!isRecord(claims?.loc)) return null;
 	const { root, folder } = claims.loc;
 	return typeof root === "string" && typeof folder === "string" ? { root, folder } : null;
 }
@@ -96,7 +112,17 @@ export async function verifyJobWebhookScope(
 	ticket: string | undefined,
 	videoId: string,
 ): Promise<string | null | undefined> {
-	const claims = await verifyViewerToken(ticket, ticketKey(secret));
-	if (claims?.typ !== JOB_TICKET_TYPE || claims.sub !== videoId || typeof claims.wh !== "string") return undefined;
+	const claims = await verifiedClaims(secret, ticket, videoId);
+	if (typeof claims?.wh !== "string") return undefined;
 	return claims.wh || null;
+}
+
+/** The version of the original the job reads, from a verified ticket, or undefined when the ticket predates the claim. */
+export async function verifyJobOriginalVersion(
+	secret: string,
+	ticket: string | undefined,
+	videoId: string,
+): Promise<string | undefined> {
+	const claims = await verifiedClaims(secret, ticket, videoId);
+	return typeof claims?.raw === "string" ? claims.raw : undefined;
 }

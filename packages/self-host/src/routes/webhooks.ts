@@ -1,5 +1,5 @@
 import { type MediaEvent, MediaEventName, signWebhook } from "@devultur/core";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { isTranscodeWebhookAuthorized, KV_JOB_TTL_SECONDS, KvPrefix } from "../helpers";
 import { emitProcessingEvent, signingTargetFor } from "../media-events/emit";
 import { readJobTarget } from "../media-events/job-target";
@@ -8,7 +8,12 @@ import { markTranscodeCompleted } from "../object-lock/transcode-marker";
 import { getPluginHooks } from "../plugin-hooks";
 import type { RequestState } from "../request-state";
 import { addRouteResult } from "../route-result";
-import { JOB_TICKET_HEADER, verifyJobLocation, verifyJobTicket } from "../transcode/job-ticket";
+import {
+	JOB_TICKET_HEADER,
+	verifyJobLocation,
+	verifyJobOriginalVersion,
+	verifyJobTicket,
+} from "../transcode/job-ticket";
 import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../transcode/metrics";
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
@@ -34,21 +39,31 @@ webhooks.post("/transcode", async (context) => {
 
 	const body = await context.req.json();
 
-	await publishTranscodeJob(context, body);
+	// Every runner holds the same secret, so it only proves that a runner is talking. The ticket proves that this is the
+	// one of this video: without it, whoever has the secret could end any other.
+	const ticket = context.req.header(JOB_TICKET_HEADER);
+	const job =
+		typeof body.videoId === "string"
+			? await verifyJobTicket(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId)
+			: null;
+	if (!job) {
+		console.warn(`[transcode] refused a report for ${body.videoId}: its job ticket is missing or doesn't verify`);
+		return context.json({ error: "The report doesn't carry its job's ticket", code: "job_ticket_invalid" }, 401);
+	}
+	// For the middlewares that run after the route.
+	addRouteResult(context, { transcodeJob: job });
 	// The launching scope's webhook, from the job ticket (the callback has no scope of its own). None named: this
 	// request's.
 	const resolvers = getPluginHooks(context).resolveWebhookTarget;
-	const ticket = context.req.header(JOB_TICKET_HEADER);
-	const jobTarget =
-		typeof body.videoId === "string"
-			? await readJobTarget(context.env, { videoId: body.videoId, ticket }, resolvers)
-			: undefined;
+	const jobTarget = await readJobTarget(context.env, { videoId: body.videoId, ticket }, resolvers);
 	const eventTarget = jobTarget === undefined ? {} : { target: jobTarget };
 
-	if (body.event === "transcode.complete" && body.videoId) {
+	if (body.event === "transcode.complete") {
 		// The raw is retained unless the config asked to delete it on completion (`deleteOriginalOnSuccess`): only
 		// after a successful transcode; a `transcode.failed` never touches it.
-		const disposal = await disposeRawAfterTranscode(context, body.videoId, eventTarget);
+		const originalVersion = await verifyJobOriginalVersion(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
+		const run = { videoId: body.videoId, ...(originalVersion ? { originalVersion } : {}) };
+		const disposal = await disposeRawAfterTranscode(context, run, eventTarget);
 		if (disposal === "deleted") addRouteResult(context, { originalDeleted: true });
 		if (disposal === "retained") addRouteResult(context, { originalRetained: true });
 		const location = await verifyJobLocation(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
@@ -87,22 +102,6 @@ const isMediaEvent = (event: unknown): event is MediaEvent =>
 	event !== null &&
 	PROCESSING_EVENTS.has((event as { event?: unknown }).event as string) &&
 	typeof (event as { videoId?: unknown }).videoId === "string";
-
-/**
- * The job of a completion callback, from its signed ticket, for the middlewares that run after the route. A runner
- * launched before the ticket existed sends none; a ticket that does not verify (forged, expired, another video) is
- * left out and logged.
- */
-async function publishTranscodeJob(context: Context<WorkerApp>, body: Record<string, unknown>): Promise<void> {
-	const ticket = context.req.header(JOB_TICKET_HEADER);
-	if (!ticket || body.event !== "transcode.complete" || typeof body.videoId !== "string") return;
-	const job = await verifyJobTicket(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
-	if (job) {
-		addRouteResult(context, { transcodeJob: job });
-		return;
-	}
-	console.warn(`[transcode] callback for ${body.videoId} carries a job ticket that does not verify`);
-}
 
 /** Client webhook of a video: its URL and the bearer sent with it (`""` = no `Authorization`). */
 export interface WebhookData {

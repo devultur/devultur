@@ -57,9 +57,6 @@ function parseSecurityMeta(raw: string | undefined): SecurityPolicy | undefined 
 	}
 }
 
-// Lifetime of the token the runner uses to download the original.
-const SERVICE_TOKEN_TTL_SECONDS = 3600;
-
 // `extractId` returns the whole key when it doesn't have the `…/video/{id}/…` shape.
 const isVideoId = (videoId: string, key: string) => Boolean(videoId) && videoId !== key;
 
@@ -149,10 +146,12 @@ transcode.post("/", async (context) => {
 	}
 
 	// Download token to fetch the raw: the delivery gate requires a valid viewer token for private
-	// media (the upload credential is NOT one). This short-lived service token, WITHOUT binding (the
+	// media (the upload credential is NOT one). This service token, WITHOUT binding (the
 	// transcode machine has a different UA/IP), passes the gate and the worker decrypts the raw if it's encrypted. For public video the gate ignores it (tokenless delivery).
+	// It only reads this video: the gate compares its subject (viewer-token-claims.ts).
 	const nowSeconds = Math.floor(Date.now() / 1000);
-	const requestedExp = nowSeconds + SERVICE_TOKEN_TTL_SECONDS;
+	// As long as the job: a large original is read again after the encode, and a runner may queue the job for hours.
+	const requestedExp = nowSeconds + KV_JOB_TTL_SECONDS;
 	const decision = await decideCredential(context, {
 		kind: "service",
 		scopes: [TokenScope.MEDIA_READ],
@@ -196,12 +195,13 @@ transcode.post("/", async (context) => {
 		encrypt: shouldEncrypt,
 	});
 
-	// Echoed by the runner on every callback: which job, whose request, where its video is and which webhook gets its
-	// events, with nothing stored.
+	// Echoed by the runner on every callback: which job, whose request, where its video is, which upload of the original it
+	// reads and which webhook gets its events, with nothing stored.
 	const { ticket: jobTicket } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
 		videoId,
 		...(scope.context ? { context: scope.context } : {}),
 		location: { root: scope.storagePrefix, folder: video.folder },
+		originalVersion: object.version,
 		webhookScope: webhookTargetOf(scope.config, context.env)?.scope ?? null,
 	});
 

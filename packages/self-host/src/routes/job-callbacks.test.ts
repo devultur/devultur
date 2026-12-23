@@ -54,22 +54,18 @@ describe("a transcode job's callback", () => {
 	interface CallbackOptions {
 		credential: string;
 		event?: Record<string, unknown>;
-		/** The scope signed into the job ticket (null: launched without a webhook). Unset: no ticket. */
+		/** The scope signed into the job ticket (null: launched without a webhook). Unset: signed by an older Worker. */
 		ticketScope?: string | null;
 	}
 
 	async function sendCallback(fixture: ReturnType<typeof lockedFixture>, options: CallbackOptions) {
 		fixture.kv.set(clientWebhookKvKey("vid4"), JSON.stringify({ url: CALLBACK_URL, credential: options.credential }));
-		const headers: Record<string, string> = {};
-		if (options.ticketScope !== undefined) {
-			const { ticket } = await signJobTicket(fixture.env.DELIVERY_SIGN_SECRET, {
-				videoId: "vid4",
-				webhookScope: options.ticketScope,
-			});
-			headers[JOB_TICKET_HEADER] = ticket;
-		}
+		const { ticket } = await signJobTicket(fixture.env.DELIVERY_SIGN_SECRET, {
+			videoId: "vid4",
+			webhookScope: options.ticketScope,
+		});
 		const body = JSON.stringify(options.event ?? complete);
-		await fixture.send("/v1/webhooks/transcode", { method: "POST", body, headers });
+		await fixture.send("/v1/webhooks/transcode", { method: "POST", body, headers: { [JOB_TICKET_HEADER]: ticket } });
 		await fixture.settle();
 	}
 

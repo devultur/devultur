@@ -152,7 +152,8 @@ wrangler secret put TRANSCODE_WEBHOOK_SECRET    # openssl rand -base64 32
 ```
 
 - **`DELIVERY_SIGN_SECRET`** signs viewer tokens, download links and transcode job tickets. Without it,
-  issuing or verifying them fails with `500`.
+  issuing or verifying them fails with `500`. Changing it ends the ones already issued, so the Worker refuses the
+  reports of the transcodes in progress: once their runners stop, transcode those videos again.
 - **`WORKER_AUTH_SECRET`** is your backend's credential. Every control route requires
   `Authorization: Bearer <WORKER_AUTH_SECRET>`. Without the secret, those routes answer
   `503 worker_auth_secret_missing`. With a missing or wrong bearer, they answer `401`. The transcode
@@ -344,7 +345,7 @@ export const media = createMediaRouter({
 | `GET`/`PUT /v1/lock/<key>`, `POST /v1/lock/hold` | Worker secret ([Retention and holds](object-lock.md)) |
 | `GET`/`HEAD /v1/media/…` | Public media is open. Private media needs a viewer token from `POST /v1/token`, or the Worker secret. |
 | `GET /v1/download/<id>` | The link id is the credential (single use) |
-| `POST /v1/webhooks/transcode` | `TRANSCODE_WEBHOOK_SECRET` |
+| `POST /v1/webhooks/transcode` | `TRANSCODE_WEBHOOK_SECRET` and the ticket of the job |
 | `GET /health`, `POST /v1/metrics/playback` | Open |
 
 The browser never talks to a control route. It uploads to the URL your backend got from
@@ -413,6 +414,10 @@ Pick the runner with the `TRANSCODE_RUNNER` var:
 Set `TRANSCODE_WEBHOOK_SECRET` ([step 5](#5-set-the-secrets)) whatever runner you pick. The
 script sends it on every callback, and the Worker rejects callbacks that don't carry it. If the
 secret is unset, the Worker answers `503` to every callback.
+
+Each callback also carries the ticket the Worker signed for that job, from the `JOB_TICKET` variable, in the
+`X-Devultur-Job` header. Without it, or with the ticket of another video, the Worker answers
+`401 job_ticket_invalid`. The script sends it for you; if you report a job yourself, send it too.
 
 ### Cloudflare Containers (recommended)
 
@@ -504,7 +509,7 @@ The Worker POSTs each job to `TRANSCODE_RUNNER_URL` with `Authorization: Bearer 
   "version": 1,
   "videoId": "abc123",
   "command": ["sh", "-c", "echo \"$TRANSCODE_SCRIPT_B64\" | base64 -d | sh"],
-  "env": { "TRANSCODE_SCRIPT_B64": "…", "WORKER_URL": "…", "CALLBACK_URL": "…" }
+  "env": { "TRANSCODE_SCRIPT_B64": "…", "WORKER_URL": "…", "CALLBACK_URL": "…", "JOB_TICKET": "…" }
 }
 ```
 

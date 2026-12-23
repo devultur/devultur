@@ -4,6 +4,7 @@ import { KvPrefix } from "../helpers";
 import { lockedFixture, RAW_KEY } from "../object-lock/worker-fixture";
 import type { WorkerPlugin } from "../plugin";
 import { defaultPlugins } from "../plugins";
+import { jobReport } from "../plugins/worker-secret-auth-test-env";
 import type { WorkerConfig } from "../request-state";
 import { updateRequestState } from "../request-state";
 import { sniffableBytes } from "../test-fixtures";
@@ -266,10 +267,8 @@ describe("media events of the routes", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		await fixture.send("/v1/webhooks/transcode", {
-			method: "POST",
-			body: JSON.stringify({ event: "transcode.complete", videoId: "vid2", duration: 1 }),
-		});
+		const complete = { event: "transcode.complete", videoId: "vid2", duration: 1 };
+		await fixture.send("/v1/webhooks/transcode", await jobReport(complete, fixture.env.DELIVERY_SIGN_SECRET));
 		await fixture.settle();
 
 		expect(fixture.mediaBucket.objects.has(FREE_RAW_KEY)).toBe(false);
@@ -286,8 +285,8 @@ describe("media events of the routes", () => {
 		const fixture = fixtureWith();
 		const complete = { event: "transcode.complete", videoId: "vid3", duration: 1 };
 
-		for (const { send, settle } of [fixture, optedIn]) {
-			await send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify(complete) });
+		for (const { send, settle, env } of [fixture, optedIn]) {
+			await send("/v1/webhooks/transcode", await jobReport(complete, env.DELIVERY_SIGN_SECRET));
 			await settle();
 		}
 

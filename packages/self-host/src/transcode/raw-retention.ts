@@ -29,18 +29,26 @@ export async function rememberRawDisposal(kv: KVNamespace, videoId: string, disp
 	await kv.put(disposalKey(videoId), JSON.stringify(disposal), { expirationTtl: KV_JOB_TTL_SECONDS });
 }
 
-/** What `transcode.complete` did with the raw: deleted it, kept it because it's locked, or wasn't asked to. */
+/** What `transcode.complete` did with the raw: deleted it, kept it because it's locked, or it wasn't its to delete. */
 export type RawDisposalOutcome = "deleted" | "retained" | "kept";
+
+/** The run that completed. */
+export interface CompletedRun {
+	videoId: string;
+	/** Version of the raw it read. Unknown for a run launched before its ticket carried it. */
+	originalVersion?: string;
+}
 
 /**
  * After an authenticated `transcode.complete`: deletes the raw (and its L4 key at `${storageKey}/{keyId}` in the
  * keys bucket) if requested. A locked raw wins over `deleteOriginalOnSuccess` (decision 6 of #3): it stays, the skip
- * is logged and the webhook still succeeds. Idempotent: a retried webhook deletes nothing again and returns `deleted`.
+ * is logged and the webhook still succeeds. So does another raw uploaded to the same key since the run was launched:
+ * its own run hasn't read it yet. Idempotent: a retried webhook deletes nothing again and returns `deleted`.
  * Deleting it is a `media.changed` with `original-deleted`, sent to `events.target` (the launching scope's webhook).
  */
 export async function disposeRawAfterTranscode(
 	context: Context<WorkerApp>,
-	videoId: string,
+	{ videoId, originalVersion }: CompletedRun,
 	events: EmitOptions = {},
 ): Promise<RawDisposalOutcome> {
 	const { env } = context;
@@ -48,6 +56,10 @@ export async function disposeRawAfterTranscode(
 	if (!disposal?.deleteOnComplete || !disposal.storageKey) return "kept";
 
 	const raw = await env.MEDIA_BUCKET.head(disposal.storageKey);
+	if (raw && originalVersion && raw.version !== originalVersion) {
+		console.warn(`[transcode] kept the original of ${videoId}: it was uploaded again after this run started`);
+		return "kept";
+	}
 	const location = splitVideoStorageKey(disposal.storageKey);
 	const lock = raw && location ? await effectiveLock(env.MEDIA_BUCKET, location.root, location.key, raw) : null;
 	if (lock?.state && isStateLocked(lock.state, new Date())) {

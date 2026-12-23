@@ -14,8 +14,8 @@ const markerKey = (root: string, videoFolder: string) => sidecarKey(root, `${vid
 
 /**
  * On an authenticated `transcode.complete`: marks the video's folder. The location comes from the job's signed ticket,
- * which lives as long as the job's callbacks; a runner that sends no ticket falls back to what the launch remembered in
- * KV (24 h).
+ * which lives as long as the job's callbacks; a ticket from before it carried one (1.0) falls back to what the launch
+ * remembered in KV (24 h).
  */
 export async function markTranscodeCompleted(
 	env: WorkerEnv,

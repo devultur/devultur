@@ -114,18 +114,14 @@ export async function verifyViewerToken(
 	const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
 		"verify",
 	]);
-	const valid = await crypto.subtle.verify(
-		"HMAC",
-		key,
-		base64UrlDecode(signatureB64),
-		encoder.encode(`${headerB64}.${payloadB64}`),
-	);
-	if (!valid) return null;
 
 	let payload: Record<string, unknown>;
 	try {
+		const signed = encoder.encode(`${headerB64}.${payloadB64}`);
+		if (!(await crypto.subtle.verify("HMAC", key, base64UrlDecode(signatureB64), signed))) return null;
 		payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(payloadB64)));
 	} catch {
+		// Anyone can send three words with dots: decoding one that isn't base64 throws.
 		return null;
 	}
 

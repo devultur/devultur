@@ -1,27 +1,33 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isServiceToken, verifyViewerToken } from "../helpers";
 import { createWorker } from "../index";
-import { WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
+import { lockedFixture, RAW_KEY as PRIVATE_RAW_KEY } from "../object-lock/worker-fixture";
+import { jobReport, WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
 import type { ContainerLaunchRequest, TranscodeContainerNamespace } from "../transcode/cloudflare";
 
 // POST /v1/transcode launches on the chosen runner, and GET /:jobId responds with the state the script's
 // webhooks write (not the state of the provider's machine).
 const RAW_KEY = "public/video/vid1/raw/clip.mp4";
 
-function setup(options: { launchError?: Error } = {}) {
-	const kv = new Map<string, string>();
+function recordedLaunches(launchError?: Error) {
 	const launches: ContainerLaunchRequest[] = [];
 	const namespace: TranscodeContainerNamespace = {
 		idFromName: (name) => name as unknown as DurableObjectId,
 		get: () => ({
 			launch: async (request) => {
-				if (options.launchError) throw options.launchError;
+				if (launchError) throw launchError;
 				launches.push(request);
 				return { alreadyRunning: false };
 			},
 			cancel: async () => {},
 		}),
 	};
+	return { launches, namespace };
+}
+
+function setup(options: { launchError?: Error } = {}) {
+	const kv = new Map<string, string>();
+	const { launches, namespace } = recordedLaunches(options.launchError);
 	const env = {
 		...WORKER_SECRETS,
 		TRANSCODE_RUNNER: "cloudflare",
@@ -44,8 +50,8 @@ function setup(options: { launchError?: Error } = {}) {
 	const app = createWorker();
 	const send = (path: string, init?: RequestInit) =>
 		app.request(`https://media.example${path}`, withWorkerAuth(init), env as never, { waitUntil() {} } as never);
-	const webhook = (event: Record<string, unknown>) =>
-		send("/v1/webhooks/transcode", { method: "POST", body: JSON.stringify({ videoId: "vid1", ...event }) });
+	const webhook = async (event: Record<string, unknown>) =>
+		send("/v1/webhooks/transcode", await jobReport({ videoId: "vid1", ...event }, env.DELIVERY_SIGN_SECRET));
 	return { send, webhook, launches, kv };
 }
 
@@ -73,6 +79,33 @@ describe("transcode through a runner", () => {
 		const payload = await verifyViewerToken(launches[0]?.env.DOWNLOAD_TOKEN, "delivery");
 		expect(payload).toMatchObject({ sub: "transcode:vid1", typ: "transcode" });
 		expect(isServiceToken(payload)).toBe(true);
+		// The job reads the original until its end, which can be hours later.
+		expect(Number(payload?.exp) - Number(payload?.iat)).toBe(24 * 60 * 60);
+	});
+
+	it.each([
+		PRIVATE_RAW_KEY,
+		// Written with a direct PUT, or copied into the bucket: an upload URL cleans the name.
+		"private/video/vid9/raw/clip (1).mp4",
+		"private/video/vid9/raw/vidéo+b.mp4",
+		"video/vid9/raw/clip.mp4",
+	])("hands the machine a token that reads its own video and no other private file: %s", async (rawKey) => {
+		const { launches, namespace } = recordedLaunches();
+		const { app, env, executionCtx, send, mediaBucket } = lockedFixture();
+		Object.assign(env, { TRANSCODE_RUNNER: "cloudflare", TRANSCODE_CONTAINER: namespace });
+		const otherFiles = ["private/file/doc1/contract.pdf", "private/video/vid2/raw/clip.mp4"];
+		for (const key of [rawKey, ...otherFiles]) {
+			mediaBucket.objects.set(key, { bytes: new Uint8Array(4), httpMetadata: {}, customMetadata: {} });
+		}
+		const launched = await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: rawKey }) });
+		expect(launched.status).toBe(200);
+
+		const headers = { Authorization: `Bearer ${launches[0]?.env.DOWNLOAD_TOKEN}` };
+		const statusOf = async (key: string) =>
+			(await app.request(`https://media.example/v1/media/${key}`, { headers }, env as never, executionCtx as never))
+				.status;
+		expect(await statusOf(encodeURI(rawKey))).toBe(200);
+		for (const key of otherFiles) expect(await statusOf(key)).toBe(403);
 	});
 
 	it("reports an unknown TRANSCODE_RUNNER instead of guessing", async () => {

@@ -11,7 +11,7 @@ import { type WebhookTarget, type WebhookTargetResolver, webhookTargetOfScope } 
 // in the ticket. A job they launched (it lives up to a day) still finds it here.
 const LEGACY_JOB_TARGET_PREFIX = "webhook-target:";
 
-/** A callback of a job: its video and the ticket the runner echoed. */
+/** A callback of a job: its video and the ticket the runner echoed, already verified for that video. */
 export interface JobCallback {
 	videoId: string;
 	ticket: string | undefined;
@@ -24,8 +24,8 @@ async function legacyJobScope(env: WorkerEnv, videoId: string): Promise<string |
 
 /**
  * The webhook of the scope that launched the job, resolved now: null when it was launched without one or its scope no
- * longer resolves (then nothing is sent), undefined when the callback names none (no ticket, or a ticket from before
- * the scope was signed into it and no legacy record): then the callback's own scope decides.
+ * longer resolves (then nothing is sent), undefined when the callback names none (a ticket from before the scope was
+ * signed into it, and no legacy record): then the callback's own scope decides.
  */
 export async function readJobTarget(
 	env: WorkerEnv,

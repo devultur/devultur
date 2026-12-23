@@ -104,6 +104,7 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	transcode_runner_unavailable:
 		"El procesamiento de video está ocupado en este momento. Vuelve a intentarlo más tarde.",
 	transcode_launch_failed: "No se pudo procesar el video.",
+	job_ticket_invalid: "No se pudo procesar el video.",
 	original_not_retained:
 		"El video original ya no está disponible, así que no se puede volver a procesar. Vuelve a subirlo.",
 	locale_not_allowed: "Los subtítulos no están disponibles en este idioma.",
