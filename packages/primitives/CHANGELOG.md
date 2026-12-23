@@ -1,5 +1,12 @@
 # @devultur/primitives
 
+## 1.11.1
+
+### Patch Changes
+
+- Updated dependencies [[`0818749`](https://github.com/devultur/devultur/commit/08187497d641e8e9e390ceddda3e2f623fa7912f)]:
+  - @devultur/core@1.11.1
+
 ## 1.11.0
 
 ### Patch Changes

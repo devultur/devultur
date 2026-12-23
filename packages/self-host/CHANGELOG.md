@@ -1,5 +1,45 @@
 # @devultur/self-host
 
+## 1.11.1
+
+### Patch Changes
+
+- [#122](https://github.com/devultur/devultur/pull/122) [`0818749`](https://github.com/devultur/devultur/commit/08187497d641e8e9e390ceddda3e2f623fa7912f) Thanks [@demarchenac](https://github.com/demarchenac)! - A `Range` of an encrypted file can now be of any size. The Worker loaded the whole range in memory to decrypt it, and video players ask for everything from a byte on (`bytes=0-`), so a private video or file that didn't fit in the Worker's 128 MB failed to play or to resume. So did a transcode that streams its source. Now a range is decrypted as it goes out, and its first byte arrives sooner.
+
+  An encrypted file downloaded whole also has its `Content-Length`, so a browser shows how much is left. And if R2 stops in the middle of one, the download is cut. It used to end as if the file were whole.
+
+  Decrypting takes CPU time, around 15 ms per MB in our tests. If you encrypt files of more than 1 GB, raise [`limits.cpu_ms`](https://developers.cloudflare.com/workers/wrangler/configuration/#limits) in your Worker, whose default of 30 seconds a large download can reach.
+
+- [#120](https://github.com/devultur/devultur/pull/120) [`7d2cc3e`](https://github.com/devultur/devultur/commit/7d2cc3e732a1a1d0aec758a1543650a186f18d66) Thanks [@demarchenac](https://github.com/demarchenac)! - HLS renditions now carry the first video and the first audio of the source, as the MP4s already did. Until now every stream of the source was encoded again in each rendition: cover images, a second video, or audio tracks that players don't show. A cover image isn't taken for the first video either, in the files that have it before the video.
+
+  A source with a second audio track that ffmpeg can't decode, like the spatial audio that some phones record next to the normal one, failed with `unsupported_codec`. Now it's transcoded with the first track.
+
+- [#121](https://github.com/devultur/devultur/pull/121) [`5bf5c3a`](https://github.com/devultur/devultur/commit/5bf5c3abc47addcc4ea46b8c426dfaed9decb164) Thanks [@demarchenac](https://github.com/demarchenac)! - HLS renditions and MP4s now stop at 60 frames per second. A slow-motion source (120 or 240 fps) kept its rate, so the encode did two to four times the work, and the output went over the H.264 level that the master playlist declares, which a player may refuse. A source at 60 fps or less keeps its own rate.
+
+- [#120](https://github.com/devultur/devultur/pull/120) [`7d2cc3e`](https://github.com/devultur/devultur/commit/7d2cc3e732a1a1d0aec758a1543650a186f18d66) Thanks [@demarchenac](https://github.com/demarchenac)! - A transcode now reports what its source really lasts. The runner took the length from the file's header, which some files leave out and others get wrong:
+
+  - A recording without a length, as browsers make them with `MediaRecorder`, couldn't be transcoded: it was encoded whole and then failed, because its events weren't valid JSON. Now it works like any other.
+  - Several recordings joined in one file, or a file whose header was edited, reported less than what was encoded. Now `transcode.started` and `transcode.complete` say what the video lasts.
+
+  The runner measures it by reading the file's packets, which takes a few seconds for a video of several hours. A source that is streamed instead of downloaded starts with the header's length and ends with what was encoded.
+
+  A streamed source that fails halfway no longer ends in a transcode that looks complete. ffmpeg takes a source that stops arriving for the end of the video, so the transcode ended with `transcode.complete` and the rest of the video missing, and with `deleteOriginalOnSuccess` the original was deleted. Now it ends with `transcode.failed` (`reason: "internal"`, `retriable: true`). And a single 5xx or 429 while the source was read could leave out the highest rendition, the audio or part of the video. Now the runner asks again.
+
+  It also recovers from more on its own: a download that is cut goes on where it was instead of starting over, and a source that goes silent for a minute is asked for again instead of holding the job forever.
+
+- [#118](https://github.com/devultur/devultur/pull/118) [`384bddf`](https://github.com/devultur/devultur/commit/384bddf161e89560038cd5d1507301b78ac1ea3d) Thanks [@demarchenac](https://github.com/demarchenac)! - A transcode no longer reports itself complete with an output missing or cut. The runner ignored a refused playlist, MP4, storyboard, poster or thumbnail and sent `transcode.complete`, and with `deleteOriginalOnSuccess` the Worker then deleted the original: the video was left with no outputs and no source. The same happened when the disk filled up during an HLS encode, which ffmpeg doesn't report. Every upload is now retried, also when the connection drops, and one that is still refused ends the job with `transcode.failed` (`reason: "internal"`, `retriable: true`), which keeps the original.
+
+  Failures are also reported for what they are:
+
+  - A source the Worker refuses to serve is asked for again, and reported as `internal` and retriable instead of `invalid_input`.
+  - An ffmpeg that ran out of memory or disk, or that the host stopped, is `internal` and retriable instead of `unsupported_codec`.
+  - On Cloudflare Containers, some ffmpeg errors sent a second `transcode.failed` that contradicted the first. Now there is one.
+
+  A progress event that doesn't get through, or that nobody answers, no longer stops the job. The two that take the video out of the queue and tell its length are sent again.
+
+- Updated dependencies [[`0818749`](https://github.com/devultur/devultur/commit/08187497d641e8e9e390ceddda3e2f623fa7912f)]:
+  - @devultur/core@1.11.1
+
 ## 1.11.0
 
 ### Minor Changes
