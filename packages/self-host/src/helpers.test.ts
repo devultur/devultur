@@ -182,6 +182,11 @@ describe("isTranscodeWebhookAuthorized", () => {
 });
 
 describe("signViewerToken", () => {
+	it.each(["José", "Łukasz", "視頻"])("keeps the letters of its claims: %s", async (userId) => {
+		const claims = { sub: userId, exp: Math.floor(Date.now() / 1000) + 60 };
+		expect(await verifyViewerToken(await signViewerToken(claims, "secret"), "secret")).toEqual(claims);
+	});
+
 	const secret = "delivery-sign-secret";
 
 	it("signs a token that verifyViewerToken accepts and whose claims are preserved", async () => {

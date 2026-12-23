@@ -209,7 +209,9 @@ const base64Url = (value: string) => btoa(value).replace(/\+/g, "-").replace(/\/
 export async function signViewerToken(payload: Record<string, unknown>, secret: string): Promise<string> {
 	const encoder = new TextEncoder();
 	const header = base64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-	const payloadB64 = base64Url(JSON.stringify(payload));
+	// `btoa` only takes bytes, and `verifyViewerToken` reads the claims as UTF-8: an id or a name can have any letter.
+	const claims = new TextEncoder().encode(JSON.stringify(payload));
+	const payloadB64 = base64Url(Array.from(claims, (byte) => String.fromCharCode(byte)).join(""));
 	const signingInput = `${header}.${payloadB64}`;
 	const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
 		"sign",

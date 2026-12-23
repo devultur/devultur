@@ -26,6 +26,12 @@ describe("job ticket", () => {
 		expect(again.runId).not.toBe(runId);
 	});
 
+	it.each(["año 1", "視頻"])("is good for a video with any letter in its id: %s", async (videoId) => {
+		const context = { file: `${videoId}.mp4` };
+		const { ticket } = await signJobTicket(SECRET, { videoId, context });
+		expect(await verifyJobTicket(SECRET, ticket, videoId)).toMatchObject({ videoId, context });
+	});
+
 	it("carries the launch's webhook scope: a scope, none, or nothing on a ticket signed before the claim", async () => {
 		const withScope = await signJobTicket(SECRET, { videoId: "vid1", webhookScope: "project:1:live" });
 		const without = await signJobTicket(SECRET, { videoId: "vid1", webhookScope: null });
