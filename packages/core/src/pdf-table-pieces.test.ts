@@ -43,6 +43,8 @@ interface Options {
 	sign?: "-" | "- ";
 	/** After the first amount of a row. */
 	currency?: string;
+	/** After some amounts. */
+	ending?: " -";
 	isMonospaced?: boolean;
 	/** Without descriptions, or with a notice below in another font. */
 	words?: "none" | "notice";
@@ -51,7 +53,10 @@ interface Options {
 }
 
 /** Rows as PDF.js gives them, texts less than 0.6 ems apart as one, or as OCR does, word by word. */
-function statement(seed: number, { source, thousands, sign, currency = "", isMonospaced, words, hasDashes }: Options) {
+function statement(
+	seed: number,
+	{ source, thousands, sign, currency = "", isMonospaced, words, hasDashes, ending }: Options,
+) {
 	const emsOf = widthsIn(isMonospaced);
 	const next = random(seed);
 	const em = next(6, 11);
@@ -59,7 +64,7 @@ function statement(seed: number, { source, thousands, sign, currency = "", isMon
 	const money = () => {
 		const cents = next(100, next(0, 3) ? 99_999_999 : 99_999);
 		const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+$)/g, thousands);
-		return `${next(0, 4) === 0 ? (sign ?? "") : ""}${whole},${String(cents % 100).padStart(2, "0")}`;
+		return `${next(0, 4) === 0 ? (sign ?? "") : ""}${whole},${String(cents % 100).padStart(2, "0")}${ending && next(0, 2) === 0 ? ending : ""}`;
 	};
 	const longBalance = () => `${next(10, 29)}${thousands}${next(100, 999)}${thousands}${next(100, 999)},50`;
 	const movements = Array.from({ length: next(6, 25) }, () => ({
@@ -70,7 +75,7 @@ function statement(seed: number, { source, thousands, sign, currency = "", isMon
 	const widest = (texts: string[]) => Math.max(...texts.map(emsOf)) * em;
 	// Monospaced columns are whole letters apart, and an empty cell's dash is farther from the next one than a space.
 	const least = hasDashes ? 1 : 0;
-	const gutter = () => em * (isMonospaced ? 0.6 * next(1 + least, 3) : next(16 + 10 * least, 60) / 40);
+	const gutter = () => em * (isMonospaced ? 0.6 * next(1 + least, 3) : next(16 + 4 * least, 60) / 40);
 	const descriptionX = 20 + emsOf(`${date} `) * em + em;
 	const amountWidth = widest(movements.map(({ amounts }) => amounts[0] ?? ""));
 	const debitEnd = descriptionX + widest(movements.map((row) => row.description)) + gutter() + amountWidth;
@@ -149,6 +154,13 @@ it.each<Options>([
 	{ source: "ocr", thousands: ".", sign: "- ", isMonospaced: true, words: "none" },
 	{ source: "ocr", thousands: ".", sign: "- ", isMonospaced: true, words: "notice" },
 	{ thousands: ".", hasDashes: true },
+	{ thousands: " ", hasDashes: true },
+	{ source: "ocr", thousands: " ", hasDashes: true },
+	{ thousands: ".", ending: " -" },
+	{ thousands: " ", ending: " -" },
+	{ thousands: ".", ending: " -", hasDashes: true },
+	{ source: "ocr", thousands: ".", ending: " -" },
+	{ source: "ocr", thousands: ".", ending: " -", isMonospaced: true },
 	{ source: "ocr", thousands: ".", hasDashes: true },
 	{ source: "ocr", thousands: ".", sign: "- ", hasDashes: true },
 	{ source: "ocr", thousands: ".", isMonospaced: true, hasDashes: true },
@@ -160,7 +172,7 @@ it.each<Options>([
 		const rows = reconstructPdfTable(page)?.rows ?? [];
 		for (const [index, { amounts, description, isCredit }] of movements.entries()) {
 			const texts = rows[index]?.flatMap((cell) => cell?.text ?? []) ?? [];
-			const found = texts.filter((text) => /^[-\d][\d., ]*,\d\d(?: USD)?$/.test(text));
+			const found = texts.filter((text) => /^[-\d][\d., ]*,\d\d(?: USD| -)?$/.test(text));
 			// What a description says of another amount may have a cell of its own.
 			const known = [...amounts, "1234,56", "1234,56 USD"];
 			// When it isn't clear whose it is, a minus sign may be left beside its amount, where it can be seen.

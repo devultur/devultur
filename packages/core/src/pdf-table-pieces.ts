@@ -27,8 +27,10 @@ export interface Placed extends PdfTextItem {
 
 // Of the text's height: less than this isn't a space.
 export const WORD_GAP = 0.12;
+// Before a mark that OCR gave as the start of a word.
+const CUT_GAP = 0.5;
 // How much nearer one side has to be than the other to belong to it.
-const NEARER = 0.7;
+export const NEARER = 0.7;
 const MOST_GROUPS = 6;
 
 export const endOf = ({ x, width }: PdfTextItem) => x + width;
@@ -104,10 +106,11 @@ function isGroupOf({ run }: Piece, word: Placed, gap: number, { group, longGroup
 }
 
 /** Whether a word goes on with a number that OCR cut at a mark: "503 060," and "31", or "457" and ".533,87". */
-function isEndingOf({ run }: Piece, word: Placed): boolean {
+function isEndingOf({ run }: Piece, word: Placed, gap: number, pieceGap: number): boolean {
+	if (isNative(word) || gap > pieceGap) return false;
 	const last = run.at(-1)?.text ?? "";
 	if (/^\p{Nd}{1,3}$/u.test(word.text)) return /\p{Nd}[.,\u066b]$/u.test(last);
-	return /^[.,\u066b]\p{Nd}{2,3}(?!\p{Nd})/u.test(word.text) && /\p{Nd}$/u.test(last);
+	return gap <= CUT_GAP && /^[.,\u066b]\p{Nd}{2,3}(?!\p{Nd})/u.test(word.text) && /\p{Nd}$/u.test(last);
 }
 
 /** Whether a group of thousands after others is instead an amount after a number. */
@@ -167,6 +170,12 @@ export function piecesOf(row: Placed[], spacing: Spacing): Placed[][] {
 		const gap = gaps[index] ?? 0;
 		const side = sides[index];
 		const sideBefore = sides[index - 1];
+		const before = row[index - 1];
+		if (emptyCells.has(word) || (before && emptyCells.has(before))) {
+			settle(pieces);
+			pieces.push(pieceOf(word));
+			continue;
+		}
 		if (piece && (side === "before" || side === "both" || sideBefore === "after" || sideBefore === "both")) {
 			bind(piece, word, gap);
 			if (side === "both" || sideBefore === "both") {
@@ -185,7 +194,7 @@ export function piecesOf(row: Placed[], spacing: Spacing): Placed[][] {
 			piece.isSpaced = true;
 			continue;
 		}
-		if (piece && gap <= pieceGap && isEndingOf(piece, word)) {
+		if (piece && isEndingOf(piece, word, gap, pieceGap)) {
 			bind(piece, word, gap);
 			continue;
 		}

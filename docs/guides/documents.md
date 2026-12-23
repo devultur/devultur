@@ -110,9 +110,9 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
 - OCR loses marks and spaces, so `12.500,00` may come as `12 500,00`, and `1 147 216,37` as
   `1147 216,37`. They are never parted: take the spaces out of an amount before reading it. The other
   side is that a quantity and a price a single space apart come as one.
-- A lone `-` before an amount is its minus sign or an empty cell, depending on whether it moves with the
-  amount or stays in its column. When the page doesn't tell, it gets a cell of its own: check the cell
-  before an amount if your documents have signs apart.
+- A lone `-` beside an amount is its minus sign or an empty cell, depending on how far it is and whether it moves with
+  the amounts. A page with few rows may not settle it: then it stays in a cell of its own, or whole with the amounts
+  beside it. Check for a `-` before or after an amount if your documents have signs apart ("- 12.50", "12.50 -").
 - Two columns of text closer than its height, like a date and what follows, may share a cell. So may
   two headers when the limit under them falls inside a word.
 - Text from a scan up to five degrees askew is put level, around the center of the page, before finding
