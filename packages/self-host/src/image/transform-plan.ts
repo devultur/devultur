@@ -51,6 +51,12 @@ const DEFAULT_QUALITY: Record<OutputFormat, number> = { jpeg: 85, webp: 85, avif
  */
 export const DEFAULT_MAX_WORKER_MEGAPIXELS = 4;
 
+/**
+ * Default for IMAGE_TRANSFORMS_MAX_VARIANTS: how many variants of one original are stored. A site asks for a few dozen
+ * (its widths, each in up to three formats); whoever can reach an image can ask for any size and quality.
+ */
+export const DEFAULT_MAX_STORED_VARIANTS = 300;
+
 /** Upscaling uses the WASM resize (heap ≈ 7x the input RGBA bytes, never freed) → small outputs only. */
 export const MAX_WORKER_UPSCALE_MEGAPIXELS = 1;
 
@@ -68,6 +74,11 @@ export function resolveTransformsMode(raw: string | undefined): ImageTransformsM
 export function parseMaxMegapixels(raw: string | undefined): number {
 	const parsed = Number.parseFloat(raw ?? "");
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_WORKER_MEGAPIXELS;
+}
+
+/** Digits only: `1.000` or `1,000` would otherwise mean 1. Anything else, and 0, is the default. */
+export function parseMaxVariants(raw: string | undefined): number {
+	return (/^\d+$/.test(raw ?? "") && Number(raw)) || DEFAULT_MAX_STORED_VARIANTS;
 }
 
 export function mimeOfFormat(format: OutputFormat): string {

@@ -7,7 +7,8 @@ import type { ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
 import { canServeFromMezzanine, type DecodableSource, resolveMezzanine } from "./mezzanine";
 import type { ImageTransformParams } from "./params";
-import { DerivedKind, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
+import { recentCounts } from "./recent-counts";
+import { countVariants, DerivedKind, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
 import {
 	type Dimensions,
 	fitsWorkerBudget,
@@ -15,6 +16,7 @@ import {
 	type OutputFormat,
 	outputQuality,
 	parseMaxMegapixels,
+	parseMaxVariants,
 	planResize,
 	resolveOutputFormat,
 	resolveRequestedFormat,
@@ -24,9 +26,12 @@ import {
 
 // An original larger than this isn't downloaded whole even if its dims fit: it goes through the mezzanine.
 const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+const MAX_COUNTED_ORIGINALS = 1000;
 
 export type WorkerVariant =
 	| { kind: "variant"; storageKey: string; object: R2ObjectBody; generated: boolean }
+	/** A plugin refused this variant, or the original has all the ones it may have: the original is served instead. */
+	| { kind: "refused"; reason: "plugin" | "max_variants" }
 	| { kind: "fallback"; reason: string };
 
 type Fallback = Extract<WorkerVariant, { kind: "fallback" }>;
@@ -42,6 +47,8 @@ export interface WorkerVariantRequest {
 	accept: string | undefined;
 	/** The original for Cloudflare, in case the mezzanine needs to be requested. */
 	origin: ImageOrigin;
+	/** Asked once, before anything is generated here or in Cloudflare. A stored variant is served without asking. */
+	authorize: () => Promise<boolean>;
 }
 
 /** Variant key without touching R2 (also works as the edge's cache key). */
@@ -53,6 +60,7 @@ export async function resolveWorkerVariant(request: WorkerVariantRequest): Promi
 	const storageKey = workerVariantKey(request.fullKey, request.params, request.accept);
 	const existing = await request.env.MEDIA_BUCKET.get(storageKey);
 	if (existing) return { kind: "variant", storageKey, object: existing, generated: false };
+	if (!(await request.authorize())) return { kind: "refused", reason: "plugin" };
 
 	// Any failure in the path (codec, memory, R2, Cloudflare) doesn't break the request: it falls back to Cloudflare Images.
 	try {
@@ -88,7 +96,9 @@ async function generateVariant(request: WorkerVariantRequest, storageKey: string
 	if (!fitsWorkerBudget(source.dimensions, maxMegapixels, plan)) return fallback("megapixels");
 
 	const format = resolveOutputFormat(resolveRequestedFormat(params, request.accept), sourceType);
-	const output = await oneAtATime(() => runCodecs(source, params, format));
+	const takeSlot = await variantSlot(env, fullKey);
+	const output = await oneAtATime(async () => (takeSlot() ? runCodecs(source, params, format) : null));
+	if (!output) return { kind: "refused", reason: "max_variants" };
 	await storeDerived(env, storageKey, output.body, output.contentType, original, DerivedKind.VARIANT);
 
 	const stored = await env.MEDIA_BUCKET.get(storageKey);
@@ -112,12 +122,32 @@ async function mezzanineSource(
 
 // An isolate serves concurrent requests and the memory budget is PER isolate: two 4 MP decodes at the
 // same time don't fit. They're serialized (an in-memory queue on the isolate); other requests keep going without waiting.
+// A task doesn't wait for I/O, as long as the bundle inlines the codecs' `import()` like wrangler's does: when a visitor
+// leaves, what their request was waiting for never settles, and everything behind it in the queue would wait forever.
 let transformQueue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 	const run = transformQueue.then(task, task);
 	transformQueue = run.catch(() => undefined);
 	return run;
+}
+
+// How many variants of each original this isolate has encoded, for the last originals it worked on.
+const encodedVariants = recentCounts(MAX_COUNTED_ORIGINALS);
+
+/**
+ * Is there room for one more variant? The stored ones are listed before the queue. The decision is made when its turn
+ * comes, adding the ones encoded meanwhile: requests that arrive together would all see room for theirs.
+ */
+async function variantSlot(env: WorkerEnv, fullKey: string): Promise<() => boolean> {
+	const max = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
+	const before = encodedVariants.of(fullKey);
+	const stored = await countVariants(env.MEDIA_BUCKET, fullKey, max);
+	return () => {
+		if (stored + encodedVariants.of(fullKey) - before >= max) return false;
+		encodedVariants.add(fullKey);
+		return true;
+	};
 }
 
 // The codecs (≈ 6 MB of WASM) load with `import()`: the bundle includes them, but Node/vitest never evaluates

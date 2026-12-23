@@ -292,6 +292,7 @@ describe("single-use download links", () => {
 		const pluginHooks: PluginHooks = {
 			issueCredential: [],
 			authorizeGrant: [],
+			authorizeImageTransform: [],
 			authorizeLockChange: [],
 			onLockAudit: [],
 			onMediaEvent: [],

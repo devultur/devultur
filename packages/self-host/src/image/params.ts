@@ -66,3 +66,10 @@ export function parseTransformParams(url: URL): ImageTransformParams | null {
 export function hasTransformQuery(url: URL): boolean {
 	return TRANSFORM_QUERY_PARAMS.some((param) => url.searchParams.has(param));
 }
+
+/** Path and query of the original a transform was asked of: the same request (its token, `?download`) without the params. */
+export function originalPath(url: URL): string {
+	const original = new URL(url);
+	for (const param of TRANSFORM_QUERY_PARAMS) original.searchParams.delete(param);
+	return `${original.pathname}${original.search}`;
+}

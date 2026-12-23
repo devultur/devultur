@@ -87,6 +87,8 @@ export interface WorkerEnv {
 	IMAGE_TRANSFORMS?: string;
 	// Megapixel cap the Worker decodes (default 4, image/transform-plan.ts). Above it → mezzanine.
 	IMAGE_TRANSFORMS_MAX_MEGAPIXELS?: string;
+	// Variants stored per original (default 300, image/transform-plan.ts). Past them the original is served.
+	IMAGE_TRANSFORMS_MAX_VARIANTS?: string;
 	// Media event webhook (docs/guides/webhooks.md): the endpoint and its signing secret (several, space-separated,
 	// during a rotation). `config.webhooks` overrides both for its scope. `MEDIA_WEBHOOK_EVENTS`: comma-separated types
 	// (default `media.deleted,media.changed`). `MEDIA_WEBHOOK_ALLOW_UNSAFE_URL=true` allows `http` and private hosts

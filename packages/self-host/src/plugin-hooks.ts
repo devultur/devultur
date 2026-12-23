@@ -3,6 +3,7 @@
 import type { ObjectLock, WebhookEvent } from "@devultur/core";
 import type { Context } from "hono";
 import type { DownloadGrantInfo } from "./download-grants";
+import type { ImageTransformParams } from "./image/params";
 import type { WebhookDelivery } from "./media-events/delivery";
 import type { WebhookTargetResolver } from "./media-events/target";
 import type { LockAuditRecord } from "./object-lock/audit";
@@ -75,6 +76,22 @@ export type AuthorizeGrantHook = (
 	request: GrantAccessRequest,
 ) => Response | null | Promise<Response | null>;
 
+export interface ImageTransformRequest {
+	/** Key of the original, without the storage prefix. */
+	key: string;
+	params: ImageTransformParams;
+}
+
+/**
+ * Before an image variant that isn't stored is generated, by the Worker or by Cloudflare Images (which may have it in its
+ * own cache: a GIF's variants are never stored, so every request for one asks). `false` refuses it: the request is
+ * redirected to the original, so the image still loads.
+ */
+export type AuthorizeImageTransformHook = (
+	context: AnyContext,
+	request: ImageTransformRequest,
+) => boolean | Promise<boolean>;
+
 /**
  * What a lock change does: `set` a first (or expired) retention, `extend` it, `shorten` or `remove` it; `hold` or
  * `release` a hold.
@@ -123,6 +140,7 @@ export interface PluginHooks {
 	issueCredential: IssueCredentialHook[];
 	beforeLinkRedeem: BeforeLinkRedeemHook[];
 	authorizeGrant: AuthorizeGrantHook[];
+	authorizeImageTransform: AuthorizeImageTransformHook[];
 	authorizeLockChange: AuthorizeLockChangeHook[];
 	onLockAudit: OnLockAuditHook[];
 	onMediaEvent: OnMediaEventHook[];
@@ -137,6 +155,7 @@ const NO_HOOKS: PluginHooks = {
 	issueCredential: [],
 	beforeLinkRedeem: [],
 	authorizeGrant: [],
+	authorizeImageTransform: [],
 	authorizeLockChange: [],
 	onLockAudit: [],
 	onMediaEvent: [],
@@ -225,4 +244,20 @@ export function withPluginClaims(
 	decision: AllowedCredential,
 ): Record<string, unknown> {
 	return { ...decision.claims, ...claims };
+}
+
+/**
+ * Runs the `authorizeImageTransform` hooks in plugin order: all of them must allow it. No hook: allowed. One that throws
+ * refuses, and the original is served: a plugin's failure doesn't break the image.
+ */
+export async function isImageTransformAllowed(context: AnyContext, request: ImageTransformRequest): Promise<boolean> {
+	try {
+		for (const hook of getPluginHooks(context).authorizeImageTransform) {
+			if (!(await hook(context, request))) return false;
+		}
+		return true;
+	} catch (error) {
+		console.error("[image-transforms] authorizeImageTransform failed:", error);
+		return false;
+	}
 }

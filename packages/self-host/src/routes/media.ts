@@ -16,11 +16,13 @@ import {
 	hasTransformQuery,
 	IMAGE_CONTENT_TYPES,
 	type ImageTransformParams,
+	originalPath,
 	parseTransformParams,
 } from "../image/params";
 import { ImageTransformsMode, isVariantKey, resolveTransformsMode } from "../image/transform-plan";
 import { resolveWorkerVariant, workerVariantKey } from "../image/worker-transform";
 import { expiredRefusal, lockHeaders } from "../object-lock/delivery";
+import { isImageTransformAllowed } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
 import type { WorkerApp } from "../types";
 import { applyContentSafety, contentSafety } from "./content-safety";
@@ -180,6 +182,7 @@ media.get("/:key{.+}", async (context) => {
 		? downloadDisposition(object.httpMetadata?.contentDisposition, key, downloadParam ?? "")
 		: undefined;
 	let isServingVariant = false;
+	const authorize = async () => !imageParams || isImageTransformAllowed(context, { key, params: imageParams });
 
 	if (imageParams && workerParams) {
 		const variant = await resolveWorkerVariant({
@@ -189,7 +192,9 @@ media.get("/:key{.+}", async (context) => {
 			params: workerParams,
 			accept,
 			origin,
+			authorize,
 		});
+		if (variant.kind === "refused") return redirectToOriginal(context, requestUrl, variant.reason);
 		if (variant.kind === "variant") {
 			object = variant.object;
 			servedKey = variant.storageKey;
@@ -201,6 +206,7 @@ media.get("/:key{.+}", async (context) => {
 	}
 
 	if (imageParams && !isServingVariant) {
+		if (!workerParams && !(await authorize())) return redirectToOriginal(context, requestUrl, "plugin");
 		return serveCloudflareTransform({
 			origin,
 			secret: context.env.DELIVERY_SIGN_SECRET,
@@ -260,6 +266,13 @@ media.get("/:key{.+}", async (context) => {
 	cacheDelivered((task) => context.executionCtx.waitUntil(task), target, delivered);
 	return response;
 });
+
+// The original instead of a variant that was refused, so the image still loads. Not cached: the next request may get it.
+function redirectToOriginal(context: Context<WorkerApp>, requestUrl: URL, reason: string): Response {
+	console.log(`[image-transforms] redirected to the original: ${reason}`);
+	context.header("Cache-Control", "no-store");
+	return context.redirect(originalPath(requestUrl), 302);
+}
 
 /** `Cache-Control` served: the one stored on the object (for private, no shared caches) or the one for a generated id. */
 export function servedCacheControl(stored: string | undefined, isPrivate: boolean): string {
