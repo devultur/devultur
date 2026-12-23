@@ -59,6 +59,16 @@ describe("audio", () => {
 	});
 });
 
+describe("frame rate", () => {
+	it("HLS and MP4 stop at 60 fps, the most their H.264 level allows", () => {
+		for (const rendition of RENDITION_LADDER) {
+			expect(renditionArgs(rendition, "")).toContain(" -fpsmax 60 ");
+			expect(mp4Args("main", rendition)).toContain(" -fpsmax 60 ");
+			expect(mp4Args("main", rendition, { bitrateKbps: 5000 })).toContain(" -fpsmax 60 ");
+		}
+	});
+});
+
 describe("mp4Args", () => {
 	it("+faststart and file `{variant}-{rung}.mp4` outside /tmp/output", () => {
 		const args = mp4Args("vertical", P1080, { crop: "9:16-center" });

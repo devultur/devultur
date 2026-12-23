@@ -33,7 +33,14 @@ export function videoCodecOf(rendition: Rendition): string {
 /** RFC 6381 codec of the AAC-LC audio every rung encodes. */
 export const AUDIO_CODEC = "mp4a.40.2";
 
-const h264Args = (rendition: Rendition) => `-profile:v high -level:v ${rendition.h264Level}`;
+/**
+ * No output goes above this. The ladder's H.264 levels only hold up to 60 fps, so a faster one would break the `CODECS`
+ * the master declares, and a slow-motion clip (120 or 240 fps) would cost two or four times the encode. A slower source
+ * keeps its own rate.
+ */
+export const MAX_FRAME_RATE = 60;
+
+const h264Args = (rendition: Rendition) => `-profile:v high -level:v ${rendition.h264Level} -fpsmax ${MAX_FRAME_RATE}`;
 
 export type Rendition = (typeof RENDITION_LADDER)[number];
 
