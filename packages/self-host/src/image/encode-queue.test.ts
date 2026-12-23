@@ -9,7 +9,7 @@ const nextTick = () => new Promise((resolve) => setImmediate(resolve));
 let startsAt = Date.now();
 beforeEach(() => {
 	startsAt += 10 * MAX_ABANDONED_MS;
-	vi.useFakeTimers({ toFake: ["Date"], now: startsAt });
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: startsAt });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -32,6 +32,19 @@ it("starts another queue when a turn was lost with its visitor", async () => {
 	void inTurn(async () => "behind it");
 	later(MAX_ABANDONED_MS);
 	expect(await inTurn(async () => "encoded")).toBe("encoded");
+});
+
+it("doesn't leave anyone waiting behind a lost turn, nor encodes for who gave up", async () => {
+	const ends: Array<() => void> = [];
+	void inTurn(() => new Promise<void>((resolve) => void ends.push(resolve)));
+	const encode = vi.fn(async () => "encoded");
+	const waiting = inTurn(encode).catch((error: Error) => error.message);
+	await vi.advanceTimersByTimeAsync(MAX_ABANDONED_MS);
+	expect(await waiting).toBe("its turn to encode never came");
+	ends[0]?.();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(encode).not.toHaveBeenCalled();
+	expect(vi.getTimerCount()).toBe(0);
 });
 
 it("keeps a long queue in one line while its turns go on", async () => {
