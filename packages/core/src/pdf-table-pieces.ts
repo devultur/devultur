@@ -103,6 +103,10 @@ const isGroupOf = ({ run }: Piece, word: Placed) =>
 	isNextGroup(word.text) &&
 	(isNative(word) ? isFirstGroups : isFirstGroupsOfOcr)(textOf(run));
 
+/** Whether a word is the cents of "503 060,", which OCR gave apart. */
+const isEndingOf = ({ run }: Piece, word: Placed) =>
+	/^\p{Nd}{1,2}$/u.test(word.text) && /\p{Nd}[.,\u066b]$/u.test(run.at(-1)?.text ?? "");
+
 /** Whether a group of thousands after others is instead an amount after a number. */
 function isOtherAmount({ run }: Piece, word: Placed, isMarked: boolean): boolean {
 	// OCR loses marks, so there a space may be one. And what a sign or a currency starts is a single number.
@@ -135,7 +139,10 @@ function isApart({ run, hasText, touching, words }: Piece, word: Placed, gap: nu
 	return !hasText && isLongNumber(last.text) && isLongNumber(word.text);
 }
 
-export function piecesOf(row: Placed[], { piece: pieceGap, group: groupGap, isMarked }: Spacing): Placed[][] {
+export function piecesOf(
+	row: Placed[],
+	{ piece: pieceGap, group: groupGap, sign: signGap, isMarked }: Spacing,
+): Placed[][] {
 	const gaps: number[] = [];
 	let reach = Number.NEGATIVE_INFINITY;
 	for (const [index, word] of row.entries()) {
@@ -147,7 +154,7 @@ export function piecesOf(row: Placed[], { piece: pieceGap, group: groupGap, isMa
 		const [gapBefore = 0, gapAfter = 0] = [gaps[index], gaps[index + 1]];
 		return sideOf(word, {
 			before: gapBefore <= pieceGap ? row[index - 1] : undefined,
-			after: gapAfter <= pieceGap ? row[index + 1] : undefined,
+			after: gapAfter <= (isDash(word.text) ? signGap : pieceGap) ? row[index + 1] : undefined,
 			gapBefore,
 			gapAfter,
 		});
@@ -174,6 +181,10 @@ export function piecesOf(row: Placed[], { piece: pieceGap, group: groupGap, isMa
 			}
 			bind(piece, word, gap);
 			piece.isSpaced = true;
+			continue;
+		}
+		if (piece && gap <= pieceGap && isEndingOf(piece, word)) {
+			bind(piece, word, gap);
 			continue;
 		}
 		if (!piece || gap > pieceGap || side === "after") {

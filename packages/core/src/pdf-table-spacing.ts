@@ -1,7 +1,7 @@
 // How the page itself writes: what it puts between thousands, and how wide its spaces are. Both decide whether "12" and
 // "500,00" are a number or two.
-import { isFirstGroups, isMarkedAmount, isNextGroup } from "./pdf-table-numbers";
-import type { Placed } from "./pdf-table-pieces";
+import { isDash, isFirstGroups, isMarkedAmount, isNextGroup, isNumber } from "./pdf-table-numbers";
+import { endOf, type Placed } from "./pdf-table-pieces";
 import { median } from "./pdf-tilt";
 
 /** Distances between words, as shares of the text's height. */
@@ -12,6 +12,8 @@ export interface Spacing {
 	group: number;
 	/** Headers of two columns can be closer than two pieces, though not as close as two words. */
 	header: number;
+	/** Between a minus sign and its number. */
+	sign: number;
 	/** The page's amounts mark their thousands, so a space isn't one. */
 	isMarked: boolean;
 }
@@ -23,50 +25,98 @@ const MARKED_GROUP = 0.65;
 // In widths of a letter, for fonts where a space is as wide as one. Two of them are between columns.
 const MONOSPACED = { piece: 1.65, group: 1.65, header: 1.6 };
 const ENOUGH_NUMBERS = 6;
+// How wide marks are, in digits. Measured on scans of six fonts: from 0.87 in monospaced ones, up to 0.59 in others.
+const WIDE_MARK = 0.66;
+// Under this, digits and marks go up together and there's no telling how wide each is.
+const INDEPENDENT = 0.05;
+// When numbers don't tell, words do: how far they are from having the same width for every letter, in letters.
 const ENOUGH_WORDS = 3;
-// Of a letter's width: how far words are from having the same for every letter. Measured on scans: up to 0.13 in
-// monospaced fonts, and over 0.75 in others.
 const SAME_WIDTH = 0.3;
-const MOST_WORDS = 0.75;
-// Times the usual distance. Misread words have letters too many or too few.
+const MOST = 0.75;
+// In heights of the text.
+const FARTHEST_SIGN = 1.7;
+const SAME_GAP = 0.25;
+const ENOUGH_SIGNS = 3;
+// Times the usual distance. Misread numbers have digits too many or too few.
 const OUTLIER = 3;
+// Of a digit's width: no scan is as good.
+const EXACT = 0.02;
 
-type Point = readonly [letters: number, width: number];
+const FIGURE = /^\p{Nd}[\p{Nd}.,'’/-]*$/u;
+const LETTERS = /^\p{L}{3,}$/u;
 
-/** The line through the points. */
-function lineOf(points: Point[]): { slope: number; start: number } {
-	const meanX = points.reduce((sum, [x]) => sum + x, 0) / points.length;
-	const meanY = points.reduce((sum, [, y]) => sum + y, 0) / points.length;
-	const variance = points.reduce((sum, [x]) => sum + (x - meanX) ** 2, 0);
-	const covariance = points.reduce((sum, [x, y]) => sum + (x - meanX) * (y - meanY), 0);
-	const slope = variance === 0 ? 0 : covariance / variance;
-	return { slope, start: meanY - slope * meanX };
+interface Sample {
+	digits: number;
+	marks: number;
+	width: number;
 }
 
-/**
- * The width of a letter, as a share of the text's height, when a scan's font has only one. Numbers give it, since they
- * are in the table's own size, and words tell whether their letters have it too.
- */
+interface Widths {
+	digit: number;
+	/** Undefined when the numbers don't tell. */
+	mark?: number;
+	/** What boxes have besides, or lack. */
+	edges: number;
+}
+
+const meanOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** The widths that explain the numbers best. */
+function widthsOf(samples: Sample[]): Widths {
+	const [digits, marks, widths] = [
+		samples.map((sample) => sample.digits),
+		samples.map((sample) => sample.marks),
+		samples.map((sample) => sample.width),
+	];
+	const covariance = (some: number[], others: number[]) =>
+		meanOf(some.map((value, index) => value * (others[index] ?? 0))) - meanOf(some) * meanOf(others);
+	const [digitsVary, marksVary, both] = [
+		covariance(digits, digits),
+		covariance(marks, marks),
+		covariance(digits, marks),
+	];
+	const [digitsWiden, marksWiden] = [covariance(digits, widths), covariance(marks, widths)];
+	const determinant = digitsVary * marksVary - both * both;
+	if (determinant <= INDEPENDENT * digitsVary * marksVary) {
+		const letters = samples.map((sample) => sample.digits + sample.marks);
+		const vary = covariance(letters, letters);
+		const digit = vary > 0 ? covariance(letters, widths) / vary : 0;
+		return { digit, edges: meanOf(widths) - digit * meanOf(letters) };
+	}
+	const digit = (digitsWiden * marksVary - marksWiden * both) / determinant;
+	const mark = (marksWiden * digitsVary - digitsWiden * both) / determinant;
+	return { digit, mark, edges: meanOf(widths) - digit * meanOf(digits) - mark * meanOf(marks) };
+}
+
+/** The width of a letter, as a share of the text's height, when a scan's font has only one. */
 function letterWidthOf(rows: Placed[][]): number | undefined {
 	const scanned = rows.flat().filter(({ of }) => of.source === "ocr");
-	const pointsOf = (expression: RegExp): Point[] =>
-		scanned.filter(({ text }) => expression.test(text)).map(({ text, width }) => [text.length, width]);
-	const isFigure = /^\p{Nd}[\p{Nd}.,'’/-]*$/u;
-	const numbers = pointsOf(isFigure);
-	const words = pointsOf(/^\p{L}{3,}$/u);
-	if (numbers.length < ENOUGH_NUMBERS || words.length < ENOUGH_WORDS) return undefined;
-	const rough = lineOf(numbers);
+	const figures = scanned.filter(({ text }) => FIGURE.test(text));
+	if (figures.length < ENOUGH_NUMBERS) return undefined;
+	const samples = figures.map(({ text, width }): Sample => {
+		const digits = text.match(/\p{Nd}/gu)?.length ?? 0;
+		return { digits, marks: text.length - digits, width };
+	});
 	const distanceTo =
-		({ slope, start }: typeof rough) =>
-		([letters, width]: Point) =>
-			Math.abs(width - start - slope * letters);
-	const farthest = OUTLIER * median(numbers.map(distanceTo(rough)));
-	const line = lineOf(numbers.filter((point) => distanceTo(rough)(point) <= farthest));
-	if (line.slope <= 0) return undefined;
-	const distances = words.map(distanceTo(line)).sort((one, other) => one - other);
-	const most = distances[Math.floor(distances.length * MOST_WORDS)] ?? 0;
-	const height = median(scanned.filter(({ text }) => isFigure.test(text)).map((word) => word.height));
-	return most <= line.slope * SAME_WIDTH ? line.slope / height : undefined;
+		({ digit, mark = digit, edges }: Widths) =>
+		({ digits, marks, width }: Sample) =>
+			Math.abs(width - edges - digits * digit - marks * mark);
+	const first = widthsOf(samples);
+	const rough = distanceTo(first);
+	const farthest = OUTLIER * Math.max(median(samples.map(rough)), first.digit * EXACT);
+	const widths = widthsOf(samples.filter((sample) => rough(sample) <= farthest));
+	const { digit, mark } = widths;
+	if (digit <= 0) return undefined;
+	const words = scanned
+		.filter(({ text }) => LETTERS.test(text))
+		.map(({ text, width }) => distanceTo(widths)({ digits: text.length, marks: 0, width }))
+		.sort((one, other) => one - other);
+	const farWord = words[Math.floor(words.length * MOST)] ?? 0;
+	const isMonospaced =
+		mark === undefined ? words.length >= ENOUGH_WORDS && farWord <= digit * SAME_WIDTH : mark >= digit * WIDE_MARK;
+	// Marks reach lower, so the shortest are nearer the height of digits.
+	const heights = figures.map((word) => word.height).sort((one, other) => one - other);
+	return isMonospaced ? digit / (heights[heights.length >> 2] ?? 1) : undefined;
 }
 
 /** Whole texts only: what a description says is about something else. "12 500,00" is as good as "1.250,00". */
@@ -84,11 +134,31 @@ function areThousandsMarked(rows: Placed[][]): boolean {
 	return rows.some((row) => row.some((word) => isWhole(word) && isMarkedAmount(word.text))) && !rows.some(isSpaced);
 }
 
+/**
+ * How far minus signs are from their numbers, if they're apart. A sign is always as far, while the dash of an empty cell
+ * is nearer or farther depending on how long the next one is.
+ */
+function signGapOf(rows: Placed[][]): number {
+	const gaps = rows.flatMap((row) =>
+		row.flatMap((word, index) => {
+			const next = row[index + 1];
+			if (!next || word.of.source !== "ocr" || !isDash(word.text) || !isNumber(next.text)) return [];
+			const gap = (next.x - endOf(word)) / next.height;
+			return gap <= FARTHEST_SIGN ? [gap] : [];
+		}),
+	);
+	const usual = median(gaps);
+	const alike = gaps.filter((gap) => Math.abs(gap - usual) <= SAME_GAP);
+	return gaps.length >= ENOUGH_SIGNS && alike.length >= gaps.length * MOST ? usual + SAME_GAP : 0;
+}
+
 export function spacingOf(rows: Placed[][]): Spacing {
 	const isMarked = areThousandsMarked(rows);
 	const letter = letterWidthOf(rows) ?? 0;
+	const piece = Math.max(USUAL.piece, MONOSPACED.piece * letter);
 	return {
-		piece: Math.max(USUAL.piece, MONOSPACED.piece * letter),
+		piece,
+		sign: Math.max(piece, signGapOf(rows)),
 		group: Math.max(isMarked ? MARKED_GROUP : USUAL.group, MONOSPACED.group * letter),
 		header: Math.max(USUAL.header, MONOSPACED.header * letter),
 		isMarked,

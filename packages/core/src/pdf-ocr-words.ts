@@ -18,6 +18,7 @@ const READING: Record<Rotation, Axis> = { 0: [1, 0], 90: [0, -1], 180: [-1, 0], 
 // as much as the other, stays on its own: an amount on the wrong row is worse than one on none.
 const SHARED_HEIGHT = 0.4;
 const RIVAL = 0.6;
+const SAME_LEVEL = 0.8;
 
 function measure(word: PdfOcrWord, [x, y]: Axis): Placed {
 	const along = [word.x * x + word.y * y, (word.x + word.width) * x + (word.y + word.height) * y] as const;
@@ -74,6 +75,12 @@ function level(words: Placed[], slope: number, pivot: number): Placed[] {
 	});
 }
 
+/** Whether a word goes on after another. Engines may give the end of a number again, on top of the whole. */
+function isAfter(last: Leveled, word: Leveled): boolean {
+	if (word.start > last.end - Math.min(last.height, word.height) / 2) return true;
+	return word.start > (last.start + last.end) / 2 && shareOf(last, word) > SAME_LEVEL;
+}
+
 /** For each word, sorted by where it starts, the one before it on its row, or -1. */
 function previousOf(words: Placed[], height: number): number[] {
 	const shelves = new Shelves<number>(height);
@@ -82,7 +89,7 @@ function previousOf(words: Placed[], height: number): number[] {
 		// The last word of each row so far.
 		const [best, rival] = shelves
 			.near(word.middle)
-			.filter((last) => word.start > at(last).end - Math.min(at(last).height, word.height) / 2)
+			.filter((last) => isAfter(at(last), word))
 			.map((last) => ({ last, share: shareOf(at(last), word) }))
 			.sort((one, other) => other.share - one.share);
 		const isSure = best && best.share > SHARED_HEIGHT && (rival?.share ?? 0) < best.share * RIVAL;

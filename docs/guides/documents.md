@@ -110,6 +110,8 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
 - OCR loses marks and spaces, so `12.500,00` may come as `12 500,00`, and `1 147 216,37` as
   `1147 216,37`. They are never parted: take the spaces out of an amount before reading it. The other
   side is that a quantity and a price a single space apart come as one.
+- A minus sign that is not beside its amount may get a cell of its own on a short scan in a
+  monospaced font. An empty cell drawn as `-` looks the same, so check the cell before.
 - Two columns of text closer than its height, like a date and what follows, may share a cell. So may
   two headers when the limit under them falls inside a word.
 - Text from a scan up to five degrees askew is put level, around the center of the page, before finding
