@@ -1,5 +1,11 @@
 # @devultur/core
 
+## 1.10.0
+
+### Minor Changes
+
+- [#107](https://github.com/devultur/devultur/pull/107) [`f839cd2`](https://github.com/devultur/devultur/commit/f839cd2522d691e87b1c3b25513e31b7a594b2ae) Thanks [@demarchenac](https://github.com/demarchenac)! - `extractPdfText` reads scans with your own OCR engine (`ocr`): it draws the pages without text and the images of the others, and puts the words on the same lines as native text. `pages` reads only some of a document's pages, and `reconstructPdfTable` arranges a page in columns. A page whose text is drawn sideways now gives its lines in reading order.
+
 ## 1.9.0
 
 ### Minor Changes

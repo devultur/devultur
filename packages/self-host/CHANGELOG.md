@@ -1,5 +1,14 @@
 # @devultur/self-host
 
+## 1.10.0
+
+### Patch Changes
+
+- [#108](https://github.com/devultur/devultur/pull/108) [`a966084`](https://github.com/devultur/devultur/commit/a9660844156b179f7c0ca4197447fc7f2170a12f) Thanks [@demarchenac](https://github.com/demarchenac)! - Deleting a prefix with a known `root` no longer leaves behind files whose own name ends in `__lock` or `__lock-audit`, like `private/asset/front__lock`. They were taken for lock records, so `readObjectLock` and `retainedSummary` now see them too.
+
+- Updated dependencies [[`f839cd2`](https://github.com/devultur/devultur/commit/f839cd2522d691e87b1c3b25513e31b7a594b2ae)]:
+  - @devultur/core@1.10.0
+
 ## 1.9.0
 
 ### Patch Changes
