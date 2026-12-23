@@ -41,7 +41,10 @@ http.route({
 				await ctx.runMutation(api.lifecycle.applyLifecycleEvent, { event: lifecycleEventArgs(payload) });
 			} else {
 				// A transcode or captions event, bare (a job's `callbackUrl`) or in the envelope (a media webhook).
-				const event = isWebhookEvent(payload) ? payload.data : payload;
+				// Only the envelope says when it happened, to ignore one that comes late.
+				const event = isWebhookEvent(payload)
+					? { ...payload.data, envelope: { occurredAt: payload.occurredAt, id: payload.id } }
+					: payload;
 				await ctx.runMutation(internal.public.handleWebhookEvent, event as never);
 			}
 			return new Response("OK", { status: 200 });

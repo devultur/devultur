@@ -95,6 +95,9 @@ export default defineSchema({
 		originalDeleted: v.optional(v.boolean()),
 		lifecycleEventAt: v.optional(v.string()),
 		lifecycleEventId: v.optional(v.string()),
+		// The same for the last `transcode.*` and `captions.*` event applied: a retried one can arrive after a newer one.
+		transcodeEvent: v.optional(v.object({ occurredAt: v.string(), id: v.string() })),
+		captionsEvent: v.optional(v.object({ occurredAt: v.string(), id: v.string() })),
 		createdAt: v.number(),
 	})
 		.index("by_key", ["key"])
