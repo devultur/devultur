@@ -1,5 +1,25 @@
 # @devultur/convex
 
+## 1.11.0
+
+### Patch Changes
+
+- [#116](https://github.com/devultur/devultur/pull/116) [`f4fbc90`](https://github.com/devultur/devultur/commit/f4fbc90496ab88705e9ff519087040a41e247a4d) Thanks [@demarchenac](https://github.com/demarchenac)! - Refuse a transcode report (`POST /v1/webhooks/transcode`) that doesn't carry the signed ticket of its own job:
+  `401 job_ticket_invalid`. Before, `TRANSCODE_WEBHOOK_SECRET` alone was enough to end the job of any video, which also
+  deletes its original when the Worker doesn't keep originals. The transcode script has always sent the ticket, so jobs
+  already running finish normally. Only a runner that reports by itself, without the script, has to send its `JOB_TICKET`
+  variable in the `X-Devultur-Job` header. Changing `DELIVERY_SIGN_SECRET` invalidates the tickets of the jobs running then.
+
+  `@devultur/convex` lists the new code, `job_ticket_invalid`: an app that writes its own labels for every error code has to
+  add one for it.
+
+  Plugins now get the job of every report in `getRouteResult(context).transcodeJob`. Before, only a completion had it, so a
+  plugin couldn't tell whose transcode had failed.
+
+- Updated dependencies [[`f8df43d`](https://github.com/devultur/devultur/commit/f8df43db0ee648e595063069fb93819103d33653)]:
+  - @devultur/react@1.11.0
+  - @devultur/core@1.11.0
+
 ## 1.10.1
 
 ### Patch Changes
