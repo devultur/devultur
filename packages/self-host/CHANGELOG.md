@@ -1,5 +1,14 @@
 # @devultur/self-host
 
+## 1.11.2
+
+### Patch Changes
+
+- [#123](https://github.com/devultur/devultur/pull/123) [`55ff8d4`](https://github.com/devultur/devultur/commit/55ff8d445e6859160090ce80dac056739d48c916) Thanks [@demarchenac](https://github.com/demarchenac)! - `GET /v1/transcode/:jobId` answers the `duration` as soon as it answers `completed`. It could be `null` for up to a minute for whoever was polling. After a video is transcoded again, it's the last one's. `POST /v1/captions` finds it right away too.
+
+- Updated dependencies []:
+  - @devultur/core@1.11.2
+
 ## 1.11.1
 
 ### Patch Changes
