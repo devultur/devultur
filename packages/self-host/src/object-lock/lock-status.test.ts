@@ -50,6 +50,20 @@ describe("placeOfStorageKey", () => {
 	});
 
 	it.each([
+		["__lock/private/file/f1/a.pdf", "__lock/"],
+		["apps/a1/__lock/private/file/f1/a.pdf", "apps/a1/__lock/"],
+		["app1-__lock/private/file/f1/a.pdf", "app1-__lock/"],
+		["private/acme/__lock/private/file/f1/a.pdf", ""],
+		["private/acme/__lock-audit/2030-01-01/1-u.json", ""],
+		["private/acme/app-__lock/public/file/f1/a.pdf", ""],
+		["private/acme/app-__lock-audit/2030-01-01/1-u.json", ""],
+		["tenants/private/acme/__lock/private/file/f1/a.pdf", "tenants/"],
+		["tenants/private/acme/__lock-audit/2030-01-01/1-u.json", "tenants/"],
+	])("never treats %s as an object, even with the wrong root %s", (key, root) => {
+		expect(placeOfStorageKey(key, root).kind).toBe("reserved");
+	});
+
+	it.each([
 		["app1-public/file/f1/a.pdf", undefined],
 		["other/private/f/1/a", ROOT],
 		[`${ROOT}private/file/f1/a.pdf`, ""],
