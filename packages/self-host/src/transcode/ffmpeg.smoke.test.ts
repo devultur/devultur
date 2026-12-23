@@ -104,6 +104,19 @@ const dimsOf = (file: string) =>
 		},
 	).trim();
 
+/** `rate,packets` of a file's first video stream (e.g. `60/1,120`). */
+const frameRateOf = (file: string) =>
+	execFileSync(
+		"ffprobe",
+		[
+			...["-v", "error", "-count_packets", "-select_streams", "v:0"],
+			...["-show_entries", "stream=r_frame_rate,nb_read_packets", "-of", "csv=p=0", file],
+		],
+		{ encoding: "utf8" },
+	)
+		.trim()
+		.split("\n")[0];
+
 const audioStreamsOf = (file: string) =>
 	execFileSync(
 		"ffprobe",
@@ -186,6 +199,21 @@ describe.skipIf(!isEnabled)("ffmpeg smoke (real encode)", () => {
 		expect(result).toMatch(/^RESULT 1\|360\|true\|/);
 		expect(audioStreamsOf(`${workdir}/mp4/main-360p.mp4`)).not.toBe("");
 		expect(existsSync(`${workdir}/poster.jpg`)).toBe(true);
+	});
+
+	it.each([
+		{ source: 120, output: "60/1" },
+		{ source: 24, output: "24/1" },
+	])("a $source fps source comes out at $output, in HLS and in MP4", ({ source, output }) => {
+		synthesize(`${workdir}/input`, `testsrc=size=640x360:rate=${source}:duration=2`);
+		for (const dir of ["mp4", "output"]) rmSync(`${workdir}/${dir}`, { recursive: true, force: true });
+		runPlan(workdir, { hls: { rungs: ["360p"] }, mp4: { rungs: ["360p"] }, storyboard: false });
+		for (const file of ["output/360p.m3u8", "mp4/main-360p.mp4"]) {
+			const [rate, frames] = frameRateOf(`${workdir}/${file}`).split(",");
+			expect(rate).toBe(output);
+			// ffmpeg may repeat the last frame to close the second.
+			expect(Math.abs(Number(frames) - 2 * Number.parseInt(output, 10))).toBeLessThanOrEqual(2);
+		}
 	});
 
 	it("9:16 of a 1080p source requesting 1080p → 608×1080 at the crop's size (short side 608)", () => {
