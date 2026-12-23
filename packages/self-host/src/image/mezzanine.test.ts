@@ -19,7 +19,10 @@ beforeAll(async () => {
 	master = await sampleJpeg(72, 48);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
 
 function stubMasterFromCloudflare(body: Uint8Array = master, contentType = "image/jpeg") {
 	vi.spyOn(console, "log").mockImplementation(() => {});
@@ -97,6 +100,30 @@ describe("mezzanine flow", () => {
 		]);
 		expect(responses.map((response) => response.status)).toEqual([200, 200]);
 		expect(cloudflare).toHaveBeenCalledOnce();
+	});
+
+	it("keeps making a size, and its master, when its visitor leaves: others may be waiting for them", async () => {
+		stubMasterFromCloudflare();
+		const bucket = await largeOriginal();
+		const background: Promise<unknown>[] = [];
+		const request = mediaApp({ MEDIA_BUCKET: bucket, ...TINY_BUDGET }, {}, (work) => void background.push(work));
+		void request(`/v1/media/${ORIGINAL}?w=40&format=jpeg`);
+		await vi.waitFor(() => expect(background).toHaveLength(1));
+		await background[0];
+		expect([...bucket.objects.keys()].filter((key) => key.includes("/__variants/"))).toHaveLength(2);
+	});
+
+	it("doesn't wait forever for a master that will never be ready", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const cloudflare = stubMasterFromCloudflare();
+		cloudflare.mockImplementationOnce(() => new Promise(() => {}));
+		const request = mediaApp({ MEDIA_BUCKET: await largeOriginal(), ...TINY_BUDGET });
+		void request(`/v1/media/${ORIGINAL}?w=40&format=jpeg`);
+		await vi.waitFor(() => expect(cloudflare).toHaveBeenCalledOnce());
+
+		vi.setSystemTime(Date.now() + 30_000);
+		expect((await request(`/v1/media/${ORIGINAL}?w=20&format=jpeg`)).status).toBe(200);
+		expect(cloudflare).toHaveBeenCalledTimes(2);
 	});
 
 	it("stores the master encrypted with its own key when the original is private", async () => {

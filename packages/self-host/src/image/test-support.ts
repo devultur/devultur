@@ -109,7 +109,11 @@ export type MemoryBucket = ReturnType<typeof memoryBucket>;
 export const DELIVERY_SECRET = "delivery-secret";
 
 /** The media route mounted at `/v1/media` with `env` and the plugins' `hooks`. Returns a `request(path, init)`. */
-export function mediaApp(env: Record<string, unknown>, hooks: Partial<PluginHooks> = {}) {
+export function mediaApp(
+	env: Record<string, unknown>,
+	hooks: Partial<PluginHooks> = {},
+	waitUntil: (work: Promise<unknown>) => void = () => {},
+) {
 	const app = new Hono<WorkerApp>();
 	app.use("*", async (context, next) => {
 		updateRequestState(context, { storagePrefix: "" });
@@ -117,7 +121,7 @@ export function mediaApp(env: Record<string, unknown>, hooks: Partial<PluginHook
 		await next();
 	});
 	app.route("/v1/media", media);
-	const executionCtx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} };
+	const executionCtx = { waitUntil, passThroughOnException: () => {}, props: {} };
 	const fullEnv = { DELIVERY_SIGN_SECRET: DELIVERY_SECRET, ...env };
 	return (path: string, init: RequestInit = {}) =>
 		app.request(`https://media.test${path}`, init, fullEnv, executionCtx as unknown as ExecutionContext);

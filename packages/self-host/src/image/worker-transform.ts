@@ -122,8 +122,9 @@ async function mezzanineSource(
 
 // An isolate serves concurrent requests and the memory budget is PER isolate: two 4 MP decodes at the
 // same time don't fit. They're serialized (an in-memory queue on the isolate); other requests keep going without waiting.
-// A task doesn't wait for I/O, as long as the bundle inlines the codecs' `import()` like wrangler's does: when a visitor
-// leaves, what their request was waiting for never settles, and everything behind it in the queue would wait forever.
+// When a visitor leaves, what their request was waiting for never settles, and everything behind it in the queue would
+// wait forever. So a task doesn't wait for I/O. A bundle that keeps the codecs' `import()` as separate files (wrangler's
+// inlines them) does wait for those: the media route keeps the work going with `waitUntil`.
 let transformQueue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
