@@ -90,7 +90,7 @@ export async function encryptBytes(
 /**
  * Decrypts a ciphertext chunk whose FIRST byte falls on `startBlockIndex` (block-aligned). CTR is
  * symmetric (encrypt == decrypt); WebCrypto accepts non-multiple-of-16 lengths in the last chunk.
- * Used for Range (one aligned chunk per request) and for the stream's last partial block.
+ * For content that fits in memory. Anything larger goes through `createDecryptStream`, which uses it for each piece.
  */
 export async function decryptChunk(
 	ciphertext: BufferSource,
@@ -115,25 +115,36 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array<ArrayBuffer> {
  * objects). Buffers until aligned to 16 bytes, decrypts the full block while keeping the counter
  * running, and carries the remainder (<16B) over to the next chunk. The last partial chunk is
  * decrypted in flush. The caller plugs it into `object.body` → the client receives plaintext.
+ *
+ * For a Range, `start` is its first byte: the ciphertext has to begin where the block of that byte does, and the bytes of
+ * the block before it aren't emitted.
  */
-export function createDecryptStream(key: CryptoKey, iv: Uint8Array): TransformStream<Uint8Array, Uint8Array> {
-	let blockIndex = 0;
+export function createDecryptStream(
+	key: CryptoKey,
+	iv: Uint8Array,
+	start = 0,
+): TransformStream<Uint8Array, Uint8Array> {
+	let blockIndex = Math.floor(start / AES_BLOCK_BYTES);
+	let leading = start % AES_BLOCK_BYTES;
 	let remainder: Uint8Array<ArrayBuffer> = new Uint8Array(0);
+	const decrypt = async (ciphertext: Uint8Array<ArrayBuffer>) => {
+		const plain = await decryptChunk(ciphertext, key, iv, blockIndex);
+		const wanted = plain.subarray(leading);
+		leading = 0;
+		return wanted;
+	};
 	return new TransformStream<Uint8Array, Uint8Array>({
 		async transform(chunk, controller) {
 			const combined = concat(remainder, chunk);
 			const alignedLength = combined.length - (combined.length % AES_BLOCK_BYTES);
 			if (alignedLength > 0) {
-				const plain = await decryptChunk(combined.subarray(0, alignedLength), key, iv, blockIndex);
-				controller.enqueue(plain);
+				controller.enqueue(await decrypt(combined.subarray(0, alignedLength)));
 				blockIndex += alignedLength / AES_BLOCK_BYTES;
 			}
 			remainder = combined.subarray(alignedLength);
 		},
 		async flush(controller) {
-			if (remainder.length > 0) {
-				controller.enqueue(await decryptChunk(remainder, key, iv, blockIndex));
-			}
+			if (remainder.length > 0) controller.enqueue(await decrypt(remainder));
 		},
 	});
 }

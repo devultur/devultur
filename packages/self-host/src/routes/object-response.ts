@@ -4,7 +4,6 @@ import {
 	AES_BLOCK_BYTES,
 	createDecryptStream,
 	decodeEncryptionMeta,
-	decryptChunk,
 	EXPIRES_AT_HEADER,
 	REPR_DIGEST_HEADER,
 	reprDigest,
@@ -75,30 +74,47 @@ export type StreamedKind = "plain-full" | "plain-range" | "other";
 
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
-async function rangeResponse(input: StreamObjectInput, cryptoKey: CryptoKey | null, iv: Uint8Array | null) {
+/**
+ * The plaintext of `ciphertext`, `length` bytes from the byte `start` of the object, decrypted as it goes out: a video player
+ * asks for everything from a byte on, so a range can be a file larger than the Worker's memory. `FixedLengthStream`, which only
+ * Workers have, keeps the `Content-Length`: they drop it from a stream that doesn't say how long it is.
+ */
+function decryptedBody(
+	ciphertext: ReadableStream<Uint8Array>,
+	{ key, iv }: Decryption,
+	{ start, length }: { start: number; length: number },
+): ReadableStream<Uint8Array> {
+	const plaintext = ciphertext.pipeThrough(createDecryptStream(key, iv, start));
+	return typeof FixedLengthStream === "undefined" ? plaintext : plaintext.pipeThrough(new FixedLengthStream(length));
+}
+
+interface Decryption {
+	key: CryptoKey;
+	iv: Uint8Array;
+}
+
+async function rangeResponse(input: StreamObjectInput, decryption: Decryption | null) {
 	const { bucket, fullKey, object, headers } = input;
-	// CTR preserves length → `object.size` (ciphertext) == plaintext length, so the requested range maps
-	// 1:1. To decrypt we align to the 16-byte block: fetch the ciphertext starting at the range's first block,
-	// decrypt with THAT block's counter, and trim the excess.
+	// CTR preserves length → `object.size` (ciphertext) == plaintext length, so the requested range maps 1:1.
 	const byteRange = parseRange(input.range ?? "", object.size);
 	if (!byteRange) {
 		return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${object.size}` } });
 	}
 	const [start, end] = byteRange;
+	const length = end - start + 1;
 	headers.set("Content-Range", `bytes ${start}-${end}/${object.size}`);
-	headers.set("Content-Length", String(end - start + 1));
+	headers.set("Content-Length", String(length));
 
-	if (cryptoKey && iv) {
-		const firstBlock = Math.floor(start / AES_BLOCK_BYTES);
-		const alignedOffset = firstBlock * AES_BLOCK_BYTES;
-		const cipherPart = await bucket.get(fullKey, { range: { offset: alignedOffset, length: end - alignedOffset + 1 } });
-		if (!cipherPart) return notFound();
-		const decrypted = await decryptChunk(await cipherPart.arrayBuffer(), cryptoKey, iv, firstBlock);
-		const leading = start - alignedOffset;
-		return new Response(decrypted.subarray(leading, leading + (end - start + 1)), { status: 206, headers });
+	if (decryption) {
+		// Decrypting starts at the 16-byte block of the first byte.
+		const leading = start % AES_BLOCK_BYTES;
+		const range = { offset: start - leading, length: length + leading };
+		const encrypted = await bucket.get(fullKey, { range });
+		if (!encrypted) return notFound();
+		return new Response(decryptedBody(encrypted.body, decryption, { start, length }), { status: 206, headers });
 	}
 
-	const partial = await bucket.get(fullKey, { range: { offset: start, length: end - start + 1 } });
+	const partial = await bucket.get(fullKey, { range: { offset: start, length } });
 	if (!partial) return notFound();
 	return new Response(partial.body, { status: 206, headers });
 }
@@ -118,19 +134,15 @@ export async function streamObject(input: StreamObjectInput): Promise<{ response
 	if (enc && !loaded) {
 		return { response: Response.json({ error: "Decryption key unavailable" }, { status: 500 }), kind: "other" };
 	}
-	const cryptoKey = loaded?.key ?? null;
-	const iv = enc?.iv ?? null;
+	const decryption = enc && loaded ? { key: loaded.key, iv: enc.iv } : null;
 
 	if (input.range && object.size > 0) {
-		const response = await rangeResponse(input, cryptoKey, iv);
+		const response = await rangeResponse(input, decryption);
 		return { response, kind: !enc && response.status === 206 ? "plain-range" : "other" };
 	}
-	if (cryptoKey && iv && object.body) {
-		// Streaming: we decrypt in block-aligned chunks → bounded memory for large files.
-		return {
-			response: new Response(object.body.pipeThrough(createDecryptStream(cryptoKey, iv)), { status: 200, headers }),
-			kind: "other",
-		};
+	if (decryption && object.body) {
+		const body = decryptedBody(object.body, decryption, { start: 0, length: object.size });
+		return { response: new Response(body, { status: 200, headers }), kind: "other" };
 	}
 	return { response: new Response(object.body, { status: 200, headers }), kind: "plain-full" };
 }
