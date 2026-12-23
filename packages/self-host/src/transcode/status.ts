@@ -68,8 +68,9 @@ export async function applyStatusEvent(kv: KVNamespace, event: Record<string, un
 
 	const current = await readStatus(kv, videoId);
 	if (!current) return;
-	// A late `failed` (e.g. the container-crash notice) doesn't clobber a `completed`.
-	if (current.status === TranscodeStatus.COMPLETED) return;
+	// A late `failed` (e.g. the container-crash notice) doesn't clobber a `completed`. Another `completed` does: it's
+	// from a later transcode of the same video, and its duration is the one that counts.
+	if (current.status === TranscodeStatus.COMPLETED && change.status !== TranscodeStatus.COMPLETED) return;
 
 	const record: TranscodeStatusRecord = {
 		jobRef: current.jobRef,

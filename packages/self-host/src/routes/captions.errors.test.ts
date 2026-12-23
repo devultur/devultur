@@ -29,7 +29,6 @@ const env = {
 	},
 	GROQ_API_KEY: "g",
 	MISTRAL_API_KEY: "m",
-	MEDIA_KV: { put: async () => {}, get: async () => null },
 } as unknown as WorkerApp["Bindings"];
 
 function stubProviders(groq: () => Response) {
@@ -42,7 +41,7 @@ function stubProviders(groq: () => Response) {
 	return webhookBodies;
 }
 
-async function requestCaptions() {
+async function requestCaptions(kvEntries: Record<string, unknown> = {}) {
 	return captionsApp().request(
 		"http://worker/v1/captions",
 		{
@@ -50,7 +49,7 @@ async function requestCaptions() {
 			body: JSON.stringify({ key: RAW_KEY, locales: ["es-CO"], callbackUrl: CLIENT_HOOK }),
 			headers: { "Content-Type": "application/json" },
 		},
-		env,
+		{ ...env, MEDIA_KV: { put: async () => {}, get: async (key: string) => kvEntries[key] ?? null } },
 	);
 }
 
@@ -97,5 +96,20 @@ describe("captions: provider errors stay server-side", () => {
 		expect(text).not.toContain("gsk_abc");
 		expect(JSON.parse(text)).toMatchObject({ code: "captions_provider_error" });
 		expect(webhookBodies[0]).not.toContain("gsk_abc");
+	});
+});
+
+describe("captions: the duration when the transcription doesn't bring one", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it.each([
+		["the status of its transcode", { "transcode-status:vid1": { status: "completed", duration: 42 } }],
+		["the entry of an older transcode", { "transcode-meta:vid1": { duration: 42 } }],
+	])("comes from %s", async (_source, kvEntries) => {
+		const words = [{ word: "hola", start: 0, end: 1 }];
+		stubProviders(() => Response.json({ language: "es", text: "hola", segments: [], words }));
+		const res = await requestCaptions(kvEntries);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ durationSeconds: 42 });
 	});
 });

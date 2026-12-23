@@ -21,6 +21,7 @@ import { isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
 import { emitProcessingEvent, signingTargetFor } from "../media-events/emit";
 import { captionConflictResponse, prepareCaptionWrites } from "../object-lock/caption-writes";
 import { getRequestState } from "../request-state";
+import { readStatus } from "../transcode/status";
 import type {
 	CaptionJobMeta,
 	CaptionsRequest,
@@ -196,8 +197,12 @@ async function resolveCaptionsWebhook(
 
 /** Duration (seconds) that the last `transcode.complete` of the video reported, or undefined. */
 async function transcodedDuration(kv: KVNamespace, videoId: string): Promise<number | undefined> {
-	const meta = await kv.get<{ duration?: number }>(`${KvPrefix.TRANSCODE_META}:${videoId}`, "json");
-	return meta?.duration ?? undefined;
+	const [record, meta] = await Promise.all([
+		readStatus(kv, videoId),
+		// Jobs that ended before the status record had it.
+		kv.get<{ duration?: number }>(`${KvPrefix.TRANSCODE_META}:${videoId}`, "json"),
+	]);
+	return record?.duration ?? meta?.duration ?? undefined;
 }
 
 const captions = new Hono<WorkerApp>();

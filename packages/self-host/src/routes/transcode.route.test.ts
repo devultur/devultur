@@ -185,7 +185,20 @@ describe("transcode through a runner", () => {
 		await webhook({ event: "transcode.complete", duration: 42 });
 		// Whoever was polling read it before the end, and KV remembers for a minute that there was nothing.
 		expect(kv.delete(`${KvPrefix.TRANSCODE_META}:vid1`)).toBe(true);
-		expect(await (await send("/v1/transcode/cf-vid1")).json()).toMatchObject({ status: "completed", duration: 42 });
+		const status = async () => (await send("/v1/transcode/cf-vid1")).json();
+		expect(await status()).toMatchObject({ status: "completed", duration: 42 });
+		// Or it still has the entry of the transcode before this one.
+		kv.set(`${KvPrefix.TRANSCODE_META}:vid1`, JSON.stringify({ duration: 7 }));
+		expect(await status()).toMatchObject({ status: "completed", duration: 42 });
+	});
+
+	it("answers the duration of the last of two transcodes that overlapped", async () => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const { send, webhook } = setup();
+		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
+		await webhook({ event: "transcode.complete", duration: 60 });
+		await webhook({ event: "transcode.complete", duration: 30 });
+		expect(await (await send("/v1/transcode/cf-vid1")).json()).toMatchObject({ status: "completed", duration: 30 });
 	});
 
 	it("still finds the duration of a job that ended before its record had it", async () => {
