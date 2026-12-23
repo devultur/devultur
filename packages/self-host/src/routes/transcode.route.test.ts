@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isServiceToken, verifyViewerToken } from "../helpers";
+import { isServiceToken, KvPrefix, verifyViewerToken } from "../helpers";
 import { createWorker } from "../index";
 import { lockedFixture, RAW_KEY as PRIVATE_RAW_KEY } from "../object-lock/worker-fixture";
 import { jobReport, WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
@@ -176,6 +176,25 @@ describe("transcode through a runner", () => {
 			playlistUrl: "public/video/vid1/hls/playlist.m3u8",
 			thumbnailKey: "public/video/vid1/thumbnails/thumbnail.jpg",
 		});
+	});
+
+	it("has the duration as soon as it's completed, although KV still answers that its own entry doesn't exist", async () => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const { send, webhook, kv } = setup();
+		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
+		await webhook({ event: "transcode.complete", duration: 42 });
+		// Whoever was polling read it before the end, and KV remembers for a minute that there was nothing.
+		expect(kv.delete(`${KvPrefix.TRANSCODE_META}:vid1`)).toBe(true);
+		expect(await (await send("/v1/transcode/cf-vid1")).json()).toMatchObject({ status: "completed", duration: 42 });
+	});
+
+	it("still finds the duration of a job that ended before its record had it", async () => {
+		const { send, kv } = setup();
+		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
+		const record = JSON.parse(kv.get(`${KvPrefix.TRANSCODE_STATUS}:vid1`) ?? "");
+		kv.set(`${KvPrefix.TRANSCODE_STATUS}:vid1`, JSON.stringify({ ...record, status: "completed" }));
+		kv.set(`${KvPrefix.TRANSCODE_META}:vid1`, JSON.stringify({ duration: 42 }));
+		expect(await (await send("/v1/transcode/cf-vid1")).json()).toMatchObject({ status: "completed", duration: 42 });
 	});
 
 	it("404s an unknown job", async () => {

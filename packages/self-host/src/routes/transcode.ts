@@ -299,7 +299,8 @@ transcode.get("/:jobId", async (context) => {
 	return context.json({
 		jobId,
 		status,
-		duration: durationMeta?.duration ?? null,
+		// `durationMeta` has it for older jobs. For a new one KV may remember for a minute that it didn't exist.
+		duration: ownRecord?.duration ?? durationMeta?.duration ?? null,
 		playlistUrl: jobMeta.outputPrefix ? `${jobMeta.outputPrefix}playlist.m3u8` : null,
 		thumbnailKey: jobMeta.thumbnailKey ?? null,
 	});
