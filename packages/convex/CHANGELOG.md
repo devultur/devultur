@@ -1,5 +1,15 @@
 # @devultur/convex
 
+## 1.10.1
+
+### Patch Changes
+
+- [#110](https://github.com/devultur/devultur/pull/110) [`dd4c3ec`](https://github.com/devultur/devultur/commit/dd4c3eccb4656b0f02291c219de4b95b0d25a6d7) Thanks [@demarchenac](https://github.com/demarchenac)! - A transcode or captions event that arrives after a newer one of its kind is ignored: a retried `transcode.failed` no longer undoes a later `transcode.complete`. It compares events sent through the Worker's webhook, so the webhook has to take both types; a job's bare `callbackUrl` event doesn't say when it happened and is applied as it comes. A completed transcode also clears the error of an earlier failure.
+
+- Updated dependencies []:
+  - @devultur/core@1.10.1
+  - @devultur/react@1.10.1
+
 ## 1.10.0
 
 ### Patch Changes
