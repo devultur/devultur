@@ -86,14 +86,9 @@ describe("counterForBlock (Range / seek)", () => {
 });
 
 describe("createDecryptStream", () => {
-	it("decrypts in streaming fashion across arbitrary chunks (including a mid-block split)", async () => {
-		const key = await generateEncryptionKey();
-		const iv = generateIv();
-		const plaintext = bytes(1000);
-		const ciphertext = await encryptBytes(plaintext, key, iv);
-
-		// Emits the ciphertext in irregular chunks (7, 100, 893) to force alignment buffering.
-		const source = new ReadableStream<Uint8Array>({
+	// Emits the ciphertext in irregular chunks (7, 100 and the rest) to force alignment buffering.
+	const inPieces = (ciphertext: Uint8Array) =>
+		new ReadableStream<Uint8Array>({
 			start(controller) {
 				controller.enqueue(ciphertext.subarray(0, 7));
 				controller.enqueue(ciphertext.subarray(7, 107));
@@ -102,8 +97,24 @@ describe("createDecryptStream", () => {
 			},
 		});
 
-		const decrypted = await collectStream(source.pipeThrough(createDecryptStream(key, iv)));
+	it("decrypts in streaming fashion across arbitrary chunks (including a mid-block split)", async () => {
+		const key = await generateEncryptionKey();
+		const iv = generateIv();
+		const plaintext = bytes(1000);
+		const ciphertext = await encryptBytes(plaintext, key, iv);
+
+		const decrypted = await collectStream(inPieces(ciphertext).pipeThrough(createDecryptStream(key, iv)));
 		expect(Array.from(decrypted)).toEqual(Array.from(plaintext));
+	});
+
+	it.each([5, 16, 100, 995])("starts at byte %i of a range, given the ciphertext from its block on", async (start) => {
+		const key = await generateEncryptionKey();
+		const iv = generateIv();
+		const plaintext = bytes(1000);
+		const ciphertext = (await encryptBytes(plaintext, key, iv)).subarray(start - (start % 16));
+
+		const decrypted = await collectStream(inPieces(ciphertext).pipeThrough(createDecryptStream(key, iv, start)));
+		expect(Array.from(decrypted)).toEqual(Array.from(plaintext.subarray(start)));
 	});
 });
 

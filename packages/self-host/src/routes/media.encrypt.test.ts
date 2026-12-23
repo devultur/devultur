@@ -7,7 +7,7 @@ import {
 	generateIv,
 } from "@devultur/core";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateRequestState } from "../request-state";
 import type { WorkerApp } from "../types";
 import { media } from "./media";
@@ -49,8 +49,8 @@ function bytes(length: number): Uint8Array<ArrayBuffer> {
 
 // Sets up a worker with MEDIA_BUCKET + KEYS_BUCKET mocked around ONE encrypted object. The key lives
 // under `${fullKey}/${keyId}` (fullKey = the object's storage key). With storagePrefix "" and the request
-// `private/image/abc/foto.jpg`, the path is `private/image/abc/foto.jpg/key0`.
-async function encryptedSetup(plaintext: Uint8Array<ArrayBuffer>) {
+// `private/image/abc/foto.jpg`, the path is `private/image/abc/foto.jpg/key0`. `send` is how R2 sends some bytes.
+async function encryptedSetup(plaintext: Uint8Array<ArrayBuffer>, send = streamOf) {
 	const cryptoKey = await generateEncryptionKey();
 	const iv = generateIv();
 	const ciphertext = await encryptBytes(plaintext, cryptoKey, iv);
@@ -59,16 +59,17 @@ async function encryptedSetup(plaintext: Uint8Array<ArrayBuffer>) {
 	const keyPath = `private/image/abc/foto.jpg/${keyId}`;
 	const rawKey = await exportEncryptionKey(cryptoKey);
 
-	const mediaObject = (start = 0, end = ciphertext.length) => ({
-		httpMetadata: { contentType: "image/jpeg" },
-		customMetadata: { enc },
-		size: ciphertext.length,
-		httpEtag: '"e"',
-		body: streamOf(ciphertext.subarray(start, end)),
-		async arrayBuffer() {
-			return ciphertext.slice(start, end).buffer;
-		},
-	});
+	const mediaObject = (start = 0, end = ciphertext.length) => {
+		const body = send(ciphertext.subarray(start, end));
+		return {
+			httpMetadata: { contentType: "image/jpeg" },
+			customMetadata: { enc },
+			size: ciphertext.length,
+			httpEtag: '"e"',
+			body,
+			arrayBuffer: () => new Response(body).arrayBuffer(),
+		};
+	};
 
 	const mediaBucket = {
 		get: async (_key: string, options?: { range?: { offset: number; length: number } }) => {
@@ -98,6 +99,8 @@ async function encryptedSetup(plaintext: Uint8Array<ArrayBuffer>) {
 
 	return { app, env, ciphertext };
 }
+
+afterEach(() => void vi.unstubAllGlobals());
 
 async function bodyBytes(res: Response): Promise<Uint8Array> {
 	return new Uint8Array(await res.arrayBuffer());
@@ -129,6 +132,35 @@ describe("media gate (L4 encryption)", () => {
 		expect(res.headers.get("Content-Range")).toBe("bytes 100-267/512");
 		expect(res.headers.get("Content-Length")).toBe("168");
 		expect(Array.from(await bodyBytes(res))).toEqual(Array.from(plaintext.subarray(100, 268)));
+	});
+
+	it("Range: decrypts it as it goes out, since a file can be larger than the Worker's memory", async () => {
+		const plaintext = bytes(4096);
+		const sendsSomeAndStops = (stored: Uint8Array) =>
+			new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(stored.subarray(0, 1000)) });
+		const { app, env } = await encryptedSetup(plaintext, sendsSomeAndStops);
+		const headers = { Range: "bytes=5-" };
+		const res = await app.request(`http://worker${path}?token=${await validToken()}`, { headers }, env);
+		const received = await res.body?.getReader().read();
+		// The whole blocks of what R2 sent, without the 5 bytes before the range.
+		expect(Array.from(received?.value ?? [])).toEqual(Array.from(plaintext.subarray(5, 992)));
+	});
+
+	it("says how long the plaintext is, or a Worker would send it without a Content-Length", async () => {
+		const lengths: number[] = [];
+		class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+			constructor(length: number) {
+				super();
+				lengths.push(length);
+			}
+		}
+		vi.stubGlobal("FixedLengthStream", FixedLengthStream);
+		const { app, env } = await encryptedSetup(bytes(512));
+		const url = `http://worker${path}?token=${await validToken()}`;
+		const whole = await app.request(url, {}, env);
+		const range = await app.request(url, { headers: { Range: "bytes=100-267" } }, env);
+		expect([(await bodyBytes(whole)).length, (await bodyBytes(range)).length]).toEqual([512, 168]);
+		expect(lengths).toEqual([512, 168]);
 	});
 
 	it("without the key (bucket missing) → 500, never leaks ciphertext", async () => {
