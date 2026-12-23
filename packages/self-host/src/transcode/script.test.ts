@@ -86,9 +86,9 @@ describe("buildScript — transcode.failed emission", () => {
 
 	it("categorizes the failure with reason + retriable per stage", () => {
 		// stage → (reason, retriable) map inside the trap's case
-		expect(script).toContain("reading) R=invalid_input; T=false");
-		expect(script).toContain("encoding) R=unsupported_codec; T=false");
-		expect(script).toContain("starting) R=capacity; T=true");
+		expect(script).toContain("reading:*) R=invalid_input; T=false");
+		expect(script).toContain("encoding:*) R=unsupported_codec; T=false");
+		expect(script).toContain("starting:*) R=capacity; T=true");
 		expect(script).toContain("*) R=internal; T=true");
 		// the failure event includes reason (string) and retriable (unquoted bool)
 		expect(script).toContain('\\"reason\\":\\"$R\\"');

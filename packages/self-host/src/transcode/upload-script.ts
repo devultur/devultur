@@ -6,18 +6,23 @@ import { RESOURCE_SECURITY_HEADER } from "../helpers";
 /** Above this an output uploads via multipart (a 5 Mbps hero MP4 passes 50 MB in ~80 s). */
 export const DERIVED_MULTIPART_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
-/**
- * curl flags of every request a job can't do without. Without `--fail` curl exits 0 when the worker refuses: the job
- * would go on, report itself complete with an output missing, and the worker deletes the original of a complete job.
- */
-export const RETRIED = "-sS --fail --retry 3 --retry-delay 2 --retry-connrefused";
+// Without `--fail` curl exits 0 when the worker refuses: the job would go on, report itself complete with an output
+// missing, and the worker deletes the original of a complete job. `--retry` alone doesn't cover a connection cut halfway,
+// `--retry-all-errors` does. And a request nobody answers fails after a minute of silence, instead of holding the job.
+const retried = (attempts: number, delaySeconds: number) =>
+	`-sS --fail --retry ${attempts} --retry-delay ${delaySeconds} --retry-all-errors --speed-limit 1 --speed-time 60`;
+
+/** curl flags of every request a job can't do without. */
+export const RETRIED = retried(3, 2);
+/** Those of the event that ends the job, which insists more: without it the app waits for the video forever. */
+export const RETRIED_TERMINAL = retried(5, 3);
 
 const AUTH = '-H "Authorization: Bearer $UPLOAD_CREDENTIAL"';
 const SECURITY = `-H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY"`;
 
 /** Shell that uploads the file at `file` to `key`, both shell words. Fails (exit ≠ 0) if the worker refuses it. */
 export function putOutput(file: string, key: string, contentType: string): string {
-	return `curl ${RETRIED} -o /dev/null ${AUTH} ${SECURITY} -H "Content-Type: ${contentType}" -X PUT "$WORKER_URL/v1/upload/${key}" --data-binary "@${file}"`;
+	return `curl ${RETRIED} ${AUTH} ${SECURITY} -H "Content-Type: ${contentType}" -X PUT "$WORKER_URL/v1/upload/${key}" --data-binary "@${file}" > /dev/null`;
 }
 
 // Field from a flat JSON response from the worker (no jq in the image: busybox sed). `etag` is captured up to the

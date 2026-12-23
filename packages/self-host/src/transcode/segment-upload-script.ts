@@ -11,10 +11,21 @@ export const SEGMENT_SIZES_FILE = "/tmp/segment-sizes";
 /**
  * Shell that defines `upload_ready_segments`. A failed upload (after retries) sets `STAGE=uploading` and returns 1:
  * with `set -e` the script stops and `transcode.failed` says it failed uploading (retriable), not encoding.
+ *
+ * And `check_disk`, which stops the job once the disk filled up: ffmpeg's HLS output ignores a write that fails, so it
+ * goes on, exits 0 and leaves its segments cut or empty. It has to run before a segment is deleted, because from then on
+ * nobody could tell. It tries to write instead of asking `df`, which leaves out the blocks that only root can use.
  */
 export function segmentUploadFunction(outputPrefix: string): string {
 	return [
+		"check_disk() {",
+		"  if dd if=/dev/zero of=/tmp/disk-check bs=65536 count=1 2> /dev/null; then rm -f /tmp/disk-check; return 0; fi",
+		"  rm -f /tmp/disk-check",
+		'  STAGE="writing to a full disk"',
+		"  return 1",
+		"}",
 		"upload_ready_segments() {",
+		"  check_disk || return 1",
 		"  for SEG in /tmp/output/*.ts; do",
 		'    [ -e "$SEG" ] || continue',
 		'    SEG_NAME=$(basename "$SEG")',

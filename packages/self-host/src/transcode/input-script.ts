@@ -33,6 +33,9 @@ export function inputScript(): string[] {
 		'INPUT_URL=""',
 		'if [ "$IS_STREAMED" = true ]; then',
 		'  INPUT_URL="$SOURCE_URL"',
+		// One byte first: when the worker doesn't serve the source, ffmpeg only says it can't read it, which would be
+		// reported as a problem of the file.
+		`  curl ${RETRIED} -r 0-0 "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN" > /dev/null`,
 		'  echo "[transcode] streaming input from the worker ($INPUT_BYTES bytes, $FREE_BYTES free on disk)"',
 		"else",
 		// The input (raw, private) is downloaded with the service download token, not the upload credential: the

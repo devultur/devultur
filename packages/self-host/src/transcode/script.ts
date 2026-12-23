@@ -11,7 +11,7 @@ import { planSetupScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
-import { putOutput, uploadAssetFunction } from "./upload-script";
+import { putOutput, RETRIED, RETRIED_TERMINAL, uploadAssetFunction } from "./upload-script";
 
 // Encode measurement for the Worker's operator (it's logged and a plugin reads it; the app's webhook doesn't get
 // it): ffmpeg wall clock, vCPU and runner, highest rendition (`duration`, already in the event, = source duration) and
@@ -92,15 +92,19 @@ export function buildScript(options: BuildScriptOptions): string {
 	// Every callback carries the shared secret → the webhook rejects POSTs not originated by this machine; and the
 	// job's signed ticket (job-ticket.ts) → the webhook knows which job it belongs to.
 	const callbackHeaders = `-H "Content-Type: application/json" -H "Authorization: Bearer $CALLBACK_SECRET" -H "${JOB_TICKET_HEADER}: $JOB_TICKET"`;
-	// `transcode.complete` and `transcode.failed` are the job's terminal events (the app relies on receiving one, or
-	// the video stays "transcoding"): they retry on transient errors (connection, 408/429/5xx) and `--fail` makes a
-	// non-2xx count as an error. Consumers treat them as idempotent per videoId → retrying doesn't duplicate effects.
-	const sendTerminalEvent = `curl -sS --fail --retry 5 --retry-delay 3 --retry-connrefused -X POST "$CALLBACK_URL" ${callbackHeaders} -d`;
+	const post = `-X POST "$CALLBACK_URL" ${callbackHeaders}`;
+	// `transcode.complete` and `transcode.failed` are the job's terminal events: the app relies on receiving one, or the
+	// video stays "transcoding". Consumers treat them as idempotent per videoId → sending one again because its answer
+	// got lost doesn't duplicate effects.
+	const sendTerminalEvent = `curl ${RETRIED_TERMINAL} ${post} -d`;
 
 	return [
 		"set -e",
-		// Progress is only informative: an event that doesn't get through never stops the job.
-		`send_event() { curl -sS -o /dev/null -X POST "$CALLBACK_URL" ${callbackHeaders} -d "$1" || true; }`,
+		// Progress is only informative: an event that doesn't get through never stops the job, nor holds it back.
+		`send_event() { curl -sS --max-time 10 ${post} -d "$1" > /dev/null || true; }`,
+		// These two change what the app knows (the video left the queue, and how long it is): worth sending again, but not
+		// worth the job.
+		`send_state() { curl ${RETRIED} ${post} -d "$1" > /dev/null || true; }`,
 		uploadAssetFunction(options.multipartThresholdBytes),
 		segmentUploadFunction(options.outputPrefix),
 		// With `set -e`, any failing command aborts the script and the machine self-destructs
@@ -109,9 +113,12 @@ export function buildScript(options: BuildScriptOptions): string {
 		// gives context on where it failed; `COMPLETED` keeps it from firing after a successful finish.
 		"STAGE=starting",
 		// Failure categorized by stage: `reason` + `retriable` (unquoted JSON bool) → the client decides
-		// the message and whether to retry. reading=invalid/non-retriable input; encoding=unsupported codec;
+		// the message and whether to retry. reading=invalid/non-retriable input; encoding=unsupported codec, unless
+		// ffmpeg got killed (137 out of memory, 143 the host stopping) or ran out of disk (228, its ENOSPC);
 		// starting=capacity (the machine didn't start, retriable); everything else=internal, retriable.
-		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in reading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; ${sendTerminalEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" || true; }`,
+		// It then exits with 1: a runner that sees 128 or more takes it for a crash nobody reported, and ffmpeg's own
+		// codes are up there. That's how it exits when the report didn't get through, so the runner sends one.
+		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE:$ec" in encoding:137|encoding:143|encoding:228) R=internal; T=true ;; reading:*) R=invalid_input; T=false ;; encoding:*) R=unsupported_codec; T=false ;; starting:*) R=capacity; T=true ;; *) R=internal; T=true ;; esac; if ${sendTerminalEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" > /dev/null; then exit 1; fi; exit 255; }`,
 		"trap notify_failure EXIT",
 		"echo '[transcode] starting'",
 		// /tmp/probe holds one frame per rendition (for the master's RESOLUTION); not uploaded.
@@ -129,7 +136,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		// "Machine alive" heartbeat: the first progress event (phase=downloading) moves the video out of
 		// "queued" within seconds, BEFORE downloading the input (which can take a while). Without this the
 		// status takes ~as long as the download.
-		`send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":0,\\"totalSegments\\":100,\\"phase\\":\\"downloading\\"}"`,
+		`send_state "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":0,\\"totalSegments\\":100,\\"phase\\":\\"downloading\\"}"`,
 		'echo "[transcode] fetching input"',
 		// Downloaded to /tmp/input, or streamed from the worker when the disk is short (input-script.ts).
 		...inputScript(),
@@ -138,7 +145,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		`DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 ${INPUT_ARGS})`,
 		`TOTAL_SEGMENTS=$(echo "$DURATION / ${SEGMENT_SECONDS}" | bc)`,
 		"TOTAL_SEGMENTS=$((TOTAL_SEGMENTS + 1))",
-		`send_event "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION}"`,
+		`send_state "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION}"`,
 
 		// Complexity probe (per-title encode) BEFORE setup: the ffmpeg args read its `PT_*` values.
 		"STAGE=probing",
@@ -172,6 +179,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		"  fi",
 		"done",
 		"wait $FFMPEG_PID",
+		"check_disk",
 		"ENCODE_SECONDS=$(( $(date +%s) - ENCODE_START ))",
 		// Sanitize: these go raw into the event's JSON (number / slug), a weird env value shouldn't break it.
 		'case "$TRANSCODE_CPUS" in ""|*[!0-9]*) TRANSCODE_CPUS=0 ;; esac',
@@ -233,7 +241,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,
 		'[ -n "$RENDITIONS" ] || PLAYLIST_KEY=""',
-		`${sendTerminalEvent} "{\\"event\\":\\"transcode.complete\\",\\"videoId\\":\\"${options.videoId}\\",\\"duration\\":$DURATION,\\"playlistKey\\":\\"$PLAYLIST_KEY\\",\\"thumbnailKey\\":\\"${options.thumbnailKey}\\",\\"storyboardKey\\":\\"$STORYBOARD_KEY\\",${encodeJson(plan)}${outputsReportJson(plan, posterKey)}}"`,
+		`${sendTerminalEvent} "{\\"event\\":\\"transcode.complete\\",\\"videoId\\":\\"${options.videoId}\\",\\"duration\\":$DURATION,\\"playlistKey\\":\\"$PLAYLIST_KEY\\",\\"thumbnailKey\\":\\"${options.thumbnailKey}\\",\\"storyboardKey\\":\\"$STORYBOARD_KEY\\",${encodeJson(plan)}${outputsReportJson(plan, posterKey)}}" > /dev/null`,
 		"COMPLETED=1",
 		'echo "[transcode] done"',
 	].join("\n");

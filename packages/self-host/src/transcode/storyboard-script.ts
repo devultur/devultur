@@ -62,7 +62,7 @@ const VTT_AWK = [
 
 /**
  * Post-encode shell: builds `storyboard.vtt` from the generated sheets and sets `STORYBOARD_KEY` (empty if there
- * were no sprites: the storyboard never fails the job). The thumbnail size comes from the sheet (fixed grid → width/cols).
+ * were no sprites: a video without them still completes). The thumbnail size comes from the sheet (fixed grid → width/cols).
  */
 export function storyboardVttScript(plan: TranscodePlan, storyboardKey: string): string {
 	if (!plan.storyboard) return 'STORYBOARD_KEY=""';
