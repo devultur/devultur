@@ -57,9 +57,6 @@ function parseSecurityMeta(raw: string | undefined): SecurityPolicy | undefined 
 	}
 }
 
-// Lifetime of the token the runner uses to download the original.
-const SERVICE_TOKEN_TTL_SECONDS = 3600;
-
 // `extractId` returns the whole key when it doesn't have the `…/video/{id}/…` shape.
 const isVideoId = (videoId: string, key: string) => Boolean(videoId) && videoId !== key;
 
@@ -149,10 +146,11 @@ transcode.post("/", async (context) => {
 	}
 
 	// Download token to fetch the raw: the delivery gate requires a valid viewer token for private
-	// media (the upload credential is NOT one). This short-lived service token, WITHOUT binding (the
+	// media (the upload credential is NOT one). This service token, WITHOUT binding (the
 	// transcode machine has a different UA/IP), passes the gate and the worker decrypts the raw if it's encrypted. For public video the gate ignores it (tokenless delivery).
 	const nowSeconds = Math.floor(Date.now() / 1000);
-	const requestedExp = nowSeconds + SERVICE_TOKEN_TTL_SECONDS;
+	// As long as the job: a large original is read again after the encode, and so does a second process after a crash.
+	const requestedExp = nowSeconds + KV_JOB_TTL_SECONDS;
 	const decision = await decideCredential(context, {
 		kind: "service",
 		scopes: [TokenScope.MEDIA_READ],

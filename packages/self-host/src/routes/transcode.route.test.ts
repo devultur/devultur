@@ -73,6 +73,8 @@ describe("transcode through a runner", () => {
 		const payload = await verifyViewerToken(launches[0]?.env.DOWNLOAD_TOKEN, "delivery");
 		expect(payload).toMatchObject({ sub: "transcode:vid1", typ: "transcode" });
 		expect(isServiceToken(payload)).toBe(true);
+		// The job reads the original until its end, which can be hours later.
+		expect(Number(payload?.exp) - Number(payload?.iat)).toBe(24 * 60 * 60);
 	});
 
 	it("reports an unknown TRANSCODE_RUNNER instead of guessing", async () => {
