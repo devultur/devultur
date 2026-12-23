@@ -1,6 +1,7 @@
 import {
 	extractId,
 	generateId,
+	relativeMediaPath,
 	resolveSecurity,
 	resolveTranscodePreset,
 	type SecurityPolicy,
@@ -148,8 +149,10 @@ transcode.post("/", async (context) => {
 	// Download token to fetch the raw: the delivery gate requires a valid viewer token for private
 	// media (the upload credential is NOT one). This service token, WITHOUT binding (the
 	// transcode machine has a different UA/IP), passes the gate and the worker decrypts the raw if it's encrypted. For public video the gate ignores it (tokenless delivery).
+	// It reads this raw and nothing else (`res`; a key without a visibility has no path to bind it to).
+	const readablePath = relativeMediaPath(body.key);
 	const nowSeconds = Math.floor(Date.now() / 1000);
-	// As long as the job: a large original is read again after the encode, and so does a second process after a crash.
+	// As long as the job: a large original is read again after the encode, and a runner may queue the job for hours.
 	const requestedExp = nowSeconds + KV_JOB_TTL_SECONDS;
 	const decision = await decideCredential(context, {
 		kind: "service",
@@ -165,6 +168,7 @@ transcode.post("/", async (context) => {
 				typ: SERVICE_TOKEN_TYPE,
 				...scopeClaim([TokenScope.MEDIA_READ]),
 				...audienceClaim(scope.storagePrefix),
+				...(readablePath ? { res: readablePath } : {}),
 				bind: { sessionBinding: false, ipBinding: false },
 				iat: nowSeconds,
 				exp: cappedExpiry(requestedExp, decision.expiresAt, (epochMs) => Math.floor(epochMs / 1000)),
@@ -194,12 +198,13 @@ transcode.post("/", async (context) => {
 		encrypt: shouldEncrypt,
 	});
 
-	// Echoed by the runner on every callback: which job, whose request, where its video is and which webhook gets its
-	// events, with nothing stored.
+	// Echoed by the runner on every callback: which job, whose request, where its video is, which upload of the original it
+	// reads and which webhook gets its events, with nothing stored.
 	const { ticket: jobTicket } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
 		videoId,
 		...(scope.context ? { context: scope.context } : {}),
 		location: { root: scope.storagePrefix, folder: video.folder },
+		originalVersion: object.version,
 		webhookScope: webhookTargetOf(scope.config, context.env)?.scope ?? null,
 	});
 

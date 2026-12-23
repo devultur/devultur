@@ -152,7 +152,8 @@ wrangler secret put TRANSCODE_WEBHOOK_SECRET    # openssl rand -base64 32
 ```
 
 - **`DELIVERY_SIGN_SECRET`** signs viewer tokens, download links and transcode job tickets. Without it,
-  issuing or verifying them fails with `500`.
+  issuing or verifying them fails with `500`. Changing it ends the ones already issued: transcode again the videos that
+  were in progress, because the Worker refuses the reports of their runners.
 - **`WORKER_AUTH_SECRET`** is your backend's credential. Every control route requires
   `Authorization: Bearer <WORKER_AUTH_SECRET>`. Without the secret, those routes answer
   `503 worker_auth_secret_missing`. With a missing or wrong bearer, they answer `401`. The transcode

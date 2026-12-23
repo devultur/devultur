@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isServiceToken, verifyViewerToken } from "../helpers";
 import { createWorker } from "../index";
+import { lockedFixture, MP4_KEY, RAW_KEY as PRIVATE_RAW_KEY } from "../object-lock/worker-fixture";
 import { jobReport, WORKER_SECRETS, withWorkerAuth } from "../plugins/worker-secret-auth-test-env";
 import type { ContainerLaunchRequest, TranscodeContainerNamespace } from "../transcode/cloudflare";
 
@@ -8,20 +9,25 @@ import type { ContainerLaunchRequest, TranscodeContainerNamespace } from "../tra
 // webhooks write (not the state of the provider's machine).
 const RAW_KEY = "public/video/vid1/raw/clip.mp4";
 
-function setup(options: { launchError?: Error } = {}) {
-	const kv = new Map<string, string>();
+function recordedLaunches(launchError?: Error) {
 	const launches: ContainerLaunchRequest[] = [];
 	const namespace: TranscodeContainerNamespace = {
 		idFromName: (name) => name as unknown as DurableObjectId,
 		get: () => ({
 			launch: async (request) => {
-				if (options.launchError) throw options.launchError;
+				if (launchError) throw launchError;
 				launches.push(request);
 				return { alreadyRunning: false };
 			},
 			cancel: async () => {},
 		}),
 	};
+	return { launches, namespace };
+}
+
+function setup(options: { launchError?: Error } = {}) {
+	const kv = new Map<string, string>();
+	const { launches, namespace } = recordedLaunches(options.launchError);
 	const env = {
 		...WORKER_SECRETS,
 		TRANSCODE_RUNNER: "cloudflare",
@@ -75,6 +81,23 @@ describe("transcode through a runner", () => {
 		expect(isServiceToken(payload)).toBe(true);
 		// The job reads the original until its end, which can be hours later.
 		expect(Number(payload?.exp) - Number(payload?.iat)).toBe(24 * 60 * 60);
+	});
+
+	it("hands the machine a token that reads its own original and no other private file", async () => {
+		const { launches, namespace } = recordedLaunches();
+		const { app, env, executionCtx, send, mediaBucket } = lockedFixture();
+		Object.assign(env, { TRANSCODE_RUNNER: "cloudflare", TRANSCODE_CONTAINER: namespace });
+		const otherFile = "private/file/doc1/contract.pdf";
+		mediaBucket.objects.set(otherFile, { bytes: new Uint8Array(4), httpMetadata: {}, customMetadata: {} });
+		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: PRIVATE_RAW_KEY }) });
+
+		const headers = { Authorization: `Bearer ${launches[0]?.env.DOWNLOAD_TOKEN}` };
+		const statusOf = async (key: string) =>
+			(await app.request(`https://media.example/v1/media/${key}`, { headers }, env as never, executionCtx as never))
+				.status;
+		expect(await statusOf(PRIVATE_RAW_KEY)).toBe(200);
+		expect(await statusOf(MP4_KEY)).toBe(403);
+		expect(await statusOf(otherFile)).toBe(403);
 	});
 
 	it("reports an unknown TRANSCODE_RUNNER instead of guessing", async () => {
