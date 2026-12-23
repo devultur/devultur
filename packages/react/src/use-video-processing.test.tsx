@@ -16,6 +16,35 @@ const client: MediaRouterLike = {
 };
 const LOCALES = ["es-CO"];
 
+it("asks the latest client the app passed", async () => {
+	const clientThatSees = (status: string): MediaRouterLike => ({ ...client, getTranscodeStatus: async () => ({ status }) });
+	const { result, rerender } = renderHook(
+		({ media }) => useVideoProcessing(media, "private/video/abc/raw/clip.mp4", { pollInterval: 5 }),
+		{ initialProps: { media: clientThatSees("running") } },
+	);
+	await waitFor(() => expect(result.current.status).toBe("transcoding"));
+	rerender({ media: clientThatSees("completed") });
+	await waitFor(() => expect(result.current.status).toBe("ready"));
+});
+
+it("follows the video to the end when the app passes a new client on every render", async () => {
+	let polls = 0;
+	const { result } = renderHook(() => {
+		const token = `token-${polls}`;
+		const media: MediaRouterLike = {
+			...client,
+			getTranscodeStatus: async () => ({ status: ++polls < 3 ? "running" : "completed" }),
+			getMediaUrl: (key) => `https://media.example/v1/media/${key}?token=${token}`,
+		};
+		return useVideoProcessing(media, "private/video/abc/raw/clip.mp4", { locales: LOCALES, pollInterval: 5 });
+	});
+	await waitFor(() => expect(result.current.status).toBe("ready"));
+	expect(polls).toBe(3);
+	expect(result.current.vttUrls["es-CO"]).toBe(
+		"https://media.example/v1/media/private/video/abc/captions/es-CO.vtt?token=token-3",
+	);
+});
+
 it.each([
 	["private/video/abc/raw/clip.mp4", "private/video/abc"],
 	["public/video/abc/raw/clip.mp4", "public/video/abc"],
