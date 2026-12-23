@@ -3,7 +3,7 @@
 // complete (`-hls_flags temp_file`), so every `*.ts` on disk is final: it's uploaded, its size recorded for the
 // master playlist's BANDWIDTH (segment-rates in transcode-ladder.ts) and deleted. The rest (last segments, playlists)
 // goes up in the upload loop after the encode, as before.
-import { RESOURCE_SECURITY_HEADER } from "../helpers";
+import { putOutput } from "./upload-script";
 
 /** `<segment> <bytes>` per segment already uploaded and deleted. */
 export const SEGMENT_SIZES_FILE = "/tmp/segment-sizes";
@@ -19,7 +19,7 @@ export function segmentUploadFunction(outputPrefix: string): string {
 		'    [ -e "$SEG" ] || continue',
 		'    SEG_NAME=$(basename "$SEG")',
 		"    SEG_BYTES=$(wc -c < \"$SEG\" | tr -d ' ')",
-		`    if ! curl -sS --fail --retry 3 --retry-delay 2 --retry-connrefused -o /dev/null -X PUT "$WORKER_URL/v1/upload/${outputPrefix}$SEG_NAME" -H "Authorization: Bearer $UPLOAD_CREDENTIAL" -H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY" -H "Content-Type: video/mp2t" --data-binary "@$SEG"; then`,
+		`    if ! ${putOutput("$SEG", `${outputPrefix}$SEG_NAME`, "video/mp2t")}; then`,
 		"      STAGE=uploading",
 		"      return 1",
 		"    fi",

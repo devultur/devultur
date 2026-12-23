@@ -1,7 +1,6 @@
 // `sh` script that runs inside the runner (Fly machine, container, VPS). Provider-agnostic: everything it
 // needs comes in through env (INPUT_KEY, WORKER_URL, DOWNLOAD_TOKEN, CALLBACK_*, JOB_TICKET, KEY_B64, TRANSCODE_*) and
 // state goes out through signed webhooks to `/v1/webhooks/transcode`.
-import { RESOURCE_SECURITY_HEADER } from "../helpers";
 import { masterPlaylistScript, SEGMENT_SECONDS } from "../transcode-ladder";
 import type { MaxResolution } from "../types";
 import { INPUT_ARGS, inputScript } from "./input-script";
@@ -12,7 +11,7 @@ import { planSetupScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
-import { uploadAssetFunction } from "./upload-script";
+import { putOutput, uploadAssetFunction } from "./upload-script";
 
 // Encode measurement for the Worker's operator (it's logged and a plugin reads it; the app's webhook doesn't get
 // it): ffmpeg wall clock, vCPU and runner, highest rendition (`duration`, already in the event, = source duration) and
@@ -88,13 +87,11 @@ export function buildScript(options: BuildScriptOptions): string {
 	const mp4Prefix = options.mp4Prefix ?? options.outputPrefix.replace(/hls\/$/, "mp4/");
 	const posterKey = options.posterKey ?? options.thumbnailKey.replace(/[^/]+$/, "poster.jpg");
 	const storyboardPrefix = options.storyboardPrefix ?? options.outputPrefix.replace(/hls\/$/, "storyboard/");
-	const putAsset = `curl -sS -X PUT -H "Authorization: Bearer $UPLOAD_CREDENTIAL" -H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY"`;
 	const ladderSetup = planSetupScript(plan, hlsKeyOption, { playlistKey, mp4Prefix });
 
 	// Every callback carries the shared secret → the webhook rejects POSTs not originated by this machine; and the
 	// job's signed ticket (job-ticket.ts) → the webhook knows which job it belongs to.
 	const callbackHeaders = `-H "Content-Type: application/json" -H "Authorization: Bearer $CALLBACK_SECRET" -H "${JOB_TICKET_HEADER}: $JOB_TICKET"`;
-	const sendEvent = `curl -sS -X POST "$CALLBACK_URL" ${callbackHeaders} -d`;
 	// `transcode.complete` and `transcode.failed` are the job's terminal events (the app relies on receiving one, or
 	// the video stays "transcoding"): they retry on transient errors (connection, 408/429/5xx) and `--fail` makes a
 	// non-2xx count as an error. Consumers treat them as idempotent per videoId → retrying doesn't duplicate effects.
@@ -102,6 +99,8 @@ export function buildScript(options: BuildScriptOptions): string {
 
 	return [
 		"set -e",
+		// Progress is only informative: an event that doesn't get through never stops the job.
+		`send_event() { curl -sS -o /dev/null -X POST "$CALLBACK_URL" ${callbackHeaders} -d "$1" || true; }`,
 		uploadAssetFunction(options.multipartThresholdBytes),
 		segmentUploadFunction(options.outputPrefix),
 		// With `set -e`, any failing command aborts the script and the machine self-destructs
@@ -110,9 +109,9 @@ export function buildScript(options: BuildScriptOptions): string {
 		// gives context on where it failed; `COMPLETED` keeps it from firing after a successful finish.
 		"STAGE=starting",
 		// Failure categorized by stage: `reason` + `retriable` (unquoted JSON bool) → the client decides
-		// the message and whether to retry. downloading=invalid/non-retriable input; encoding=unsupported codec;
+		// the message and whether to retry. reading=invalid/non-retriable input; encoding=unsupported codec;
 		// starting=capacity (the machine didn't start, retriable); everything else=internal, retriable.
-		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in downloading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; ${sendTerminalEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" || true; }`,
+		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in reading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; ${sendTerminalEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" || true; }`,
 		"trap notify_failure EXIT",
 		"echo '[transcode] starting'",
 		// /tmp/probe holds one frame per rendition (for the master's RESOLUTION); not uploaded.
@@ -130,14 +129,16 @@ export function buildScript(options: BuildScriptOptions): string {
 		// "Machine alive" heartbeat: the first progress event (phase=downloading) moves the video out of
 		// "queued" within seconds, BEFORE downloading the input (which can take a while). Without this the
 		// status takes ~as long as the download.
-		`${sendEvent} "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":0,\\"totalSegments\\":100,\\"phase\\":\\"downloading\\"}"`,
+		`send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":0,\\"totalSegments\\":100,\\"phase\\":\\"downloading\\"}"`,
 		'echo "[transcode] fetching input"',
 		// Downloaded to /tmp/input, or streamed from the worker when the disk is short (input-script.ts).
 		...inputScript(),
+		// From here on a failure is about the file itself, not about getting it.
+		"STAGE=reading",
 		`DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 ${INPUT_ARGS})`,
 		`TOTAL_SEGMENTS=$(echo "$DURATION / ${SEGMENT_SECONDS}" | bc)`,
 		"TOTAL_SEGMENTS=$((TOTAL_SEGMENTS + 1))",
-		`${sendEvent} "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION}"`,
+		`send_event "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION}"`,
 
 		// Complexity probe (per-title encode) BEFORE setup: the ffmpeg args read its `PT_*` values.
 		"STAGE=probing",
@@ -164,7 +165,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		'      DURATION_US=$(echo "$DURATION * 1000000" | bc | cut -d. -f1)',
 		"      PCT=$(( CURRENT_US * 100 / DURATION_US ))",
 		'      if [ "$PCT" -gt "$LAST_PCT" ] && [ "$PCT" -le 100 ]; then',
-		`        ${sendEvent} "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$PCT,\\"totalSegments\\":100,\\"phase\\":\\"encoding\\"}"`,
+		`        send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$PCT,\\"totalSegments\\":100,\\"phase\\":\\"encoding\\"}"`,
 		"        LAST_PCT=$PCT",
 		"      fi",
 		"    fi",
@@ -207,9 +208,9 @@ export function buildScript(options: BuildScriptOptions): string {
 		'    *.ts) CT="video/mp2t" ;;',
 		"  esac",
 		'  echo "[transcode] uploading $FILENAME ($(du -h "$f" | cut -f1))"',
-		`  curl -sS -X PUT "$WORKER_URL/v1/upload/${options.outputPrefix}$FILENAME" -H "Authorization: Bearer $UPLOAD_CREDENTIAL" -H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY" -H "Content-Type: $CT" --data-binary "@$f"`,
+		`  ${putOutput("$f", `${options.outputPrefix}$FILENAME`, "$CT")}`,
 		"  CURRENT=$((CURRENT + 1))",
-		`  ${sendEvent} "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
+		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
 		"done",
 		// Standalone MP4s → `mp4/`: single PUT up to the threshold, multipart above it (a 200 MB hero doesn't fit in a
 		// buffered PUT). A private one is encrypted at rest on either path and served with Range.
@@ -219,15 +220,15 @@ export function buildScript(options: BuildScriptOptions): string {
 		'  echo "[transcode] uploading $FILENAME ($(du -h "$f" | cut -f1))"',
 		`  upload_asset "$f" "${mp4Prefix}$FILENAME" "video/mp4"`,
 		"  CURRENT=$((CURRENT + 1))",
-		`  ${sendEvent} "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
+		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
 		"done",
-		storyboardUploadScript(plan, storyboardPrefix, putAsset),
+		storyboardUploadScript(plan, storyboardPrefix),
 		'echo "[transcode] uploading poster"',
-		`curl -sS -X PUT "$WORKER_URL/v1/upload/${posterKey}" -H "Authorization: Bearer $UPLOAD_CREDENTIAL" -H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY" -H "Content-Type: image/jpeg" --data-binary "@/tmp/poster.jpg"`,
+		putOutput("/tmp/poster.jpg", posterKey, "image/jpeg"),
 		// Thumbnail → its own path (`{visibility}/video/{id}/thumbnails/thumbnail.jpg`), with the propagated
 		// binding override. Encrypted at rest if the policy requires it (it's a non-HLS private asset).
 		'echo "[transcode] uploading thumbnail"',
-		`curl -sS -X PUT "$WORKER_URL/v1/upload/${options.thumbnailKey}" -H "Authorization: Bearer $UPLOAD_CREDENTIAL" -H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY" -H "Content-Type: image/jpeg" --data-binary "@/tmp/thumbnail.jpg"`,
+		putOutput("/tmp/thumbnail.jpg", options.thumbnailKey, "image/jpeg"),
 		'echo "[transcode] sending completion"',
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,

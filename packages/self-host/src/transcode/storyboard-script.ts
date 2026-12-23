@@ -7,6 +7,7 @@
 // `maxThumbnails` (≤ 3 sheets of 10×10), so the storyboard's weight stays bounded regardless of duration.
 import { cropFilter } from "../transcode-ladder";
 import type { TranscodePlan } from "./plan";
+import { putOutput } from "./upload-script";
 
 export const STORYBOARD = {
 	thumbWidth: 160,
@@ -79,8 +80,8 @@ export function storyboardVttScript(plan: TranscodePlan, storyboardKey: string):
 	].join("\n");
 }
 
-/** Shell that uploads the sheets and the VTT to `storyboardPrefix` (only if there's a VTT). `put` = the script's PUT command. */
-export function storyboardUploadScript(plan: TranscodePlan, storyboardPrefix: string, put: string): string {
+/** Shell that uploads the sheets and the VTT to `storyboardPrefix` (only if there's a VTT). */
+export function storyboardUploadScript(plan: TranscodePlan, storyboardPrefix: string): string {
 	if (!plan.storyboard) return "";
 	return [
 		'if [ -n "$STORYBOARD_KEY" ]; then',
@@ -88,7 +89,7 @@ export function storyboardUploadScript(plan: TranscodePlan, storyboardPrefix: st
 		'    FILENAME=$(basename "$f")',
 		'    CT="image/jpeg"',
 		'    case "$FILENAME" in *.vtt) CT="text/vtt" ;; esac',
-		`    ${put} "$WORKER_URL/v1/upload/${storyboardPrefix}$FILENAME" -H "Content-Type: $CT" --data-binary "@$f"`,
+		`    ${putOutput("$f", `${storyboardPrefix}$FILENAME`, "$CT")}`,
 		"  done",
 		"fi",
 	].join("\n");

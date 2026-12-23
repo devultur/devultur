@@ -29,12 +29,12 @@ describe("buildScript — L4 HLS AES-128 encryption", () => {
 	it("downloads the raw with the DOWNLOAD_TOKEN (not the upload credential): the gate requires a viewer token for private media", () => {
 		const script = buildScript(options);
 		expect(script).toContain('SOURCE_URL="$WORKER_URL/v1/media/$INPUT_KEY"');
-		expect(script).toContain('curl -sS -o /tmp/input "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN"');
+		expect(script).toContain('-o /tmp/input "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN"');
 		// Streamed, the token travels as a header, never in the URL (ffmpeg prints the URL on errors).
 		expect(script).toContain('-headers "Authorization: Bearer $DOWNLOAD_TOKEN"');
 		expect(script).not.toContain("token=$DOWNLOAD_TOKEN");
 		// The upload credential is still used for segment UPLOADS (not for the input download).
-		expect(script).toContain('curl -sS -X PUT "$WORKER_URL/v1/upload/');
+		expect(script).toMatch(/Bearer \$UPLOAD_CREDENTIAL" .*-X PUT "\$WORKER_URL\/v1\/upload\//);
 	});
 
 	it("uploads the thumbnail to its own path (thumbnails/), generated OUTSIDE /tmp/output", () => {
@@ -86,7 +86,7 @@ describe("buildScript — transcode.failed emission", () => {
 
 	it("categorizes the failure with reason + retriable per stage", () => {
 		// stage → (reason, retriable) map inside the trap's case
-		expect(script).toContain("downloading) R=invalid_input; T=false");
+		expect(script).toContain("reading) R=invalid_input; T=false");
 		expect(script).toContain("encoding) R=unsupported_codec; T=false");
 		expect(script).toContain("starting) R=capacity; T=true");
 		expect(script).toContain("*) R=internal; T=true");
@@ -97,7 +97,7 @@ describe("buildScript — transcode.failed emission", () => {
 
 	it("emits an early downloading heartbeat before the input download", () => {
 		const heartbeatIndex = script.indexOf('\\"phase\\":\\"downloading\\"');
-		const downloadIndex = script.indexOf("curl -sS -o /tmp/input");
+		const downloadIndex = script.indexOf("-o /tmp/input");
 		expect(heartbeatIndex).toBeGreaterThan(-1);
 		expect(downloadIndex).toBeGreaterThan(heartbeatIndex); // the heartbeat happens BEFORE downloading
 	});
