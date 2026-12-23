@@ -43,7 +43,8 @@ export function posterScript(plan: TranscodePlan): string {
 export function hasAudioScript(plan: TranscodePlan): string {
 	if (plan.stripAudio) return "HAS_AUDIO=false";
 	return [
-		`AUDIO_STREAM=$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 ${INPUT_ARGS} | head -1)`,
+		// Not in a pipe: a source that can't be read has to stop the job, not to look like one without audio.
+		`AUDIO_STREAM=$(ffprobe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 ${INPUT_ARGS})`,
 		'if [ -n "$AUDIO_STREAM" ]; then HAS_AUDIO=true; else HAS_AUDIO=false; fi',
 	].join("\n");
 }

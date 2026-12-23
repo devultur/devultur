@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 import { SEGMENT_SIZES_FILE, segmentUploadFunction } from "./segment-upload-script";
+import { retryFunction } from "./upload-script";
 
 // Segments uploaded during the encode: every complete `*.ts` goes up, has its size recorded and leaves the disk; a
 // segment still being written (`.ts.tmp`) and the playlists wait. `curl` is a shell function that logs its target.
@@ -13,7 +14,7 @@ afterEach(() => {
 	if (workdir) rmSync(workdir, { recursive: true, force: true });
 });
 
-function runUpload(curlExitCode = 0) {
+function runUpload({ curlExitCode = 0, writesUntilFull = 100 } = {}) {
 	workdir = mkdtempSync(`${tmpdir()}/segments-`);
 	mkdirSync(`${workdir}/output`);
 	writeFileSync(`${workdir}/output/720p_000.ts`, "x".repeat(300));
@@ -24,6 +25,10 @@ function runUpload(curlExitCode = 0) {
 		"set -e",
 		'WORKER_URL="https://worker.test"',
 		`curl() { for arg in "$@"; do case "$arg" in https://*) echo "$arg" >> /tmp/curl.log ;; esac; done; return ${curlExitCode}; }`,
+		// The disk has room for so many writes.
+		`dd() { WRITES=$((WRITES + 1)); [ "$WRITES" -le ${writesUntilFull} ]; }`,
+		"sleep() { :; }",
+		retryFunction(),
 		segmentUploadFunction("private/video/v1/hls/"),
 		"STAGE=encoding",
 		'upload_ready_segments || echo "FAILED $STAGE"',
@@ -54,9 +59,16 @@ describe("upload_ready_segments", () => {
 	});
 
 	it("on a failed upload, keeps the segment and reports the uploading stage", () => {
-		const result = runUpload(22);
+		const result = runUpload({ curlExitCode: 22 });
 		expect(result.output).toContain("FAILED uploading");
 		expect(result.sizes).toBe("");
 		expect(result.remaining).toContain("720p_000.ts");
+	});
+
+	it("stops before it makes room when the disk filled up while it uploaded: that segment may be the one cut", () => {
+		const result = runUpload({ writesUntilFull: 2 });
+		expect(result.output).toContain("FAILED writing to a full disk");
+		expect(result.sizes).toBe("720p_000.ts 300\n");
+		expect(result.remaining).toContain("720p_001.ts");
 	});
 });

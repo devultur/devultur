@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import { DERIVED_MULTIPART_THRESHOLD_BYTES, uploadAssetFunction } from "./upload-script";
+import { DERIVED_MULTIPART_THRESHOLD_BYTES, retryFunction, uploadAssetFunction } from "./upload-script";
 
 const FAKE_CURL = [
 	"curl() {",
@@ -33,6 +33,7 @@ function upload(fileBytes: number, thresholdBytes: number): string[] {
 		`LOG=${workdir}/log`,
 		"WORKER_URL=https://w UPLOAD_CREDENTIAL=k RESOURCE_SECURITY=",
 		FAKE_CURL,
+		retryFunction(),
 		uploadAssetFunction(thresholdBytes),
 		`upload_asset ${workdir}/out.mp4 private/video/v1/mp4/main-1080p.mp4 video/mp4`,
 	].join("\n");

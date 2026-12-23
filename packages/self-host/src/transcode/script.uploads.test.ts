@@ -1,119 +1,7 @@
-/// <reference types="node" />
-// The whole runner script, run for real with `sh` and `curl` against a fake worker, with an ffmpeg that writes fixed
-// files. What matters is what happens when something fails: the worker deletes the original of a job that reports itself
-// complete, so a job with an output missing must never do it.
-import type { TranscodeSpec } from "@devultur/core";
-import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { promisify } from "node:util";
+// What a job does when something fails. The worker deletes the original of a job that reports itself complete, so a job
+// with an output missing must never do it.
 import { describe, expect, it, vi } from "vitest";
-import { MaxResolution } from "../types";
-import { planTranscode } from "./plan";
-import { buildScript } from "./script";
-
-const SOURCE = "/v1/media/private/video/v1/raw/clip.mp4";
-const OUTPUTS = "/v1/upload/private/video/v1/";
-/** An HLS ladder, a standalone MP4, a storyboard, a poster and a thumbnail: every kind of output. */
-const SPEC = { hls: { rungs: ["720p"] }, mp4: { rungs: ["720p"] }, perTitle: false } satisfies TranscodeSpec;
-const PLAN = planTranscode(SPEC, MaxResolution.P720, { reportsOutputs: true });
-
-// `ffmpeg` leaves one file of each kind; `ffprobe` reads any source but a "broken" one as a ten-second 720p clip.
-const FAKE_TOOLS = [
-	"sleep() { :; }",
-	"ffmpeg() { for OUT in output/720p_000.ts mp4/main-720p.mp4 storyboard/sprite-0.jpg poster.jpg thumbnail.jpg; do echo media > /tmp/$OUT; done; printf '#EXTINF:2.0,\\n720p_000.ts\\n' > /tmp/output/720p.m3u8; }",
-	'ffprobe() { if grep -qs broken /tmp/input; then return 1; fi; case "$*" in *format=duration*) echo 10 ;; *width,height*) echo 1280,720 ;; esac; }',
-].join("\n");
-
-interface RunnerEvent {
-	event: string;
-	phase?: string;
-	error?: string;
-	reason?: string;
-	retriable?: boolean;
-}
-
-interface Request {
-	method: string;
-	path: string;
-	/** 1 the first time this method and path are asked for. */
-	attempt: number;
-	event?: RunnerEvent;
-}
-
-interface JobOptions {
-	/** What the worker answers to each request: 200 when absent. `DROPPED` cuts the connection. */
-	statusOf?: (request: Request) => number;
-	source?: string;
-	/** Shell that replaces some of the fake tools. */
-	tools?: string;
-	env?: Record<string, string>;
-	multipartThresholdBytes?: number;
-}
-
-const DROPPED = 0;
-
-/** What the worker's upload routes answer: a multipart of two parts for the MP4, `{}` for everything else. */
-function uploadAnswer(path: string): string {
-	if (path.includes("multipart=create")) return '{"uploadId":"u1","partSize":4,"partCount":2}';
-	const partNumber = /partNumber=(\d)/.exec(path)?.[1];
-	return partNumber ? `{"partNumber":${partNumber},"etag":"\\"e${partNumber}\\""}` : "{}";
-}
-
-async function runJob({ statusOf = () => 200, source = "clip", tools = "", env = {}, ...options }: JobOptions = {}) {
-	const workdir = mkdtempSync(`${tmpdir()}/transcode-uploads-`);
-	const attempts = new Map<string, number>();
-	const uploaded = new Map<string, string>();
-	const events: RunnerEvent[] = [];
-	const server = createServer((request, response) => {
-		let body = "";
-		request.on("data", (chunk) => (body += chunk));
-		request.on("end", () => {
-			const { url: path = "", method = "" } = request;
-			const event = path === "/callback" ? (JSON.parse(body) as RunnerEvent) : undefined;
-			const attempt = (attempts.get(`${method} ${path}`) ?? 0) + 1;
-			attempts.set(`${method} ${path}`, attempt);
-			const status = statusOf({ method, path, attempt, event });
-			if (status === DROPPED) return request.socket.destroy();
-			if (status === 200 && path.startsWith(OUTPUTS)) uploaded.set(path.slice(OUTPUTS.length), body);
-			if (status === 200 && event) events.push(event);
-			const answer = path === SOURCE ? source : uploadAnswer(path);
-			response.writeHead(status, { "content-length": answer.length }).end(answer);
-		});
-	});
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-	const built = buildScript({
-		videoId: "v1",
-		maxResolution: MaxResolution.P720,
-		outputPrefix: "private/video/v1/hls/",
-		thumbnailKey: "private/video/v1/thumbnails/thumbnail.jpg",
-		plan: PLAN,
-		...options,
-	});
-	// Retries wait the shortest curl allows without backing off, and the tests run at once: most of them only wait.
-	const script = `${FAKE_TOOLS}\n${tools}\n${built}`
-		.replaceAll("/tmp/", `${workdir}/`)
-		.replaceAll(/--retry-delay \d/g, "--retry-delay 1");
-	const run = await promisify(execFile)("sh", ["-c", script], {
-		env: {
-			PATH: process.env.PATH ?? "",
-			WORKER_URL: url,
-			INPUT_KEY: SOURCE.slice("/v1/media/".length),
-			CALLBACK_URL: `${url}/callback`,
-			...env,
-		},
-	}).then(
-		() => 0,
-		(error: { code: number }) => error.code,
-	);
-	await new Promise((resolve) => server.close(resolve));
-	rmSync(workdir, { recursive: true, force: true });
-	const terminal = events.filter(({ event }) => /complete|failed/.test(event));
-	return { exitCode: run, uploaded, events, terminal };
-}
+import { DROPPED, OUTPUTS, runJob, SOURCE, type WorkerRequest } from "./job-test-harness";
 
 const isOutput = (path: string, output: string) => path.startsWith(`${OUTPUTS}${output}`);
 const COMPLETE = [expect.objectContaining({ event: "transcode.complete" })];
@@ -129,6 +17,8 @@ describe.concurrent("a job reports itself complete", () => {
 		expect(exitCode).toBe(0);
 		expect(terminal).toEqual(COMPLETE);
 		expect([...uploaded.keys()].sort()).toEqual([
+			"hls/360p.m3u8",
+			"hls/360p_000.ts",
 			"hls/720p.m3u8",
 			"hls/720p_000.ts",
 			"hls/playlist.m3u8",
@@ -168,6 +58,11 @@ describe.concurrent("a job reports itself complete", () => {
 		20_000,
 	);
 
+	it("when nobody says how big its source is", async () => {
+		const { terminal } = await runJob({ isIgnored: ({ method, path }) => method === "HEAD" && path === SOURCE });
+		expect(terminal).toEqual(COMPLETE);
+	});
+
 	it("after sending a part of a large MP4 again, whole", async () => {
 		const { uploaded, terminal } = await runJob({
 			multipartThresholdBytes: 5,
@@ -188,16 +83,21 @@ describe.concurrent("a job reports itself complete", () => {
 		]);
 	});
 
+	// The encode is over by the first look at its segments, and there's a second one at most.
+	const ONE_PASS = `sleep() { until [ -e /tmp/ffmpeg_progress ]; do command sleep 0.05; done; }
+kill() { PASSES=$((PASSES + 1)); [ "$PASSES" -eq 1 ]; }`;
+
 	it.each([
-		["while it encoded", ""],
-		["at the very end", "kill() { return 1; }"],
-	])("never after ffmpeg filled the disk %s, although it exits with 0", async (_name, loopTools) => {
-		const tools = `${loopTools}\ndd() { case "$*" in *disk-check*) return 1 ;; esac; command dd "$@"; }`;
-		const { exitCode, terminal, uploaded } = await runJob({ tools });
+		{ when: "while it encoded", tools: ONE_PASS, writes: 0, sent: [] },
+		{ when: "while a segment went up", tools: ONE_PASS, writes: 1, sent: ["hls/360p_000.ts"] },
+		{ when: "at the very end", tools: "kill() { return 1; }", writes: 0, sent: [] },
+	])("never after ffmpeg filled the disk $when, although it exits with 0", async ({ tools, writes, sent }) => {
+		const fullDisk = `dd() { case "$*" in *disk-check*) WRITES=$((WRITES + 1)); [ "$WRITES" -le ${writes} ] ;; *) command dd "$@" ;; esac; }`;
+		const { exitCode, terminal, uploaded } = await runJob({ tools: `${tools}\n${fullDisk}` });
 		expect(exitCode).toBe(1);
 		expect(terminal).toEqual(failedWith("internal", true));
 		expect(terminal[0]?.error).toContain("full disk");
-		expect(uploaded.size).toBe(0);
+		expect([...uploaded.keys()]).toEqual(sent);
 	});
 });
 
@@ -225,6 +125,32 @@ describe.concurrent("the events of a job", () => {
 	});
 });
 
+describe.concurrent("an app that takes its time to answer", () => {
+	it("gets the end of the job once, and no failure after it", async () => {
+		const { exitCode, terminal } = await runJob({ isIgnored: ({ event }) => event?.event === "transcode.complete" });
+		expect(terminal).toEqual(COMPLETE);
+		expect(exitCode).toBe(0);
+	});
+
+	it("gets the end of the job later, when the worker couldn't even be reached", async () => {
+		// curl exits the same when it couldn't connect in time and when nobody answered: here, the first time nothing was sent.
+		const tools = `curl() {
+  case "$*" in *transcode.complete*) if [ ! -e /tmp/unreachable ]; then touch /tmp/unreachable; printf 0; return 28; fi ;; esac
+  command curl "$@"
+}`;
+		const { exitCode, terminal } = await runJob({ tools });
+		expect(terminal).toEqual(COMPLETE);
+		expect(exitCode).toBe(0);
+	});
+
+	it("gets the failure once", async () => {
+		const isIgnored = ({ event }: WorkerRequest) => event?.event === "transcode.failed";
+		const { exitCode, terminal } = await runJob({ source: "broken", isIgnored });
+		expect(terminal).toEqual(failedWith("invalid_input", false));
+		expect(exitCode).toBe(1);
+	});
+});
+
 describe.concurrent("a job that fails", () => {
 	const failing = (exitCode: number) => ({ tools: `ffmpeg() { return ${exitCode}; }` });
 
@@ -235,16 +161,67 @@ describe.concurrent("a job that fails", () => {
 	});
 
 	it.each([
-		["got killed for its memory", 137],
-		["was stopped by the host", 143],
-		["ran out of disk", 228],
-	])("is worth another try when ffmpeg %s", async (_name, code) => {
-		expect((await runJob(failing(code))).terminal).toEqual(failedWith("internal", true));
+		["got killed for its memory", 137, "out of memory"],
+		["was stopped by the host", 143, "stopped by the host"],
+		["was told to stop by the host", 255, "stopped by the host"],
+		["ran out of disk", 228, "full disk"],
+	])("is worth another try when ffmpeg %s", async (_name, code, stage) => {
+		const { terminal } = await runJob(failing(code));
+		expect(terminal).toEqual(failedWith("internal", true));
+		expect(terminal[0]?.error).toContain(stage);
+	});
+
+	describe("while it streamed its source", () => {
+		const env = { STREAM_ABOVE_BYTES: "1" };
+		const failingEncode = { env, tools: 'ffmpeg() { report "$FAKE_LOG"; return 8; }' };
+
+		it.each([
+			[
+				"couldn't open the source",
+				"HTTP error 503 Service Unavailable\n[in#0] Error opening input: Server returned 5XX",
+			],
+			["lost a part of it and blames the file", "HTTP error 403 Forbidden\n[avi] Could not find codec parameters"],
+		])("is worth another try when ffmpeg %s", async (_name, log) => {
+			const { terminal } = await runJob({ ...failingEncode, env: { ...env, FAKE_LOG: `[http @ 0x1] ${log}` } });
+			expect(terminal).toEqual(failedWith("internal", true));
+		});
+
+		it("and when the worker doesn't serve it anymore", async () => {
+			let hasStarted = false;
+			const statusOf = ({ event, path }: WorkerRequest) => {
+				hasStarted ||= event?.event === "transcode.started";
+				return hasStarted && path === SOURCE ? 503 : 200;
+			};
+			expect((await runJob({ ...failingEncode, statusOf })).terminal).toEqual(failedWith("internal", true));
+		});
+
+		it("isn't when the source is what can't be decoded", async () => {
+			expect((await runJob(failingEncode)).terminal).toEqual(failedWith("unsupported_codec", false));
+		});
 	});
 
 	it("exits like a crash when its report didn't get through, so that the runner sends one", async () => {
-		const statusOf = ({ event }: Request) => (event?.event === "transcode.failed" ? 503 : 200);
+		const statusOf = ({ event }: WorkerRequest) => (event?.event === "transcode.failed" ? 503 : 200);
 		expect((await runJob({ ...failing(1), statusOf })).exitCode).toBe(255);
+	});
+});
+
+describe.concurrent("the source of a job", () => {
+	const source = Array.from({ length: 1_000 }, (_, line) => `line ${line}\n`).join("");
+
+	it("is downloaded whole although no connection gets to its end", async () => {
+		const sourceDiesAt = ({ start = 0 }: WorkerRequest) => (start + 3_000 < source.length ? start + 3_000 : undefined);
+		const tools = 'echo "the source of another job" > /tmp/input';
+		const { terminal, input } = await runJob({ source, sourceDiesAt, tools });
+		expect(terminal).toEqual(COMPLETE);
+		expect(input).toBe(source);
+	});
+
+	it("isn't downloaded when it's too big, although nobody answered the first time its size was asked", async () => {
+		const statusOf = ({ method, attempt }: WorkerRequest) => (method === "HEAD" && attempt === 1 ? DROPPED : 200);
+		const { terminal, input } = await runJob({ source, statusOf, env: { STREAM_ABOVE_BYTES: "5000" } });
+		expect(terminal).toEqual(COMPLETE);
+		expect(input).toBeUndefined();
 	});
 });
 
@@ -255,11 +232,21 @@ describe.concurrent("a job without a source it can encode", () => {
 	])(
 		"is worth another try when the worker didn't serve it (%s)",
 		async (_name, env: Record<string, string>) => {
-			const statusOf = ({ path, method }: Request) => (path === SOURCE && method === "GET" ? 503 : 200);
+			const statusOf = ({ path, method }: WorkerRequest) => (path === SOURCE && method === "GET" ? 503 : 200);
 			expect((await runJob({ statusOf, env })).terminal).toEqual(failedWith("internal", true));
 		},
 		20_000,
 	);
+
+	it.each([
+		"width,height",
+		"stream=index",
+	])("is worth another try when nobody could read its %s, instead of going on without it", async (entries) => {
+		// Only the source can't be read: the outputs are on the disk.
+		const tools = `ffprobe() { case "$*" in *${entries}*http://*) return 1 ;; *format=duration*) echo 10 ;; *) echo 1280,720 ;; esac; }`;
+		const { terminal } = await runJob({ tools, env: { STREAM_ABOVE_BYTES: "1" } });
+		expect(terminal).toEqual(failedWith("internal", true));
+	});
 
 	it("isn't when the file is no video", async () => {
 		expect((await runJob({ source: "broken" })).terminal).toEqual(failedWith("invalid_input", false));

@@ -1,6 +1,6 @@
 // Reference HTTP runner for `TRANSCODE_RUNNER=http` (VPS, Hetzner, local dev). Receives the job the
 // Worker POSTs and runs its `command` with its `env` inside the transcode image (Docker), or, in
-// `local` mode, directly on this machine (needs ffmpeg, ffprobe, curl and bc). Job status flows back
+// `local` mode, directly on this machine (needs ffmpeg, ffprobe and curl). Job status flows back
 // to the Worker via the script's webhooks; this server only queues and executes.
 //
 // Requirements: Node >= 22.18 (runs .ts without a build) and Docker in `docker` mode.

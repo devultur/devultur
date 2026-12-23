@@ -47,8 +47,8 @@ describe("audio", () => {
 	});
 
 	it("keep: optional audio (`?`) in AAC", () => {
-		expect(renditionArgs(P720, "")).toContain("-map 0:v -map 0:a?");
-		expect(mp4Args("main", P720)).toContain("-map 0:v:0 -map 0:a:0? ");
+		expect(renditionArgs(P720, "")).toContain("-map 0:V:0 -map 0:a:0? ");
+		expect(mp4Args("main", P720)).toContain("-map 0:V:0 -map 0:a:0? ");
 		expect(mp4Args("main", P720)).toContain("-c:a aac -b:a 128k");
 	});
 

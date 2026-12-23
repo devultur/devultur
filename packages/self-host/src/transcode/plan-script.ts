@@ -24,7 +24,9 @@ const NO_KEYS: OutputKeys = { playlistKey: "", mp4Prefix: "" };
 // Frame dims (`W,H`) → `<prefix>_SHORT`, sanitized to an integer (empty/odd = 0).
 function shortSideScript(prefix: string, dimsCommand: string): string[] {
 	return [
-		`${prefix}_DIMS=$(${dimsCommand} | head -1)`,
+		// Not in one pipe: a source that can't be read has to stop the job, not to look like a tiny one.
+		`${prefix}_DIMS=$(${dimsCommand})`,
+		`${prefix}_DIMS=$(echo "$${prefix}_DIMS" | head -1)`,
 		`${prefix}_W=$(echo "$${prefix}_DIMS" | cut -s -d, -f1)`,
 		`${prefix}_H=$(echo "$${prefix}_DIMS" | cut -s -d, -f2)`,
 		`case "$${prefix}_W" in ""|*[!0-9]*) ${prefix}_W=0 ;; esac`,
@@ -35,7 +37,7 @@ function shortSideScript(prefix: string, dimsCommand: string): string[] {
 }
 
 const FRAME_DIMS = (file: string) =>
-	`ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 ${file}`;
+	`ffprobe -v error -select_streams V:0 -show_entries stream=width,height -of csv=p=0 ${file}`;
 
 // Short side of the frame: no crop = the source's; with a crop = that of a cropped frame (ffmpeg auto-rotates
 // the frame, so a vertical phone video is measured in its real orientation).
