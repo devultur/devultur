@@ -7,7 +7,7 @@ import type { ImageOrigin } from "./cloudflare";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
 import { canServeFromMezzanine, type DecodableSource, resolveMezzanine } from "./mezzanine";
 import type { ImageTransformParams } from "./params";
-import { DerivedKind, hasMaxVariants, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
+import { countVariants, DerivedKind, loadDecryptor, readHeaderBytes, readWholeObject, storeDerived } from "./storage";
 import {
 	type Dimensions,
 	fitsWorkerBudget,
@@ -25,6 +25,7 @@ import {
 
 // An original larger than this isn't downloaded whole even if its dims fit: it goes through the mezzanine.
 const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+const MAX_COUNTED_ORIGINALS = 1000;
 
 export type WorkerVariant =
 	| { kind: "variant"; storageKey: string; object: R2ObjectBody; generated: boolean }
@@ -94,11 +95,8 @@ async function generateVariant(request: WorkerVariantRequest, storageKey: string
 	if (!fitsWorkerBudget(source.dimensions, maxMegapixels, plan)) return fallback("megapixels");
 
 	const format = resolveOutputFormat(resolveRequestedFormat(params, request.accept), sourceType);
-	const maxVariants = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
-	// Counted when its turn comes, not on arrival: requests that arrive together would all see room for theirs.
-	const output = await oneAtATime(async () =>
-		(await hasMaxVariants(env.MEDIA_BUCKET, fullKey, maxVariants)) ? null : runCodecs(source, params, format),
-	);
+	const takeSlot = await variantSlot(env, fullKey);
+	const output = await oneAtATime(async () => (takeSlot() ? runCodecs(source, params, format) : null));
 	if (!output) return { kind: "refused", reason: "max_variants" };
 	await storeDerived(env, storageKey, output.body, output.contentType, original, DerivedKind.VARIANT);
 
@@ -123,12 +121,35 @@ async function mezzanineSource(
 
 // An isolate serves concurrent requests and the memory budget is PER isolate: two 4 MP decodes at the
 // same time don't fit. They're serialized (an in-memory queue on the isolate); other requests keep going without waiting.
+// A task never waits for I/O: when a visitor leaves, what their request was waiting for never settles, and everything
+// behind it in the queue would wait forever.
 let transformQueue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 	const run = transformQueue.then(task, task);
 	transformQueue = run.catch(() => undefined);
 	return run;
+}
+
+// How many variants of each original this isolate has encoded, for the last originals it worked on.
+const encodedVariants = new Map<string, number>();
+
+/**
+ * Is there room for one more variant? The stored ones are listed before the queue. The decision is made when its turn
+ * comes, adding the ones encoded meanwhile: requests that arrive together would all see room for theirs.
+ */
+async function variantSlot(env: WorkerEnv, fullKey: string): Promise<() => boolean> {
+	const encoded = () => encodedVariants.get(fullKey) ?? 0;
+	const max = parseMaxVariants(env.IMAGE_TRANSFORMS_MAX_VARIANTS);
+	const before = encoded();
+	const stored = await countVariants(env.MEDIA_BUCKET, fullKey, max);
+	return () => {
+		if (stored + encoded() - before >= max) return false;
+		encodedVariants.set(fullKey, encoded() + 1);
+		const [oldest] = encodedVariants.keys();
+		if (encodedVariants.size > MAX_COUNTED_ORIGINALS) encodedVariants.delete(oldest);
+		return true;
+	};
 }
 
 // The codecs (≈ 6 MB of WASM) load with `import()`: the bundle includes them, but Node/vitest never evaluates

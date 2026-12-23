@@ -38,8 +38,8 @@ export async function loadDecryptor(
 	return (bytes) => decryptChunk(bytes, loaded.key, enc.iv, 0);
 }
 
-/** Does the original already have `max` stored variants? One `list`, for a variant that is about to be generated. */
-export async function hasMaxVariants(bucket: R2Bucket, objectKey: string, max: number): Promise<boolean> {
+/** How many variants the original has stored, up to `max`. One `list`, for a variant that is about to be generated. */
+export async function countVariants(bucket: R2Bucket, objectKey: string, max: number): Promise<number> {
 	let count = 0;
 	let cursor: string | undefined;
 	do {
@@ -48,7 +48,7 @@ export async function hasMaxVariants(bucket: R2Bucket, objectKey: string, max: n
 		count += page.objects.length;
 		cursor = page.truncated ? page.cursor : undefined;
 	} while (cursor && count < max);
-	return count >= max;
+	return count;
 }
 
 /** First KB of the object, in plaintext. */

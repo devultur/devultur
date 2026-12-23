@@ -136,13 +136,14 @@ to tie a grant to the credential that issued it, for example to refuse it once t
 
 **`authorizeImageTransform`** runs before an [image variant](self-host.md#image-transforms) that isn't stored is
 generated, by the Worker or by Cloudflare Images. It gets the `key` of the original (without the storage prefix) and the
-`params`. Return `false` to refuse it: the request is redirected to the original, so the image still loads. Every hook
-must allow it, and one that throws refuses. A stored variant is served without asking. Variants from Cloudflare Images
-(a GIF's, for example) are never stored, so each request for one asks, and so does each new size of an image that already
-has all the variants it may have. For example, to accept only the widths your pages ask for:
+`params`. Return `false` to refuse it: the request is redirected to the original, which comes at its own size, shape and
+weight. Every hook must allow it, and one that throws refuses. A stored variant is served without asking. Variants from
+Cloudflare Images (a GIF's, for example) are never stored, so each request for one asks, and so does each new size of an
+image that already has all the variants it may have. For example, to accept only the widths your pages ask for:
 
 ```typescript
-const WIDTHS = new Set([320, 640, 960, 1280, 1920]);
+// The first four are the thumbnails of <MediaLibrary> and <MediaPicker>.
+const WIDTHS = new Set([96, 160, 192, 320, 640, 960, 1280, 1920]);
 
 const onlyOurSizes: WorkerPlugin = {
   name: "only-our-sizes",
@@ -150,6 +151,10 @@ const onlyOurSizes: WorkerPlugin = {
     WIDTHS.has(params.width ?? 0) && !params.height && !params.fit && !params.quality,
 };
 ```
+
+Allow what else your pages ask for: an `<Image>` with a `width` and a `height` sends both, and `buildPosterUrls` asks for
+`format=avif` without a width. A size you leave out doesn't fail, it only loads the heavier original, so look for `302`
+answers while you test.
 
 If your app can't list its sizes, count each address in the hook with a
 [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). That only slows

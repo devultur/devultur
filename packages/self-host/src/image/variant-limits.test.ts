@@ -63,6 +63,18 @@ describe("the limit of variants per original", () => {
 		expect(bucket.objects.size).toBe(1 + 2);
 	});
 
+	it("doesn't make the other images wait for a visitor who left while it was counting", async () => {
+		const other = "public/image/b/other.jpg";
+		const bucket = await bucketWith();
+		await bucket.put(other, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+		// What a request waits for when its visitor leaves never settles.
+		const list = vi.spyOn(bucket, "list").mockImplementationOnce(() => new Promise(() => {}));
+		const request = mediaApp({ MEDIA_BUCKET: bucket });
+		void request(`/v1/media/${PHOTO}?w=10`);
+		await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
+		expect((await request(`/v1/media/${other}?w=10`)).status).toBe(200);
+	});
+
 	it("applies to a large original, whose master counts as one", async () => {
 		const bucket = await bucketWith(1);
 		vi.spyOn(console, "log").mockImplementation(() => {});
