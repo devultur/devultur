@@ -31,6 +31,8 @@ export const WORD_GAP = 0.12;
 const CUT_GAP = 0.5;
 // PDF.js gives as one text what is closer than 0.6 ems, so numbers of two texts are only one when a font changes.
 const NATIVE_GROUP = 0.61;
+// Except in fonts where a space, as wide as any letter, is wider than that.
+const NATIVE_LETTER = 1.05;
 // How much nearer one side has to be than the other to belong to it.
 export const NEARER = 0.7;
 const MOST_GROUPS = 6;
@@ -38,9 +40,12 @@ const MOST_GROUPS = 6;
 export const endOf = ({ x, width }: PdfTextItem) => x + width;
 const textOf = (words: Placed[]) => words.map(({ text }) => text).join(" ");
 const isNative = ({ of }: Placed) => of.source !== "ocr";
+const letterOf = ({ of }: Placed) => of.width / (of.height || 1) / of.text.length;
 /** Texts of the page itself that are farther than what could be a space. */
-const areFarTexts = (one: Placed, other: Placed, gap: number) =>
-	isNative(one) && isNative(other) && !isSameItem(one, other) && gap > NATIVE_GROUP;
+function areFarTexts(one: Placed, other: Placed, gap: number): boolean {
+	if (!isNative(one) || !isNative(other) || isSameItem(one, other)) return false;
+	return gap > Math.max(NATIVE_GROUP, NATIVE_LETTER * letterOf(one), NATIVE_LETTER * letterOf(other));
+}
 /** Words of one item: how far apart they are isn't known. */
 const isSameItem = (one: Placed, other?: Placed) => one.of === other?.of;
 const startsNumber = ({ text }: Placed) => isNumber(text) || isOpening(text) || isDash(text);
@@ -59,8 +64,9 @@ interface Sides {
 function nearerSide(word: Placed, { before, after, gapBefore, gapAfter }: Sides): Side {
 	const ofBefore = before && isNumber(before.text) ? "before" : undefined;
 	if (!after || !startsNumber(after)) return ofBefore;
-	// "$ - 12,50": what a currency has after is its amount.
-	if (!before || isOpening(before.text)) return "after";
+	if (!before) return "after";
+	// "$ - 12,50": what a currency has after is its amount. But "$ -" is all there is when another follows.
+	if (isOpening(before.text)) return isOpening(after.text) ? undefined : "after";
 	const [isWithBefore, isWithAfter] = [isSameItem(word, before), isSameItem(word, after)];
 	if (isWithBefore !== isWithAfter) return isWithAfter ? "after" : ofBefore;
 	if (isWithBefore) return "both";

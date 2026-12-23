@@ -116,6 +116,8 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
   the amounts. A page with few rows may not settle it: then it stays in a cell of its own, or whole with the amounts
   beside it. Check for a `-` before or after an amount if your documents have signs apart ("- 12.50", "12.50 -").
   A column of nothing but dashes, right after an amount, looks like its sign.
+- Columns less than 0.6 ems apart are the least certain, for the PDF itself gives them as one text. When a document has
+  balances or totals, check that they add up before trusting its amounts.
 - Two columns of text closer than its height, like a date and what follows, may share a cell. So may
   two headers when the limit under them falls inside a word.
 - Text from a scan up to five degrees askew is put level, around the center of the page, before finding

@@ -2,17 +2,23 @@
 import { expect, it } from "vitest";
 import { type PdfTextItem, type PdfTextPage, reconstructPdfTable } from "./documents";
 
-/** Rows of 10-point text of the page itself. Numbers are given by where they end. */
+const widthOf = (text: string) => [...text].reduce((sum, letter) => sum + (/[ .,]/.test(letter) ? 2.8 : 5.6), 0);
+
+/** Rows of 10-point text as PDF.js gives it, what is less than 0.6 ems apart as one. Numbers are given by their end. */
 function pageOf(rows: [text: string, x: number][][]): PdfTextPage {
-	const widthOf = (text: string) => [...text].reduce((sum, letter) => sum + (/[ .,]/.test(letter) ? 2.8 : 5.6), 0);
-	const lines = rows.map((cells, index) => ({
-		...{ text: "", x: 0, y: 0, width: 0, height: 0 },
-		items: cells.map(([text, x]): PdfTextItem => {
+	const lines = rows.map((cells, index) => {
+		const items: PdfTextItem[] = [];
+		for (const [text, at] of cells) {
 			const width = widthOf(text);
-			const isText = /\p{L}|\//u.test(text);
-			return { text, x: isText ? x : x - width, y: index * 14, width, height: 10, direction: "ltr" };
-		}),
-	}));
+			const x = /^\p{L}/u.test(text) ? at : at - width;
+			const last = items.at(-1);
+			if (last && x - (last.x + last.width) < 6) {
+				last.text += ` ${text}`;
+				last.width = x + width - last.x;
+			} else items.push({ text, x, y: index * 14, width, height: 10, direction: "ltr" });
+		}
+		return { text: "", x: 0, y: 0, width: 0, height: 0, items };
+	});
 	return { number: 1, width: 600, height: 800, rotation: 0, requiresOcr: false, lines };
 }
 const textsOf = (page: PdfTextPage) =>
@@ -33,25 +39,21 @@ it("parts a quantity from a price with spaced thousands that nearly fills its co
 	);
 });
 
-it("doesn't make balances negative for the dashes of an empty column that the opening balance lacks", () => {
+it("doesn't make balances negative for the dashes of an empty column that the summary's balances lack", () => {
+	const summary = ["Inicial", "Final", "Promedio"].map((text): [string, number][] => {
+		return [
+			[text, 20],
+			["16.900.000,00", 300],
+		];
+	});
 	const movements = Array.from({ length: 9 }, (_, index): [string, number][] => {
 		return [
-			[`0${index + 1}/11`, 20],
-			["Pago", 60],
+			["Pago", 20],
 			[`${index + 1}.600,00`, 150],
 			[`- 16.65${index}.760,50`, 300],
 		];
 	});
-	const table = textsOf(
-		pageOf([
-			[
-				["01/11", 20],
-				["Saldo", 60],
-				["16.900.000,00", 300],
-			],
-			...movements,
-		]),
-	);
+	const table = textsOf(pageOf([...summary, ...movements]));
 	expect(table?.flat().filter((text) => text?.startsWith("- "))).toEqual([]);
 	expect(table?.flat()).toContain("16.652.760,50");
 });
@@ -66,4 +68,70 @@ it("tells the dash of an empty cell from a sign when currencies are at the left 
 	expect(table?.map((row) => row.filter((text) => text?.startsWith("-")))).toEqual(
 		amounts.map((_, index) => (index % 2 ? ["-"] : [])),
 	);
+});
+
+it("knows an empty cell's dash under amounts that end in a currency or a mark", () => {
+	const amounts = ["12.500,00", "1.250,00", "850.000,00", "99,00", "3.400,50", "1.234.567,89", "45.000,00", "720,10"];
+	for (const ending of ["CR", "USD"]) {
+		for (const each of [2, 3]) {
+			const rows = amounts.map((amount, index): [string, number][] => {
+				const balance = `16.70${index}.760,50 ${ending}`;
+				const creditEnd = 318 - widthOf(balance) - 4.5;
+				if (index % each > 0)
+					return [
+						["Pago", 20],
+						[`${amount} ${ending}`, 150],
+						["-", creditEnd],
+						[balance, 318],
+					];
+				return [
+					["Pago", 20],
+					["-", 150],
+					[`${amount} ${ending}`, creditEnd],
+					[balance, 318],
+				];
+			});
+			const table = textsOf(pageOf(rows));
+			expect(
+				table?.flat().filter((text) => text && /^- .*\d/.test(text)),
+				ending,
+			).toEqual([]);
+		}
+	}
+});
+
+it("keeps whole the amounts of a font with spaces wider than what PDF.js gives as one text", () => {
+	const letter = 7.2;
+	const lines = ["1 234 567,89", "12 500,00", "850 000,00", "9 437 218,55"].map((amount, index) => {
+		let x = 300 - amount.length * letter;
+		const items = amount.split(" ").map((text): PdfTextItem => {
+			const item = { text, x, y: index * 14, width: text.length * letter, height: 10, direction: "ltr" as const };
+			x += (text.length + 1) * letter;
+			return item;
+		});
+		const date: PdfTextItem = { ...{ text: "04/11", x: 20, y: index * 14 }, width: 36, height: 10, direction: "ltr" };
+		return { text: "", x: 0, y: 0, width: 0, height: 0, items: [date, ...items] };
+	});
+	const page: PdfTextPage = { number: 1, width: 600, height: 800, rotation: 0, requiresOcr: false, lines };
+	expect(textsOf(page)?.map((row) => row.at(-1))).toEqual(["1 234 567,89", "12 500,00", "850 000,00", "9 437 218,55"]);
+});
+
+it("leaves the dash of a zero with its currency, not with the next amount", () => {
+	const table = textsOf(
+		pageOf([
+			[
+				["Producto", 20],
+				["$ 12.500,00", 150],
+				["$ 3.400,00", 230],
+				["$ 15.900,00", 318],
+			],
+			[
+				["Producto", 20],
+				["$ 12.500,00", 150],
+				["$ -", 252.2],
+				["$ 283.477,75", 318],
+			],
+		]),
+	);
+	expect(table?.[1]?.at(-1)).toBe("$ 283.477,75");
 });

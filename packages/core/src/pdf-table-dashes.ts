@@ -1,6 +1,6 @@
 // What a lone dash is: the minus sign of the number beside it, or what an empty cell has. A sign goes along with its
 // number, farther left the longer it is, while an empty cell's dash is always where its column says.
-import { isAmount, isDash, isFirstGroups, isNextGroup, isNumber, isOpening } from "./pdf-table-numbers";
+import { isAmount, isClosing, isDash, isFirstGroups, isNextGroup, isNumber, isOpening } from "./pdf-table-numbers";
 import { endOf, NEARER, type Placed } from "./pdf-table-pieces";
 import { median } from "./pdf-tilt";
 
@@ -11,7 +11,6 @@ const SAME_EDGE = 0.3;
 const ENOUGH_SIGNS = 3;
 const MOST = 0.75;
 const ENOUGH_PLAIN = 3;
-const SOME = 1 / 3;
 
 interface Dash {
 	word: Placed;
@@ -48,6 +47,8 @@ function groupsOf(dashes: Dash[], reach: number): Dash[][] {
 
 export interface Dashes {
 	emptyCells: Set<Placed>;
+	/** The ones that are where amounts of other rows end. */
+	amountPlaces: Set<Placed>;
 	/** How far minus signs are from their numbers when a scan has them apart, or 0. */
 	signGap: number;
 }
@@ -94,7 +95,7 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 	/** Where numbers end: all of them, and those without a dash beside them. */
 	const ends: number[] = [];
 	const plainEnds: number[] = [];
-	/** Of amounts that have another after them: a sign of the second can't be there. */
+	/** Of amounts that have another after them: a sign of the second can't be there, nor less than its own width away. */
 	const endsBefore: number[] = [];
 	/** Where the longest of the numbers that end at a place starts. */
 	const starts = new Map<number, number>();
@@ -108,7 +109,11 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 			const place = placeOf(endOf(word));
 			starts.set(place, Math.min(starts.get(place) ?? Number.POSITIVE_INFINITY, word.x));
 			ends.push(endOf(word));
-			if (next && isAmount(word.text) && isNumber(next.text)) endsBefore.push(endOf(word));
+			// "12,50 USD" and "12,50 CR" end where their currency does.
+			const isWithNext = !!next && (isClosing(next.text) || isOpening(next.text)) && gapBetween(word, next) <= space;
+			if (isWithNext) ends.push(endOf(next));
+			const [last, after] = isWithNext ? [next, row[index + 2]] : [word, next];
+			if (after && isAmount(word.text) && isNumber(after.text)) endsBefore.push(endOf(last));
 			let first = index;
 			while (row[first - 1] && !isWhole(row[first - 1] as Placed, row[first])) first--;
 			const before = row[first - 1];
@@ -121,7 +126,7 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 	endsBefore.sort((one, other) => one - other);
 
 	const dashes: Dash[] = [];
-	const emptyCells = new Set<Placed>();
+	const amountPlaces = new Set<Placed>();
 	for (const row of rows) {
 		for (const [index, word] of row.entries()) {
 			if (!isDash(word.text)) continue;
@@ -133,7 +138,7 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 			// Nor can it be an empty cell of a column whose numbers would be over the one before it.
 			const isOver = gapBefore <= 2 * space && !!before && startOf(end) < endOf(before) - reach;
 			if ((gapBefore <= space || isOver) && !isOfNext) continue;
-			if (hasNear(ends, end, reach, 2) || hasNear(endsBefore, end, reach, 1)) emptyCells.add(word);
+			if (hasNear(ends, end, reach, 2) || hasNear(endsBefore, end, 2 * reach, 1)) amountPlaces.add(word);
 			else if (next) {
 				let last = isOpening(next.text) ? index + 2 : index + 1;
 				const number = row[last];
@@ -144,6 +149,7 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 			}
 		}
 	}
+	const emptyCells = new Set(amountPlaces);
 	const places = new Places(height);
 	for (const dash of dashes) places.add(dash);
 	for (const group of groupsOf(dashes, 2 * reach)) {
@@ -152,9 +158,9 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 		const isSameGap = group.every(({ numberGap }) => Math.abs(numberGap - first.numberGap) <= 2 * SAME_GAP);
 		// All before numbers as long: signs if a space is all there is, or if others in the column are as far from numbers
 		// of another length.
-		// Other numbers of the column have none: then it says something of those that do. An opening balance isn't enough.
-		const enoughPlain = Math.max(ENOUGH_PLAIN, group.length * SOME);
-		const isSpace = first.gap <= space && hasNear(plainEnds, first.column, reach, Math.ceil(enoughPlain));
+		// As many numbers of the column have none: then it says something of those that do. A few balances don't.
+		const enoughPlain = Math.max(ENOUGH_PLAIN, group.length);
+		const isSpace = first.gap <= space && hasNear(plainEnds, first.column, reach, enoughPlain);
 		const isSign = isSameGap && (isSpace || places.hasElsewhere(first, 2 * reach));
 		if (!isSign) for (const { word } of group) emptyCells.add(word);
 	}
@@ -162,5 +168,5 @@ export function dashesOf(rows: Placed[][], space: number): Dashes {
 	const usual = median(gaps);
 	const alike = gaps.filter((gap) => Math.abs(gap - usual) <= SAME_GAP);
 	const areSigns = gaps.length >= ENOUGH_SIGNS && usual <= FARTHEST_SIGN && alike.length >= gaps.length * MOST;
-	return { emptyCells, signGap: areSigns ? usual + SAME_GAP : 0 };
+	return { emptyCells, amountPlaces, signGap: areSigns ? usual + SAME_GAP : 0 };
 }

@@ -21,6 +21,8 @@ export interface Spacing {
 	isMarked: boolean;
 	/** Dashes that say a cell has nothing. */
 	emptyCells: Set<Placed>;
+	/** The ones that are where amounts of other rows end. */
+	amountPlaces: Set<Placed>;
 }
 
 // A space is half the height of OCR's boxes, which are only around the ink, and nearly all of it beside a "1".
@@ -157,7 +159,7 @@ export function spacingOf(rows: Placed[][]): Spacing {
 	const isMarked = areThousandsMarked(rows);
 	const known = letterWidthOf(rows);
 	const letter = known ?? 0;
-	const { emptyCells, signGap } = dashesOf(rows, Math.max(SPACE, letter * LETTER_SPACE));
+	const { emptyCells, amountPlaces, signGap } = dashesOf(rows, Math.max(SPACE, letter * LETTER_SPACE));
 	const piece = Math.max(USUAL.piece, MONOSPACED.piece * letter);
 	const groupOf = (usual: number) => Math.max(isMarked ? MARKED_GROUP : usual, MONOSPACED.group * letter);
 	return {
@@ -168,5 +170,6 @@ export function spacingOf(rows: Placed[][]): Spacing {
 		header: Math.max(USUAL.header, MONOSPACED.header * letter),
 		isMarked,
 		emptyCells,
+		amountPlaces,
 	};
 }

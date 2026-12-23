@@ -166,16 +166,21 @@ export function columnsOf(rows: Span[][], dividers: readonly number[], { header:
 	});
 }
 
-/** In each column of numbers where a row has two, the middle between them: it was two columns. */
+/**
+ * In each column of numbers where a row has two, or in any where one has an amount's place empty and something after,
+ * the middle between them: it was two columns.
+ */
 function missingDividers(rows: Span[][], dividers: readonly number[], spacing: Spacing): number[] {
 	const table = columnsOf(rows, dividers, spacing);
 	return Array.from({ length: dividers.length + 1 }, (_, column) => {
 		const cells = table.map((columns) => columns[column] ?? []).filter((spans) => spans.length > 0);
-		if (cells.filter((spans) => spans.every((span) => span.isNumber)).length * 2 <= cells.length) return [];
+		const areNumbers = cells.filter((spans) => spans.every((span) => span.isNumber)).length * 2 > cells.length;
 		for (const spans of cells) {
 			for (const [index, next] of spans.entries()) {
 				const last = spans[index - 1];
-				if (last?.isNumber && next.isNumber && next.start >= last.end) return [(last.end + next.start) / 2];
+				if (!last || next.start < last.end) continue;
+				const isAmountPlace = last.items.some((item) => spacing.amountPlaces.has(item));
+				if (isAmountPlace || (areNumbers && last.isNumber && next.isNumber)) return [(last.end + next.start) / 2];
 			}
 		}
 		return [];
