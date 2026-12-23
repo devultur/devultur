@@ -25,9 +25,12 @@ export interface PlacedRun {
 	/** The font's size across the row and along it. */
 	size: number;
 	em: number;
+	/** The row OCR words were found to be on. Those of two rows are never on one line, however near. */
+	ocrRow?: number;
 }
 
 interface Row {
+	ocrRow?: number;
 	/** Its largest run's. */
 	baseline: number;
 	size: number;
@@ -52,6 +55,12 @@ const ROWS_LOOKED_AT = 8;
 // scan with its text recognized may differ by. Straight text is no scan's.
 const SAME_ANGLE = Math.PI / 360;
 const STRAIGHT = 1e-6;
+const QUARTERS: readonly Vector[] = [
+	[1, 0],
+	[0, 1],
+	[-1, 0],
+	[0, -1],
+];
 // Where angles start over: one that text isn't drawn at.
 const SEAM = -0.6;
 // What comes before a large amount: a minus, a peso, a currency's code.
@@ -222,18 +231,23 @@ function rowsNear(rows: Row[], baseline: number): Row[] {
 		.sort((one, other) => distanceTo(one) - distanceTo(other));
 }
 
+const mayShareRow = (one: { ocrRow?: number }, other: { ocrRow?: number }) =>
+	one.ocrRow === undefined || other.ocrRow === undefined || one.ocrRow === other.ocrRow;
+
 /** Rows of runs that are level with each other. */
 function levelRows(runs: RowRun[]): Row[] {
 	const rows: Row[] = [];
 	// From the largest, which set the rows.
 	for (const run of [...runs].sort((one, other) => other.size - one.size || one.baseline - other.baseline)) {
 		let row = rowsNear(rows, run.baseline).find(
-			({ baseline, size }) => Math.abs(baseline - run.baseline) <= Math.min(size, run.size) * LEVEL,
+			(near) =>
+				Math.abs(near.baseline - run.baseline) <= Math.min(near.size, run.size) * LEVEL && mayShareRow(near, run),
 		);
 		if (!row) {
 			row = { baseline: run.baseline, size: run.size, runs: [], starts: new Set(), ends: new Set() };
 			rows.splice(indexFrom(rows, run.baseline), 0, row);
 		}
+		row.ocrRow ??= run.ocrRow;
 		addTo(row, [run]);
 	}
 	return rows;
@@ -250,21 +264,23 @@ function joinRows(rows: Row[]) {
 					near !== small &&
 					near.runs.length > 0 &&
 					near.size >= small.size &&
+					mayShareRow(near, small) &&
 					belongsTo(near, small) &&
 					!shareColumn(near, small),
 			);
-			if (row) addTo(row, small.runs.splice(0));
+			if (!row) continue;
+			row.ocrRow ??= small.ocrRow;
+			addTo(row, small.runs.splice(0));
 		}
 	}
 }
 
 /** The rows of the runs that read at one angle. */
-function rowsOf(runs: PlacedRun[]): RowRun[][] {
-	const axis = axisOf(runs);
+function rowsOf(runs: PlacedRun[], axis: Vector): RowRun[][] {
 	const across: Vector = [-axis[1], axis[0]];
-	const placed = runs.map(({ item, origin, length, size, em }): RowRun => {
+	const placed = runs.map(({ item, origin, length, size, em, ocrRow }): RowRun => {
 		const start = dot(origin, axis);
-		return { item, start, end: start + length, baseline: dot(origin, across), size: size || em, em };
+		return { item, start, end: start + length, baseline: dot(origin, across), size: size || em, em, ocrRow };
 	});
 	const rows = levelRows(placed.filter((run) => run.item.text.trim()));
 	joinRows(rows);
@@ -277,11 +293,39 @@ function rowsOf(runs: PlacedRun[]): RowRun[][] {
 	return filled.map((row) => row.runs);
 }
 
-/** The page's visual rows, top to bottom, each with its text the way it reads across the page. */
+/** The quarter turn most of the page's text reads at: a sheet scanned on its side has its first row at the left. */
+function mainReading(runs: PlacedRun[]): Vector {
+	const lengths = new Map<number, number>();
+	for (const run of runs) {
+		if (!run.item.text.trim()) continue;
+		const quarter = (Math.round(angleOf(run) / (Math.PI / 2)) + 4) % 4;
+		lengths.set(quarter, (lengths.get(quarter) ?? 0) + run.length);
+	}
+	const [longest] = [...lengths].sort((one, other) => other[1] - one[1]);
+	return QUARTERS[longest?.[0] ?? 0] ?? [1, 0];
+}
+
+/** The page's visual rows, top to bottom as it reads, each with its text the way it reads across the page. */
 export function linesOf(runs: PlacedRun[]): PdfTextLine[] {
+	const [x, y] = mainReading(runs);
+	// Where a box starts along an axis, whichever way it points.
+	const startOn = (axisX: number, axisY: number, box: PdfBox) =>
+		Math.min(box.x * axisX, (box.x + box.width) * axisX) + Math.min(box.y * axisY, (box.y + box.height) * axisY);
+	const top = (box: PdfBox) => startOn(-y, x, box);
+	const left = (box: PdfBox) => startOn(x, y, box);
 	return byAngle(runs)
-		.flatMap(rowsOf)
-		.map(readRow)
-		.map((row) => ({ ...boundsOf(row.items), ...row }))
-		.sort((one, other) => one.y - other.y || one.x - other.x);
+		.flatMap((group) => {
+			const axis = axisOf(group);
+			const isMain = dot(axis, [x, y]) > 1 - STRAIGHT;
+			return rowsOf(group, axis).map((row) => {
+				const { items, text } = readRow(row);
+				const box = boundsOf(items);
+				// On a page scanned askew a row's box reaches the ones around it. Its runs were leveled.
+				const isLeveled = isMain && row.some(({ item }) => item.source === "ocr");
+				const rowTop = isLeveled ? Math.min(...row.map(({ baseline, size }) => baseline - size)) : top(box);
+				return { line: { ...box, text, items }, top: rowTop, left: left(box) };
+			});
+		})
+		.sort((one, other) => one.top - other.top || one.left - other.left)
+		.map(({ line }) => line);
 }
