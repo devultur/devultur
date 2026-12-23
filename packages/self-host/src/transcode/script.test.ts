@@ -102,15 +102,8 @@ describe("buildScript — transcode.failed emission", () => {
 		expect(downloadIndex).toBeGreaterThan(heartbeatIndex); // the heartbeat happens BEFORE downloading
 	});
 
-	it("retries transcode.complete (terminal event) and treats a non-2xx as a failure", () => {
-		const script = buildScript(options);
-		const completionLine = script.split("\n").find((line) => line.includes("transcode.complete"));
-		expect(completionLine).toContain("--fail --retry 5");
-	});
-
-	it("retries transcode.failed (terminal event too) and treats a non-2xx as a failure", () => {
-		const failureLine = script.split("\n").find((line) => line.includes("transcode.failed"));
-		expect(failureLine).toContain("--fail --retry 5");
+	it("writes its numbers with a decimal point, whatever the language of the machine", () => {
+		expect(script.split("\n").slice(0, 2)).toEqual(["set -e", "export LC_ALL=C"]);
 	});
 });
 

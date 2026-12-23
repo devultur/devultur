@@ -7,22 +7,38 @@ import { RESOURCE_SECURITY_HEADER } from "../helpers";
 export const DERIVED_MULTIPART_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
 // Without `--fail` curl exits 0 when the worker refuses: the job would go on, report itself complete with an output
-// missing, and the worker deletes the original of a complete job. `--retry` alone doesn't cover a connection cut halfway,
-// `--retry-all-errors` does. And a request nobody answers fails after a minute of silence, instead of holding the job.
-const retried = (attempts: number, delaySeconds: number) =>
-	`-sS --fail --retry ${attempts} --retry-delay ${delaySeconds} --retry-all-errors --speed-limit 1 --speed-time 60`;
+// missing, and the worker deletes the original of a complete job. And a request nobody answers fails after a while of
+// silence, instead of holding the job.
+export const curlWaiting = (silentSeconds: number | string) =>
+	`curl -sS --fail --speed-limit 1 --speed-time ${silentSeconds}`;
 
-/** curl flags of every request a job can't do without. */
-export const RETRIED = retried(3, 2);
-/** Those of the event that ends the job, which insists more: without it the app waits for the video forever. */
-export const RETRIED_TERMINAL = retried(5, 3);
+/** Every request a job can't do without. */
+export const RETRIED_CURL = `retry 3 2 ${curlWaiting(60)}`;
+
+/**
+ * Shell that defines `retry <times> <seconds between them> <command…>`. curl's own `--retry` waits for as long as a
+ * `Retry-After` says, even hours, and its `--retry-max-time` exits with 0 after a refused request (curl 8.14.1).
+ */
+export function retryFunction(): string {
+	return [
+		"retry() {",
+		"  RETRIES_LEFT=$1; RETRY_DELAY=$2; shift 2",
+		'  until "$@"; do',
+		"    RETRY_EXIT=$?",
+		'    if [ "$RETRIES_LEFT" -le 0 ]; then return "$RETRY_EXIT"; fi',
+		"    RETRIES_LEFT=$((RETRIES_LEFT - 1))",
+		'    sleep "$RETRY_DELAY"',
+		"  done",
+		"}",
+	].join("\n");
+}
 
 const AUTH = '-H "Authorization: Bearer $UPLOAD_CREDENTIAL"';
 const SECURITY = `-H "${RESOURCE_SECURITY_HEADER}: $RESOURCE_SECURITY"`;
 
 /** Shell that uploads the file at `file` to `key`, both shell words. Fails (exit ≠ 0) if the worker refuses it. */
 export function putOutput(file: string, key: string, contentType: string): string {
-	return `curl ${RETRIED} ${AUTH} ${SECURITY} -H "Content-Type: ${contentType}" -X PUT "$WORKER_URL/v1/upload/${key}" --data-binary "@${file}" > /dev/null`;
+	return `${RETRIED_CURL} ${AUTH} ${SECURITY} -H "Content-Type: ${contentType}" -X PUT "$WORKER_URL/v1/upload/${key}" --data-binary "@${file}" > /dev/null`;
 }
 
 // Field from a flat JSON response from the worker (no jq in the image: busybox sed). `etag` is captured up to the
@@ -36,6 +52,10 @@ const jsonNumber = (field: string) => `sed -n 's/.*"${field}":\\([0-9]*\\).*/\\1
  */
 export function uploadAssetFunction(thresholdBytes = DERIVED_MULTIPART_THRESHOLD_BYTES): string {
 	return [
+		// Each part is exactly `partSize` (the last one, the remainder): the worker rejects any other size.
+		"upload_part() {",
+		`  dd if="$ASSET_FILE" bs="$PART_SIZE" skip=$((PART - 1)) count=1 2>/dev/null | ${curlWaiting(60)} -X PUT "$WORKER_URL/v1/upload/$ASSET_KEY?uploadId=$UPLOAD_ID_QUERY&partNumber=$PART" ${AUTH} -H "Content-Type: application/octet-stream" --data-binary @-`,
+		"}",
 		"upload_asset() {",
 		'  ASSET_FILE="$1"; ASSET_KEY="$2"; ASSET_TYPE="$3"',
 		"  ASSET_SIZE=$(wc -c < \"$ASSET_FILE\" | tr -d ' ')",
@@ -44,7 +64,7 @@ export function uploadAssetFunction(thresholdBytes = DERIVED_MULTIPART_THRESHOLD
 		"    return",
 		"  fi",
 		'  echo "[transcode] multipart upload of $ASSET_KEY ($ASSET_SIZE bytes)"',
-		`  CREATED=$(curl ${RETRIED} -X POST "$WORKER_URL/v1/upload/$ASSET_KEY?multipart=create" ${AUTH} ${SECURITY} -H "Content-Type: application/json" -d "{\\"size\\":$ASSET_SIZE,\\"contentType\\":\\"$ASSET_TYPE\\"}")`,
+		`  CREATED=$(${RETRIED_CURL} -X POST "$WORKER_URL/v1/upload/$ASSET_KEY?multipart=create" ${AUTH} ${SECURITY} -H "Content-Type: application/json" -d "{\\"size\\":$ASSET_SIZE,\\"contentType\\":\\"$ASSET_TYPE\\"}")`,
 		`  UPLOAD_ID=$(printf '%s' "$CREATED" | ${jsonString("uploadId")})`,
 		`  PART_SIZE=$(printf '%s' "$CREATED" | ${jsonNumber("partSize")})`,
 		`  PART_COUNT=$(printf '%s' "$CREATED" | ${jsonNumber("partCount")})`,
@@ -54,15 +74,14 @@ export function uploadAssetFunction(thresholdBytes = DERIVED_MULTIPART_THRESHOLD
 		'  PARTS=""',
 		"  PART=1",
 		'  while [ "$PART" -le "$PART_COUNT" ]; do',
-		// Each part is exactly `partSize` (the last one, the remainder): the worker rejects any other size.
-		`    PART_RESPONSE=$(dd if="$ASSET_FILE" bs="$PART_SIZE" skip=$((PART - 1)) count=1 2>/dev/null | curl ${RETRIED} -X PUT "$WORKER_URL/v1/upload/$ASSET_KEY?uploadId=$UPLOAD_ID_QUERY&partNumber=$PART" ${AUTH} -H "Content-Type: application/octet-stream" --data-binary @-)`,
+		"    PART_RESPONSE=$(retry 3 2 upload_part)",
 		`    ETAG=$(printf '%s' "$PART_RESPONSE" | sed -n 's/.*"etag":"\\(.*\\)"}.*/\\1/p')`,
 		'    if [ -z "$ETAG" ]; then return 1; fi',
 		'    PARTS="$PARTS,{\\"partNumber\\":$PART,\\"etag\\":\\"$ETAG\\"}"',
 		"    PART=$((PART + 1))",
 		"  done",
 		"  PARTS=$(printf '%s' \"$PARTS\" | cut -c2-)",
-		`  curl ${RETRIED} -X POST "$WORKER_URL/v1/upload/$ASSET_KEY?multipart=complete" ${AUTH} -H "Content-Type: application/json" -d "{\\"uploadId\\":\\"$UPLOAD_ID\\",\\"parts\\":[$PARTS]}" > /dev/null`,
+		`  ${RETRIED_CURL} -X POST "$WORKER_URL/v1/upload/$ASSET_KEY?multipart=complete" ${AUTH} -H "Content-Type: application/json" -d "{\\"uploadId\\":\\"$UPLOAD_ID\\",\\"parts\\":[$PARTS]}" > /dev/null`,
 		"}",
 	].join("\n");
 }

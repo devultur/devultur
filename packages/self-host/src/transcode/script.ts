@@ -5,15 +5,15 @@ import { masterPlaylistScript, SEGMENT_SECONDS } from "../transcode-ladder";
 import type { MaxResolution } from "../types";
 import { durationScript } from "./duration-script";
 import { ENCODE_ENV, encodedDurationScript, encodeFailedFunction } from "./encode-outcome-script";
+import { eventFunctions, SEND_TERMINAL } from "./event-script";
 import { INPUT_ARGS, inputScript } from "./input-script";
-import { JOB_TICKET_HEADER } from "./job-ticket";
 import { encodeParamsJson, perTitleScript } from "./per-title";
 import { legacyPlan, type TranscodePlan } from "./plan";
 import { planSetupScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
-import { putOutput, RETRIED, RETRIED_TERMINAL, uploadAssetFunction } from "./upload-script";
+import { putOutput, retryFunction, uploadAssetFunction } from "./upload-script";
 
 // Encode measurement for the Worker's operator (it's logged and a plugin reads it; the app's webhook doesn't get
 // it): ffmpeg wall clock, vCPU and runner, highest rendition (`duration`, already in the event, = source duration) and
@@ -91,22 +91,12 @@ export function buildScript(options: BuildScriptOptions): string {
 	const storyboardPrefix = options.storyboardPrefix ?? options.outputPrefix.replace(/hls\/$/, "storyboard/");
 	const ladderSetup = planSetupScript(plan, hlsKeyOption, { playlistKey, mp4Prefix });
 
-	// Every callback carries the shared secret → the webhook rejects POSTs not originated by this machine; and the
-	// job's signed ticket (job-ticket.ts) → the webhook knows which job it belongs to.
-	const callbackHeaders = `-H "Content-Type: application/json" -H "Authorization: Bearer $CALLBACK_SECRET" -H "${JOB_TICKET_HEADER}: $JOB_TICKET"`;
-	const post = `-X POST "$CALLBACK_URL" ${callbackHeaders}`;
-	// `transcode.complete` and `transcode.failed` are the job's terminal events: the app relies on receiving one, or the
-	// video stays "transcoding". Consumers treat them as idempotent per videoId → sending one again because its answer
-	// got lost doesn't duplicate effects.
-	const sendTerminalEvent = `curl ${RETRIED_TERMINAL} ${post} -d`;
-
 	return [
 		"set -e",
-		// Progress is only informative: an event that doesn't get through never stops the job, nor holds it back.
-		`send_event() { curl -sS --max-time 10 ${post} -d "$1" > /dev/null || true; }`,
-		// These two change what the app knows (the video left the queue, and how long it is): worth sending again, but not
-		// worth the job.
-		`send_state() { curl ${RETRIED} ${post} -d "$1" > /dev/null || true; }`,
+		// awk's numbers go into JSON: a locale with decimal commas would break it.
+		"export LC_ALL=C",
+		retryFunction(),
+		eventFunctions(),
 		uploadAssetFunction(options.multipartThresholdBytes),
 		segmentUploadFunction(options.outputPrefix),
 		encodeFailedFunction(),
@@ -120,7 +110,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		// starting=capacity (the machine didn't start, retriable); everything else=internal, retriable.
 		// It then exits with 1: a runner that sees 128 or more takes it for a crash nobody reported, and ffmpeg's own
 		// codes are up there. That's how it exits when the report didn't get through, so the runner sends one.
-		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in reading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; if ${sendTerminalEvent} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}" > /dev/null; then exit 1; fi; exit 255; }`,
+		`notify_failure() { ec=$?; [ "$ec" -eq 0 ] && return 0; [ -n "$COMPLETED" ] && return 0; case "$STAGE" in reading) R=invalid_input; T=false ;; encoding) R=unsupported_codec; T=false ;; starting) R=capacity; T=true ;; *) R=internal; T=true ;; esac; if ${SEND_TERMINAL} "{\\"event\\":\\"transcode.failed\\",\\"videoId\\":\\"${options.videoId}\\",\\"error\\":\\"transcode failed at $STAGE (exit $ec)\\",\\"reason\\":\\"$R\\",\\"retriable\\":$T}"; then exit 1; fi; exit 255; }`,
 		"trap notify_failure EXIT",
 		"echo '[transcode] starting'",
 		// /tmp/probe holds one frame per rendition (for the master's RESOLUTION); not uploaded.
@@ -182,6 +172,8 @@ export function buildScript(options: BuildScriptOptions): string {
 		"done",
 		"wait $FFMPEG_PID || encode_failed $?",
 		"ENCODE_SECONDS=$(( $(date +%s) - ENCODE_START ))",
+		// ffmpeg took the file: what fails from here on isn't its codec.
+		"STAGE=packaging",
 		"check_disk",
 		...encodedDurationScript(),
 		// Sanitize: these go raw into the event's JSON (number / slug), a weird env value shouldn't break it.
@@ -244,7 +236,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,
 		'[ -n "$RENDITIONS" ] || PLAYLIST_KEY=""',
-		`${sendTerminalEvent} "{\\"event\\":\\"transcode.complete\\",\\"videoId\\":\\"${options.videoId}\\",\\"duration\\":$DURATION,\\"playlistKey\\":\\"$PLAYLIST_KEY\\",\\"thumbnailKey\\":\\"${options.thumbnailKey}\\",\\"storyboardKey\\":\\"$STORYBOARD_KEY\\",${encodeJson(plan)}${outputsReportJson(plan, posterKey)}}" > /dev/null`,
+		`${SEND_TERMINAL} "{\\"event\\":\\"transcode.complete\\",\\"videoId\\":\\"${options.videoId}\\",\\"duration\\":$DURATION,\\"playlistKey\\":\\"$PLAYLIST_KEY\\",\\"thumbnailKey\\":\\"${options.thumbnailKey}\\",\\"storyboardKey\\":\\"$STORYBOARD_KEY\\",${encodeJson(plan)}${outputsReportJson(plan, posterKey)}}"`,
 		"COMPLETED=1",
 		'echo "[transcode] done"',
 	].join("\n");

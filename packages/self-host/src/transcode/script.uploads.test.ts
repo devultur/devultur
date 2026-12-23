@@ -17,6 +17,8 @@ describe.concurrent("a job reports itself complete", () => {
 		expect(exitCode).toBe(0);
 		expect(terminal).toEqual(COMPLETE);
 		expect([...uploaded.keys()].sort()).toEqual([
+			"hls/360p.m3u8",
+			"hls/360p_000.ts",
 			"hls/720p.m3u8",
 			"hls/720p_000.ts",
 			"hls/playlist.m3u8",
@@ -56,6 +58,11 @@ describe.concurrent("a job reports itself complete", () => {
 		20_000,
 	);
 
+	it("when nobody says how big its source is", async () => {
+		const { terminal } = await runJob({ isIgnored: ({ method, path }) => method === "HEAD" && path === SOURCE });
+		expect(terminal).toEqual(COMPLETE);
+	});
+
 	it("after sending a part of a large MP4 again, whole", async () => {
 		const { uploaded, terminal } = await runJob({
 			multipartThresholdBytes: 5,
@@ -76,16 +83,21 @@ describe.concurrent("a job reports itself complete", () => {
 		]);
 	});
 
+	// The encode is over by the first look at its segments, and there's a second one at most.
+	const ONE_PASS = `sleep() { until [ -e /tmp/ffmpeg_progress ]; do command sleep 0.05; done; }
+kill() { PASSES=$((PASSES + 1)); [ "$PASSES" -eq 1 ]; }`;
+
 	it.each([
-		["while it encoded", ""],
-		["at the very end", "kill() { return 1; }"],
-	])("never after ffmpeg filled the disk %s, although it exits with 0", async (_name, loopTools) => {
-		const tools = `${loopTools}\ndd() { case "$*" in *disk-check*) return 1 ;; esac; command dd "$@"; }`;
-		const { exitCode, terminal, uploaded } = await runJob({ tools });
+		{ when: "while it encoded", tools: ONE_PASS, writes: 0, sent: [] },
+		{ when: "while a segment went up", tools: ONE_PASS, writes: 1, sent: ["hls/360p_000.ts"] },
+		{ when: "at the very end", tools: "kill() { return 1; }", writes: 0, sent: [] },
+	])("never after ffmpeg filled the disk $when, although it exits with 0", async ({ tools, writes, sent }) => {
+		const fullDisk = `dd() { case "$*" in *disk-check*) WRITES=$((WRITES + 1)); [ "$WRITES" -le ${writes} ] ;; *) command dd "$@" ;; esac; }`;
+		const { exitCode, terminal, uploaded } = await runJob({ tools: `${tools}\n${fullDisk}` });
 		expect(exitCode).toBe(1);
 		expect(terminal).toEqual(failedWith("internal", true));
 		expect(terminal[0]?.error).toContain("full disk");
-		expect(uploaded.size).toBe(0);
+		expect([...uploaded.keys()]).toEqual(sent);
 	});
 });
 
@@ -113,6 +125,32 @@ describe.concurrent("the events of a job", () => {
 	});
 });
 
+describe.concurrent("an app that takes its time to answer", () => {
+	it("gets the end of the job once, and no failure after it", async () => {
+		const { exitCode, terminal } = await runJob({ isIgnored: ({ event }) => event?.event === "transcode.complete" });
+		expect(terminal).toEqual(COMPLETE);
+		expect(exitCode).toBe(0);
+	});
+
+	it("gets the end of the job later, when the worker couldn't even be reached", async () => {
+		// curl exits the same when it couldn't connect in time and when nobody answered: here, the first time nothing was sent.
+		const tools = `curl() {
+  case "$*" in *transcode.complete*) if [ ! -e /tmp/unreachable ]; then touch /tmp/unreachable; printf 0; return 28; fi ;; esac
+  command curl "$@"
+}`;
+		const { exitCode, terminal } = await runJob({ tools });
+		expect(terminal).toEqual(COMPLETE);
+		expect(exitCode).toBe(0);
+	});
+
+	it("gets the failure once", async () => {
+		const isIgnored = ({ event }: WorkerRequest) => event?.event === "transcode.failed";
+		const { exitCode, terminal } = await runJob({ source: "broken", isIgnored });
+		expect(terminal).toEqual(failedWith("invalid_input", false));
+		expect(exitCode).toBe(1);
+	});
+});
+
 describe.concurrent("a job that fails", () => {
 	const failing = (exitCode: number) => ({ tools: `ffmpeg() { return ${exitCode}; }` });
 
@@ -125,6 +163,7 @@ describe.concurrent("a job that fails", () => {
 	it.each([
 		["got killed for its memory", 137, "out of memory"],
 		["was stopped by the host", 143, "stopped by the host"],
+		["was told to stop by the host", 255, "stopped by the host"],
 		["ran out of disk", 228, "full disk"],
 	])("is worth another try when ffmpeg %s", async (_name, code, stage) => {
 		const { terminal } = await runJob(failing(code));
@@ -134,14 +173,13 @@ describe.concurrent("a job that fails", () => {
 
 	describe("while it streamed its source", () => {
 		const env = { STREAM_ABOVE_BYTES: "1" };
-		// The encode reads the source; the second time, `ffmpeg` only decodes a second of it.
-		const failingEncode = (decodeExit: number) => ({
-			env,
-			tools: `ffmpeg() { case "$*" in *"-t 1"*) return ${decodeExit} ;; esac; return 8; }`,
-		});
+		const failingEncode = { env, tools: 'ffmpeg() { report "$FAKE_LOG"; return 8; }' };
 
-		it("is worth another try when the source is fine now", async () => {
-			expect((await runJob(failingEncode(0))).terminal).toEqual(failedWith("internal", true));
+		it("is worth another try when ffmpeg couldn't open the source", async () => {
+			const log =
+				"[http @ 0x1] HTTP error 503 Service Unavailable\n[in#0 @ 0x2] Error opening input: Server returned 5XX";
+			const { terminal } = await runJob({ ...failingEncode, env: { ...env, FAKE_LOG: log } });
+			expect(terminal).toEqual(failedWith("internal", true));
 		});
 
 		it("and when the worker doesn't serve it anymore", async () => {
@@ -150,11 +188,11 @@ describe.concurrent("a job that fails", () => {
 				hasStarted ||= event?.event === "transcode.started";
 				return hasStarted && path === SOURCE ? 503 : 200;
 			};
-			expect((await runJob({ ...failingEncode(1), statusOf })).terminal).toEqual(failedWith("internal", true));
+			expect((await runJob({ ...failingEncode, statusOf })).terminal).toEqual(failedWith("internal", true));
 		});
 
 		it("isn't when the source is what can't be decoded", async () => {
-			expect((await runJob(failingEncode(1))).terminal).toEqual(failedWith("unsupported_codec", false));
+			expect((await runJob(failingEncode)).terminal).toEqual(failedWith("unsupported_codec", false));
 		});
 	});
 
@@ -176,6 +214,16 @@ describe.concurrent("a job without a source it can encode", () => {
 		},
 		20_000,
 	);
+
+	it.each([
+		"width,height",
+		"stream=index",
+	])("is worth another try when nobody could read its %s, instead of going on without it", async (entries) => {
+		// Only the source can't be read: the outputs are on the disk.
+		const tools = `ffprobe() { case "$*" in *${entries}*http://*) return 1 ;; *format=duration*) echo 10 ;; *) echo 1280,720 ;; esac; }`;
+		const { terminal } = await runJob({ tools, env: { STREAM_ABOVE_BYTES: "1" } });
+		expect(terminal).toEqual(failedWith("internal", true));
+	});
 
 	it("isn't when the file is no video", async () => {
 		expect((await runJob({ source: "broken" })).terminal).toEqual(failedWith("invalid_input", false));

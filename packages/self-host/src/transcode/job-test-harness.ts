@@ -16,30 +16,43 @@ export const SOURCE = "/v1/media/private/video/v1/raw/clip.mp4";
 export const OUTPUTS = "/v1/upload/private/video/v1/";
 
 /** An HLS ladder, a standalone MP4, a storyboard, a poster and a thumbnail: every kind of output. */
-const SPEC = { hls: { rungs: ["720p"] }, mp4: { rungs: ["720p"] }, perTitle: false } satisfies TranscodeSpec;
+const SPEC = { hls: { rungs: ["360p", "720p"] }, mp4: { rungs: ["720p"] }, perTitle: false } satisfies TranscodeSpec;
 
-// `ffmpeg` leaves one file of each kind, says it encoded `FAKE_ENCODED_US` and logs `FAKE_LOG`. `ffprobe` reads any source but
-// a "broken" one as a 720p clip, with the length `FAKE_HEADER` says and the packets in `FAKE_PACKETS`, and logs
-// `FAKE_MEASURE_LOG` when it lists them.
+// `ffmpeg` lists `FAKE_PACKETS` when it's asked for the packets of the source, and logs `FAKE_MEASURE_LOG`. To encode it, it
+// leaves one file of each kind, two playlists of `FAKE_ENCODED` seconds and the progress `FAKE_OUT_TIME_US`, and logs
+// `FAKE_LOG`.
+// `ffprobe` reads any source but a "broken" one as a 720p clip with sound, whose header says `FAKE_HEADER`. That of the MP4
+// that comes out says `FAKE_MP4`.
 const FAKE_TOOLS = [
 	"sleep() { :; }",
 	// Their warnings, in the file they are told.
 	`report() { REPORT=\${FFREPORT#file=}; [ -z "$REPORT" ] || echo "$1" > "\${REPORT%:level=24}"; }`,
 	`ffmpeg() {
-  for OUT in output/720p_000.ts mp4/main-720p.mp4 storyboard/sprite-0.jpg poster.jpg thumbnail.jpg; do echo media > /tmp/$OUT; done
-  printf '#EXTINF:2.0,\\n720p_000.ts\\n' > /tmp/output/720p.m3u8
+  case "$*" in *framecrc*) printf '%s' "$FAKE_PACKETS"; report "$FAKE_MEASURE_LOG"; return ;; esac
+  for OUT in mp4/main-720p.mp4 storyboard/sprite-0.jpg poster.jpg thumbnail.jpg; do echo media > /tmp/$OUT; done
+  for RUNG in 360p 720p; do
+    echo media > /tmp/output/\${RUNG}_000.ts
+    printf '#EXTINF:%s,\\n%s_000.ts\\n' "\${FAKE_ENCODED-10}" "$RUNG" > /tmp/output/$RUNG.m3u8
+  done
   report "$FAKE_LOG"
-  printf "out_time_us=N/A\\nout_time_us=\${FAKE_ENCODED_US-10000000}\\nprogress=end\\n" > /tmp/ffmpeg_progress
+  printf 'out_time_us=N/A\\nout_time_us=%s\\nprogress=end\\n' "\${FAKE_OUT_TIME_US-N/A}" > /tmp/ffmpeg_progress
 }`,
 	`ffprobe() {
   if grep -qs broken /tmp/input; then return 1; fi
   case "$*" in
+    *format=duration*mp4/*) echo "\${FAKE_MP4-N/A}" ;;
     *format=duration*) echo "\${FAKE_HEADER-10}" ;;
-    *packet=*) printf "$FAKE_PACKETS"; report "$FAKE_MEASURE_LOG" ;;
     *width,height*) echo 1280,720 ;;
+    *stream=index*) echo 1 ;;
   esac
 }`,
 ].join("\n");
+
+/** What ffmpeg lists of a source with one packet a second, in its stream 0 (the video) or 1 (the audio). */
+export function packets(seconds: number, { stream = 0 } = {}): string {
+	const lines = Array.from({ length: seconds }, (_, second) => `${stream}, ${second}, ${second}, 1, 100, 0x0\n`);
+	return `#tb ${stream}: 1/1\n${lines.join("")}`;
+}
 
 export interface RunnerEvent {
 	event: string;
@@ -61,6 +74,10 @@ export interface WorkerRequest {
 export interface JobOptions extends Partial<Pick<BuildScriptOptions, "plan" | "multipartThresholdBytes">> {
 	/** What the worker answers to each request: 200 when absent. `DROPPED` cuts the connection. */
 	statusOf?: (request: WorkerRequest) => number;
+	/** Byte of the source where the connection that serves it dies, for each request. None when absent. */
+	sourceDiesAt?: (request: WorkerRequest) => number | undefined;
+	/** Requests that the worker takes and never answers. */
+	isIgnored?: (request: WorkerRequest) => boolean;
 	source?: string | Buffer;
 	/** Shell that replaces some of the fake tools. */
 	tools?: string;
@@ -82,6 +99,8 @@ function uploadAnswer(path: string): string {
 export async function runJob(options: JobOptions = {}) {
 	const {
 		statusOf = () => 200,
+		sourceDiesAt = () => undefined,
+		isIgnored = () => false,
 		source = "clip",
 		tools = "",
 		hasRealTools = false,
@@ -103,9 +122,12 @@ export async function runJob(options: JobOptions = {}) {
 			const attempt = (attempts.get(`${method} ${path}`) ?? 0) + 1;
 			attempts.set(`${method} ${path}`, attempt);
 			const status = statusOf({ method, path, attempt, event });
+			// A worker behind a rate limit says how long to wait, which can be more than the job is worth.
+			if (status >= 400) response.setHeader("retry-after", "3600");
 			if (status === DROPPED) return request.socket.destroy();
 			if (status === 200 && path.startsWith(OUTPUTS)) uploaded.set(path.slice(OUTPUTS.length), body);
 			if (status === 200 && event) events.push(event);
+			if (isIgnored({ method, path, attempt, event })) return;
 			if (path !== SOURCE) {
 				const answer = uploadAnswer(path);
 				return response.writeHead(status, { "content-length": answer.length }).end(answer);
@@ -118,7 +140,10 @@ export async function runJob(options: JobOptions = {}) {
 				"content-length": end - start,
 				...(range ? { "content-range": `bytes ${start}-${end - 1}/${file.length}` } : {}),
 			});
-			response.end(method === "HEAD" ? undefined : file.subarray(start, end));
+			if (method === "HEAD") return response.end();
+			const diesAt = sourceDiesAt({ method, path, attempt });
+			if (diesAt === undefined) return response.end(file.subarray(start, end));
+			response.write(file.subarray(start, Math.max(start, diesAt)), () => request.socket.destroy());
 		});
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -131,10 +156,13 @@ export async function runJob(options: JobOptions = {}) {
 		plan: planTranscode(SPEC, MaxResolution.P720, { reportsOutputs: true }),
 		...scriptOptions,
 	});
-	// Retries wait the shortest curl allows without backing off, and the tests run at once: most of them only wait.
+	// Ten minutes for the app to answer are two seconds here, and so are the minute that the size of the source can take and
+	// the thirty seconds that ffmpeg waits for it.
 	const script = `${hasRealTools ? "" : FAKE_TOOLS}\n${tools}\n${built}`
 		.replaceAll("/tmp/", `${workdir}/`)
-		.replaceAll(/--retry-delay \d/g, "--retry-delay 1");
+		.replaceAll("post_event 600", "post_event 2")
+		.replaceAll("-I --max-time 60", "-I --max-time 2")
+		.replaceAll("-reconnect_delay_max 30", "-reconnect_delay_max 2");
 	const exitCode = await promisify(execFile)("sh", ["-c", script], {
 		maxBuffer: 16 * 1024 * 1024,
 		env: {

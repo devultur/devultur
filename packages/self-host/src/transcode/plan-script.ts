@@ -24,7 +24,9 @@ const NO_KEYS: OutputKeys = { playlistKey: "", mp4Prefix: "" };
 // Frame dims (`W,H`) → `<prefix>_SHORT`, sanitized to an integer (empty/odd = 0).
 function shortSideScript(prefix: string, dimsCommand: string): string[] {
 	return [
-		`${prefix}_DIMS=$(${dimsCommand} | head -1)`,
+		// Not in one pipe: a source that can't be read has to stop the job, not to look like a tiny one.
+		`${prefix}_DIMS=$(${dimsCommand})`,
+		`${prefix}_DIMS=$(echo "$${prefix}_DIMS" | head -1)`,
 		`${prefix}_W=$(echo "$${prefix}_DIMS" | cut -s -d, -f1)`,
 		`${prefix}_H=$(echo "$${prefix}_DIMS" | cut -s -d, -f2)`,
 		`case "$${prefix}_W" in ""|*[!0-9]*) ${prefix}_W=0 ;; esac`,

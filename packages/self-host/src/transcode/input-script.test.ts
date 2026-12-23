@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 import { DOWNLOAD_HEADROOM, INPUT_ARGS, inputScript } from "./input-script";
+import { retryFunction } from "./upload-script";
 
 // Where the source comes from: downloaded when the disk has room for it (× DOWNLOAD_HEADROOM), otherwise streamed
 // from the worker. `curl` and `df` are shell functions standing in for the real ones.
@@ -31,6 +32,7 @@ function runInput(scenario: Scenario) {
 		// HEAD (-I) prints the headers; a download (-o) writes the file.
 		`curl() { case " $* " in *" -I "*) printf 'HTTP/1.1 200 OK\\r\\n${head}\\n' ;; *" -o "*) echo source > /tmp/input ;; esac; }`,
 		`df() { printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nroot 1 1 ${scenario.freeKilobytes} 1%% /\\n'; }`,
+		retryFunction(),
 		...inputScript(),
 		'echo "INPUT_URL=$INPUT_URL"',
 	]
@@ -88,7 +90,7 @@ describe("INPUT_ARGS", () => {
 
 	it("streams with reconnects and the token as ONE header argument, never in the URL", () => {
 		expect(argsWith("https://worker.test/v1/media/raw.mp4")).toBe(
-			"[-reconnect][1][-reconnect_on_network_error][1][-reconnect_delay_max][30][-headers][Authorization: Bearer a b][-i][https://worker.test/v1/media/raw.mp4]",
+			"[-reconnect][1][-reconnect_on_network_error][1][-reconnect_on_http_error][429,5xx][-reconnect_delay_max][30][-headers][Authorization: Bearer a b][-i][https://worker.test/v1/media/raw.mp4]",
 		);
 	});
 });

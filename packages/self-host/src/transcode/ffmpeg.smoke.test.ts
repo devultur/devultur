@@ -1,6 +1,7 @@
 /// <reference types="node" />
 // Smoke test with REAL ffmpeg: runs the per-title probe + the plan setup + the encode + master + poster + storyboard
-// against synthetic clips (`testsrc` + `sine`, noise). Opt-in (`FFMPEG_SMOKE=1`) so ffmpeg isn't required in CI.
+// against synthetic clips (`testsrc` + `sine`, noise). Opt-in (`FFMPEG_SMOKE=1`), so that the other tests don't need ffmpeg: CI
+// runs these in a job of their own.
 
 import type { TranscodeSpec } from "@devultur/core";
 import { execFileSync } from "node:child_process";
@@ -126,7 +127,7 @@ const audioStreamsOf = (file: string) =>
 		},
 	).trim();
 
-describe.skipIf(!isEnabled)("ffmpeg smoke (real encode)", () => {
+describe.skipIf(!isEnabled)("ffmpeg smoke (real encode)", { timeout: 60_000 }, () => {
 	let workdir = "";
 
 	beforeAll(() => {

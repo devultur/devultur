@@ -31,7 +31,8 @@ function withForgedLength(mp4: Buffer): Buffer {
 describe.skipIf(!isEnabled)("the length of a source whose header is missing or wrong (real encode)", () => {
 	let workdir = "";
 
-	const run = (args: string[]) => execFileSync("ffmpeg", ["-v", "error", ...args], { maxBuffer: 64 * 1024 * 1024 });
+	const run = (args: string[]) =>
+		execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { maxBuffer: 64 * 1024 * 1024 });
 	/** ffmpeg can't go back in a pipe to write the length in the header. */
 	const piped = (format: string) => run([...CLIP, "-f", format, "pipe:1"]);
 	const clip = () => readFileSync(`${workdir}/clip.mp4`);
@@ -40,6 +41,38 @@ describe.skipIf(!isEnabled)("the length of a source whose header is missing or w
 		run(["-ss", "6", "-i", `${workdir}/clip.mp4`, "-c", "copy", `${workdir}/trimmed.mp4`]);
 		return readFileSync(`${workdir}/trimmed.mp4`);
 	}
+
+	/** What comes out has to last as long as the first video and the first audio, wherever they start. */
+	function withLateVideo(): Buffer {
+		run([
+			...["-f", "lavfi", "-i", "sine=duration=3", "-itsoffset", "8", "-i", `${workdir}/clip.mp4`],
+			...["-map", "0:a", "-map", "1:v", "-c:v", "copy", `${workdir}/late.mkv`],
+		]);
+		return readFileSync(`${workdir}/late.mkv`);
+	}
+
+	function withLongerSecondAudio(): Buffer {
+		run([
+			...["-i", `${workdir}/clip.mp4`, "-f", "lavfi", "-i", "sine=duration=60"],
+			...["-map", "0", "-map", "1:a", "-c:v", "copy", `${workdir}/two-audios.mp4`],
+		]);
+		return readFileSync(`${workdir}/two-audios.mp4`);
+	}
+
+	/** With a second audio in a codec that ffmpeg doesn't know, as some phones record it. */
+	function withUnknownSecondAudio(): Buffer {
+		const source = withLongerSecondAudio();
+		source.write("apac", source.lastIndexOf("mp4a"));
+		source.write("dapa", source.lastIndexOf("esds"));
+		return source;
+	}
+
+	/** Three slides of 5 seconds. */
+	const slides = () =>
+		run([
+			...["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=1/5:duration=15", "-c:v", "libx264"],
+			...["-f", "mp4", "-movflags", "frag_keyframe+empty_moov", "pipe:1"],
+		]);
 
 	function joined(): Buffer {
 		const recording = piped("mpegts");
@@ -64,6 +97,11 @@ describe.skipIf(!isEnabled)("the length of a source whose header is missing or w
 		{ source: "three recordings joined in a file", seconds: 30, read: joined, env: {} },
 		{ source: "a header that says one second", seconds: 10, read: () => withForgedLength(clip()), env: {} },
 		{ source: "a cut that kept what was before it", seconds: 4, read: trimmed, env: {} },
+		{ source: "a video that starts after the audio ends", seconds: 18, read: withLateVideo, env: {} },
+		{ source: "a second audio nobody will hear", seconds: 10, read: withLongerSecondAudio, env: {} },
+		{ source: "a second audio that can't be decoded", seconds: 10, read: withUnknownSecondAudio, env: {} },
+		{ source: "three slides", seconds: 15, read: slides, env: {} },
+		{ source: "three streamed slides", seconds: 15, read: slides, env: STREAMED },
 	])("$source: $seconds s", async ({ seconds, read, env }) => {
 		const tools = "sleep() { command sleep 0.2; }";
 		const { events, terminal, uploaded } = await runJob({ source: read(), hasRealTools: true, tools, env });
