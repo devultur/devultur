@@ -3,6 +3,8 @@
 // runner with a small disk) is read by ffmpeg straight from the Worker over HTTP, with Range requests and reconnects,
 // so it never takes disk space. Every ffmpeg/ffprobe call that reads the source uses `INPUT_ARGS`.
 
+import { RETRIED } from "./upload-script";
+
 /** Download only when the disk has at least this many times the source free (room left for MP4s and segments). */
 export const DOWNLOAD_HEADROOM = 2;
 
@@ -31,11 +33,14 @@ export function inputScript(): string[] {
 		'INPUT_URL=""',
 		'if [ "$IS_STREAMED" = true ]; then',
 		'  INPUT_URL="$SOURCE_URL"',
+		// One byte first: when the worker doesn't serve the source, ffmpeg only says it can't read it, which would be
+		// reported as a problem of the file.
+		`  curl ${RETRIED} -r 0-0 "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN" > /dev/null`,
 		'  echo "[transcode] streaming input from the worker ($INPUT_BYTES bytes, $FREE_BYTES free on disk)"',
 		"else",
 		// The input (raw, private) is downloaded with the service download token, not the upload credential: the
 		// delivery gate requires a valid viewer token for private media. The worker decrypts the raw if it's encrypted.
-		'  curl -sS -o /tmp/input "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN"',
+		`  curl ${RETRIED} -o /tmp/input "$SOURCE_URL" -H "Authorization: Bearer $DOWNLOAD_TOKEN"`,
 		'  echo "[transcode] input downloaded: $(du -h /tmp/input | cut -f1)"',
 		"fi",
 	];

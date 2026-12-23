@@ -189,10 +189,9 @@ function exitCodeOf(error: unknown): number | undefined {
 }
 
 /**
- * Did the exit go unreported by the script? An exit 1..127 goes through the script's `trap`, which already
- * sent `transcode.failed`. A signal (≥128: OOM-kill 137, SIGTERM 143 from a host restart) or a stop with no
- * exit code kills `sh` without the trap → we have to report it from outside so the video doesn't get stuck
- * in "transcoding".
+ * Did the exit go unreported by the script? Its `trap` sends `transcode.failed` and exits with 1, or with 255 if the
+ * report didn't get through. A signal (≥128: OOM-kill 137, SIGTERM 143 from a host restart) or a stop with no exit code
+ * kills `sh` without the trap → we have to report it from outside so the video doesn't get stuck in "transcoding".
  */
 export function isUnreportedCrash(error: unknown): boolean {
 	const exitCode = exitCodeOf(error);
