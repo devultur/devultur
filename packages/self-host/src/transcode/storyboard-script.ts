@@ -38,7 +38,7 @@ function storyboardFilter(plan: TranscodePlan): string {
 export function storyboardOutputScript(plan: TranscodePlan): string[] {
 	if (!plan.storyboard) return [];
 	const { maxThumbnails, minIntervalSeconds } = STORYBOARD;
-	const args = `-map 0:v:0 -vf ${storyboardFilter(plan)} -q:v ${STORYBOARD.jpegQuality} -start_number 0 ${DIR}/sprite-%d.jpg`;
+	const args = `-map 0:V:0 -vf ${storyboardFilter(plan)} -q:v ${STORYBOARD.jpegQuality} -start_number 0 ${DIR}/sprite-%d.jpg`;
 	return [
 		`SB_INTERVAL=$(awk -v d="$DURATION" 'BEGIN { d += 0; i = int(d / ${maxThumbnails}); if (i * ${maxThumbnails} < d) i++; if (i < ${minIntervalSeconds}) i = ${minIntervalSeconds}; print i }')`,
 		`FF_OUTPUTS="$FF_OUTPUTS ${args}"`,

@@ -81,7 +81,7 @@ const PROBE_FILE = "/tmp/probe/per-title.h264";
 function probeEncode(): string {
 	const side = PER_TITLE.probeShortSide;
 	return [
-		`ffmpeg -nostdin -v error -y -ss "$PROBE_AT" -t ${PER_TITLE.sampleSeconds} ${INPUT_ARGS} -map 0:v:0 -an`,
+		`ffmpeg -nostdin -v error -y -ss "$PROBE_AT" -t ${PER_TITLE.sampleSeconds} ${INPUT_ARGS} -map 0:V:0 -an`,
 		`-vf scale=${side}:${side}:force_original_aspect_ratio=increase:force_divisible_by=2`,
 		`-c:v libx264 -preset ${PER_TITLE.probePreset} -crf ${PER_TITLE.probeCrf} -fpsmax ${MAX_FRAME_RATE} -pix_fmt yuv420p -f h264 ${PROBE_FILE}`,
 	].join(" ");

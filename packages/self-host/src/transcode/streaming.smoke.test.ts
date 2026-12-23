@@ -9,6 +9,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type JobOptions, runJob, type WorkerRequest } from "./job-test-harness";
 
 const isEnabled = process.env.FFMPEG_SMOKE === "1";
+const WHOLE = { event: "transcode.complete", duration: 20 };
+const LOST = { event: "transcode.failed", reason: "internal", retriable: true };
+
+/** Since 7.1, ffmpeg can take the length of a refused answer for that of the file, and then it doesn't ask again. */
+function takesErrorsForTheEnd(): boolean {
+	const version = /version n?(\d+)\.(\d+)/.exec(execFileSync("ffmpeg", ["-version"], { encoding: "utf8" }));
+	const [major = 0, minor = 0] = version?.slice(1).map(Number) ?? [];
+	return major > 7 || (major === 7 && minor >= 1);
+}
 
 describe.skipIf(!isEnabled)("a streamed source the worker stops serving (real encode)", () => {
 	let workdir = "";
@@ -43,6 +52,9 @@ describe.skipIf(!isEnabled)("a streamed source the worker stops serving (real en
 		for (const copy of ["clip.mkv", "clip.ts"]) {
 			execFileSync("ffmpeg", ["-v", "error", "-i", `${workdir}/clip.mp4`, "-c", "copy", `${workdir}/${copy}`]);
 		}
+		// As browsers record it, in fragments and without an index.
+		const fragmented = ["-g", "125", "-movflags", "+frag_keyframe+empty_moov+default_base_moof"];
+		execFileSync("ffmpeg", [...clip, ...fragmented, `${workdir}/fragmented.mp4`]);
 	});
 
 	afterAll(() => {
@@ -54,7 +66,7 @@ describe.skipIf(!isEnabled)("a streamed source the worker stops serving (real en
 		const { statusOf, isEncoding } = afterStarted();
 		const sourceDiesAt = () => (isEncoding() ? Math.floor(file.length / 2) : undefined);
 		const { terminal, uploaded } = await run({ source: file, statusOf, sourceDiesAt });
-		expect(terminal).toMatchObject([{ event: "transcode.failed", reason: "internal", retriable: true }]);
+		expect(terminal).toMatchObject([LOST]);
 		expect(uploaded.has("hls/playlist.m3u8")).toBe(false);
 	}, 60_000);
 
@@ -69,8 +81,39 @@ describe.skipIf(!isEnabled)("a streamed source the worker stops serving (real en
 		};
 		const { terminal } = await run({ source: file, statusOf, sourceDiesAt });
 		expect(hasDied).toBe(true);
-		expect(terminal).toMatchObject([{ event: "transcode.complete", duration: 20 }]);
+		expect(terminal).toMatchObject([WHOLE]);
 	}, 60_000);
+
+	it.each([
+		"clip.mp4",
+		"fragmented.mp4",
+	])("is whole or worth another try, whichever request is refused (%s)", async (name) => {
+		const file = source(name);
+		const refusing = async (refused?: number) => {
+			let requests = 0;
+			const statusOf = ({ path, method }: WorkerRequest) => {
+				if (method !== "GET" || !path.startsWith("/v1/media/")) return 200;
+				requests++;
+				return requests === refused ? 403 : 200;
+			};
+			const { terminal, uploaded } = await run({ source: file, statusOf });
+			const seconds = [...(uploaded.get("hls/360p.m3u8") ?? "").matchAll(/#EXTINF:([\d.]+)/g)];
+			const encoded = seconds.reduce((total, [, length]) => total + Number(length), 0);
+			return {
+				requests,
+				outcome: { event: terminal[0]?.event, retriable: terminal[0]?.retriable, isWhole: encoded > 19 },
+			};
+		};
+		const { requests, outcome: whole } = await refusing();
+		expect(whole).toEqual({ event: "transcode.complete", retriable: undefined, isWhole: true });
+		const lost = { event: "transcode.failed", retriable: true, isWhole: false };
+		const outcomes: unknown[] = [];
+		for (let refused = 1; refused <= requests; refused += 4) {
+			const four = Array.from({ length: Math.min(4, requests - refused + 1) }, (_, index) => refusing(refused + index));
+			outcomes.push(...(await Promise.all(four)).map(({ outcome }) => outcome));
+		}
+		for (const outcome of outcomes) expect([whole, lost]).toContainEqual(outcome);
+	}, 240_000);
 
 	it("rides out an error of the worker, whichever request gets it", async () => {
 		const file = source("clip.mp4");
@@ -84,7 +127,8 @@ describe.skipIf(!isEnabled)("a streamed source the worker stops serving (real en
 			return run({ source: file, statusOf });
 		};
 		const jobs = await Promise.all(Array.from({ length: 8 }, (_, index) => refusing(index + 1)));
-		const whole = expect.objectContaining({ event: "transcode.complete", duration: 20, hasAudio: true });
-		expect(jobs.map(({ terminal }) => terminal)).toEqual(jobs.map(() => [whole]));
+		const outcomes = [{ ...WHOLE, hasAudio: true }, ...(takesErrorsForTheEnd() ? [LOST] : [])];
+		const expected = outcomes.map((outcome) => [expect.objectContaining(outcome)]);
+		for (const { terminal } of jobs) expect(expected).toContainEqual(terminal);
 	}, 120_000);
 });

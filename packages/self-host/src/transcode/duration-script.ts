@@ -8,7 +8,7 @@ import type { TranscodePlan } from "./plan";
 /** How far off the header can be and still be right: it's rounded, and the audio rarely ends with the video. */
 export const TOLERANCE_SECONDS = 1;
 
-const MEASURE_LOG = "/tmp/measure.log";
+export const MEASURE_LOG = "/tmp/measure.log";
 
 // `framecrc` prints a packet per line, `stream, dts, pts, duration, size, crc` and its flags if it isn't a plain keyframe,
 // after a line with the time base of each stream. Flag 4 is a packet that the file's edit list leaves out.
@@ -25,7 +25,7 @@ const LENGTHS_AWK = [
  * goes back like it.
  */
 export function measureFunction(plan: Pick<TranscodePlan, "stripAudio">): string {
-	const maps = plan.stripAudio ? "-map 0:v:0" : '-map 0:v:0 -map "0:a:0?"';
+	const maps = plan.stripAudio ? "-map 0:V:0" : '-map 0:V:0 -map "0:a:0?"';
 	return [
 		"measure_source() {",
 		`  MEASURED=$(${warningsTo(MEASURE_LOG)} ffmpeg -nostdin -v error ${INPUT_ARGS} ${maps} -c copy -copyinkf -f framecrc - | awk '${LENGTHS_AWK}')`,

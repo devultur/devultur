@@ -90,7 +90,7 @@ describe("INPUT_ARGS", () => {
 
 	it("streams with reconnects and the token as ONE header argument, never in the URL", () => {
 		expect(argsWith("https://worker.test/v1/media/raw.mp4")).toBe(
-			"[-reconnect][1][-reconnect_on_network_error][1][-reconnect_on_http_error][429,5xx][-reconnect_delay_max][30][-headers][Authorization: Bearer a b][-i][https://worker.test/v1/media/raw.mp4]",
+			"[-reconnect][1][-reconnect_on_network_error][1][-reconnect_on_http_error][429,5xx][-reconnect_delay_max][30][-rw_timeout][60000000][-headers][Authorization: Bearer a b][-i][https://worker.test/v1/media/raw.mp4]",
 		);
 	});
 });

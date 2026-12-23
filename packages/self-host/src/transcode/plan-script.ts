@@ -37,7 +37,7 @@ function shortSideScript(prefix: string, dimsCommand: string): string[] {
 }
 
 const FRAME_DIMS = (file: string) =>
-	`ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 ${file}`;
+	`ffprobe -v error -select_streams V:0 -show_entries stream=width,height -of csv=p=0 ${file}`;
 
 // Short side of the frame: no crop = the source's; with a crop = that of a cropped frame (ffmpeg auto-rotates
 // the frame, so a vertical phone video is measured in its real orientation).

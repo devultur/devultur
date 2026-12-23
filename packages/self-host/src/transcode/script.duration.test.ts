@@ -45,8 +45,8 @@ describe("measure_source", () => {
 	});
 
 	it("only looks at what the job encodes: the first video, and the first audio unless the plan strips it", () => {
-		expect(measureFunction({ stripAudio: false })).toContain('-map 0:v:0 -map "0:a:0?" ');
-		expect(measureFunction({ stripAudio: true })).toContain("-map 0:v:0 -c copy");
+		expect(measureFunction({ stripAudio: false })).toContain('-map 0:V:0 -map "0:a:0?" ');
+		expect(measureFunction({ stripAudio: true })).toContain("-map 0:V:0 -c copy");
 	});
 });
 
@@ -132,6 +132,22 @@ describe.concurrent("an encode whose source ends early, although ffmpeg exits wi
 		expect([...uploaded.keys()].filter((path) => !path.endsWith(".ts"))).toEqual([]);
 	});
 
+	it.each([
+		["was refused", REFUSED],
+		["was cut", CUT],
+	])("is worth another try when ffmpeg only says that a request %s, and it ends before the source", async (_name, log) => {
+		// One second less, as the last fragment that a browser recorded.
+		const env = { ...STREAMED, FAKE_LOG: log, FAKE_HEADER: "40", FAKE_ENCODED: "39" };
+		const lost = [{ event: "transcode.failed", reason: "internal", retriable: true }];
+		expect((await runJob({ env: { ...env, FAKE_PACKETS: packets(40) } })).terminal).toMatchObject(lost);
+		// The second read had trouble too, and also ended early.
+		const again = { ...env, FAKE_PACKETS: packets(39), FAKE_MEASURE_LOG: log };
+		expect((await runJob({ env: again })).terminal).toMatchObject(lost);
+		// Nothing came out.
+		const { terminal } = await runJob({ env: { ...env, FAKE_ENCODED: "", FAKE_MP4: "N/A" } });
+		expect(terminal).toMatchObject(lost);
+	});
+
 	it("is worth another try when it stopped arriving while it was measured", async () => {
 		const env = { FAKE_HEADER: "N/A", FAKE_PACKETS: packets(20), FAKE_MEASURE_LOG: `${CUT}\n${GAVE_UP}` };
 		const { terminal, events } = await runJob({ env: { ...STREAMED, ...env } });
@@ -143,6 +159,8 @@ describe.concurrent("an encode whose source ends early, although ffmpeg exits wi
 		const env = { ...STREAMED, FAKE_LOG: `${CUT}\n${CUT}` };
 		expect(await durationsOf({ ...env, FAKE_HEADER: "40", FAKE_ENCODED: "39.9" })).toEqual([40, 40]);
 		expect(await durationsOf({ ...env, FAKE_HEADER: "1020", FAKE_ENCODED: "40" })).toEqual([1020, 40]);
+		const whole = { FAKE_HEADER: "1020", FAKE_PACKETS: packets(40), FAKE_ENCODED: "39.9" };
+		expect(await durationsOf({ ...env, ...whole })).toEqual([1020, 39.9]);
 	});
 
 	it("is fine when the file itself ends there", async () => {

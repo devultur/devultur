@@ -38,7 +38,7 @@ describe("storyboardOutputScript", () => {
 	it("default: one more output of the same ffmpeg (10×10 sprites at 160 px) that doesn't add video outputs", () => {
 		const setup = planSetupScript(planOf({ hls: {} }), "");
 		expect(setup).toContain(
-			"-map 0:v:0 -vf fps=1/$SB_INTERVAL,scale=160:-2,tile=10x10 -q:v 5 -start_number 0 /tmp/storyboard/sprite-%d.jpg",
+			"-map 0:V:0 -vf fps=1/$SB_INTERVAL,scale=160:-2,tile=10x10 -q:v 5 -start_number 0 /tmp/storyboard/sprite-%d.jpg",
 		);
 		const storyboardLine = setup.split("\n").find((line) => line.includes("/tmp/storyboard/"));
 		expect(storyboardLine).not.toContain("OUTPUT_COUNT");

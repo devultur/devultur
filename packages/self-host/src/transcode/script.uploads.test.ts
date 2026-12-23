@@ -175,10 +175,14 @@ describe.concurrent("a job that fails", () => {
 		const env = { STREAM_ABOVE_BYTES: "1" };
 		const failingEncode = { env, tools: 'ffmpeg() { report "$FAKE_LOG"; return 8; }' };
 
-		it("is worth another try when ffmpeg couldn't open the source", async () => {
-			const log =
-				"[http @ 0x1] HTTP error 503 Service Unavailable\n[in#0 @ 0x2] Error opening input: Server returned 5XX";
-			const { terminal } = await runJob({ ...failingEncode, env: { ...env, FAKE_LOG: log } });
+		it.each([
+			[
+				"couldn't open the source",
+				"HTTP error 503 Service Unavailable\n[in#0] Error opening input: Server returned 5XX",
+			],
+			["lost a part of it and blames the file", "HTTP error 403 Forbidden\n[avi] Could not find codec parameters"],
+		])("is worth another try when ffmpeg %s", async (_name, log) => {
+			const { terminal } = await runJob({ ...failingEncode, env: { ...env, FAKE_LOG: `[http @ 0x1] ${log}` } });
 			expect(terminal).toEqual(failedWith("internal", true));
 		});
 
@@ -199,6 +203,25 @@ describe.concurrent("a job that fails", () => {
 	it("exits like a crash when its report didn't get through, so that the runner sends one", async () => {
 		const statusOf = ({ event }: WorkerRequest) => (event?.event === "transcode.failed" ? 503 : 200);
 		expect((await runJob({ ...failing(1), statusOf })).exitCode).toBe(255);
+	});
+});
+
+describe.concurrent("the source of a job", () => {
+	const source = Array.from({ length: 1_000 }, (_, line) => `line ${line}\n`).join("");
+
+	it("is downloaded whole although no connection gets to its end", async () => {
+		const sourceDiesAt = ({ start = 0 }: WorkerRequest) => (start + 3_000 < source.length ? start + 3_000 : undefined);
+		const tools = 'echo "the source of another job" > /tmp/input';
+		const { terminal, input } = await runJob({ source, sourceDiesAt, tools });
+		expect(terminal).toEqual(COMPLETE);
+		expect(input).toBe(source);
+	});
+
+	it("isn't downloaded when it's too big, although nobody answered the first time its size was asked", async () => {
+		const statusOf = ({ method, attempt }: WorkerRequest) => (method === "HEAD" && attempt === 1 ? DROPPED : 200);
+		const { terminal, input } = await runJob({ source, statusOf, env: { STREAM_ABOVE_BYTES: "5000" } });
+		expect(terminal).toEqual(COMPLETE);
+		expect(input).toBeUndefined();
 	});
 });
 

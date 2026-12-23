@@ -67,6 +67,25 @@ describe.skipIf(!isEnabled)("the length of a source whose header is missing or w
 		return source;
 	}
 
+	/** Some streams of the clip and a cover image, which is the stream `coverIndex` of the file. */
+	function withCover(streams: string, coverIndex: number): Buffer {
+		run(["-f", "lavfi", "-i", "testsrc2=size=64x64", "-frames:v", "1", `${workdir}/cover.png`]);
+		run([
+			...["-i", `${workdir}/clip.mp4`, "-i", `${workdir}/cover.png`, "-map", streams, "-map", "1", "-c", "copy"],
+			...[`-disposition:${coverIndex}`, "attached_pic", `${workdir}/cover.mp4`],
+		]);
+		return readFileSync(`${workdir}/cover.mp4`);
+	}
+
+	/** Without sound, which would say how long it is. The tags of an MP4 can come before its tracks, and its cover in them. */
+	function withCoverFirst(): Buffer {
+		const file = withCover("0:v", 1);
+		const [tracks, tags] = [file.indexOf("trak", file.lastIndexOf("moov")) - 4, file.lastIndexOf("udta") - 4];
+		const end = tags + file.readUInt32BE(tags);
+		const parts = [file.subarray(0, tracks), file.subarray(tags, end), file.subarray(tracks, tags), file.subarray(end)];
+		return Buffer.concat(parts);
+	}
+
 	/** Three slides of 5 seconds. */
 	const slides = () =>
 		run([
@@ -100,6 +119,7 @@ describe.skipIf(!isEnabled)("the length of a source whose header is missing or w
 		{ source: "a video that starts after the audio ends", seconds: 18, read: withLateVideo, env: {} },
 		{ source: "a second audio nobody will hear", seconds: 10, read: withLongerSecondAudio, env: {} },
 		{ source: "a second audio that can't be decoded", seconds: 10, read: withUnknownSecondAudio, env: {} },
+		{ source: "a cover image before the video", seconds: 10, read: () => withForgedLength(withCoverFirst()), env: {} },
 		{ source: "three slides", seconds: 15, read: slides, env: {} },
 		{ source: "three streamed slides", seconds: 15, read: slides, env: STREAMED },
 	])("$source: $seconds s", async ({ seconds, read, env }) => {
@@ -112,5 +132,10 @@ describe.skipIf(!isEnabled)("the length of a source whose header is missing or w
 		expect(segmentSeconds.reduce((total, length) => total + length, 0)).toBeCloseTo(seconds, 0);
 		expect(events.find(({ event }) => event === "transcode.started")?.duration).toBeCloseTo(seconds, 0);
 		expect(terminal[0]?.duration).toBeCloseTo(seconds, 0);
+	}, 60_000);
+
+	it("a song isn't a video, although it has a cover image", async () => {
+		const { terminal } = await runJob({ source: withCover("0:a", 1), hasRealTools: true });
+		expect(terminal).toMatchObject([{ event: "transcode.failed", retriable: false }]);
 	}, 60_000);
 });

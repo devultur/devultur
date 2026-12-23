@@ -3,7 +3,7 @@
 // fakes that write fixed files, unless the test asks for the real ones.
 import type { TranscodeSpec } from "@devultur/core";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -68,6 +68,8 @@ export interface WorkerRequest {
 	path: string;
 	/** 1 the first time this method and path are asked for. */
 	attempt: number;
+	/** First byte that it asks for of the source. */
+	start?: number;
 	event?: RunnerEvent;
 }
 
@@ -95,7 +97,9 @@ function uploadAnswer(path: string): string {
 	return partNumber ? `{"partNumber":${partNumber},"etag":"\\"e${partNumber}\\""}` : "{}";
 }
 
-/** Runs one job. `uploaded` has what the worker took, by path after `OUTPUTS`. */
+/**
+ * Runs one job. `uploaded` has what the worker took, by path after `OUTPUTS`, and `input`, the source it downloaded, if it did.
+ */
 export async function runJob(options: JobOptions = {}) {
 	const {
 		statusOf = () => 200,
@@ -141,7 +145,7 @@ export async function runJob(options: JobOptions = {}) {
 				...(range ? { "content-range": `bytes ${start}-${end - 1}/${file.length}` } : {}),
 			});
 			if (method === "HEAD") return response.end();
-			const diesAt = sourceDiesAt({ method, path, attempt });
+			const diesAt = sourceDiesAt({ method, path, attempt, start });
 			if (diesAt === undefined) return response.end(file.subarray(start, end));
 			response.write(file.subarray(start, Math.max(start, diesAt)), () => request.socket.destroy());
 		});
@@ -177,7 +181,8 @@ export async function runJob(options: JobOptions = {}) {
 		(error: { code: number }) => error.code,
 	);
 	await new Promise((resolve) => server.close(resolve));
+	const input = existsSync(`${workdir}/input`) ? readFileSync(`${workdir}/input`, "utf8") : undefined;
 	rmSync(workdir, { recursive: true, force: true });
 	const terminal = events.filter(({ event }) => /complete|failed/.test(event));
-	return { exitCode, uploaded, events, terminal };
+	return { exitCode, uploaded, events, terminal, input };
 }

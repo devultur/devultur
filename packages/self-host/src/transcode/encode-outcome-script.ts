@@ -1,8 +1,11 @@
 // What the encode ended in. ffmpeg's exit code isn't enough: it fails the same way when the file is wrong and when a
 // streamed one stops being served, and it exits with 0 when it lost the source halfway or had nothing to encode.
-import { TOLERANCE_SECONDS } from "./duration-script";
+import { MEASURE_LOG, TOLERANCE_SECONDS } from "./duration-script";
 
 const ENCODE_LOG = "/tmp/ffmpeg.log";
+
+/** What a video that lost nothing can lack at its end. Less than a fragment, which browsers make as short as a second. */
+const MISSING_SECONDS = 0.5;
 
 /** Environment that makes ffmpeg leave its warnings in a file, besides printing what it always does. */
 export const warningsTo = (file: string) => `FFREPORT="file=${file}:level=24"`;
@@ -10,12 +13,15 @@ export const warningsTo = (file: string) => `FFREPORT="file=${file}:level=24"`;
 /** Goes before the `ffmpeg` of the encode. */
 export const ENCODE_ENV = warningsTo(ENCODE_LOG);
 
+/** Whether a request for the source failed or was cut, by ffmpeg's warnings. It warns also of those it recovers from. */
+export const sourceTroubleTest = (log: string) => `grep -qsE "Will reconnect|HTTP error" ${log}`;
+
 /**
- * Whether ffmpeg lost its source and gave up, by its warnings. It warns of every cut, also of those it recovers from; a
- * read that ends in an error is one it didn't. Until ffmpeg 6.0 that second message was only the URL and the error.
+ * Whether ffmpeg lost its source and says that it gave up: a read that ends in an error is one it didn't recover from. Until
+ * ffmpeg 6.0 that message was only the URL and the error.
  */
 export const lostSourceTest = (log: string) =>
-	`grep -qsE "Will reconnect|HTTP error" ${log} && grep -qsE "Error during demuxing|Error opening input|^https?://[^ ]+: " ${log}`;
+	`${sourceTroubleTest(log)} && grep -qsE "Error during demuxing|Error opening input|^https?://[^ ]+: " ${log}`;
 
 /**
  * Shell that defines `encode_failed <exit code>`, which ends the job. `STAGE=encoding` blames the file (not retriable), so
@@ -29,11 +35,28 @@ export function encodeFailedFunction(): string {
 		'    137) STAGE="encoding, out of memory" ;;',
 		'    143|255) STAGE="encoding, stopped by the host" ;;',
 		'    228) STAGE="writing to a full disk" ;;',
-		`    *) if ${lostSourceTest(ENCODE_LOG)}; then STAGE=downloading; elif [ -n "$INPUT_URL" ] && ! can_fetch_source; then STAGE=downloading; fi ;;`,
+		`    *) if ${sourceTroubleTest(ENCODE_LOG)}; then STAGE=downloading; elif [ -n "$INPUT_URL" ] && ! can_fetch_source; then STAGE=downloading; fi ;;`,
 		"  esac",
 		'  exit "$1"',
 		"}",
 	].join("\n");
+}
+
+/**
+ * Shell that stops the job if a request for the source failed during the encode and the video ends before the source does.
+ * ffmpeg doesn't always say that it gave up: a fragmented MP4 ends at the fragment it couldn't ask for while it was opened,
+ * and since ffmpeg 7.1 a refused request can look like the end of the file. So the source is read again to see where it ends.
+ * If that read had trouble too, it's at least as long as it said before.
+ */
+function wholeSourceScript(): string[] {
+	return [
+		`if ${sourceTroubleTest(ENCODE_LOG)}; then`,
+		"  SOURCE_END=$DURATION",
+		"  measure_source",
+		`  if ! ${sourceTroubleTest(MEASURE_LOG)}; then SOURCE_END=0; fi`,
+		`  if awk -v before="$SOURCE_END" -v measured="\${MEASURED% *}" -v encoded="$ENCODED" 'BEGIN { end = before + 0 > measured + 0 ? before : measured; exit !(encoded < end - ${MISSING_SECONDS}) }'; then echo "[transcode] the source was lost: encoded $ENCODED of $DURATION seconds"; STAGE=downloading; exit 1; fi`,
+		"fi",
+	];
 }
 
 /**
@@ -51,7 +74,8 @@ export function encodedDurationScript(): string[] {
 		"}",
 		"ENCODED=$(encoded_seconds)",
 		`if ${lostSourceTest(ENCODE_LOG)}; then echo "[transcode] the source was lost: encoded $ENCODED of $DURATION seconds"; STAGE=downloading; exit 1; fi`,
-		'if [ "$ENCODED" = 0.000 ]; then echo "[transcode] ffmpeg encoded nothing"; STAGE=encoding; exit 1; fi',
+		`if [ "$ENCODED" = 0.000 ]; then echo "[transcode] ffmpeg encoded nothing"; STAGE=encoding; if ${sourceTroubleTest(ENCODE_LOG)}; then STAGE=downloading; fi; exit 1; fi`,
+		...wholeSourceScript(),
 		// A playlist only counts its video. Its audio may go on, and a streamed source wasn't measured.
 		`if [ -z "$AUDIO_END" ] && awk -v duration="$DURATION" -v encoded="$ENCODED" 'BEGIN { exit !(encoded < duration - ${TOLERANCE_SECONDS}) }'; then measure_source; fi`,
 		`DURATION=$(awk -v duration="$DURATION" -v encoded="$ENCODED" -v audio="$AUDIO_END" 'BEGIN { actual = encoded + 0 > audio + 0 ? encoded : audio; off = duration - actual; if (off < 0) off = -off; if (off > ${TOLERANCE_SECONDS}) duration = actual; print duration }')`,

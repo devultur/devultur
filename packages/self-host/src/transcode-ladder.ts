@@ -142,9 +142,10 @@ function audioArgs(rendition: Rendition, stripAudio: boolean | undefined): strin
 	return stripAudio ? "-an" : `-c:a aac -b:a ${rendition.audioBitrate}`;
 }
 
-// The first video and the first audio: players show no other, and every one more is encoded again in each output.
+// The first video and the first audio: players show no other, and every one more is encoded again in each output. `V` leaves
+// out cover images, which some files have before the video.
 function streamMaps(stripAudio: boolean | undefined): string {
-	return stripAudio ? "-map 0:v:0" : "-map 0:v:0 -map 0:a:0?";
+	return stripAudio ? "-map 0:V:0" : "-map 0:V:0 -map 0:a:0?";
 }
 
 // ffmpeg args of a rendition. `hlsKeyOption` = AES-128 encryption option (empty if not encrypted).
@@ -166,7 +167,7 @@ export function renditionArgs(rendition: Rendition, hlsKeyOption: string, option
 		`-hls_segment_filename ${segmentPattern} /tmp/output/${rendition.name}.m3u8`,
 		// A scaled frame outside /tmp/output (not uploaded): gives the master's real RESOLUTION even when the
 		// segments are encrypted (ffprobe can't read an AES-128 .ts).
-		`-map 0:v:0 -frames:v 1 -vf ${filter} -update 1 /tmp/probe/${rendition.name}.jpg`,
+		`-map 0:V:0 -frames:v 1 -vf ${filter} -update 1 /tmp/probe/${rendition.name}.jpg`,
 	].join(" ");
 }
 

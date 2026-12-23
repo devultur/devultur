@@ -61,3 +61,21 @@ jobs:
       - run: pnpm vitest run packages/self-host/src/transcode
         env:
           FFMPEG_SMOKE: "1"
+
+  # The one that a newer base image would bring. Since 7.1 ffmpeg says other things when its source stops arriving.
+  transcode-newer:
+    name: Transcode with ffmpeg 8
+    runs-on: ubuntu-24.04
+    container: node:24-alpine3.23
+    steps:
+      - run: apk add --no-cache ffmpeg curl git
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm vitest run packages/self-host/src/transcode
+        env:
+          FFMPEG_SMOKE: "1"
