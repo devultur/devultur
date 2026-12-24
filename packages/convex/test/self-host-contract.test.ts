@@ -556,6 +556,34 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 			expect(await contract.mediaRecord(mediaKey)).toEqual(served);
 		});
 
+		it("keeps serving a video when the first relaunch is refused right as the second one starts", async () => {
+			const contract = setup();
+			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
+			const mediaKey = key.split("/")[2] ?? "";
+			await contract.run("processVideo", { key });
+			await completeTranscode(contract);
+			const served = await contract.mediaRecord(mediaKey);
+
+			const reachedWorker = Promise.withResolvers<void>();
+			const answered = Promise.withResolvers<void>();
+			const first = processRefused(contract, key, () => {
+				reachedWorker.resolve();
+				return answered.promise;
+			});
+			await reachedWorker.promise;
+			const runMutation = contract.runMutation.getMockImplementation();
+			// The second one's first write waits for the first one to end.
+			contract.runMutation.mockImplementationOnce(async (reference, args) => {
+				answered.resolve();
+				await first;
+				contract.container.outage.beforeRefusing = async () => {};
+				return runMutation?.(reference, args);
+			});
+			await processRefused(contract, key);
+
+			expect(await contract.mediaRecord(mediaKey)).toEqual(served);
+		});
+
 		it("doesn't leave a video queued for good when the launch that queued it died", async () => {
 			const contract = setup();
 			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });

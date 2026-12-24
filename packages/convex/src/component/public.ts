@@ -153,11 +153,7 @@ export const processVideo = workerAction({
 		// `captionsPending` is set here too, before any webhook can land: `transcode.complete` reads it to choose
 		// between "captioning" (captions still on their way) and "ready". A launch without captions leaves alone those of an
 		// earlier one until the Worker accepts it.
-		await ctx.runMutation(api.public.updateMedia, {
-			key: mediaKey,
-			transcodeStatus: MediaStatus.QUEUED,
-			captionsPending: hasCaptionLocales || existing?.captionsPending === true,
-		});
+		const previous = await ctx.runMutation(internal.public.queueLaunch, { key: mediaKey, hasCaptionLocales });
 
 		let result: Awaited<ReturnType<WorkerClient["transcode"]>>;
 		try {
@@ -166,18 +162,17 @@ export const processVideo = workerAction({
 			// Fail-loud: the worker didn't accept the transcode (token/suspend/error) → don't leave it hanging.
 			await ctx.runMutation(internal.public.undoLaunch, {
 				key: mediaKey,
-				previousStatus: existing?.transcodeStatus,
-				wasWaitingForCaptions: existing?.captionsPending === true,
+				...previous,
 				error: error instanceof Error ? error.message : "Could not start the transcode",
 			});
 			// It was already "queued", and stays so for the launch that queued it. If that one died, nobody else would say so.
-			if (existing?.transcodeStatus === MediaStatus.QUEUED) {
+			if (previous.previousStatus === MediaStatus.QUEUED) {
 				await ctx.scheduler.runAfter(ACCEPT_TIMEOUT_MS, internal.public.checkTranscodeAccepted, { key: mediaKey });
 			}
 			throw error;
 		}
 
-		if (existing?.captionsPending && !hasCaptionLocales) {
+		if (previous.wasWaitingForCaptions && !hasCaptionLocales) {
 			await ctx.runMutation(internal.public.skipCaptions, { key: mediaKey });
 		}
 
@@ -197,6 +192,27 @@ export const processVideo = workerAction({
 		await ctx.scheduler.runAfter(STUCK_TIMEOUT_MS, internal.public.checkTranscodeStuck, { key: mediaKey });
 
 		return result;
+	},
+});
+
+// Marks the record as queued and returns how it was. In one step: read apart, another launch could settle in between, and
+// this one would bring back a state that's no longer true.
+export const queueLaunch = internalMutation({
+	args: { key: v.string(), hasCaptionLocales: v.boolean() },
+	handler: async (ctx, args) => {
+		const record = await ctx.db
+			.query("media")
+			.withIndex("by_key", (q) => q.eq("key", args.key))
+			.first();
+		const wasWaitingForCaptions = record?.captionsPending === true;
+		if (record) {
+			await ctx.db.patch(record._id, {
+				...missingSearchText(record),
+				transcodeStatus: MediaStatus.QUEUED,
+				captionsPending: args.hasCaptionLocales || wasWaitingForCaptions,
+			});
+		}
+		return { previousStatus: record?.transcodeStatus, wasWaitingForCaptions };
 	},
 });
 
