@@ -3,6 +3,9 @@
 // Only written on transitions (queued → running → completed | failed), never on every progress tick.
 import { TranscodeStatus } from "@devultur/core";
 import { KV_JOB_TTL_SECONDS, KvPrefix } from "../helpers";
+import type { TranscodeJob } from "../route-result";
+
+type CompletedRun = Pick<TranscodeJob, "runId" | "startedAt">;
 
 export interface TranscodeStatusRecord {
 	status: TranscodeStatus;
@@ -14,10 +17,12 @@ export interface TranscodeStatusRecord {
 	error?: string;
 	reason?: string;
 	retriable?: boolean;
+	/** The run launched last among the ones that completed. A relaunch keeps it. */
+	completedRun?: CompletedRun;
 	updatedAt: number;
 }
 
-type StatusChange = Omit<TranscodeStatusRecord, "jobRef" | "runner" | "updatedAt">;
+type StatusChange = Omit<TranscodeStatusRecord, "jobRef" | "runner" | "completedRun" | "updatedAt">;
 
 const statusKey = (videoId: string) => `${KvPrefix.TRANSCODE_STATUS}:${videoId}`;
 
@@ -56,29 +61,40 @@ export async function writeQueuedStatus(
 	videoId: string,
 	job: { jobRef: string; runner: string },
 ): Promise<void> {
-	const record: TranscodeStatusRecord = { status: TranscodeStatus.QUEUED, ...job, updatedAt: Date.now() };
+	const completedRun = (await readStatus(kv, videoId))?.completedRun;
+	const record: TranscodeStatusRecord = {
+		status: TranscodeStatus.QUEUED,
+		...job,
+		...(completedRun ? { completedRun } : {}),
+		updatedAt: Date.now(),
+	};
 	await kv.put(statusKey(videoId), JSON.stringify(record), { expirationTtl: KV_JOB_TTL_SECONDS });
 }
 
 /**
- * Whether this failure says nothing new: its run started before the video's transcode completed, so it's the late crash
- * notice of a run that did complete, or of an earlier one. The app would take it for the state of the video now.
+ * Whether this failure says nothing new: it's the late crash notice of a run that did complete, or of one launched before
+ * it. The app would take it for the state of the video now. A run launched later (another preset, a replaced original) is
+ * news, even if the first one completed in the meantime.
  */
 export async function isLateFailure(
 	kv: KVNamespace,
 	event: Record<string, unknown>,
-	job: { videoId: string; startedAt: number },
+	job: TranscodeJob,
 ): Promise<boolean> {
 	if (event.event !== "transcode.failed") return false;
-	const current = await readStatus(kv, job.videoId);
-	return current?.status === TranscodeStatus.COMPLETED && job.startedAt <= current.updatedAt;
+	const completedRun = (await readStatus(kv, job.videoId))?.completedRun;
+	if (!completedRun) return false;
+	return job.runId === completedRun.runId || job.startedAt < completedRun.startedAt;
 }
 
 /** Applies a webhook's transition, keeping the job. No-op without a prior record (stale job). */
-export async function applyStatusEvent(kv: KVNamespace, event: Record<string, unknown>): Promise<void> {
+export async function applyStatusEvent(
+	kv: KVNamespace,
+	event: Record<string, unknown>,
+	{ videoId, runId, startedAt }: TranscodeJob,
+): Promise<void> {
 	const change = statusChangeFor(event);
-	const videoId = typeof event.videoId === "string" ? event.videoId : "";
-	if (!change || !videoId) return;
+	if (!change) return;
 
 	const current = await readStatus(kv, videoId);
 	if (!current) return;
@@ -86,10 +102,14 @@ export async function applyStatusEvent(kv: KVNamespace, event: Record<string, un
 	// from a later transcode of the same video, and its duration is the one that counts.
 	if (current.status === TranscodeStatus.COMPLETED && change.status !== TranscodeStatus.COMPLETED) return;
 
+	const isLastCompleted =
+		change.status === TranscodeStatus.COMPLETED && startedAt >= (current.completedRun?.startedAt ?? 0);
+	const completedRun = isLastCompleted ? { runId, startedAt } : current.completedRun;
 	const record: TranscodeStatusRecord = {
 		jobRef: current.jobRef,
 		...(current.runner ? { runner: current.runner } : {}),
 		...change,
+		...(completedRun ? { completedRun } : {}),
 		updatedAt: Date.now(),
 	};
 	await kv.put(statusKey(videoId), JSON.stringify(record), { expirationTtl: KV_JOB_TTL_SECONDS });

@@ -178,6 +178,19 @@ describe("handleWebhook with ordersProcessingEvents", () => {
 		expect(record).toMatchObject({ transcodeStatus: "failed", transcodeEventAt: "1970-01-01T00:00:30.000Z" });
 	});
 
+	it("applies an event again when its write failed", async () => {
+		const store = recordStore({ transcodeStatus: "transcoding" });
+		const event = envelope(transcodeComplete, 20);
+		const options = { event, recordId: RECORD_ID, ordersProcessingEvents: true, ...store };
+		const failOnTheStatus = async (id: string, { transcodeStatus, ...marks }: Record<string, unknown>) => {
+			if (transcodeStatus) throw new Error("the database is down");
+			await store.patch(id, marks);
+		};
+		await expect(handleWebhook({ ...options, patch: failOnTheStatus })).rejects.toThrow("the database is down");
+		await handleWebhook(options);
+		expect(store.record.transcodeStatus).toBe("ready");
+	});
+
 	it("compares captions only with captions, and applies the same event once", async () => {
 		const { apply, record } = ordered({ playlistUrl: "master.m3u8" });
 		await apply(envelope(failed, 20));

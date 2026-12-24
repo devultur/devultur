@@ -92,3 +92,27 @@ it("passes on the first failure, and the completion of a retry", async () => {
 
 	expect(forwarded).toEqual(["transcode.failed", "transcode.complete"]);
 });
+
+it("passes on the failure of a later run that overlapped the one that completed", async () => {
+	const { launch } = await setup();
+	const first = await launch();
+	vi.advanceTimersByTime(MINUTE_MS);
+	const second = await launch();
+	await first("transcode.complete");
+	vi.advanceTimersByTime(MINUTE_MS);
+	await second("transcode.failed");
+	await first("transcode.failed");
+
+	expect(forwarded).toEqual(["transcode.complete", "transcode.failed"]);
+});
+
+it("tells two runs of the same second apart", async () => {
+	const { launch } = await setup();
+	const first = await launch();
+	await first("transcode.complete");
+	const second = await launch();
+	await first("transcode.failed");
+	await second("transcode.failed");
+
+	expect(forwarded).toEqual(["transcode.complete", "transcode.failed"]);
+});

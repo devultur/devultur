@@ -78,12 +78,12 @@ webhooks.post("/transcode", async (context) => {
 	}
 
 	if (await isLateFailure(context.env.MEDIA_KV, body, job)) {
-		console.warn(`[transcode] ignored a failure of ${body.videoId}: its transcode completed after that run started`);
+		console.warn(`[transcode] ignored a failure of ${body.videoId}: that run, or a later one, had completed`);
 		return context.json({ received: true });
 	}
 
 	// Job status (queued → running → completed | failed) for `GET /v1/transcode/:jobId`.
-	await applyStatusEvent(context.env.MEDIA_KV, body);
+	await applyStatusEvent(context.env.MEDIA_KV, body, job);
 
 	const webhookData = await getWebhookData(context.env.MEDIA_KV, body.videoId);
 

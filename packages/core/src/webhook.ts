@@ -53,8 +53,12 @@ export async function handleWebhook(options: HandleWebhookOptions): Promise<void
 	if (isMediaLifecycleEvent(event)) return applyLifecycleEvent(event, options);
 	if (!isWebhookEvent(event)) return applyMediaEvent(event, options);
 	const mediaEvent = event.data as MediaEvent;
-	if (options.ordersProcessingEvents && !(await claimTurn(event, mediaEvent, options))) return;
-	await applyMediaEvent(mediaEvent, options);
+	if (!options.ordersProcessingEvents) return applyMediaEvent(mediaEvent, options);
+	const mark = await turnMarkOf(event, mediaEvent, options);
+	if (!mark) return;
+	// In the same write as the event: marked first, one whose write fails would be ignored when it's sent again.
+	const patch: PatchFn = (id, fields) => options.patch(id, { ...fields, ...mark });
+	await applyMediaEvent(mediaEvent, { ...options, patch });
 }
 
 /** The last event that the record says was applied to it, of the kind of those fields. */
@@ -64,19 +68,18 @@ function lastAppliedIn(record: Record<string, unknown>, atField: string, idField
 	return { occurredAt, ...(typeof id === "string" ? { id } : {}) };
 }
 
-/** Notes the event as the last of its kind, or false when a newer one was applied. Captions run apart from the transcode. */
-async function claimTurn(
+/** The fields that note the event as the last of its kind, or null when a newer one was applied. Captions run apart from the transcode. */
+async function turnMarkOf(
 	{ occurredAt, id }: WebhookEvent,
 	mediaEvent: MediaEvent,
-	{ recordId, patch, read }: HandleWebhookOptions,
-): Promise<boolean> {
+	{ recordId, read }: HandleWebhookOptions,
+): Promise<Record<string, unknown> | null> {
 	const kind = mediaEvent.event.startsWith("captions.") ? "captions" : "transcode";
 	const atField = `${kind}EventAt`;
 	const idField = `${kind}EventId`;
 	const record = await read(recordId);
-	if (record && !isNewerEvent({ occurredAt, id }, lastAppliedIn(record, atField, idField))) return false;
-	await patch(recordId, { [atField]: occurredAt, [idField]: id });
-	return true;
+	if (record && !isNewerEvent({ occurredAt, id }, lastAppliedIn(record, atField, idField))) return null;
+	return { [atField]: occurredAt, [idField]: id };
 }
 
 async function applyLifecycleEvent(event: MediaLifecycleEvent, options: HandleWebhookOptions): Promise<void> {

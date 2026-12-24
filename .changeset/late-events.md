@@ -6,7 +6,7 @@
 
 A transcode event that comes late can't undo a newer one in three more cases.
 
-- The Worker no longer passes on the failure of a run that started before the video's transcode completed, like the crash notice of a container that had already finished.
+- The Worker no longer passes on the crash notice of a run that had already completed, or of one launched before it.
 - The Convex component ignores transcode and captions events from before the record was created (a video deleted and uploaded again with the same id), except a `transcode.complete`.
 - `handleWebhook` in `@devultur/core` takes `ordersProcessingEvents: true` to ignore a transcode or captions event older than the last one it applied. It stores four more fields in your record, so it's off by default.
 
