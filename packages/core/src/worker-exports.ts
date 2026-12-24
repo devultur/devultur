@@ -201,6 +201,11 @@ const encryptionNotChecked = () =>
 		"encryption_required",
 	);
 
+/** Before sending any byte: the Worker says that it checked, when the upload asked for it. */
+export function assertEncryptionChecked(required: boolean | undefined, created: { encrypted?: boolean }): void {
+	if (required && !created.encrypted) throw encryptionNotChecked();
+}
+
 async function putSingle(uploadUrl: string, file: Blob, options: UploadAssetOptions): Promise<CapabilityUploadResult> {
 	const response = await fetch(uploadUrl, {
 		method: "PUT",
@@ -242,7 +247,7 @@ export function createUploadsClient(base: string, request: JsonRequest): Uploads
 					requireEncryption: options.requireEncryption,
 				}),
 			});
-			if (options.requireEncryption && !created.encrypted) throw encryptionNotChecked();
+			assertEncryptionChecked(options.requireEncryption, created);
 			const uploadUrl = `${base}${created.uploadUrl}`;
 			const result = shouldUseMultipart(uploadUrl, file.size)
 				? await uploadMultipart(uploadUrl, file, {

@@ -22,11 +22,15 @@ export function keysBucketMissing(context: Context<WorkerApp>): Response {
 
 export const ENCRYPTION_REQUIRED_CODE = "encryption_required";
 
-/** The upload asked for encryption at rest, and this file wouldn't get it: the policy doesn't encrypt, or it's public. */
+/**
+ * The upload asked for encryption at rest, and this file wouldn't get it: the policy doesn't encrypt, it's public, or its
+ * name is an HLS segment's or playlist's, which are never encrypted here (see `shouldEncryptAtRest`).
+ */
 export function encryptionRequired(context: Context<WorkerApp>): Response {
 	return context.json(
 		{
-			error: "This file wouldn't be encrypted at rest: turn encryption on, and upload it as private",
+			error:
+				"This file wouldn't be encrypted at rest: turn encryption on, upload it as private, and don't name it .ts or .m3u8",
 			code: ENCRYPTION_REQUIRED_CODE,
 		},
 		412,

@@ -113,4 +113,18 @@ describe("uploadLargeFile", () => {
 			/credential/,
 		);
 	});
+
+	it("sends no bytes to a Worker that doesn't confirm the encryption it asked for", async () => {
+		const calls = stubWorker();
+		const upload = uploadLargeFile(filePath, {
+			prefix: "exports/inst-1",
+			credential: "upload-token",
+			baseUrl: "https://api.test",
+			requireEncryption: true,
+		});
+
+		await expect(upload).rejects.toMatchObject({ code: "encryption_required" });
+		expect(calls).toHaveLength(1);
+		expect(JSON.parse(String(calls[0]!.init?.body))).toMatchObject({ requireEncryption: true });
+	});
 });

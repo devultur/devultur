@@ -255,6 +255,29 @@ describe("uploads that require encryption at rest", () => {
 		expect(await refused(res)).toMatchObject(REFUSAL);
 	});
 
+	// JSON reads 1e999 as Infinity, which is true, and writes it as null: the PUT would have read "don't encrypt".
+	it.each([
+		"single PUT",
+		"multipart",
+	])("can't be talked out of it with a number JSON can't write (%s)", async (kind) => {
+		const worker = exportsWorker({ uploadGrant: { ...GRANT, requireEncryption: true } });
+		const created = await worker.send("/v1/upload", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: `{"path":"${path}","contentType":"application/zip","security":{"encrypt":1e999}}`,
+		});
+		const { uploadUrl } = (await created.json()) as { uploadUrl: string };
+		const headers = { "Content-Type": "application/zip" };
+		if (kind === "multipart") {
+			const body = JSON.stringify({ size: BYTES.byteLength });
+			await worker.send(`${uploadUrl}&multipart=create`, { method: "POST", body });
+			expect(worker.keysBucket.objects.size).toBe(1);
+			return;
+		}
+		expect((await worker.send(uploadUrl, { method: "PUT", body: BYTES, headers })).status).toBe(200);
+		expect(worker.mediaBucket.objects.get(`prefix-a/private/asset/${path}`)?.customMetadata.enc).toBeTruthy();
+	});
+
 	it("don't spend a file of the token", async () => {
 		const worker = exportsWorker({ uploadGrant: { ...GRANT, requireEncryption: true, maxFiles: 1 } });
 		await createAsset(worker, { path });

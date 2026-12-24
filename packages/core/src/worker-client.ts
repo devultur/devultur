@@ -8,7 +8,13 @@ import { extractKeyFromUrl } from "./paths";
 import type { TranscodeSpec } from "./transcode-spec";
 import type { CreateUploadUrlOptions, UploadUrlResult } from "./types";
 import { type AssetsClient, createAssetsClient } from "./worker-assets";
-import { createFilesClient, createUploadsClient, type FilesClient, type UploadsClient } from "./worker-exports";
+import {
+	assertEncryptionChecked,
+	createFilesClient,
+	createUploadsClient,
+	type FilesClient,
+	type UploadsClient,
+} from "./worker-exports";
 import { createLockClient, type LockClient } from "./worker-lock";
 
 export { DevulturApiError };
@@ -37,7 +43,7 @@ export interface WorkerClient {
 	lock: LockClient;
 }
 
-export interface UploadFileOptions extends Pick<CreateUploadUrlOptions, "lock" | "hold"> {
+export interface UploadFileOptions extends Pick<CreateUploadUrlOptions, "lock" | "hold" | "requireEncryption"> {
 	metadata?: Record<string, string>;
 }
 
@@ -50,6 +56,8 @@ export interface UploadFileResult {
 
 export interface WorkerUploadResult extends UploadUrlResult {
 	uploadUrl: string;
+	/** The file will be encrypted at rest. A Worker from before 1.13 doesn't say. */
+	encrypted?: boolean;
 }
 
 export interface DeleteVideoResult {
@@ -179,8 +187,10 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 					metadata: options?.metadata,
 					lock: options?.lock,
 					hold: options?.hold,
+					requireEncryption: options?.requireEncryption,
 				}),
 			});
+			assertEncryptionChecked(options?.requireEncryption, result);
 
 			// Large files go in parts (the worker limits the body per request); the rest, a single PUT.
 			await uploadToCapabilityUrl(`${base}${result.uploadUrl}`, file);
@@ -204,8 +214,10 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 					visibility: options.visibility,
 					lock: options.lock,
 					hold: options.hold,
+					requireEncryption: options.requireEncryption,
 				}),
 			});
+			assertEncryptionChecked(options.requireEncryption, result);
 
 			return {
 				url: `${base}${result.uploadUrl}`,

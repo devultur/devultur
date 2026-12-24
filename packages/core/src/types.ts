@@ -110,6 +110,11 @@ export interface CreateUploadUrlOptions {
 	lock?: ObjectLock;
 	/** Shorthand for `lock.hold`: retain the file indefinitely from the moment it exists. */
 	hold?: boolean;
+	/**
+	 * Fail with `412 encryption_required` instead of returning a URL when the file wouldn't be encrypted at rest.
+	 * Needs a Worker on 1.13 or later: with an older one, it fails too.
+	 */
+	requireEncryption?: boolean;
 }
 
 export interface UploadUrlResult {

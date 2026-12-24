@@ -128,7 +128,7 @@ upload.post("/", async (context) => {
 	// `encrypt`/binding instead of falling back to the default (encrypt off) and storing plaintext.
 	const resolvedSecurity = resolveSecurity(body.security, scope.config?.security);
 	const isEncrypted = shouldEncryptAtRest(resolvedSecurity, virtualKey);
-	// Anything but `false` requires it: a mistyped value must not store the file in the clear.
+	// Any value but `false` or none requires it: a mistyped one must not store the file in the clear.
 	const requiresEncryption = grant?.requireEncryption || (body.requireEncryption ?? false) !== false;
 	if (requiresEncryption && !isEncrypted) return encryptionRequired(context);
 	// Fail closed before the client sends any bytes or a token's file slot is spent (see keys-bucket.ts).
@@ -147,7 +147,8 @@ upload.post("/", async (context) => {
 		storageKey: fullKey,
 		key: virtualKey,
 		originalFilename: filename,
-		security: resolvedSecurity,
+		// Written as what was checked above: JSON reads `1e999` as Infinity (true) and would store it as `null` (false).
+		security: { ...resolvedSecurity, encrypt: Boolean(resolvedSecurity.encrypt) },
 		...(maxSizeBytes != null ? { maxSizeBytes } : {}),
 		...(scope.context ? { context: scope.context } : {}),
 		// Only the video raw: image/file and the transcode assets always go in Standard.

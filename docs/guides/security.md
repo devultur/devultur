@@ -102,14 +102,19 @@ await uploads.uploadAsset(file, { path: "exports/42.zip", requireEncryption: tru
 const { encrypted } = (await files.head("private/asset/exports/42.zip"))!; // about this file, not the setting
 ```
 
-- With `requireEncryption`, `POST /v1/upload` answers `412 encryption_required` when the file wouldn't be encrypted (the
-  policy doesn't encrypt, or the file is public), before any byte is sent. `uploadLargeFile` takes it too.
+- With `requireEncryption`, `POST /v1/upload` answers `412 encryption_required` when the file wouldn't be encrypted,
+  before any byte is sent: the policy doesn't encrypt, the file is public, or its name ends in `.ts` or `.m3u8` (HLS
+  segments and playlists are never encrypted this way).
+- `uploadAsset`, `uploadLargeFile`, `uploadFile` and `createUploadUrl` take it. With `createUploadUrl`, the check is made
+  before the browser gets the URL. The Convex component's `createUploadUrl` doesn't: its files follow the policy.
 - `uploads.createToken({ prefix, requireEncryption: true })` signs it into the token: whoever holds it can only upload
   encrypted files.
 - `files.head(key).encrypted` and the `x-devultur-encrypted: true` header are read from the stored file. Turning
-  encryption on doesn't encrypt what was already there.
+  encryption on doesn't encrypt what was already there. A video's HLS segments say `false`: they're encrypted with
+  AES-128 instead.
 - A Worker from before 1.13 doesn't know the option. The client notices, and fails with the same error instead of
-  uploading.
+  uploading. It can't notice for a token: pass `requireEncryption` in the uploads made with it too. There, `head` says
+  `false` for every file.
 
 Per-resource overrides travel in the object metadata (set on upload, read on delivery) and resolve
 against the Worker default — exactly like `visibility`.
