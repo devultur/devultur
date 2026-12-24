@@ -26,7 +26,8 @@ export const lostSourceTest = (log: string) =>
 /**
  * Shell that defines `encode_failed <exit code>`, which ends the job. `STAGE=encoding` blames the file (not retriable), so
  * it changes it when the machine or the worker are to blame: ffmpeg got killed (255 is how it exits when it's told to
- * stop), ran out of disk (228 is its ENOSPC) or lost its source.
+ * stop), ran out of disk (228 is its ENOSPC, but older versions exit with 1) or lost its source. It needs `check_disk`
+ * (segment-upload-script.ts).
  */
 export function encodeFailedFunction(): string {
 	return [
@@ -35,7 +36,7 @@ export function encodeFailedFunction(): string {
 		'    137) STAGE="encoding, out of memory" ;;',
 		'    143|255) STAGE="encoding, stopped by the host" ;;',
 		'    228) STAGE="writing to a full disk" ;;',
-		`    *) if ${sourceTroubleTest(ENCODE_LOG)}; then STAGE=downloading; elif [ -n "$INPUT_URL" ] && ! can_fetch_source; then STAGE=downloading; fi ;;`,
+		`    *) if ! check_disk; then :; elif ${sourceTroubleTest(ENCODE_LOG)}; then STAGE=downloading; elif [ -n "$INPUT_URL" ] && ! can_fetch_source; then STAGE=downloading; fi ;;`,
 		"  esac",
 		'  exit "$1"',
 		"}",

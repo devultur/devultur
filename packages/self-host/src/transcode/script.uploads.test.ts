@@ -200,6 +200,13 @@ describe.concurrent("a job that fails", () => {
 			expect(terminal[0]?.error).toContain("out of memory");
 		});
 
+		it("is worth another try when the disk is full, which ffmpeg 5.1 doesn't say", async () => {
+			const fullDisk = 'dd() { case "$*" in *disk-check*) return 1 ;; *) command dd "$@" ;; esac; }';
+			const { terminal } = await runJob({ tools: `${failing(1).tools}\n${fullDisk}`, plan });
+			expect(terminal).toEqual(failedWith("internal", true));
+			expect(terminal[0]?.error).toContain("full disk");
+		});
+
 		it("is worth another try when the worker stopped serving the source", async () => {
 			const env = { STREAM_ABOVE_BYTES: "1", FAKE_LOG: "[http @ 0x1] HTTP error 503 Service Unavailable" };
 			const tools = 'ffmpeg() { report "$FAKE_LOG"; return 8; }';
