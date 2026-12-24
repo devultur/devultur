@@ -262,6 +262,30 @@ export async function uploadMultipart(
 	}
 }
 
+/** What the media Worker stored of an upload. It isn't the file that was sent when the image was optimized. */
+export interface StoredFile {
+	size: number;
+	sha256?: string;
+	/** Only for an image that was asked to be optimized, as the two below. */
+	contentType?: string;
+	optimized?: boolean;
+	/**
+	 * Why it was stored as it came: `format` (SVG, GIF…), `animated`, `too_large` for the Worker's memory, `already_optimal`,
+	 * `refused` by a plugin, or `failed`.
+	 */
+	reason?: string;
+}
+
+/** The Worker's answer to the PUT, or null for anything else (a pre-signed R2 URL answers with nothing). */
+export function storedFileOf(responseText: string): StoredFile | null {
+	try {
+		const stored = JSON.parse(responseText) as StoredFile | null;
+		return typeof stored?.size === "number" ? stored : null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Uploads a file to a devultur upload URL: multipart if it's large and the URL is the worker's, otherwise a
  * single PUT. Server-side (Node/edge) — in the browser use `uploadFileWithProgress` from `@devultur/react`.
@@ -270,11 +294,8 @@ export async function uploadToCapabilityUrl(
 	uploadUrl: string,
 	file: Blob,
 	options: MultipartUploadOptions & { contentType?: string } = {},
-): Promise<void> {
-	if (shouldUseMultipart(uploadUrl, file.size)) {
-		await uploadMultipart(uploadUrl, file, options);
-		return;
-	}
+): Promise<StoredFile | null> {
+	if (shouldUseMultipart(uploadUrl, file.size)) return uploadMultipart(uploadUrl, file, options);
 	const response = await fetch(uploadUrl, {
 		method: "PUT",
 		body: file,
@@ -287,4 +308,5 @@ export async function uploadToCapabilityUrl(
 	// The PUT is where the worker enforces limits (413 file_too_large and the worker's own ceilings).
 	if (!response.ok) throw await errorFromResponse(response);
 	options.onProgress?.(100);
+	return storedFileOf(await response.text());
 }

@@ -157,6 +157,7 @@ export {
 export type {
 	RawStorageClass,
 	UploadGrant,
+	UploadImageRule,
 	UploadRules,
 	UploadTypeRule,
 	WorkerApp,

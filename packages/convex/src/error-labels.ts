@@ -95,6 +95,7 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	invalid_max_links: "The number of links isn't valid.",
 	invalid_can_delete: "Whether the grant can delete its file must be true or false.",
 	invalid_metadata: "The metadata isn't valid.",
+	invalid_optimize: "The way to store the image isn't valid.",
 	retention_active: (details) => {
 		if (details.hold === true) return "This file is on hold and can't be changed or deleted.";
 		const until = formatDate(details.until, "en");

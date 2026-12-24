@@ -1,4 +1,11 @@
-import { DevulturApiError, type MultipartPart, shouldUseMultipart, uploadMultipart } from "@devultur/core";
+import {
+	DevulturApiError,
+	type MultipartPart,
+	type StoredFile,
+	shouldUseMultipart,
+	storedFileOf,
+	uploadMultipart,
+} from "@devultur/core";
 
 /** Error of an upload PUT carrying the HTTP status → lets you tell 413 (size) / 415 (type) apart from the rest. */
 export class UploadHttpError extends Error {
@@ -84,7 +91,7 @@ function xhrPut(url: string, body: Blob, options: XhrPutOptions): Promise<string
 	});
 }
 
-async function uploadInParts(url: string, file: File, options?: UploadFileOptions): Promise<void> {
+async function uploadInParts(url: string, file: File, options?: UploadFileOptions): Promise<StoredFile> {
 	// Each part is its own Blob: the bytes sent are the sum of what every part reported.
 	const loadedByPart = new Map<Blob, number>();
 	const reportPartBytes = (part: Blob, loadedBytes: number) => {
@@ -93,7 +100,7 @@ async function uploadInParts(url: string, file: File, options?: UploadFileOption
 		reportBytes(options, loadedTotal, file.size);
 	};
 	try {
-		await uploadMultipart(url, file, {
+		return await uploadMultipart(url, file, {
 			onProgress: options?.onProgress,
 			signal: options?.signal,
 			uploadPart: async (partUrl, part, partOptions) => {
@@ -119,15 +126,20 @@ async function uploadInParts(url: string, file: File, options?: UploadFileOption
  * Uploads a file to an upload URL with progress, as a cancelable promise. **Cross-cutting** engine — every
  * framework adapter's upload hooks and components use it. Against the devultur worker, large files go in
  * parts (the worker limits the body per request); everything else, including R2's pre-signed URLs, goes in a single PUT.
+ * Resolves to what the Worker stored (null for a pre-signed URL): an image may have been optimized.
  * Rejects with `UploadHttpError` (status), a network `Error`, or an `AbortError` if canceled.
  */
-export async function uploadFileWithProgress(url: string, file: File, options?: UploadFileOptions): Promise<void> {
+export async function uploadFileWithProgress(
+	url: string,
+	file: File,
+	options?: UploadFileOptions,
+): Promise<StoredFile | null> {
 	if (shouldUseMultipart(url, file.size)) {
-		await uploadInParts(url, file, options);
+		const stored = await uploadInParts(url, file, options);
 		reportBytes(options, file.size, file.size);
-		return;
+		return stored;
 	}
-	await xhrPut(url, file, {
+	const responseText = await xhrPut(url, file, {
 		contentType: file.type,
 		signal: options?.signal,
 		onProgress: (loaded, total) => {
@@ -137,4 +149,5 @@ export async function uploadFileWithProgress(url: string, file: File, options?: 
 	});
 	options?.onProgress?.(100);
 	reportBytes(options, file.size, file.size);
+	return storedFileOf(responseText);
 }

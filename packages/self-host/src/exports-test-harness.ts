@@ -19,7 +19,7 @@ import { grantOwner } from "./routes/grant-owner";
 import { media } from "./routes/media";
 import { token } from "./routes/token";
 import { upload } from "./routes/upload";
-import type { UploadGrant, WorkerApp, WorkerVariables } from "./types";
+import type { UploadGrant, UploadRules, WorkerApp, WorkerVariables } from "./types";
 
 export const SIGN_SECRET = "delivery-secret";
 
@@ -286,6 +286,7 @@ export interface ExportsWorkerOptions extends Partial<WorkerVariables> {
 	context?: PluginContext;
 	maxFileLifetimeSeconds?: number;
 	uploadMetadata?: Record<string, string>;
+	uploadRules?: UploadRules;
 	lock?: ObjectLock;
 	/** Storage prefix of the requests (default `prefix-a/`). */
 	storagePrefix?: string;
@@ -300,6 +301,7 @@ export function exportsWorker(options: ExportsWorkerOptions = {}) {
 		context: pluginContext,
 		maxFileLifetimeSeconds,
 		uploadMetadata,
+		uploadRules,
 		lock,
 		storagePrefix = "prefix-a/",
 		...variables
@@ -321,6 +323,7 @@ export function exportsWorker(options: ExportsWorkerOptions = {}) {
 				...(cacheRules ? { cacheRules } : {}),
 				...(maxFileLifetimeSeconds ? { maxFileLifetimeSeconds } : {}),
 				...(uploadMetadata ? { uploadMetadata } : {}),
+				...(uploadRules ? { uploadRules } : {}),
 				...(lock ? { lock } : {}),
 			},
 			access: { ...(uploadGrant ? { uploadGrant } : {}), ...(ownerAccess ? { trustedRead: true } : {}) },

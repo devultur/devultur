@@ -57,6 +57,7 @@ export const DEVULTUR_ERROR_CODES = [
 	"invalid_max_links",
 	"invalid_can_delete",
 	"invalid_metadata",
+	"invalid_optimize",
 	// Retention and holds
 	"retention_active",
 	"lock_conflict",

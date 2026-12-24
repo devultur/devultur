@@ -79,6 +79,23 @@ describe("createWorkerClient().uploadFile", () => {
 		expect(result).toMatchObject({ key: "video/x/raw/clip.mp4", id: "x", size: file.size });
 	});
 
+	it("says what was stored of an image that was optimized", async () => {
+		const stored = { key: "k", size: 9, contentType: "image/webp", optimized: true };
+		const requests: RequestInit[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init: RequestInit) => {
+				requests.push(init);
+				return init.method === "POST" ? uploadPost : jsonResponse(200, stored);
+			}),
+		);
+		const optimize = { format: "webp", maxWidth: 512 } as const;
+
+		const result = await createWorkerClient(API_KEY, BASE).uploadFile(file, { optimize });
+		expect(JSON.parse(String(requests[0]?.body))).toMatchObject({ optimize });
+		expect(result).toMatchObject({ size: 9, contentType: "image/webp", optimized: true });
+	});
+
 	it("throws DevulturApiError from the initial POST when the API rejects", async () => {
 		vi.stubGlobal(
 			"fetch",

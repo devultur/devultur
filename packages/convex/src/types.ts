@@ -1,4 +1,4 @@
-import type { ObjectLock, VideoModuleConfig, Visibility } from "@devultur/core";
+import type { ImageOptimization, ObjectLock, VideoModuleConfig, Visibility } from "@devultur/core";
 import type { Infer } from "convex/values";
 import type schema from "./component/schema";
 
@@ -19,6 +19,11 @@ export interface DevulturUploadConfig {
 	 * not a rule: the browser's `visibility` wins over it, and a guard's `args` win over both (see `DevulturGuardResult`).
 	 */
 	visibility?: Visibility;
+	/**
+	 * How the images are stored: converted and scaled down, instead of the uploaded file. `false`: as they come, whatever
+	 * the Worker's `uploadRules.image.optimize` says, which is the default. The browser never chooses it.
+	 */
+	optimize?: ImageOptimization | false;
 }
 
 /**

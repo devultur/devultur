@@ -137,6 +137,11 @@ export const { createUploadUrl, confirmUpload } = defineDevulturFunctions(devult
 });
 ```
 
+`config.upload.optimize` stores the images converted and scaled down instead of the uploaded file, for example `{ format:
+"webp", maxWidth: 1600 }` (see [Optimizing images on
+upload](https://github.com/devultur/devultur/blob/main/docs/guides/self-host.md#optimizing-images-on-upload)). Without it,
+the Worker's rule applies. The browser never chooses it.
+
 The browser can still pass `visibility` (`upload(file, { visibility })`, `useMediaUpload({ visibility })`). To decide
 it on your server instead, rewrite it in the guard: the guard's `rewrite` replaces the browser's arguments.
 

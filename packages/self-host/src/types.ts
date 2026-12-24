@@ -1,4 +1,12 @@
-import type { MediaType, ObjectLock, ResolvedLock, SecurityPolicy, TranscodeSpec, Visibility } from "@devultur/core";
+import type {
+	ImageOptimization,
+	MediaType,
+	ObjectLock,
+	ResolvedLock,
+	SecurityPolicy,
+	TranscodeSpec,
+	Visibility,
+} from "@devultur/core";
 import type { UploadGrant } from "./export-types";
 import type { WebhookMessage } from "./media-events/delivery";
 import type { PendingMediaEvent } from "./media-events/emit";
@@ -89,6 +97,8 @@ export interface WorkerEnv {
 	IMAGE_TRANSFORMS_MAX_MEGAPIXELS?: string;
 	// Variants stored per original (default 300, image/transform-plan.ts). Past them the original is served.
 	IMAGE_TRANSFORMS_MAX_VARIANTS?: string;
+	/** Cloudflare Images binding, for the images to optimize on upload that don't fit in the Worker's memory. */
+	IMAGES?: ImagesBinding;
 	// Media event webhook (docs/guides/webhooks.md): the endpoint and its signing secret (several, space-separated,
 	// during a rotation). `config.webhooks` overrides both for its scope. `MEDIA_WEBHOOK_EVENTS`: comma-separated types
 	// (default `media.deleted,media.changed`). `MEDIA_WEBHOOK_ALLOW_UNSAFE_URL=true` allows `http` and private hosts
@@ -125,9 +135,14 @@ export interface UploadTypeRule {
 	visibility?: Visibility;
 }
 
+export interface UploadImageRule extends UploadTypeRule {
+	/** Store the images converted and scaled down, and throw away what the client sent (see image/optimize-upload.ts). */
+	optimize?: ImageOptimization;
+}
+
 export interface UploadRules {
 	video?: UploadTypeRule;
-	image?: UploadTypeRule;
+	image?: UploadImageRule;
 	file?: UploadTypeRule;
 }
 
@@ -229,6 +244,8 @@ export interface UploadRequest {
 	hold?: boolean;
 	/** Refuse the upload (412) if the file wouldn't be encrypted at rest. */
 	requireEncryption?: boolean;
+	/** Store the image converted and scaled down. `false`: as it comes, whatever the upload rule says. */
+	optimize?: ImageOptimization | false;
 }
 
 export interface UploadPending {
@@ -262,6 +279,8 @@ export interface UploadPending {
 	uploadMetadata?: Record<string, string>;
 	/** Lock resolved in the POST → the object's `customMetadata.lock`, in the same write as its bytes. */
 	lock?: ResolvedLock;
+	/** How to store the image, resolved in the POST. Only the single PUT applies it: the parts of a multipart don't fit in memory. */
+	optimize?: ImageOptimization;
 	/** `config.contentSniffing` of the POST: the credential-less PUT applies it. */
 	contentSniffing?: ContentSniffingMode;
 	/** A transcode output's on-the-fly pending (the Worker's own bytes): its content isn't sniffed. */

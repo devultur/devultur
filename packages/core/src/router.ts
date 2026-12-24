@@ -97,6 +97,8 @@ export function createMediaRouter(config: MediaRouterConfig): MediaRouter {
 			// A presigned PUT goes straight to the bucket: nothing would enforce the lock, so refuse instead of ignoring it.
 			if (options.lock || options.hold)
 				throw new Error("Object lock needs a media worker; direct storage can't enforce it.");
+			if (options.optimize)
+				throw new Error("optimize needs a media worker; direct storage keeps the file as it's uploaded.");
 			if (options.requireEncryption)
 				throw new Error("requireEncryption needs a media worker; direct storage doesn't encrypt the files.");
 

@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, mutation, query } from "./_generated/server";
+import { imageOptimizationValidator } from "./imageValidators";
 import { listNewestFirst } from "./library";
 import { objectLockValidator } from "./lockValidators";
 import { getMediaClient } from "./mediaClient";
@@ -74,6 +75,8 @@ export const createUploadUrl = workerAction({
 		/** Lock of the new file (retention and/or hold), written with its bytes. */
 		lock: v.optional(objectLockValidator),
 		hold: v.optional(v.boolean()),
+		/** How to store the image, or `false`: as it comes. Default: the Worker's `uploadRules.image.optimize`. */
+		optimize: v.optional(v.union(v.literal(false), imageOptimizationValidator)),
 	},
 	handler: async (ctx, args) => {
 		const media = getMediaClient();

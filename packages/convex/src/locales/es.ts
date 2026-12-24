@@ -77,6 +77,7 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	invalid_max_links: "El número de enlaces no es válido.",
 	invalid_can_delete: "Si el permiso puede eliminar su archivo debe ser verdadero o falso.",
 	invalid_metadata: "Los metadatos no son válidos.",
+	invalid_optimize: "La forma de guardar la imagen no es válida.",
 	retention_active: (details) => {
 		if (details.hold === true) return "Este archivo tiene una retención legal y no se puede modificar ni eliminar.";
 		const until = formatDate(details.until, LOCALE);
