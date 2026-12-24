@@ -1,5 +1,12 @@
 # @devultur/self-host
 
+## 1.14.1
+
+### Patch Changes
+
+- Updated dependencies [[`b1600a4`](https://github.com/devultur/devultur/commit/b1600a4ba6e6d2c4a336fa98129cfc0f54093ca2)]:
+  - @devultur/core@1.14.1
+
 ## 1.14.0
 
 ### Minor Changes

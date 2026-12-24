@@ -1,5 +1,11 @@
 # @devultur/core
 
+## 1.14.1
+
+### Patch Changes
+
+- [#144](https://github.com/devultur/devultur/pull/144) [`b1600a4`](https://github.com/devultur/devultur/commit/b1600a4ba6e6d2c4a336fa98129cfc0f54093ca2) Thanks [@demarchenac](https://github.com/demarchenac)! - `reconstructPdfTable` no longer splits amounts like `559 687,79` in a table in Courier when there's an account or a phone in a wide bold font above it.
+
 ## 1.14.0
 
 ### Minor Changes
