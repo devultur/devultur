@@ -1,5 +1,16 @@
 # @devultur/self-host
 
+## 1.12.1
+
+### Patch Changes
+
+- [#129](https://github.com/devultur/devultur/pull/129) [`3e8b983`](https://github.com/devultur/devultur/commit/3e8b983ed508759115afd5f4823eeb841abadd39) Thanks [@demarchenac](https://github.com/demarchenac)! - A video that can't be decoded now fails with `unsupported_codec` (not retriable) also with presets that crop. Before, it was reported as an `internal` failure worth another try, which failed the same way every time. A full disk is reported as such with every version of ffmpeg, not as a problem with the file.
+
+- [#130](https://github.com/devultur/devultur/pull/130) [`af44449`](https://github.com/devultur/devultur/commit/af444498a99381db9ce226d14fbbe24de474ddb0) Thanks [@demarchenac](https://github.com/demarchenac)! - `transcode.progress` reports the encoding percentage again for videos with a storyboard, which is the default. ffmpeg says nothing of its progress until every output has a frame, and the storyboard's first one comes out when its sheet is full: in most videos, at the end. The percentage stayed at 0 for the whole encode. Now it comes from the time of each encoded frame (ffmpeg 6.0 or later).
+
+- Updated dependencies []:
+  - @devultur/core@1.12.1
+
 ## 1.12.0
 
 ### Minor Changes
