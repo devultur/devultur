@@ -558,6 +558,10 @@ export const handleWebhookEvent = internalMutation({
 		if (!record) return;
 
 		if (args.envelope) {
+			// From before the record existed: about an earlier upload with the same id. A completion is applied anyway, for
+			// without its outputs the video would never be ready.
+			const isOlderThanRecord = Date.parse(args.envelope.occurredAt) < record.createdAt;
+			if (isOlderThanRecord && args.event !== MediaEventName.TRANSCODE_COMPLETE) return;
 			// Transcoding and captioning run on their own: each is only compared with its own last event.
 			const lastApplied = args.event.startsWith("captions.") ? "captionsEvent" : "transcodeEvent";
 			if (!isNewerEvent(args.envelope, record[lastApplied])) return;

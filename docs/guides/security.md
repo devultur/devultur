@@ -113,7 +113,7 @@ const { encrypted } = (await files.head("private/asset/exports/42.zip"))!; // ab
   encryption on doesn't encrypt what was already there. A video's HLS segments say `false`: they're encrypted with
   AES-128 instead.
 - A Worker from before 1.13 doesn't know the option. The client notices, and fails with the same error instead of
-  uploading. It can't notice for a token: pass `requireEncryption` in the uploads made with it too. There, `head` says
+  uploading. An upload made with a token can't notice it: pass `requireEncryption` there too. There, `head` says
   `false` for every file.
 
 Per-resource overrides travel in the object metadata (set on upload, read on delivery) and resolve

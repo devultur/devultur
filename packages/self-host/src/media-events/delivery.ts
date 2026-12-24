@@ -198,7 +198,15 @@ async function handleMessage(
 ): Promise<void> {
 	const attempt = message.attempts;
 	const { event, scope } = message.body;
-	const target = await lookup(scope);
+	let target: WebhookTarget | null;
+	try {
+		target = await lookup(scope);
+	} catch (error) {
+		// A plugin's database is down: only this message waits, not the rest of the batch.
+		console.error(`[media-webhook] ${event.id}: scope ${scope} didn't resolve, it will be tried again`, error);
+		message.retry({ delaySeconds: retryDelaySeconds(attempt) });
+		return;
+	}
 	const unsafe = target ? unsafeUrlReason(target.url, target.allowUnsafeUrl) : "no webhook for its scope";
 	if (!target || unsafe) {
 		console.error(`[media-webhook] ${event.id} (scope ${scope}) dropped: ${unsafe}`);

@@ -111,11 +111,11 @@ export function reportDownload(
 ): Response {
 	const { webhookScope, uses } = link.record;
 	const data = dataOf(link);
-	if (!webhookScope || !data) return response;
 	if (response.status !== 200 && response.status !== 206) {
 		reportRejection(context, link, "not_served");
 		return response;
 	}
+	if (!webhookScope || !data) return response;
 	const length = Number(response.headers.get("Content-Length") ?? size);
 	const watched = response.body
 		? settledBody(response.body, { length, isFromR2 })

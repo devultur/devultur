@@ -17,7 +17,7 @@ import {
 import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../transcode/metrics";
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
-import { applyStatusEvent } from "../transcode/status";
+import { applyStatusEvent, isLateFailure } from "../transcode/status";
 import type { WorkerApp } from "../types";
 
 const webhooks = new Hono<WorkerApp>();
@@ -77,8 +77,13 @@ webhooks.post("/transcode", async (context) => {
 		if (metrics) logEncodeMetrics(body.videoId, metrics);
 	}
 
+	if (await isLateFailure(context.env.MEDIA_KV, body, job)) {
+		console.warn(`[transcode] ignored a failure of ${body.videoId}: that run, or a later one, had completed`);
+		return context.json({ received: true });
+	}
+
 	// Job status (queued → running → completed | failed) for `GET /v1/transcode/:jobId`.
-	await applyStatusEvent(context.env.MEDIA_KV, body);
+	await applyStatusEvent(context.env.MEDIA_KV, body, job);
 
 	const webhookData = await getWebhookData(context.env.MEDIA_KV, body.videoId);
 

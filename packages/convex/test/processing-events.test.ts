@@ -45,14 +45,20 @@ async function withVideo() {
 	const applyBare = (event: MediaEvent) => handleWebhookEvent?.handler({ db }, event);
 	const apply = (event: MediaEvent, second: number) => {
 		const { id, occurredAt, data } = createWebhookEvent(event.event, event, new Date(second * 1000));
-		return handleWebhookEvent?.handler({ db }, { ...data, envelope: { id, occurredAt } });
+		return deliver(data, { id, occurredAt });
 	};
+	const deliver = (data: MediaEvent, envelope: { id: string; occurredAt: string }) =>
+		handleWebhookEvent?.handler({ db }, { ...data, envelope });
 	const record = () =>
 		db
 			.query("media")
 			.withIndex("by_key", (q) => q.eq("key", "vid1"))
 			.first();
-	return { apply, applyBare, record };
+	const recreateAt = async (second: number) => {
+		const current = await record();
+		await db.patch(current!._id, { createdAt: second * 1000 });
+	};
+	return { apply, applyBare, deliver, record, recreateAt };
 }
 
 describe("handleWebhookEvent", () => {
@@ -91,5 +97,32 @@ describe("handleWebhookEvent", () => {
 		await apply(complete, 20);
 		await applyBare(failed);
 		expect(await record()).toMatchObject({ transcodeStatus: "failed" });
+	});
+
+	it("applies the same event once, however many times it's delivered", async () => {
+		const { applyBare, deliver, record } = await withVideo();
+		const envelope = { id: "evt_1", occurredAt: new Date(10_000).toISOString() };
+		await deliver(failed, envelope);
+		await applyBare(complete);
+		await deliver(failed, envelope);
+		expect(await record()).toMatchObject({ transcodeStatus: "ready" });
+	});
+
+	it("can't tell that a failure is old when the completion only came as a bare callback", async () => {
+		const { apply, applyBare, record } = await withVideo();
+		await applyBare(complete);
+		await apply(failed, 10);
+		// Why the README asks to list both types in the webhook.
+		expect(await record()).toMatchObject({ transcodeStatus: "failed" });
+	});
+
+	it("ignores what happened before the record was created, except a completion", async () => {
+		const { apply, record, recreateAt } = await withVideo();
+		await recreateAt(100);
+		await apply(failed, 50);
+		await apply({ ...captionsComplete, locales: ["fr"] }, 50);
+		expect(await record()).not.toHaveProperty("transcodeStatus");
+		await apply(complete, 60);
+		expect(await record()).toMatchObject({ transcodeStatus: "ready" });
 	});
 });
