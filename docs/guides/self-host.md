@@ -376,7 +376,7 @@ export default createWorker({
 | `config` field | What it does |
 | --- | --- |
 | `security` | Default security policy: session and IP binding, encryption at rest |
-| `uploadRules` | Per media type (`video`, `image`, `file`): `maxSizeBytes`, `accept` and default `visibility` |
+| `uploadRules` | Per media type (`video`, `image`, `file`): `maxSizeBytes`, `accept` and default `visibility`. For `image` also `optimize`: see [Optimizing images on upload](#optimizing-images-on-upload) |
 | `captionsLocales` | Locales `/v1/captions` accepts (unset: any) |
 | `cacheRules` | `Cache-Control` per prefix of the `asset/` namespace |
 | `originalStorageClass` | R2 storage class of an uploaded video original (`Standard` or `InfrequentAccess`) |
@@ -590,3 +590,52 @@ the edge cache.
   bucket; each variant is generated again when it's asked for.
 
 Set `IMAGE_TRANSFORMS = "cloudflare"` to send every transform to Cloudflare Images instead.
+
+### Optimizing images on upload
+
+When the original of an image is never needed (a logo, an avatar, a cover), the Worker can store it converted and scaled
+down, and throw away what was uploaded:
+
+```typescript
+defaultPlugins({
+  uploadRules: { image: { optimize: { format: "webp", maxWidth: 1600, maxHeight: 1600 } } },
+});
+```
+
+Or for one upload, which wins over the rule (`false` stores the file as it comes):
+
+```typescript
+const { uploadUrl } = await devultur.createUploadUrl({
+  filename: "logo.png",
+  contentType: "image/png",
+  optimize: { format: "webp", maxWidth: 512 },
+});
+```
+
+- `format` is `webp` or `avif`. AVIF is smaller, and takes several times the CPU and the memory. `maxWidth` and `maxHeight`
+  (up to 4096) scale it down to fit, and never enlarge it. `quality` is 1 to 100; leave it out for a default that suits the
+  format. A rule with a value out of range (`quality: 0.8`) makes every image upload fail with a `500`, and logs why.
+- The answer to the upload, `files.head(key)` and the record in Convex have the size, type, dimensions and `sha256` of what
+  was stored. A `sha256` declared when the upload is created is still checked against the bytes that were sent. The key
+  keeps the name it was given (`…/logo.png`), and the file is downloaded as `logo.webp`. A private `<DownloadLink>` saves
+  it with the name in your record, `logo.png`: give it a `filename`.
+- **The original can't be recovered**, and neither can its metadata: the camera and the place where a photo was taken.
+- **Don't count on this to remove that metadata.** An image that is stored as it came keeps it, place included. When it
+  matters, check that the answer says `optimized: true`.
+- **Bind [Cloudflare Images](https://developers.cloudflare.com/images/transform-images/bindings/)** as `IMAGES` for what the
+  Worker can't convert itself, at its price per transformation: images over 4 megapixels, like most phone photos; an AVIF
+  over about one megapixel; and images in another color space, such as Display P3. It takes up to 20 MB, and answers a
+  large AVIF as a WebP. Without the binding, those images are stored as they came. With `IMAGE_TRANSFORMS = "cloudflare"`
+  it converts all of them.
+- **It needs Workers Paid**: converting an image takes more CPU than the free plan gives to a request.
+- An image is stored as it came, with `optimized: false` and a `reason` in the answer to its upload, when it's an SVG, a GIF
+  or animated (`format`, `animated`), when a mark in the file turns it (`orientation`; a JPEG is turned for good instead),
+  when it's a PNG or a JPEG that wouldn't get smaller (`already_optimal`), or when it can't be converted (`too_large`,
+  `color_profile`, `worker_off`, `failed`). The upload doesn't fail.
+- Assets (`uploads.uploadAsset`) and files over 90 MB are never converted, and their answer says nothing about it.
+- [`authorizeImageTransform`](plugins.md#hooks) is asked once per image, with `isUpload: true`. If it says no, the image is stored as it came.
+
+```toml
+[images]
+binding = "IMAGES"
+```

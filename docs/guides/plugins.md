@@ -140,7 +140,8 @@ generated, by the Worker or by Cloudflare Images. It gets the `key` of the origi
 `params`. Return `false` to refuse it: the request is redirected to the original, which comes at its own size, shape and
 weight. Every hook must allow it, and one that throws refuses. A stored variant is served without asking. Variants from
 Cloudflare Images (a GIF's, for example) are never stored, so each request for one asks, and so does each new size of an
-image that already has all the variants it may have. For example, to accept only the widths your pages ask for:
+image that already has all the variants it may have. An image [optimized on upload](self-host.md#optimizing-images-on-upload)
+asks once, with `isUpload: true`, and is stored as it came if you refuse. For example, to accept only the widths your pages ask for:
 
 ```typescript
 // The first four are the thumbnails of <MediaLibrary> and <MediaPicker>.
@@ -148,8 +149,8 @@ const WIDTHS = new Set([96, 160, 192, 320, 640, 960, 1280, 1920]);
 
 const onlyOurSizes: WorkerPlugin = {
   name: "only-our-sizes",
-  authorizeImageTransform: (_context, { params }) =>
-    WIDTHS.has(params.width ?? 0) && !params.height && !params.fit && !params.quality,
+  authorizeImageTransform: (_context, { params, isUpload }) =>
+    isUpload || (WIDTHS.has(params.width ?? 0) && !params.height && !params.fit && !params.quality),
 };
 ```
 

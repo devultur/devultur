@@ -43,7 +43,8 @@ export interface WorkerClient {
 	lock: LockClient;
 }
 
-export interface UploadFileOptions extends Pick<CreateUploadUrlOptions, "lock" | "hold" | "requireEncryption"> {
+export interface UploadFileOptions
+	extends Pick<CreateUploadUrlOptions, "lock" | "hold" | "requireEncryption" | "optimize"> {
 	metadata?: Record<string, string>;
 }
 
@@ -51,7 +52,12 @@ export interface UploadFileResult {
 	key: string;
 	id: string;
 	url: string;
+	/** Of what was stored: less than the file's when the image was optimized. */
 	size: number;
+	/** Only for an image that was asked to be optimized. */
+	contentType?: string;
+	/** `false`: the image was stored as it came (see `StoredFile.reason`). */
+	optimized?: boolean;
 }
 
 export interface WorkerUploadResult extends UploadUrlResult {
@@ -188,18 +194,21 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 					lock: options?.lock,
 					hold: options?.hold,
 					requireEncryption: options?.requireEncryption,
+					optimize: options?.optimize,
 				}),
 			});
 			assertEncryptionChecked(options?.requireEncryption, result);
 
 			// Large files go in parts (the worker limits the body per request); the rest, a single PUT.
-			await uploadToCapabilityUrl(`${base}${result.uploadUrl}`, file);
+			const stored = await uploadToCapabilityUrl(`${base}${result.uploadUrl}`, file);
 
 			return {
 				key: result.key,
 				id: result.id,
 				url: `${base}/v1/media/${result.key}`,
-				size: file.size,
+				size: stored?.size ?? file.size,
+				...(stored?.contentType ? { contentType: stored.contentType } : {}),
+				...(stored?.optimized !== undefined ? { optimized: stored.optimized } : {}),
 			};
 		},
 
@@ -215,6 +224,7 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 					lock: options.lock,
 					hold: options.hold,
 					requireEncryption: options.requireEncryption,
+					optimize: options.optimize,
 				}),
 			});
 			assertEncryptionChecked(options.requireEncryption, result);

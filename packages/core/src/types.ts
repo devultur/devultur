@@ -97,6 +97,21 @@ export interface FileBuilderConfig {
 	visibility?: Visibility;
 }
 
+/**
+ * How to store an image instead of the file that was uploaded, which is thrown away. It's scaled down to fit in
+ * `maxWidth` × `maxHeight`, never enlarged, and its metadata (the place where a photo was taken) goes with the original. An
+ * image that can't be converted is stored as it came, with its metadata: don't count on this to remove it.
+ */
+export interface ImageOptimization {
+	format: "webp" | "avif";
+	/** 1 to 4096 px. */
+	maxWidth?: number;
+	/** 1 to 4096 px. */
+	maxHeight?: number;
+	/** 1 to 100. Default: one that suits the format. */
+	quality?: number;
+}
+
 export interface CreateUploadUrlOptions {
 	filename: string;
 	contentType: string;
@@ -115,6 +130,12 @@ export interface CreateUploadUrlOptions {
 	 * Needs a Worker on 1.13 or later: with an older one, it fails too.
 	 */
 	requireEncryption?: boolean;
+	/**
+	 * Store the image converted and scaled down, and throw away the uploaded file. Default: what the Worker's
+	 * `uploadRules.image.optimize` says; `false` stores this one as it comes. SVG, GIF and animated images always are, and so
+	 * is one that the Worker can't convert. `files.head(key)` says what was stored.
+	 */
+	optimize?: ImageOptimization | false;
 }
 
 export interface UploadUrlResult {

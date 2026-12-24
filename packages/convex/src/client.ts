@@ -1,4 +1,4 @@
-import type { HoldPage, LockView, ObjectLock, SetLockOptions } from "@devultur/core";
+import type { CreateUploadUrlOptions, HoldPage, LockView, SetLockOptions } from "@devultur/core";
 import type { GenericActionCtx, GenericDataModel, PaginationOptions, PaginationResult } from "convex/server";
 import type { ComponentApi } from "./component/_generated/component.js";
 import { exposedFunctions, registerFunctions } from "./exposed-functions";
@@ -43,10 +43,10 @@ export class Devultur {
 		return ctx.runQuery(this.component.public.loadProgress, args);
 	}
 
-	/** An upload URL from your server, optionally locked (retention and/or hold, written with the bytes). */
+	/** An upload URL from your server, optionally locked (retention and/or hold, written with the bytes), or for an image to store optimized. */
 	async createUploadUrl(
 		ctx: ActionCtx,
-		args: UploadUrlArgs & { lock?: ObjectLock; hold?: boolean },
+		args: UploadUrlArgs & Pick<CreateUploadUrlOptions, "lock" | "hold" | "optimize">,
 	): Promise<DevulturFunctionResults["createUploadUrl"]> {
 		return ctx.runAction(this.component.public.createUploadUrl, args);
 	}

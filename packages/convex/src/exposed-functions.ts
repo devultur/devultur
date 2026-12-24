@@ -95,6 +95,7 @@ export function exposedFunctions(component: ComponentApi, config?: DevulturCompo
 	// The lock comes from the config only: a browser calling this never picks one.
 	const uploadLock = config?.upload?.lock;
 	const defaultVisibility = config?.upload?.visibility;
+	const optimize = config?.upload?.optimize;
 
 	return {
 		issueViewerToken: exposed("action", { sessionSecret: v.optional(v.string()) }, async (ctx, args, caller) =>
@@ -114,6 +115,7 @@ export function exposedFunctions(component: ComponentApi, config?: DevulturCompo
 					...args,
 					...(visibility ? { visibility } : {}),
 					...(uploadLock ? { lock: uploadLock } : {}),
+					...(optimize !== undefined ? { optimize } : {}),
 				});
 			},
 		),

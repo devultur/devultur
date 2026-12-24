@@ -198,6 +198,14 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               until?: string;
             };
           };
+          optimize?:
+            | false
+            | {
+                format: "webp" | "avif";
+                maxHeight?: number;
+                maxWidth?: number;
+                quality?: number;
+              };
           visibility?: "public" | "private";
         },
         any,

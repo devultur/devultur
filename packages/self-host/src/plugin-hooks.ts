@@ -80,6 +80,8 @@ export interface ImageTransformRequest {
 	/** Key of the original, without the storage prefix. */
 	key: string;
 	params: ImageTransformParams;
+	/** An image that is being uploaded with `optimize`, not a variant for a visitor. Refused, it's stored as it came. */
+	isUpload?: boolean;
 }
 
 /**

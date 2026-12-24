@@ -1,5 +1,6 @@
 import { MediaType, resolveSecurity, resolveVisibility, type SecurityPolicy, UploadRequestKind } from "@devultur/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { inBackground } from "../background";
 import {
 	contentDispositionInline,
 	encryptForStorage,
@@ -46,6 +47,7 @@ import {
 	invalidMultipartRequest,
 	uploadRequestKindOf,
 } from "./upload-multipart";
+import { optimizeUpload, resolveOptimization, storedFilename } from "./upload-optimize";
 import {
 	lookupUploadPending,
 	newUploadPendingId,
@@ -115,6 +117,14 @@ upload.post("/", async (context) => {
 	});
 	if (isUploadTargetError(lock)) return targetFailure(context, lock);
 
+	const optimize = resolveOptimization({
+		requested: body.optimize,
+		mediaType,
+		isAsset: target.isAsset,
+		rules: scope.config?.uploadRules,
+	});
+	if (optimize && isUploadTargetError(optimize)) return targetFailure(context, optimize);
+
 	const maxSizeBytes = effectiveMaxBytes(uploadRule?.maxSizeBytes, grant);
 	const declaredSize = Number(body.size);
 	if (maxSizeBytes != null && Number.isFinite(declaredSize) && declaredSize > maxSizeBytes) {
@@ -161,6 +171,7 @@ upload.post("/", async (context) => {
 		...(cacheControl ? { cacheControl } : {}),
 		...(scope.config?.uploadMetadata ? { uploadMetadata: scope.config.uploadMetadata } : {}),
 		...(lock ? { lock } : {}),
+		...(optimize ? { optimize } : {}),
 		...(scope.config?.contentSniffing ? { contentSniffing: scope.config.contentSniffing } : {}),
 	};
 	// Keyed by a random id that only the returned URL carries (see upload-pending.ts), never by the key itself.
@@ -188,6 +199,17 @@ upload.post("/:key{.+}", handleMultipartPost);
 upload.delete("/:key{.+}", handleMultipartAbort);
 
 upload.put("/:key{.+}", async (context) => {
+	const work = putUpload(context);
+	// It goes on if the client leaves: with every byte sent it shows 100%, and an image can still be waiting for its turn to
+	// be optimized.
+	void inBackground(
+		context,
+		work.catch(() => undefined),
+	);
+	return work;
+});
+
+async function putUpload(context: Context<WorkerApp, "/:key{.+}">): Promise<Response> {
 	const kind = uploadRequestKindOf(context);
 	if (kind === UploadRequestKind.INVALID) return invalidMultipartRequest(context);
 	if (kind === UploadRequestKind.MULTIPART_PART) return handleMultipartPart(context);
@@ -227,12 +249,12 @@ upload.put("/:key{.+}", async (context) => {
 		);
 	}
 
-	const body = await context.req.arrayBuffer();
+	const received = await context.req.arrayBuffer();
 
 	// Backstop on the REAL bytes: content-length can be missing or lie (streamed body). We've
 	// already buffered the body to store it, so revalidating `byteLength` is free and closes the
 	// missing/spoofed header bypass.
-	if (maxSizeBytes != null && body.byteLength > maxSizeBytes) {
+	if (maxSizeBytes != null && received.byteLength > maxSizeBytes) {
 		return context.json(
 			{ error: "File exceeds the allowed size for this media type", code: "file_too_large", limit: maxSizeBytes },
 			413,
@@ -240,15 +262,19 @@ upload.put("/:key{.+}", async (context) => {
 	}
 
 	// sha256 of the PLAINTEXT (before encryption): what's declared (POST or header) must match the bytes.
-	const digest = await digestBody(body, pending?.sha256, headerSha256(context));
+	const digest = await digestBody(received, pending?.sha256, headerSha256(context));
 	if ("invalid" in digest) {
 		return context.json({ error: "x-devultur-sha256 must be a 64-character hex string", code: "invalid_sha256" }, 400);
 	}
 	if ("mismatch" in digest) return sha256Mismatch(context, digest.mismatch.expected, digest.mismatch.actual);
 	// The plaintext's first bytes against the declared type, before anything is written (see upload-content-check.ts).
-	const content = checkSinglePutContent(context, { key, pending, contentType: declaredContentType, body });
+	const content = checkSinglePutContent(context, {
+		key,
+		pending,
+		contentType: declaredContentType,
+		body: received,
+	});
 	if ("rejected" in content) return content.rejected;
-	const { contentType } = content;
 
 	// Effective resource policy (upload override → config default → secure-default). The
 	// binding is persisted as metadata so the gate can read it per-resource; `encrypt` decides whether
@@ -260,10 +286,18 @@ upload.put("/:key{.+}", async (context) => {
 	// Backstop of the POST's check (a PUT without a pending, a binding removed in between): never plaintext.
 	if (isKeysBucketMissing(shouldEncrypt, context.env)) return keysBucketMissing(context);
 
+	const stored = await optimizeUpload(context, pending, {
+		key,
+		body: received,
+		contentType: content.contentType,
+		sha256: digest.sha256,
+	});
+	const { body, contentType, sha256 } = stored;
+
 	const customMetadata: Record<string, string> = {
 		...allowedUploadMetadata(pending?.uploadMetadata ?? getRequestState(context).config?.uploadMetadata),
 		// A transcode output (no pending) expires with its video's raw.
-		...integrityMetadata(digest.sha256, true, pending?.expiresAt ?? (await inheritedExpiresAt(context, key))),
+		...integrityMetadata(sha256, true, pending?.expiresAt ?? (await inheritedExpiresAt(context, key))),
 		...lockMetadata(uploadLockOf(context, key, pending)),
 		...imageSizeMetadata(contentType, body),
 	};
@@ -289,24 +323,32 @@ upload.put("/:key{.+}", async (context) => {
 	}
 
 	// Conditional put (R2 returns null when the object changed or appeared since the check) → 409.
-	const stored = await context.env.MEDIA_BUCKET.put(finalStorageKey, storedBody, {
+	const written = await context.env.MEDIA_BUCKET.put(finalStorageKey, storedBody, {
 		onlyIf: write.onlyIf,
 		// Standard, except a video raw the config keeps ≥30 days: Infrequent Access (30-day minimum, and a retrieval
 		// charge on every read, the transcode's included; see `RAW_STORAGE_CLASS`).
 		storageClass,
 		httpMetadata: {
 			contentType,
-			...(originalFilename ? { contentDisposition: contentDispositionInline(originalFilename) } : {}),
+			...(originalFilename
+				? { contentDisposition: contentDispositionInline(storedFilename(originalFilename, stored)) }
+				: {}),
 			...(pending?.cacheControl ? { cacheControl: pending.cacheControl } : {}),
 		},
 		...(Object.keys(customMetadata).length > 0 ? { customMetadata } : {}),
 	});
 
-	if (stored === null) return failedWrite(context, key, pending, customMetadata.enc);
+	if (written === null) return failedWrite(context, key, pending, customMetadata.enc);
 	if (resolved) await context.env.MEDIA_KV.delete(resolved.kvKey);
-	await afterUploadWrite(context, key, pending, write, { enc: customMetadata.enc, etag: stored.etag });
+	await afterUploadWrite(context, key, pending, write, { enc: customMetadata.enc, etag: written.etag });
 
-	return context.json({ key, size: body.byteLength, sha256: digest.sha256, sha256Verified: true });
-});
+	return context.json({
+		key,
+		size: body.byteLength,
+		sha256,
+		sha256Verified: true,
+		...(stored.outcome ? { contentType, ...stored.outcome } : {}),
+	});
+}
 
 export { upload };
