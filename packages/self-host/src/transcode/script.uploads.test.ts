@@ -1,7 +1,10 @@
 // What a job does when something fails. The worker deletes the original of a job that reports itself complete, so a job
 // with an output missing must never do it.
+import type { TranscodeSpec } from "@devultur/core";
 import { describe, expect, it, vi } from "vitest";
+import { MaxResolution } from "../types";
 import { DROPPED, OUTPUTS, runJob, SOURCE, type WorkerRequest } from "./job-test-harness";
+import { planTranscode } from "./plan";
 
 const isOutput = (path: string, output: string) => path.startsWith(`${OUTPUTS}${output}`);
 const COMPLETE = [expect.objectContaining({ event: "transcode.complete" })];
@@ -169,6 +172,39 @@ describe.concurrent("a job that fails", () => {
 		const { terminal } = await runJob(failing(code));
 		expect(terminal).toEqual(failedWith("internal", true));
 		expect(terminal[0]?.error).toContain(stage);
+	});
+
+	describe("before the encode, while it measured a cropped frame", () => {
+		const spec = {
+			perTitle: false,
+			variants: [{ name: "vertical", crop: "9:16-center", mp4: { rungs: ["720p"] } }],
+		} satisfies TranscodeSpec;
+		const plan = planTranscode(spec, MaxResolution.P720, { reportsOutputs: true });
+
+		it("blames the file that can't be decoded", async () => {
+			const { exitCode, terminal } = await runJob({ ...failing(183), plan });
+			expect(terminal).toEqual(failedWith("unsupported_codec", false));
+			expect(exitCode).toBe(1);
+		});
+
+		it("blames the file that has no frames, which ffmpeg takes for a success", async () => {
+			const ffprobe =
+				'ffprobe() { case "$*" in *crop-*) return 1 ;; *width,height*) echo 1280,720 ;; *) echo 10 ;; esac; }';
+			const { terminal } = await runJob({ tools: `${failing(0).tools}\n${ffprobe}`, plan });
+			expect(terminal).toEqual(failedWith("unsupported_codec", false));
+		});
+
+		it("is worth another try when the machine is to blame", async () => {
+			const { terminal } = await runJob({ ...failing(137), plan });
+			expect(terminal).toEqual(failedWith("internal", true));
+			expect(terminal[0]?.error).toContain("out of memory");
+		});
+
+		it("is worth another try when the worker stopped serving the source", async () => {
+			const env = { STREAM_ABOVE_BYTES: "1", FAKE_LOG: "[http @ 0x1] HTTP error 503 Service Unavailable" };
+			const tools = 'ffmpeg() { report "$FAKE_LOG"; return 8; }';
+			expect((await runJob({ env, tools, plan })).terminal).toEqual(failedWith("internal", true));
+		});
 	});
 
 	describe("while it streamed its source", () => {

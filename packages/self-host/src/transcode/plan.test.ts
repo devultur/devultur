@@ -120,13 +120,15 @@ function runSetup(spec: TranscodeSpec, dims: { source: string; crop?: string }) 
 	const plan = planTranscode(spec, MaxResolution.P4K, { reportsOutputs: true });
 	const stubs = [
 		`ffprobe() { case "$*" in *crop-*) echo "${dims.crop ?? ""}" ;; *) echo "${dims.source}" ;; esac; }`,
-		"ffmpeg() { :; }",
+		// It's only asked for a cropped frame, in the file named last.
+		'ffmpeg() { for FILE in "$@"; do :; done; echo frame > "$FILE"; }',
 	];
 	const keys = { playlistKey: "public/video/v1/hls/playlist.m3u8", mp4Prefix: "public/video/v1/mp4/" };
 	const workdir = mkdtempSync(`${tmpdir()}/devultur-plan-`);
 	const script = [...stubs, planSetupScript(plan, "", keys), 'echo "$TOP_RES|$POSTER_SHORT|$TOP_SHORT|$FF_OUTPUTS"']
 		.join("\n")
-		.replaceAll("/tmp/outputs.list", `${workdir}/outputs.list`);
+		.replaceAll("/tmp/outputs.list", `${workdir}/outputs.list`)
+		.replaceAll("/tmp/probe/crop-", `${workdir}/crop-`);
 	try {
 		const line = execFileSync("sh", ["-c", script], { encoding: "utf8" }).trim().split("\n").at(-1) ?? "";
 		const [top = "", posterShort = "", topShortSide = "", ffOutputs = ""] = line.split("|");

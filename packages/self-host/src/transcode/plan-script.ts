@@ -8,6 +8,7 @@
 //   SB_INTERVAL    seconds between storyboard thumbnails (if the plan asks for it)
 import { cropFilter, mp4Args, mp4FileName, type Rendition, renditionArgs } from "../transcode-ladder";
 import type { MaxResolution } from "../types";
+import { ENCODE_ENV } from "./encode-outcome-script";
 import { INPUT_ARGS } from "./input-script";
 import { legacyPlan, type PlannedVariant, type TranscodePlan } from "./plan";
 import { storyboardOutputScript } from "./storyboard-script";
@@ -45,7 +46,9 @@ function variantShortSide(variant: PlannedVariant): string[] {
 	if (!variant.crop) return ["V_SHORT=$SRC_SHORT"];
 	const probe = `/tmp/probe/crop-${variant.name}.jpg`;
 	return [
-		`ffmpeg -nostdin -v error -y ${INPUT_ARGS} -frames:v 1 -vf "${cropFilter(variant.crop)}" -update 1 ${probe}`,
+		// It decodes the source before the encode does, so it fails for the same reasons. A source without a single frame
+		// ends well for ffmpeg, but leaves no file.
+		`${ENCODE_ENV} ffmpeg -nostdin -v error -y ${INPUT_ARGS} -frames:v 1 -vf "${cropFilter(variant.crop)}" -update 1 ${probe} && [ -s ${probe} ] || { CROP_EXIT=$?; STAGE=encoding; encode_failed "$CROP_EXIT"; }`,
 		...shortSideScript("CROP", FRAME_DIMS(probe)),
 		"V_SHORT=$CROP_SHORT",
 	];
