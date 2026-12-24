@@ -137,6 +137,13 @@ export interface RequestAccess {
 export interface RequestState {
 	/** Prefix of every storage key the request touches (`""` = the bucket root). */
 	storagePrefix: string;
+	/**
+	 * Keeps the request's cached copies apart from those of other requests with the same URL. The edge cache and the images
+	 * that Cloudflare makes go by URL, so set it when the storage prefix depends on the credential and not only on the host:
+	 * otherwise two tenants with a file at the same path get each other's. A stable id of the tenant works. It's written in
+	 * URLs that Cloudflare sees, so never a secret.
+	 */
+	cacheScope?: string;
 	config?: WorkerConfig;
 	access?: RequestAccess;
 	/**

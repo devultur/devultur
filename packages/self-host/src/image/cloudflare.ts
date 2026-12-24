@@ -29,9 +29,14 @@ export interface ImageOrigin {
 	scope: string;
 }
 
-/** URL that Cloudflare Images re-requests from the Worker: the original's path, without query (no token, no params). */
-export function imageOriginUrl(requestUrl: URL): URL {
-	return new URL(`${requestUrl.origin}${requestUrl.pathname}`);
+/**
+ * URL that Cloudflare Images re-requests from the Worker, and keeps its images by: the original's path, without the token or
+ * the params. Only the request's `cacheScope`, if it has one: the same path is another original for another tenant.
+ */
+export function imageOriginUrl(requestUrl: URL, cacheScope?: string): URL {
+	const url = new URL(`${requestUrl.origin}${requestUrl.pathname}`);
+	if (cacheScope !== undefined) url.searchParams.set("scope", cacheScope);
+	return url;
 }
 
 async function originSigningKey(secret: string, usage: KeyUsage): Promise<CryptoKey> {

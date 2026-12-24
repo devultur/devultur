@@ -20,6 +20,15 @@ const OWNER_HEADER_PREFIX = "x-devultur-lock";
 const CACHE_TAG_HEADER = "Cache-Tag";
 const TAG_HASH_LENGTH = 40;
 
+/**
+ * What a request's copy is kept by: its URL, inside its `cacheScope` if it has one. No route answers that path, so nobody can
+ * leave a copy in another scope by asking for it.
+ */
+export function edgeCacheKeyOf(url: URL, cacheScope: string | undefined): string {
+	if (cacheScope === undefined) return url.toString();
+	return `${url.origin}/__scope/${encodeURIComponent(cacheScope)}${url.pathname}${url.search}`;
+}
+
 /** `caches.default` only exists in the Workers runtime (in Node/tests there's no cache → it's skipped). */
 export function publicEdgeCache(): Cache | null {
 	if (typeof caches === "undefined") return null;

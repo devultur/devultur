@@ -27,7 +27,7 @@ import { isImageTransformAllowed } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
 import type { WorkerApp } from "../types";
 import { applyContentSafety, contentSafety } from "./content-safety";
-import { cacheDelivered, type EdgeCopyTarget, matchEdgeCopy, publicEdgeCache } from "./edge-cache";
+import { cacheDelivered, type EdgeCopyTarget, edgeCacheKeyOf, matchEdgeCopy, publicEdgeCache } from "./edge-cache";
 import { handleKeyDelete, handleVideoDelete } from "./media-delete";
 import { objectExpiresAt, streamObject } from "./object-response";
 import { isStoryboardVttKey, storyboardVttResponse } from "./storyboard-vtt";
@@ -50,6 +50,18 @@ function downloadDisposition(storedDisposition: string | undefined, key: string,
 	return contentDispositionAttachment(key.split("/").pop() || "download");
 }
 
+const isPlaylistKey = (key: string) => key.endsWith(".m3u8");
+
+/**
+ * The token that the segments of a playlist, or the sprites of a storyboard, are asked for with. Only a viewer token goes in
+ * their URLs: nobody checks the credential of a request for a public file, and it can be the caller's API key.
+ */
+async function linkTokenFor(key: string, token: string | undefined, secret: string): Promise<string | undefined> {
+	const hasLinks = isPlaylistKey(key) || isStoryboardVttKey(key);
+	if (!hasLinks || !secret) return undefined;
+	return (await verifyDeliveryToken(token, secret)) ? token : undefined;
+}
+
 const media = new Hono<WorkerApp>();
 
 // `nosniff` on every response, and sandbox + attachment for types that would render as a document (content-safety.ts).
@@ -68,9 +80,10 @@ media.get("/:key{.+}", async (context) => {
 	// Cloudflare Images subrequest asking for the original (fallback/mezzanine): `Via` + the signature of its URL and
 	// of the storage prefix (image/cloudflare.ts). The parent request already passed the gate; `Via` alone isn't enough (spoofable).
 	const callerScope = storagePrefix(context, "");
+	const { cacheScope } = getRequestState(context);
 	const originScope = await readImageOriginScope(context.req.raw, context.env.DELIVERY_SIGN_SECRET);
 	const isOriginRequest = originScope !== null && originScope === callerScope;
-	const origin = { url: imageOriginUrl(requestUrl), scope: callerScope };
+	const origin = { url: imageOriginUrl(requestUrl, cacheScope), scope: callerScope };
 
 	// Visibility gate (authority = the path prefix, fixed at upload time; NEVER the client).
 	// `public` → tokenless, cacheable. `private` → valid viewer token or 401.
@@ -121,13 +134,15 @@ media.get("/:key{.+}", async (context) => {
 	const accept = context.req.header("Accept");
 	const edgeCacheKey = workerParams
 		? `${requestUrl.origin}/__variant/${workerVariantKey(fullKey, workerParams, accept)}`
-		: requestUrl.toString();
+		: edgeCacheKeyOf(requestUrl, cacheScope);
 	const isUncachedTransform = hasTransformQuery(requestUrl) && !workerParams;
-	const isEdgeCached = !isPrivate && !isOriginRequest && !isUncachedTransform && !isOwnerAccess;
+	const linkToken = await linkTokenFor(key, token, context.env.DELIVERY_SIGN_SECRET);
+	const isEdgeCached = !isPrivate && !isOriginRequest && !isUncachedTransform && !isOwnerAccess && !linkToken;
 	const edgeCache = isEdgeCached ? publicEdgeCache() : null;
 	if (edgeCache) {
 		// With the request's headers: `match` resolves the `Range` against the cached object (native 206).
-		const cacheRequest = workerParams ? new Request(edgeCacheKey, context.req.raw) : context.req.raw;
+		const isOwnUrl = !workerParams && cacheScope === undefined;
+		const cacheRequest = isOwnUrl ? context.req.raw : new Request(edgeCacheKey, context.req.raw);
 		// The copy lives as long as the object says, never past its `expiresAt` (see edge-cache.ts).
 		const hit = await matchEdgeCopy(edgeCache, cacheRequest, { isFormatNegotiated });
 		if (hit) return hit;
@@ -152,7 +167,6 @@ media.get("/:key{.+}", async (context) => {
 	}
 
 	let contentType = object.httpMetadata?.contentType ?? "application/octet-stream";
-	const isPlaylist = key.endsWith(".m3u8");
 	// The `Cache-Control` set at upload time (preset/config rule); previous objects don't have it → fall back to
 	// the one for a generated id. Private: only the browser cache (`private`), never shared/CDN.
 	// An owner read carries lock headers and may be of an expired file: served like private media, which no shared
@@ -163,13 +177,13 @@ media.get("/:key{.+}", async (context) => {
 	const downloadParam = requestUrl.searchParams.get("download");
 	const isDownload = downloadParam !== null;
 
-	if (isPlaylist && token) {
+	if (linkToken && isPlaylistKey(key)) {
 		const playlistText = await object.text();
 		// Tokenizes the segment/variant lines (.ts/.m3u8) and also the L4 key URI inside
 		// `#EXT-X-KEY` (if the video is encrypted) → hls.js sends the token when requesting the key.
 		const rewritten = playlistText
-			.replace(/^([^#\s].+\.(?:ts|m3u8))$/gm, `$1?token=${token}`)
-			.replace(/(#EXT-X-KEY:[^\n]*URI=")([^"]+)(")/g, `$1$2?token=${token}$3`);
+			.replace(/^([^#\s].+\.(?:ts|m3u8))$/gm, `$1?token=${linkToken}`)
+			.replace(/(#EXT-X-KEY:[^\n]*URI=")([^"]+)(")/g, `$1$2?token=${linkToken}$3`);
 		return new Response(rewritten, {
 			headers: {
 				"Content-Type": "application/vnd.apple.mpegurl",
@@ -230,12 +244,12 @@ media.get("/:key{.+}", async (context) => {
 	// uses the key), so the parent request doesn't spend an extra GET on the keys bucket.
 	// Storyboard with a token: the VTT comes back rewritten (each sprite with the viewer's token), like the HLS
 	// playlist. An encrypted (L4) VTT is decrypted with its key before rewriting; no key → 500 (we never leak ciphertext).
-	if (token && isStoryboardVttKey(key) && object.body) {
+	if (linkToken && object.body) {
 		const enc = decodeEncryptionMeta(object.customMetadata?.enc);
 		const loaded = enc ? await loadStorageKey(context.env.KEYS_BUCKET, fullKey, enc.keyId) : null;
 		if (enc && !loaded) return context.json({ error: "Decryption key unavailable" }, 500);
 		const decryption = enc && loaded ? { key: loaded.key, iv: enc.iv } : null;
-		return storyboardVttResponse(object.body, token, decryption);
+		return storyboardVttResponse(object.body, linkToken, decryption);
 	}
 
 	const headers = new Headers();

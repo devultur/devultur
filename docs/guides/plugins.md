@@ -71,6 +71,7 @@ A plugin tells the routes about the current request with `updateRequestState(con
 | Field | What it does |
 | --- | --- |
 | `storagePrefix` | Prefix of every storage key the request touches (`""` = the bucket root). Keeps each of your apps in its own folder. |
+| `cacheScope` | Keeps the request's cached copies apart from those of other requests with the same URL. Set it, to a stable id of the tenant, when `storagePrefix` depends on the credential and not only on the host: the edge cache and Cloudflare's images go by URL. Never a secret. |
 | `config` | The [rules](self-host.md#rules), field by field over `staticConfig` |
 | `access.authenticated` | The credential was verified. Without it, an upload URL only acts on the upload an authenticated `POST /v1/upload` created. |
 | `access.trustedRead` | Serve private media without a viewer token. Only set it for a credential sent in `Authorization`, never for a `?token=` query. |
