@@ -99,7 +99,8 @@ export interface FileBuilderConfig {
 
 /**
  * How to store an image instead of the file that was uploaded, which is thrown away. It's scaled down to fit in
- * `maxWidth` × `maxHeight`, never enlarged, and its metadata (the place where a photo was taken) goes with the original.
+ * `maxWidth` × `maxHeight`, never enlarged, and its metadata (the place where a photo was taken) goes with the original. An
+ * image that can't be converted is stored as it came, with its metadata: don't count on this to remove it.
  */
 export interface ImageOptimization {
 	format: "webp" | "avif";

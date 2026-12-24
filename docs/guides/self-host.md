@@ -620,6 +620,8 @@ const { uploadUrl } = await devultur.createUploadUrl({
   keeps the name it was given (`…/logo.png`), and the file is downloaded as `logo.webp`. A private `<DownloadLink>` saves
   it with the name in your record, `logo.png`: give it a `filename`.
 - **The original can't be recovered**, and neither can its metadata: the camera and the place where a photo was taken.
+- **Don't count on this to remove that metadata.** An image that is stored as it came keeps it, place included. When it
+  matters, check that the answer says `optimized: true`.
 - **Bind [Cloudflare Images](https://developers.cloudflare.com/images/transform-images/bindings/)** as `IMAGES` for what the
   Worker can't convert itself, at its price per transformation: images over 4 megapixels, like most phone photos; an AVIF
   over about one megapixel; and images in another color space, such as Display P3. It takes up to 20 MB, and answers a

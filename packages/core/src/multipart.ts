@@ -270,7 +270,8 @@ export interface StoredFile {
 	contentType?: string;
 	optimized?: boolean;
 	/**
-	 * Why it was stored as it came: `format` (SVG, GIF…), `animated`, `too_large` for the Worker's memory, `already_optimal`,
+	 * Why it was stored as it came: `format` (SVG, GIF…), `animated`, `orientation` (turned by a mark in the file),
+	 * `color_profile` (its colors would change), `too_large` for the Worker's memory, `worker_off`, `already_optimal`,
 	 * `refused` by a plugin, or `failed`.
 	 */
 	reason?: string;

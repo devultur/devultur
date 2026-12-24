@@ -161,6 +161,13 @@ async function checkerboardPng(width: number, height: number) {
 	return new Uint8Array(await encodeImage(image, { format: "png", quality: 100 }));
 }
 
+/** The same JPEG with the EXIF of a phone held upright: its pixels are stored lying down. */
+function quarterTurned(jpeg: Uint8Array): Uint8Array<ArrayBuffer> {
+	const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+	const segment = [...new TextEncoder().encode("Exif\0\0"), ...tiff];
+	return new Uint8Array([...jpeg.subarray(0, 2), 0xff, 0xe1, 0, segment.length + 2, ...segment, ...jpeg.subarray(2)]);
+}
+
 /** The same JPEG with a color profile too short to tell which one. */
 function unreadableProfile(jpeg: Uint8Array): Uint8Array<ArrayBuffer> {
 	const segment = [...new TextEncoder().encode("ICC_PROFILE\0"), 1, 1, 9, 9];
@@ -198,6 +205,14 @@ describe("an image that can't be optimized is stored as it came", () => {
 	it("too_large: an AVIF over a megapixel, whose encoder needs more memory than the Worker has", async () => {
 		const bytes = await sampleJpeg(1200, 900);
 		const { answer } = await upload({ optimize: { format: "avif" }, bytes });
+		expect(answer).toMatchObject({ optimized: false, reason: "too_large" });
+	});
+
+	it("too_large: an AVIF of a photo stored lying down, measured as it's shown", async () => {
+		const upright = await sampleJpeg(1200, 700);
+		const optimize: ImageOptimization = { format: "avif", maxWidth: 960 };
+		expect((await upload({ optimize, bytes: upright })).answer).toMatchObject({ optimized: true });
+		const { answer } = await upload({ optimize, bytes: quarterTurned(await sampleJpeg(1600, 700)) });
 		expect(answer).toMatchObject({ optimized: false, reason: "too_large" });
 	});
 

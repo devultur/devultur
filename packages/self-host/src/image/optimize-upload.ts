@@ -7,7 +7,7 @@ import type { WorkerEnv } from "../types";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
 import { inTurn } from "./encode-queue";
 import type { ImageTransformParams } from "./params";
-import { hasOtherColorSpace, isTurnedByMetadata } from "./source-traits";
+import { hasOtherColorSpace, isTurnedByMetadata, shownDimensions } from "./source-traits";
 import {
 	AUTO_AVIF_MAX_PIXELS,
 	type Dimensions,
@@ -59,6 +59,7 @@ export interface UploadedImage {
 }
 
 interface SourceImage extends UploadedImage {
+	/** As it's shown: a phone's JPEG can be stored lying down. */
 	dimensions: Dimensions;
 	/** The Worker's codecs would change its colors (see source-traits.ts). */
 	hasOtherColorSpace: boolean;
@@ -142,10 +143,11 @@ export async function optimizeImage(
 	const { body, contentType } = image;
 	if (!WORKER_DECODABLE_TYPES.has(contentType)) return { reason: "format" };
 	const header = new Uint8Array(body);
-	const dimensions = readImageDimensions(header, contentType);
-	if (!dimensions) return { reason: "failed" };
+	const storedDimensions = readImageDimensions(header, contentType);
+	if (!storedDimensions) return { reason: "failed" };
 	if (isAnimatedImage(header, contentType)) return { reason: "animated" };
 	if (isTurnedByMetadata(header, contentType)) return { reason: "orientation" };
+	const dimensions = shownDimensions(header, contentType, storedDimensions);
 	const source = { ...image, dimensions, hasOtherColorSpace: await hasOtherColorSpace(header, contentType) };
 	const encode = encoderFor(env, source, optimization);
 	if (typeof encode === "string") return { reason: encode };
