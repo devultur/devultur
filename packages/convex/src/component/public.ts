@@ -42,8 +42,9 @@ const transcodeStatusValidator = v.union(
 	v.literal("failed"),
 );
 
-// A video that is being served, or whose launch has already given signs of life.
+// A video that is being served, or that another launch is taking care of.
 const LIVE_STATUSES: ReadonlySet<string> = new Set([
+	MediaStatus.QUEUED,
 	MediaStatus.READY,
 	MediaStatus.TRANSCODING,
 	MediaStatus.CAPTIONING,
@@ -150,11 +151,12 @@ export const processVideo = workerAction({
 		// "queued" state BEFORE firing (feedback "requesting transcode…").
 		// The transcode.started webhook will move it to "transcoding"; this order avoids a race.
 		// `captionsPending` is set here too, before any webhook can land: `transcode.complete` reads it to choose
-		// between "captioning" (captions still on their way) and "ready".
+		// between "captioning" (captions still on their way) and "ready". A launch without captions leaves alone those of an
+		// earlier one until the Worker accepts it.
 		await ctx.runMutation(api.public.updateMedia, {
 			key: mediaKey,
 			transcodeStatus: MediaStatus.QUEUED,
-			captionsPending: hasCaptionLocales,
+			captionsPending: hasCaptionLocales || existing?.captionsPending === true,
 		});
 
 		let result: Awaited<ReturnType<WorkerClient["transcode"]>>;
@@ -168,7 +170,15 @@ export const processVideo = workerAction({
 				wasWaitingForCaptions: existing?.captionsPending === true,
 				error: error instanceof Error ? error.message : "Could not start the transcode",
 			});
+			// It was already "queued", and stays so for the launch that queued it. If that one died, nobody else would say so.
+			if (existing?.transcodeStatus === MediaStatus.QUEUED) {
+				await ctx.scheduler.runAfter(ACCEPT_TIMEOUT_MS, internal.public.checkTranscodeAccepted, { key: mediaKey });
+			}
 			throw error;
+		}
+
+		if (existing?.captionsPending && !hasCaptionLocales) {
+			await ctx.runMutation(internal.public.skipCaptions, { key: mediaKey });
 		}
 
 		// Captions is best-effort: its failure shouldn't mark the video as failed, nor leave it waiting for
@@ -220,7 +230,11 @@ export const undoLaunch = internalMutation({
 
 		const { previousStatus } = args;
 		if (previousStatus && LIVE_STATUSES.has(previousStatus)) {
-			await ctx.db.patch(record._id, { ...restored, transcodeStatus: previousStatus });
+			const isReady = previousStatus === MediaStatus.CAPTIONING && !captionsPending;
+			await ctx.db.patch(record._id, {
+				...restored,
+				transcodeStatus: isReady ? MediaStatus.READY : previousStatus,
+			});
 			return;
 		}
 		await ctx.db.patch(record._id, {
@@ -233,7 +247,7 @@ export const undoLaunch = internalMutation({
 	},
 });
 
-// The captions request failed: stop waiting for them. A video whose transcode already completed (and is
+// The captions request failed, or a new launch asked for none: stop waiting for them. A video whose transcode already completed (and is
 // waiting in "captioning") becomes ready.
 export const skipCaptions = internalMutation({
 	args: { key: v.string() },

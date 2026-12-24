@@ -465,12 +465,21 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 
 	describe("when the Worker refuses a launch", () => {
 		/** Asks for the video while no container starts. `beforeRefusing` runs before the Worker answers. */
-		async function processRefused(contract: Contract, key: string, beforeRefusing = async () => {}) {
+		async function processRefused(contract: Contract, key: string, beforeRefusing = async () => {}, locales = ["en"]) {
 			vi.spyOn(console, "error").mockImplementation(() => {});
 			contract.container.outage.beforeRefusing = beforeRefusing;
-			await expect(contract.run("processVideo", { key, locales: ["en"] })).rejects.toThrow();
+			await expect(contract.run("processVideo", { key, ...(locales.length > 0 ? { locales } : {}) })).rejects.toThrow();
 			contract.container.outage.beforeRefusing = undefined;
 		}
+
+		const createRecord = (contract: Contract, key: string) =>
+			contract.query("createMedia", {
+				key,
+				type: "video",
+				filename: "clip.mp4",
+				contentType: "video/mp4",
+				sizeBytes: 0,
+			});
 
 		it("marks a video that was never transcoded as failed", async () => {
 			const contract = setup();
@@ -529,6 +538,40 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "ready", captionsPending: false });
 		});
 
+		it("keeps serving a video whose two overlapping relaunches were refused, the last one first", async () => {
+			const contract = setup();
+			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
+			const mediaKey = key.split("/")[2] ?? "";
+			await contract.run("processVideo", { key });
+			await completeTranscode(contract);
+			const served = await contract.mediaRecord(mediaKey);
+
+			let statusAfterTheLast: unknown;
+			await processRefused(contract, key, async () => {
+				await processRefused(contract, key);
+				statusAfterTheLast = (await contract.mediaRecord(mediaKey)).transcodeStatus;
+			});
+
+			expect(statusAfterTheLast).toBe("queued");
+			expect(await contract.mediaRecord(mediaKey)).toEqual(served);
+		});
+
+		it("doesn't leave a video queued for good when the launch that queued it died", async () => {
+			const contract = setup();
+			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
+			const mediaKey = key.split("/")[2] ?? "";
+			await createRecord(contract, mediaKey);
+			await contract.query("updateMedia", { key: mediaKey, transcodeStatus: "queued" });
+			contract.scheduled.length = 0;
+
+			await processRefused(contract, key);
+
+			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "queued" });
+			expect(contract.scheduled).toHaveLength(1);
+			await contract.query("checkTranscodeAccepted", contract.scheduled[0]?.args);
+			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "failed", retriable: true });
+		});
+
 		/** Launches the video with captions whose transcription is still running. `deliverCaptions` finishes it. */
 		async function launchWithCaptions(contract: Contract, key: string) {
 			const transcriptionDone = Promise.withResolvers<void>();
@@ -559,6 +602,49 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "ready", captionLocales: ["en"] });
 		});
 
+		it("keeps waiting for them when the refused launch asked for no captions", async () => {
+			const contract = setup();
+			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
+			const mediaKey = key.split("/")[2] ?? "";
+			const deliverCaptions = await launchWithCaptions(contract, key);
+			await reportProgress(contract);
+
+			await processRefused(contract, key, undefined, []);
+			await completeTranscode(contract);
+
+			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "captioning" });
+			await deliverCaptions();
+			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "ready", captionLocales: ["en"] });
+		});
+
+		it("stops waiting for them when an accepted launch asks for no captions", async () => {
+			const contract = setup();
+			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
+			const mediaKey = key.split("/")[2] ?? "";
+			const deliverCaptions = await launchWithCaptions(contract, key);
+
+			await contract.run("processVideo", { key });
+			await completeTranscode(contract);
+
+			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "ready", captionsPending: false });
+			await deliverCaptions();
+		});
+
+		it("serves a video whose captions failed while its relaunch was being refused", async () => {
+			const contract = setup();
+			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
+			const mediaKey = key.split("/")[2] ?? "";
+			const deliverCaptions = await launchWithCaptions(contract, key);
+			await completeTranscode(contract);
+
+			await processRefused(contract, key, async () => {
+				await contract.query("skipCaptions", { key: mediaKey });
+			});
+
+			expect(await contract.mediaRecord(mediaKey)).toMatchObject({ transcodeStatus: "ready", captionsPending: false });
+			await deliverCaptions();
+		});
+
 		it("doesn't wait again for captions that arrived in the meantime", async () => {
 			const contract = setup();
 			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
@@ -580,6 +666,7 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 			const contract = setup();
 			const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });
 			const mediaKey = key.split("/")[2] ?? "";
+			await createRecord(contract, mediaKey);
 			await contract.query("updateMedia", {
 				key: mediaKey,
 				transcodeStatus: "failed",
