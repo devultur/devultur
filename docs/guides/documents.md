@@ -126,7 +126,8 @@ for (const [date, description, debit, credit] of table?.rows ?? []) {
   the columns. Cells keep the boxes they have on the page, but `region` and `dividers` apply to the
   level text. The PDF's own text stays where it is.
 - There is one table per call. Pass a `region` to leave out titles and totals, or to read each of
-  several tables.
+  several tables. On a page in Courier or another font with one width, long numbers in a second font above a short table
+  (an account, a phone) can split amounts like `559 687,79` in two cells: a `region` that starts below them avoids it.
 - If you know the format, pass its `dividers`, in points from the left. They are safer than finding
   the columns on a page with two or three rows, where a column nobody used cannot be seen.
 - It returns `null` when there are no columns. A description that goes on below is a row of its own,

@@ -169,6 +169,20 @@ describe("the queue consumer", () => {
 		expect(await readDeliveryRecord(env.MEDIA_KV, event.id)).toMatchObject({ status: "undeliverable" });
 	});
 
+	it("waits as after a failed attempt when a plugin can't resolve the scope, and delivers the rest of the batch", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const resolveWebhookTarget = async () => {
+			throw new Error("the database is down");
+		};
+		const consumer = createWebhookConsumer({ plugins: [{ name: "tenants", resolveWebhookTarget }] });
+		const [unresolved, delivered] = [queueMessage(2, { event, scope: "tenant" }), queueMessage(1)];
+		await consumer(batchOf(unresolved, delivered), envWith().env);
+
+		expect(unresolved.retry).toHaveBeenCalledWith({ delaySeconds: 120 });
+		expect(unresolved.ack).not.toHaveBeenCalled();
+		expect(delivered.ack).toHaveBeenCalled();
+	});
+
 	it("retries a failed attempt after 30 s, 2 min, 10 min, 1 h, then 6 h", async () => {
 		status = 503;
 		const { env } = envWith();
