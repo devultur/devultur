@@ -37,8 +37,8 @@ export interface DevulturWebhookOptions {
 	/** Your internal mutation, run once per `media.changed` (after the component patched its record). */
 	onMediaChanged?: EventHandler<MediaChangedEventArgs>;
 	/**
-	 * Your internal mutation, run once per `download.started`, `download.finished` and `download.rejected`: who used a
-	 * download link, when, and whether the file went out whole. The webhook has to list those events.
+	 * Your internal mutation, run once per `download.started`, `download.finished` and `download.rejected`: a download
+	 * link was used, when, and how much of the file went out. The webhook has to list those events.
 	 */
 	onDownload?: EventHandler<DownloadEventArgs>;
 }

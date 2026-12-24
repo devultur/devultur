@@ -91,16 +91,28 @@ when it was used, whether the file went out whole, and when it was turned down. 
 | `download.finished` | That answer ended. Same `link.id` and `use` as its start. | The same, plus `isComplete` and `bytesSent` |
 | `download.rejected` | Somebody opened the link and got no file. | `reason`: `link_used`, `link_expired`, `file_deleted`, `file_expired` or `not_served` |
 
-- **Who downloaded it** is what you wrote in the link's `metadata` when you created it: `createDownloadLink(key, {
-  metadata: { orderId: "42" } })`, up to 1 KB. Whoever opens the link never sees it. A link issued by a download grant
+- **Who the link was for** is what you wrote in its `metadata` when you created it: `createDownloadLink(key, {
+  metadata: { orderId: "42" } })`, up to 1 KB, with ASCII keys that don't start with `$` or `_`. It isn't proof of who
+  opened it: anybody with the URL can. Whoever opens the link never sees the metadata. A link issued by a download grant
   also has the grant's `grantId`.
-- **`isComplete`** means that every byte left the Worker. `false`: the client closed the connection first. `bytesSent`
-  is then what the Worker had handed over, which can be some megabytes ahead of what arrived; over 512 MiB it's missing,
-  because bytes aren't counted one by one.
-- **A resumed download** is several uses, each with its `range`.
+- **`link.id` opens the file** while the link has uses left: it's the last part of its URL. Don't log it, or show it to
+  somebody who shouldn't have the file.
+- **`isComplete`** means that every byte of that answer left the Worker. The answer may be a part of the file: the whole
+  file went out in one go when `bytesSent === size`. It isn't proof that it arrived: a small file fits in the network's
+  buffers, and counts as sent even if the client left.
+- **`false`**: the client closed the connection first. `bytesSent` is then what the Worker had handed over, which can be
+  some megabytes ahead of what arrived. Over 512 MiB it's missing, because bytes aren't counted one by one (an encrypted
+  file is always counted).
+- **A resumed download** is several uses, each with its `range`. Pair a `download.finished` with its start by `link.id`
+  and `use`, not by the file: two people can download it at once, and events arrive unordered. One whose start has no
+  end is one the Worker couldn't finish reporting.
 - **`link_used` and `link_expired`** come once per link, however many times it's opened. An expired link is forgotten
   soon after, so most late visits send nothing. A refusal of your own `beforeLinkRedeem` hook sends nothing either.
-- A link reports to the webhook of the request that created it, and only if that webhook took these events then.
+- **Which links report**: a link reports to the webhook of the request that created it, and only if that webhook took
+  these events then. A link to a key outside the Worker's own layout (`{visibility}/{kind}/{id}/…`) never does.
+
+Counting the bytes takes some milliseconds of CPU per megabyte, only in links that report. On the Workers Free plan
+(10 ms per request) that can cut the download of a file of a few megabytes: don't list these events there.
 
 ### Transcode and captions events
 
@@ -363,8 +375,12 @@ const eventsToQueue: WorkerPlugin = {
 };
 ```
 
-On a runner callback (`original-deleted` after a transcode) the request has no scope of its own:
-`getRouteResult(context).transcodeJob?.context` is the plugin context of the request that launched the job.
+The request of some events has no scope of its own, only the plugin context that `getRouteResult(context)` gives back:
+
+- a runner callback (`original-deleted` after a transcode): `transcodeJob?.context`, of the request that launched the job;
+- a download (`download.*`, only the types the scope's `events` lists): `redeemedLink ?? refusedLink`, with the `context`
+  and `storagePrefix` of the request that created the link. The scope has to resolve (`resolveWebhookTarget`) to a
+  webhook with its URL and secret, even though your hook does the delivery.
 
 ## Deleting a prefix from your own code
 

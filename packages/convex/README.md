@@ -931,7 +931,7 @@ answers `500` and the Worker's retry runs it again, so keep it idempotent. Order
 the component's own route.
 
 `onDownload` gets the [events of your download links](https://github.com/devultur/devultur/blob/main/docs/guides/webhooks.md#download-events),
-to keep a record of who downloaded what. They change nothing in the component:
+to keep a record of which links were used, and for whom you made them. They change nothing in the component:
 
 ```typescript
 import { downloadEventValidator } from "@devultur/convex";
@@ -940,11 +940,15 @@ export const onDownload = internalMutation({
   args: { event: downloadEventValidator },
   handler: async (ctx, { event }) => {
     if (event.type !== "download.finished") return;
-    const { link, isComplete } = event.data;
-    await ctx.db.insert("downloads", { orderId: link.metadata?.orderId, isComplete, at: event.occurredAt });
+    const { link, use, bytesSent, size } = event.data;
+    // `isComplete` is about the answer, which may be a part of the file.
+    const hasWholeFile = bytesSent === size;
+    await ctx.db.insert("downloads", { orderId: link.metadata?.orderId, use, hasWholeFile, at: event.occurredAt });
   },
 });
 ```
+
+A metadata key that Convex can't hold (not ASCII, or starting with `$` or `_`) is left out of the event.
 
 To find references left dangling before you had webhooks (or by a lost event), check them in pages, for example from a
 cron: `devultur.missingKeys(ctx, ids)` returns the media ids, at most 500 per call, that have no record.

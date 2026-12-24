@@ -1,5 +1,5 @@
 // Events of a download link (`/v1/download/{id}`): who a link was for is in its `metadata`, and these say when it was
-// used, whether the file went out whole, and when it was turned down. A link can carry a file to somebody with no
+// used, how much of the file went out, and when it was turned down. A link can carry a file to somebody with no
 // account, so its use leaves no other trace in your app.
 //
 // They travel in the envelope of the media lifecycle events. An endpoint gets them only when it lists them.
@@ -14,12 +14,12 @@ export const DownloadEventName = {
 
 export type DownloadEventType = (typeof DownloadEventName)[keyof typeof DownloadEventName];
 
-/** The link of the event. Never its URL: whoever has the URL has the file. */
+/** The link of the event. */
 export interface DownloadEventLink {
-	/** `DownloadLink.id`. */
+	/** `DownloadLink.id`. While the link has uses left, it opens the file: it's the last part of its URL. Don't log it. */
 	id: string;
 	maxUses: number;
-	/** The metadata the link was created with. */
+	/** The metadata the link was created with: who it was for, not proof of who opened it. */
 	metadata?: Record<string, string>;
 	/** Public id (`dgr_…`) of the download grant that issued the link. */
 	grantId?: string;
@@ -47,11 +47,14 @@ export interface DownloadStartedData extends DownloadData {
 
 /** The answer ended. */
 export interface DownloadFinishedData extends DownloadStartedData {
-	/** Every byte of the answer went out. `false`: the client left before the end, or the connection was cut. */
+	/**
+	 * Every byte of the answer went out: of the whole file only when `bytesSent` is its `size`, and it isn't proof that
+	 * they arrived. `false`: the client left before the end, or the connection was cut.
+	 */
 	isComplete: boolean;
 	/**
 	 * Bytes that the Worker handed over. In a download that was cut, some megabytes of them may not have arrived. Missing
-	 * when one over 512 MiB was cut: those aren't counted one by one.
+	 * when one over 512 MiB was cut: those aren't counted one by one (unless the file is encrypted).
 	 */
 	bytesSent?: number;
 }

@@ -59,9 +59,19 @@ export type DownloadEventArgs = Infer<typeof downloadEventValidator>;
 const defined = <T extends Record<string, unknown>>(fields: T) =>
 	Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
 
+/** What Convex takes as the key of a record. */
+const isRecordKey = (key: string) => /^(?![$_])[ -~]+$/.test(key);
+
+/**
+ * The metadata without the keys Convex can't hold. A link of a download grant may carry one, and an argument with it would
+ * be refused on every retry, until the event is lost.
+ */
+const heldMetadata = (metadata: Record<string, string> | undefined) =>
+	metadata && Object.fromEntries(Object.entries(metadata).filter(([key]) => isRecordKey(key)));
+
 function commonData({ key, mediaId, kind, visibility, link }: DownloadEvent["data"]) {
 	const { id, maxUses, metadata, grantId } = link;
-	return { key, mediaId, kind, visibility, link: defined({ id, maxUses, metadata, grantId }) };
+	return { key, mediaId, kind, visibility, link: defined({ id, maxUses, metadata: heldMetadata(metadata), grantId }) };
 }
 
 function startedData(data: Extract<DownloadEvent, { type: "download.started" | "download.finished" }>["data"]) {

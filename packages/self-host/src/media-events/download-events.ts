@@ -10,7 +10,7 @@ import {
 	type WebhookEventOf,
 } from "@devultur/core";
 import type { Context } from "hono";
-import type { DownloadLinkRecord } from "../download-link";
+import { type DownloadLinkRecord, linkInfoOf } from "../download-link";
 import { getPluginHooks } from "../plugin-hooks";
 import { addRouteResult } from "../route-result";
 import type { WorkerApp } from "../types";
@@ -55,11 +55,30 @@ function dataOf({ id, record }: ReportedLink) {
 	return { key: record.key, mediaId, kind, visibility, link };
 }
 
-/** Sends the events of one link, one at a time and in order, to the webhook its scope resolves to now. */
+type EventSender = (event: DownloadEvent) => Promise<unknown>;
+
+/**
+ * Hands an event to the webhook its scope resolves to now. When that can't be known (a plugin's database is down), the
+ * event waits in the queue, whose consumer resolves the scope again: a use of the link happens only once.
+ */
+async function senderOf(context: WorkerContext, scope: string): Promise<EventSender> {
+	const { resolveWebhookTarget, onMediaEvent } = getPluginHooks(context);
+	try {
+		const target = await webhookTargetOfScope(context.env, scope, resolveWebhookTarget);
+		return async (event) => target && deliverMediaEvents(context, [event], target);
+	} catch (error) {
+		const queue = context.env.WEBHOOK_QUEUE;
+		if (!queue || onMediaEvent.length > 0) throw error;
+		console.error(`[media-webhook] scope ${scope} didn't resolve: its download events wait in the queue`, error);
+		return (event) => queue.send({ event, scope });
+	}
+}
+
+/** Sends the events of one link, one at a time and in order. */
 async function reporterOf(context: WorkerContext, scope: string) {
-	const target = await webhookTargetOfScope(context.env, scope, getPluginHooks(context).resolveWebhookTarget);
+	const send = await senderOf(context, scope);
 	return async <Type extends DownloadEventType>(type: Type, data: WebhookEventOf<Type>["data"], at: Date) => {
-		if (target) await deliverMediaEvents(context, [createWebhookEvent(type, data, at) as DownloadEvent], target);
+		await send(createWebhookEvent(type, data, at) as DownloadEvent);
 	};
 }
 
@@ -71,6 +90,7 @@ function rangeOf(response: Response) {
 
 /** Reports that `link` gave no file. */
 export function reportRejection(context: WorkerContext, link: ReportedLink, reason: DownloadRejection): void {
+	addRouteResult(context, { refusedLink: linkInfoOf(link.record) });
 	const { webhookScope } = link.record;
 	const data = dataOf(link);
 	if (!webhookScope || !data) return;
@@ -87,7 +107,7 @@ export function reportRejection(context: WorkerContext, link: ReportedLink, reas
 export function reportDownload(
 	context: WorkerContext,
 	link: ReportedLink,
-	{ response, size }: { response: Response; size: number },
+	{ response, size, isFromR2 }: { response: Response; size: number; isFromR2: boolean },
 ): Response {
 	const { webhookScope, uses } = link.record;
 	const data = dataOf(link);
@@ -98,7 +118,7 @@ export function reportDownload(
 	}
 	const length = Number(response.headers.get("Content-Length") ?? size);
 	const watched = response.body
-		? settledBody(response.body, length)
+		? settledBody(response.body, { length, isFromR2 })
 		: { body: null, settled: Promise.resolve<BodyOutcome>({ isComplete: true, bytesSent: 0 }) };
 	const started = { ...data, use: uses, size, ...rangeOf(response) };
 	const startedAt = new Date();

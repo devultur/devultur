@@ -194,6 +194,14 @@ describe("registerDevulturWebhook", () => {
 		expect(runMutation).toHaveBeenCalledWith("app.onDownload", { event: finished });
 	});
 
+	it("leaves out the metadata Convex can't hold: with it, every retry would fail and the download be lost", async () => {
+		const { runMutation, post } = setup();
+		const metadata = { orderId: "order-7", año: "2026", $ref: "1", _id: "2", "": "3" };
+
+		await post({ ...finished, data: { ...finished.data, link: { ...finished.data.link, metadata } } });
+		expect(runMutation).toHaveBeenCalledWith("app.onDownload", { event: finished });
+	});
+
 	it("refuses an unsigned or wrongly signed request", async () => {
 		const { runMutation, post, routes } = setup();
 

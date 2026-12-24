@@ -6,13 +6,19 @@
 // hook (e.g. a delivery limit), the link is read without consuming it and the hook decides before redeeming.
 import { contentDispositionAttachment, DownloadGrantLimits, relativeMediaPath, TokenScope } from "@devultur/core";
 import { type Context, Hono } from "hono";
-import { DownloadLinkPath, type DownloadLinkRecord, type LinkRefusalBody } from "../download-link";
+import {
+	DownloadLinkPath,
+	type DownloadLinkRecord,
+	type LinkRefusalBody,
+	linkInfoOf,
+	REPORT_REFUSALS_QUERY,
+} from "../download-link";
 import { randomBase64Url } from "../grant-credential";
 import { contentDispositionInline, storageKey } from "../helpers";
 import { downloadWebhookScope, reportDownload, reportRejection } from "../media-events/download-events";
 import { cappedExpiry, decideCredential, gateLinkRedemption, getPluginHooks } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
-import { addRouteResult, type DownloadLinkInfo } from "../route-result";
+import { addRouteResult } from "../route-result";
 import type { WorkerApp } from "../types";
 import { contentSafety } from "./content-safety";
 import { parseMetadata } from "./grant-shared";
@@ -42,6 +48,9 @@ function linkStub(namespace: DurableObjectNamespace, linkId: string) {
 const isIntegerIn = (value: unknown, max: number): value is number =>
 	typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= max;
 
+/** A key every receiver can hold: Convex, for one, refuses an object with any other. */
+const isPortableKey = (key: string) => /^(?![$_])[ -~]+$/.test(key);
+
 function parseLinkRequest(body: DownloadLinkRequest) {
 	const key = typeof body.key === "string" ? body.key : "";
 	if (relativeMediaPath(key) === null) {
@@ -59,6 +68,9 @@ function parseLinkRequest(body: DownloadLinkRequest) {
 	const metadata = parseMetadata(body.metadata, DownloadGrantLimits.MAX_METADATA_BYTES);
 	if (metadata === null) {
 		return { error: "metadata must map strings to strings, 1 KB at most", code: "invalid_metadata" };
+	}
+	if (metadata && !Object.keys(metadata).every(isPortableKey)) {
+		return { error: "metadata keys must be ASCII and not start with $ or _", code: "invalid_metadata" };
 	}
 	return { key, expiresIn, maxUses, filename, metadata };
 }
@@ -126,7 +138,7 @@ function attachmentDisposition(record: DownloadLinkRecord, storedDisposition: st
 }
 
 const callLink = (stub: DurableObjectStub, path: string) =>
-	stub.fetch(`https://download-link${path}`, { method: "POST" });
+	stub.fetch(`https://download-link${path}${REPORT_REFUSALS_QUERY}`, { method: "POST" });
 
 /** The answer for a link that can't be redeemed, told to its webhook the first time. */
 async function relayLinkFailure(context: WorkerContext, linkId: string, response: Response): Promise<Response> {
@@ -134,14 +146,6 @@ async function relayLinkFailure(context: WorkerContext, linkId: string, response
 	const { report, ...body } = (await response.json()) as LinkRefusalBody;
 	if (report) reportRejection(context, { id: linkId, record: report }, body.code);
 	return Response.json(body, { status: response.status });
-}
-
-function linkInfoOf(record: DownloadLinkRecord): DownloadLinkInfo {
-	return {
-		storagePrefix: record.storagePrefix,
-		key: record.key,
-		...(record.context ? { context: record.context } : {}),
-	};
 }
 
 /** With `beforeLinkRedeem` hooks, asks them BEFORE redeeming: a refusal doesn't spend the use. Without, nothing to ask. */
@@ -192,7 +196,7 @@ download.get("/:linkId", async (context) => {
 		"Cache-Control": "private, no-store",
 		"Content-Disposition": attachmentDisposition(record, object.httpMetadata?.contentDisposition),
 	});
-	const { response } = await streamObject({
+	const { response, kind } = await streamObject({
 		bucket: context.env.MEDIA_BUCKET,
 		keysBucket: context.env.KEYS_BUCKET,
 		fullKey: record.storageKey,
@@ -200,7 +204,7 @@ download.get("/:linkId", async (context) => {
 		headers,
 		range: context.req.header("Range"),
 	});
-	return reportDownload(context, link, { response, size: object.size });
+	return reportDownload(context, link, { response, size: object.size, isFromR2: kind !== "other" });
 });
 
 export { download };

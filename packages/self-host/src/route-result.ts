@@ -42,6 +42,11 @@ export interface RouteResult {
 	/** `GET /v1/download/{id}` redeemed this link (one use spent). */
 	redeemedLink?: DownloadLinkInfo;
 	/**
+	 * `GET /v1/download/{id}` gave no file, for this link. Not set for a used or expired link, except the time it reports
+	 * it (`download.rejected`).
+	 */
+	refusedLink?: DownloadLinkInfo;
+	/**
 	 * What went out of the redeemed link's file, when the client is done with it. Only for a link that reports its
 	 * downloads (`download.*` events): the Worker counts the bytes then, so nobody else has to.
 	 */
