@@ -151,6 +151,57 @@ describe("handleWebhook with lifecycle events", () => {
 	});
 });
 
+describe("handleWebhook with ordersProcessingEvents", () => {
+	const failed: MediaEvent = {
+		event: MediaEventName.TRANSCODE_FAILED,
+		videoId: "vid1",
+		error: "no capacity",
+		reason: "capacity",
+		retriable: true,
+	};
+	const envelope = (event: MediaEvent, second: number) =>
+		createWebhookEvent(event.event, event, new Date(second * 1000));
+
+	function ordered(initial: Record<string, unknown> = {}) {
+		const store = recordStore(initial);
+		const apply = (event: Parameters<typeof handleWebhook>[0]["event"]) =>
+			handleWebhook({ event, recordId: RECORD_ID, ordersProcessingEvents: true, ...store });
+		return { ...store, apply };
+	}
+
+	it("ignores a failure older than the completion, and applies a newer one", async () => {
+		const { apply, record } = ordered();
+		await apply(envelope(transcodeComplete, 20));
+		await apply(envelope(failed, 10));
+		expect(record).toMatchObject({ transcodeStatus: "ready", transcodeEventAt: "1970-01-01T00:00:20.000Z" });
+		await apply(envelope(failed, 30));
+		expect(record).toMatchObject({ transcodeStatus: "failed", transcodeEventAt: "1970-01-01T00:00:30.000Z" });
+	});
+
+	it("compares captions only with captions, and applies the same event once", async () => {
+		const { apply, record } = ordered({ playlistUrl: "master.m3u8" });
+		await apply(envelope(failed, 20));
+		const captions = envelope({ event: MediaEventName.CAPTIONS_COMPLETE, videoId: "vid1", locales: ["en"] }, 10);
+		await apply(captions);
+		expect(record).toMatchObject({ captionLocales: ["en"], captionsEventId: captions.id });
+		record.captionLocales = ["en", "es"];
+		await apply(captions);
+		expect(record.captionLocales).toEqual(["en", "es"]);
+	});
+
+	it("applies a bare event as it comes, and stores nothing new when it's off", async () => {
+		const { apply, record } = ordered();
+		await apply(envelope(transcodeComplete, 20));
+		await apply(failed);
+		expect(record.transcodeStatus).toBe("failed");
+
+		const store = recordStore({});
+		await handleWebhook({ event: envelope(transcodeComplete, 20), recordId: RECORD_ID, ...store });
+		expect(record).toHaveProperty("transcodeEventAt");
+		expect(store.record).not.toHaveProperty("transcodeEventAt");
+	});
+});
+
 describe("authenticateWebhook", () => {
 	const SIGNING_SECRET = "whsec_c2lnbmluZy1zZWNyZXQtZm9yLXRlc3Rz";
 	const event = createWebhookEvent("media.changed", {

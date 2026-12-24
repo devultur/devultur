@@ -22,6 +22,14 @@ interface HandleWebhookOptions {
 	read: ReadFn;
 	/** Deletes the record, on `media.deleted`. Omitted: a `media.deleted` changes nothing. */
 	remove?: RemoveFn;
+	/**
+	 * Ignores a transcode or captions event older than the last one of its kind applied to the record, so a
+	 * `transcode.failed` that is retried can't undo a later `transcode.complete`. It keeps the time and the id of that last
+	 * event in your record: `transcodeEventAt`, `transcodeEventId`, `captionsEventAt` and `captionsEventId`, all strings.
+	 * Default: false, and events are applied as they come. An event of a `callbackUrl` doesn't say when it happened, so
+	 * it's always applied.
+	 */
+	ordersProcessingEvents?: boolean;
 }
 
 /** Record fields holding the `occurredAt` and `id` of the last lifecycle event applied to it (events arrive unordered). */
@@ -36,27 +44,46 @@ export const LIFECYCLE_EVENT_ID_FIELD = "lifecycleEventId";
  *
  * Lifecycle events: `media.deleted` removes the record; `media.changed` patches its `lock` and `etag`. One older than
  * the last one applied (the record's `lifecycleEventAt`, ties broken by `lifecycleEventId`) is ignored. Deduplicating
- * by the event's `id` is the caller's. A `webhook.test` applies nothing.
+ * by the event's `id` is the caller's. A `webhook.test` applies nothing. Transcode and captions events are applied as they
+ * come, unless you turn on `ordersProcessingEvents`.
  */
 export async function handleWebhook(options: HandleWebhookOptions): Promise<void> {
 	const { event } = options;
 	if (isWebhookTestEvent(event)) return;
 	if (isMediaLifecycleEvent(event)) return applyLifecycleEvent(event, options);
-	const mediaEvent = isWebhookEvent(event) ? (event.data as MediaEvent) : (event as MediaEvent);
+	if (!isWebhookEvent(event)) return applyMediaEvent(event, options);
+	const mediaEvent = event.data as MediaEvent;
+	if (options.ordersProcessingEvents && !(await claimTurn(event, mediaEvent, options))) return;
 	await applyMediaEvent(mediaEvent, options);
+}
+
+/** The last event that the record says was applied to it, of the kind of those fields. */
+function lastAppliedIn(record: Record<string, unknown>, atField: string, idField: string) {
+	const { [atField]: occurredAt, [idField]: id } = record;
+	if (typeof occurredAt !== "string") return undefined;
+	return { occurredAt, ...(typeof id === "string" ? { id } : {}) };
+}
+
+/** Notes the event as the last of its kind, or false when a newer one was applied. Captions run apart from the transcode. */
+async function claimTurn(
+	{ occurredAt, id }: WebhookEvent,
+	mediaEvent: MediaEvent,
+	{ recordId, patch, read }: HandleWebhookOptions,
+): Promise<boolean> {
+	const kind = mediaEvent.event.startsWith("captions.") ? "captions" : "transcode";
+	const atField = `${kind}EventAt`;
+	const idField = `${kind}EventId`;
+	const record = await read(recordId);
+	if (record && !isNewerEvent({ occurredAt, id }, lastAppliedIn(record, atField, idField))) return false;
+	await patch(recordId, { [atField]: occurredAt, [idField]: id });
+	return true;
 }
 
 async function applyLifecycleEvent(event: MediaLifecycleEvent, options: HandleWebhookOptions): Promise<void> {
 	const { recordId, patch, read, remove } = options;
 	const record = await read(recordId);
 	if (!record) return;
-	const lastAt = record[LIFECYCLE_EVENT_AT_FIELD];
-	const lastId = record[LIFECYCLE_EVENT_ID_FIELD];
-	const lastApplied =
-		typeof lastAt === "string"
-			? { occurredAt: lastAt, ...(typeof lastId === "string" ? { id: lastId } : {}) }
-			: undefined;
-	if (!isNewerEvent(event, lastApplied)) return;
+	if (!isNewerEvent(event, lastAppliedIn(record, LIFECYCLE_EVENT_AT_FIELD, LIFECYCLE_EVENT_ID_FIELD))) return;
 	if (event.type === "media.deleted") {
 		await remove?.(recordId);
 		return;

@@ -1,0 +1,94 @@
+// Only the state of the video now is passed on: a run's crash notice can arrive when the video is already transcoded.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
+import { clientWebhookKvKey } from "../routes/webhooks";
+import { JOB_TICKET_HEADER, signJobTicket } from "./job-ticket";
+import { readStatus, writeQueuedStatus } from "./status";
+
+const SIGN_SECRET = "delivery";
+const VIDEO_ID = "vid1";
+const LAUNCHED_AT = Date.UTC(2026, 11, 24, 10);
+const MINUTE_MS = 60_000;
+
+let forwarded: string[];
+
+beforeEach(() => {
+	forwarded = [];
+	vi.useFakeTimers({ now: LAUNCHED_AT });
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+		forwarded.push(JSON.parse(String(init.body)).event);
+		return new Response(null, { status: 204 });
+	});
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+async function setup() {
+	const entries = new Map<string, string>();
+	const kv = {
+		get: async (key: string, type?: string) => {
+			const value = entries.get(key) ?? null;
+			return value !== null && type === "json" ? JSON.parse(value) : value;
+		},
+		put: async (key: string, value: string) => void entries.set(key, value),
+		delete: async (key: string) => void entries.delete(key),
+	} as unknown as KVNamespace;
+	entries.set(clientWebhookKvKey(VIDEO_ID), "https://app.example.com/hooks");
+	const bucket = { head: async () => null, get: async () => null, list: async () => ({ objects: [] }) };
+	const env = { ...WORKER_SECRETS, DELIVERY_SIGN_SECRET: SIGN_SECRET, MEDIA_KV: kv, MEDIA_BUCKET: bucket };
+	const app = workerWithMiddleware(async (_context, next) => next());
+
+	/** A launch now, and what its runner reports later. */
+	async function launch() {
+		await writeQueuedStatus(kv, VIDEO_ID, { jobRef: crypto.randomUUID(), runner: "container" });
+		const { ticket } = await signJobTicket(SIGN_SECRET, { videoId: VIDEO_ID });
+		return async (event: string) => {
+			const init = withWorkerAuth({
+				method: "POST",
+				body: JSON.stringify({ event, videoId: VIDEO_ID, duration: 10 }),
+				headers: { [JOB_TICKET_HEADER]: ticket },
+			});
+			const response = await app.request("https://media.example/v1/webhooks/transcode", init, env as never);
+			expect(response.status).toBe(200);
+		};
+	}
+	return { launch, status: async () => (await readStatus(kv, VIDEO_ID))?.status };
+}
+
+it("doesn't pass on the crash notice of a run that had already completed", async () => {
+	const { launch, status } = await setup();
+	const report = await launch();
+	vi.advanceTimersByTime(MINUTE_MS);
+	await report("transcode.complete");
+	vi.advanceTimersByTime(MINUTE_MS);
+	await report("transcode.failed");
+
+	expect(forwarded).toEqual(["transcode.complete"]);
+	expect(await status()).toBe("completed");
+});
+
+it("passes on the failure of a run launched after the last completion", async () => {
+	const { launch } = await setup();
+	const first = await launch();
+	vi.advanceTimersByTime(MINUTE_MS);
+	await first("transcode.complete");
+	vi.advanceTimersByTime(MINUTE_MS);
+	const second = await launch();
+	await second("transcode.failed");
+
+	expect(forwarded).toEqual(["transcode.complete", "transcode.failed"]);
+});
+
+it("passes on the first failure, and the completion of a retry", async () => {
+	const { launch } = await setup();
+	const report = await launch();
+	await report("transcode.failed");
+	const retry = await launch();
+	await retry("transcode.complete");
+
+	expect(forwarded).toEqual(["transcode.failed", "transcode.complete"]);
+});

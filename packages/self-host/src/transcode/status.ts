@@ -60,6 +60,20 @@ export async function writeQueuedStatus(
 	await kv.put(statusKey(videoId), JSON.stringify(record), { expirationTtl: KV_JOB_TTL_SECONDS });
 }
 
+/**
+ * Whether this failure says nothing new: its run started before the video's transcode completed, so it's the late crash
+ * notice of a run that did complete, or of an earlier one. The app would take it for the state of the video now.
+ */
+export async function isLateFailure(
+	kv: KVNamespace,
+	event: Record<string, unknown>,
+	job: { videoId: string; startedAt: number },
+): Promise<boolean> {
+	if (event.event !== "transcode.failed") return false;
+	const current = await readStatus(kv, job.videoId);
+	return current?.status === TranscodeStatus.COMPLETED && job.startedAt <= current.updatedAt;
+}
+
 /** Applies a webhook's transition, keeping the job. No-op without a prior record (stale job). */
 export async function applyStatusEvent(kv: KVNamespace, event: Record<string, unknown>): Promise<void> {
 	const change = statusChangeFor(event);
