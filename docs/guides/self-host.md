@@ -612,19 +612,25 @@ const { uploadUrl } = await devultur.createUploadUrl({
 });
 ```
 
-- `format` is `webp` or `avif`. AVIF is smaller, and takes several times the CPU. `maxWidth` and `maxHeight` (up to 4096)
-  scale it down to fit, and never enlarge it. `quality` is 1 to 100: 85 by default for WebP and 50 for AVIF.
+- `format` is `webp` or `avif`. AVIF is smaller, and takes several times the CPU and the memory. `maxWidth` and `maxHeight`
+  (up to 4096) scale it down to fit, and never enlarge it. `quality` is 1 to 100; leave it out for a default that suits the
+  format. A rule with a value out of range (`quality: 0.8`) makes every image upload fail with a `500`, and logs why.
 - The answer to the upload, `files.head(key)` and the record in Convex have the size, type, dimensions and `sha256` of what
   was stored. A `sha256` declared when the upload is created is still checked against the bytes that were sent. The key
-  keeps the name it was given (`…/logo.png`), and the file is downloaded as `logo.webp`.
-- **The original can't be recovered**, and neither can its metadata: the camera, the color profile and the place where a
-  photo was taken.
-- **Images over 4 megapixels**, like most phone photos, don't fit in the Worker's memory. Bind
-  [Cloudflare Images](https://developers.cloudflare.com/images/transform-images/bindings/) as `IMAGES` and they are
-  converted there, at its price per transformation. Without it they are stored as they came.
-- SVG, GIF, animated images, assets (`uploads.uploadAsset`) and files over 90 MB are always stored as they come. So is an
-  image that fails to convert: the upload doesn't fail. The answer to the upload says so: `optimized: false`, with a
-  `reason`.
+  keeps the name it was given (`…/logo.png`), and the file is downloaded as `logo.webp`. A private `<DownloadLink>` saves
+  it with the name in your record, `logo.png`: give it a `filename`.
+- **The original can't be recovered**, and neither can its metadata: the camera and the place where a photo was taken.
+- **Bind [Cloudflare Images](https://developers.cloudflare.com/images/transform-images/bindings/)** as `IMAGES` for what the
+  Worker can't convert itself, at its price per transformation: images over 4 megapixels, like most phone photos; an AVIF
+  over about one megapixel; and images in another color space, such as Display P3. It takes up to 20 MB, and answers a
+  large AVIF as a WebP. Without the binding, those images are stored as they came. With `IMAGE_TRANSFORMS = "cloudflare"`
+  it converts all of them.
+- **It needs Workers Paid**: converting an image takes more CPU than the free plan gives to a request.
+- An image is stored as it came, with `optimized: false` and a `reason` in the answer to its upload, when it's an SVG, a GIF
+  or animated (`format`, `animated`), when a mark in the file turns it (`orientation`; a JPEG is turned for good instead),
+  when it's a PNG or a JPEG that wouldn't get smaller (`already_optimal`), or when it can't be converted (`too_large`,
+  `color_profile`, `worker_off`, `failed`). The upload doesn't fail.
+- Assets (`uploads.uploadAsset`) and files over 90 MB are never converted, and their answer says nothing about it.
 - [`authorizeImageTransform`](plugins.md#hooks) is asked once per image, with `isUpload: true`. If it says no, the image is stored as it came.
 
 ```toml

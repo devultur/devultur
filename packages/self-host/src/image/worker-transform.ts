@@ -26,7 +26,7 @@ import {
 } from "./transform-plan";
 
 // An original larger than this isn't downloaded whole even if its dims fit: it goes through the mezzanine.
-const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+export const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 const MAX_COUNTED_ORIGINALS = 1000;
 
 export type WorkerVariant =

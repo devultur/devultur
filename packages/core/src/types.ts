@@ -107,7 +107,7 @@ export interface ImageOptimization {
 	maxWidth?: number;
 	/** 1 to 4096 px. */
 	maxHeight?: number;
-	/** 1 to 100. Default: 85 for WebP and 50 for AVIF, whose scale is another. */
+	/** 1 to 100. Default: one that suits the format. */
 	quality?: number;
 }
 

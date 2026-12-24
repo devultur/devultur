@@ -7,6 +7,8 @@ import { isImageTransformAllowed } from "../plugin-hooks";
 import type { UploadPending, UploadRequest, UploadRules, WorkerApp } from "../types";
 import type { UploadTargetError } from "./upload-target";
 
+const VALID_OPTIMIZATION = "{ format: 'webp' | 'avif', maxWidth?, maxHeight?: 1..4096, quality?: 1..100 }";
+
 interface OptimizationRequest {
 	requested: UploadRequest["optimize"];
 	mediaType: MediaType;
@@ -19,12 +21,20 @@ interface OptimizationRequest {
 export function resolveOptimization(request: OptimizationRequest): ImageOptimization | undefined | UploadTargetError {
 	const { requested, mediaType, isAsset, rules } = request;
 	if (mediaType !== MediaType.IMAGE || isAsset) return undefined;
-	if (requested === undefined) return rules?.image?.optimize;
+	if (requested === undefined) return ruleOptimization(rules);
 	if (requested === false) return undefined;
 	const parsed = parseOptimization(requested);
 	if (parsed) return parsed;
-	const error = "optimize must be { format: 'webp' | 'avif', maxWidth?, maxHeight?: 1..4096, quality?: 1..100 }";
-	return { error, code: "invalid_optimize", status: 400 };
+	return { error: `optimize must be ${VALID_OPTIMIZATION}`, code: "invalid_optimize", status: 400 };
+}
+
+/** The rule of the Worker. A wrong one (`quality: 0.8`) would ruin each image for good, so nothing is uploaded with it. */
+function ruleOptimization(rules: UploadRules | undefined): ImageOptimization | undefined {
+	const rule = rules?.image?.optimize;
+	if (!rule) return undefined;
+	const parsed = parseOptimization(rule);
+	if (!parsed) throw new Error(`uploadRules.image.optimize must be ${VALID_OPTIMIZATION}, got ${JSON.stringify(rule)}`);
+	return parsed;
 }
 
 interface CheckedUpload {

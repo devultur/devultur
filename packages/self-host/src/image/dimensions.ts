@@ -12,9 +12,11 @@ export function readImageDimensions(bytes: Uint8Array, contentType: string): Dim
 	return null;
 }
 
-const uint16BE = (bytes: Uint8Array, offset: number) => (bytes[offset] << 8) | bytes[offset + 1];
-const uint32BE = (bytes: Uint8Array, offset: number) =>
+export const uint16BE = (bytes: Uint8Array, offset: number) => (bytes[offset] << 8) | bytes[offset + 1];
+export const uint32BE = (bytes: Uint8Array, offset: number) =>
 	((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+export const uint32LE = (bytes: Uint8Array, offset: number) =>
+	(bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
 const uint16LE = (bytes: Uint8Array, offset: number) => bytes[offset] | (bytes[offset + 1] << 8);
 const uint24LE = (bytes: Uint8Array, offset: number) =>
 	bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
@@ -75,7 +77,7 @@ function readGif(bytes: Uint8Array): Dimensions | null {
 	return { width: uint16LE(bytes, 6), height: uint16LE(bytes, 8) };
 }
 
-const fourCC = (bytes: Uint8Array, offset: number) =>
+export const fourCC = (bytes: Uint8Array, offset: number) =>
 	String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
 
 /**

@@ -3,8 +3,9 @@
 import { type ImageOptimization, sha256Hex as sha256Of } from "@devultur/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type ExportsWorkerOptions, exportsWorker } from "../exports-test-harness";
+import { encodeImage, prepareCodecs } from "../image/codecs";
 import { readImageDimensions } from "../image/dimensions";
-import { sampleJpeg } from "../image/test-support";
+import { diskWasmModules, sampleJpeg } from "../image/test-support";
 import { PLUGIN_HOOKS_VARIABLE, type PluginHooks } from "../plugin-hooks";
 
 vi.mock("../image/wasm-modules", async () => (await import("../image/test-support")).diskWasmModules());
@@ -92,19 +93,79 @@ describe("an image uploaded with optimize", () => {
 	});
 
 	it("goes to Cloudflare Images when it doesn't fit in the Worker, and the binding is there", async () => {
-		const output = vi.fn(async (_options: unknown) => ({ response: () => new Response("a small webp") }));
-		const transform = vi.fn((_options: unknown) => ({ output }));
-		const IMAGES = { input: () => ({ transform }) };
+		const webp = (await upload({ optimize: WEBP })).stored!.bytes as Uint8Array<ArrayBuffer>;
+		const images = imagesBinding(webp, "image/webp");
 		const { answer, stored } = await upload({
 			optimize: { ...WEBP, quality: 70 },
-			env: { IMAGES, IMAGE_TRANSFORMS_MAX_MEGAPIXELS: "0.001" },
+			env: { ...NO_WORKER_MEMORY, ...images },
 		});
-		expect(transform).toHaveBeenCalledWith({ width: 48, fit: "scale-down" });
-		expect(output).toHaveBeenCalledWith({ format: "image/webp", quality: 70 });
+		expect(images.transform).toHaveBeenCalledWith({ width: 48, fit: "scale-down" });
+		expect(images.output).toHaveBeenCalledWith({ format: "image/webp", quality: 70 });
 		expect(answer).toMatchObject({ optimized: true, contentType: "image/webp" });
-		expect(new TextDecoder().decode(stored?.bytes)).toBe("a small webp");
+		expect(stored?.bytes).toEqual(webp);
+		expect(stored?.customMetadata).toMatchObject({ imageWidth: "48", imageHeight: "32" });
+	});
+
+	it("says what Cloudflare Images made, when it can't make the format that was asked for", async () => {
+		const webp = (await upload({ optimize: WEBP })).stored!.bytes as Uint8Array<ArrayBuffer>;
+		const env = { ...NO_WORKER_MEMORY, ...imagesBinding(webp, "image/webp") };
+		const { answer, stored } = await upload({ optimize: { format: "avif", maxWidth: 48 }, env });
+		expect(answer).toMatchObject({ optimized: true, contentType: "image/webp" });
+		expect(stored?.httpMetadata.contentType).toBe("image/webp");
+		expect(stored?.httpMetadata.contentDisposition).toContain("logo.webp");
+	});
+
+	it("goes to Cloudflare Images too when the codecs would change its colors, or are off", async () => {
+		const webp = (await upload({ optimize: WEBP })).stored!.bytes as Uint8Array<ArrayBuffer>;
+		const images = imagesBinding(webp, "image/webp");
+		await upload({ optimize: WEBP, bytes: unreadableProfile(photo), env: images });
+		await upload({ optimize: WEBP, env: { ...images, IMAGE_TRANSFORMS: "cloudflare" } });
+		expect(images.transform).toHaveBeenCalledTimes(2);
+	});
+
+	it("is stored even if whoever uploads it leaves meanwhile", async () => {
+		const worker = exportsWorker();
+		const request = { filename: "logo.jpg", contentType: "image/jpeg", optimize: WEBP };
+		const { uploadUrl } = (await (await worker.postJson("/v1/upload", request)).json()) as { uploadUrl: string };
+		const kept: Promise<unknown>[] = [];
+		const executionCtx = { waitUntil: (work: Promise<unknown>) => void kept.push(work) } as unknown as ExecutionContext;
+		const init = { method: "PUT", body: photo, headers: { "Content-Type": "image/jpeg" } };
+		void worker.app.request(uploadUrl, init, worker.env, executionCtx);
+		await vi.waitFor(() => expect(kept.length).toBeGreaterThan(0));
+		await Promise.all(kept);
+		expect(worker.mediaBucket.objects.size).toBe(1);
 	});
 });
+
+const NO_WORKER_MEMORY = { IMAGE_TRANSFORMS_MAX_MEGAPIXELS: "0.001" };
+
+/** A stand-in for the binding that always answers `body`, whatever was asked for. */
+function imagesBinding(body: BodyInit, contentType: string) {
+	const output = vi.fn(async (_options: unknown) => ({
+		response: () => new Response(body),
+		contentType: () => contentType,
+	}));
+	const transform = vi.fn((_options: unknown) => ({ output }));
+	return { IMAGES: { input: () => ({ transform }) }, transform, output };
+}
+
+/** A black and white checkerboard: a PNG repeats it in a few bytes, and a lossy format can't. */
+async function checkerboardPng(width: number, height: number) {
+	const { codecWasmModules } = await diskWasmModules();
+	await prepareCodecs(codecWasmModules, "image/png", "png");
+	const colorAt = (index: number) => (((index % width) + Math.floor(index / width)) % 2) * 255;
+	const data = new Uint8ClampedArray(width * height * 4).map((_byte, offset) =>
+		offset % 4 === 3 ? 255 : colorAt(Math.floor(offset / 4)),
+	);
+	const image = { data, width, height, colorSpace: "srgb" } as ImageData;
+	return new Uint8Array(await encodeImage(image, { format: "png", quality: 100 }));
+}
+
+/** The same JPEG with a color profile too short to tell which one. */
+function unreadableProfile(jpeg: Uint8Array): Uint8Array<ArrayBuffer> {
+	const segment = [...new TextEncoder().encode("ICC_PROFILE\0"), 1, 1, 9, 9];
+	return new Uint8Array([...jpeg.subarray(0, 2), 0xff, 0xe2, 0, segment.length + 2, ...segment, ...jpeg.subarray(2)]);
+}
 
 describe("an image that can't be optimized is stored as it came", () => {
 	const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') as Uint8Array<ArrayBuffer>;
@@ -113,7 +174,10 @@ describe("an image that can't be optimized is stored as it came", () => {
 	it.each<[string, UploadOptions]>([
 		["format", { bytes: SVG, contentType: "image/svg+xml" }],
 		["format", { bytes: GIF, contentType: "image/gif" }],
-		["too_large", { env: { IMAGE_TRANSFORMS_MAX_MEGAPIXELS: "0.001" } }],
+		["too_large", { env: NO_WORKER_MEMORY }],
+		["worker_off", { env: { IMAGE_TRANSFORMS: "cloudflare" } }],
+		["failed", { env: { ...NO_WORKER_MEMORY, ...imagesBinding("a JPEG, whatever was asked", "image/jpeg") } }],
+		["failed", { env: { ...NO_WORKER_MEMORY, ...imagesBinding("", "image/webp") } }],
 		["failed", { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]) }],
 	])("%s", async (reason, options) => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
@@ -122,6 +186,30 @@ describe("an image that can't be optimized is stored as it came", () => {
 		expect(answer).toMatchObject({ optimized: false, reason, contentType });
 		expect(stored?.httpMetadata.contentType).toBe(contentType);
 		expect(stored?.bytes).toEqual(options.bytes ?? photo);
+	});
+
+	it("color_profile: its colors would change, and there is no Cloudflare Images", async () => {
+		const bytes = unreadableProfile(photo);
+		const { answer, stored } = await upload({ optimize: WEBP, bytes });
+		expect(answer).toMatchObject({ optimized: false, reason: "color_profile" });
+		expect(stored?.bytes).toEqual(bytes);
+	});
+
+	it("too_large: an AVIF over a megapixel, whose encoder needs more memory than the Worker has", async () => {
+		const bytes = await sampleJpeg(1200, 900);
+		const { answer } = await upload({ optimize: { format: "avif" }, bytes });
+		expect(answer).toMatchObject({ optimized: false, reason: "too_large" });
+	});
+
+	it("already_optimal: a PNG that would get bigger", async () => {
+		const bytes = await checkerboardPng(64, 64);
+		const { answer, stored } = await upload({
+			optimize: { format: "webp", quality: 100 },
+			bytes,
+			contentType: "image/png",
+		});
+		expect(answer).toMatchObject({ optimized: false, reason: "already_optimal" });
+		expect(stored?.bytes).toEqual(bytes);
 	});
 
 	it("already_optimal: the same format and size, and not one byte less", async () => {
@@ -157,6 +245,14 @@ describe("which uploads are optimized", () => {
 		expect(asked.answer).not.toHaveProperty("optimized");
 		expect(asked.stored?.bytes).toEqual(photo);
 		expect((await upload()).answer).not.toHaveProperty("optimized");
+	});
+
+	it("none with a rule that would ruin them: the upload fails, and says why", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const wrong = { image: { optimize: { format: "webp" as const, quality: 0.8 } } };
+		const { created } = await upload({ worker: { uploadRules: wrong } });
+		expect(created.status).toBe(500);
+		expect(JSON.stringify(error.mock.calls.map(String))).toContain("quality");
 	});
 
 	it("never an asset, whose uploader checks its bytes", async () => {

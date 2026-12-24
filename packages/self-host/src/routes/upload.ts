@@ -1,5 +1,6 @@
 import { MediaType, resolveSecurity, resolveVisibility, type SecurityPolicy, UploadRequestKind } from "@devultur/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { inBackground } from "../background";
 import {
 	contentDispositionInline,
 	encryptForStorage,
@@ -198,6 +199,17 @@ upload.post("/:key{.+}", handleMultipartPost);
 upload.delete("/:key{.+}", handleMultipartAbort);
 
 upload.put("/:key{.+}", async (context) => {
+	const work = putUpload(context);
+	// It goes on if the client leaves: with every byte sent it shows 100%, and an image can still be waiting for its turn to
+	// be optimized.
+	void inBackground(
+		context,
+		work.catch(() => undefined),
+	);
+	return work;
+});
+
+async function putUpload(context: Context<WorkerApp, "/:key{.+}">): Promise<Response> {
 	const kind = uploadRequestKindOf(context);
 	if (kind === UploadRequestKind.INVALID) return invalidMultipartRequest(context);
 	if (kind === UploadRequestKind.MULTIPART_PART) return handleMultipartPart(context);
@@ -337,6 +349,6 @@ upload.put("/:key{.+}", async (context) => {
 		sha256Verified: true,
 		...(stored.outcome ? { contentType, ...stored.outcome } : {}),
 	});
-});
+}
 
 export { upload };

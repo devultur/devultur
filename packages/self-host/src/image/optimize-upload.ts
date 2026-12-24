@@ -7,19 +7,27 @@ import type { WorkerEnv } from "../types";
 import { isAnimatedImage, readImageDimensions } from "./dimensions";
 import { inTurn } from "./encode-queue";
 import type { ImageTransformParams } from "./params";
+import { hasOtherColorSpace, isTurnedByMetadata } from "./source-traits";
 import {
+	AUTO_AVIF_MAX_PIXELS,
 	type Dimensions,
 	fitsWorkerBudget,
+	formatOfMime,
+	ImageTransformsMode,
 	mimeOfFormat,
 	type OutputFormat,
 	outputQuality,
 	parseMaxMegapixels,
 	planResize,
+	resolveTransformsMode,
 	WORKER_DECODABLE_TYPES,
 } from "./transform-plan";
+import { MAX_SOURCE_BYTES } from "./worker-transform";
 
 const MAX_SIDE = 4096;
 const MAX_QUALITY = 100;
+/** What the Images binding takes. */
+const MAX_IMAGES_INPUT_BYTES = 20 * 1000 * 1000;
 
 const isIntegerUpTo = (value: unknown, max: number) =>
 	value === undefined || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max);
@@ -50,10 +58,16 @@ export interface UploadedImage {
 	contentType: string;
 }
 
-type Encoder = (image: UploadedImage, dimensions: Dimensions, optimization: ImageOptimization) => Promise<ArrayBuffer>;
+interface SourceImage extends UploadedImage {
+	dimensions: Dimensions;
+	/** The Worker's codecs would change its colors (see source-traits.ts). */
+	hasOtherColorSpace: boolean;
+}
+
+type Encoder = (image: SourceImage, optimization: ImageOptimization) => Promise<UploadedImage>;
 
 // The codecs (≈ 6 MB of WASM) load with `import()`, as for delivery (worker-transform.ts).
-const encodeInWorker: Encoder = async ({ body, contentType }, dimensions, optimization) => {
+const encodeInWorker: Encoder = async ({ body, contentType, dimensions }, optimization) => {
 	const params = transformParamsOf(optimization);
 	const format: OutputFormat = optimization.format;
 	const [{ prepareCodecs, transformImage }, { codecWasmModules }] = await Promise.all([
@@ -66,31 +80,56 @@ const encodeInWorker: Encoder = async ({ body, contentType }, dimensions, optimi
 		const headerPixels = dimensions.width * dimensions.height;
 		return transformImage(body, contentType, (decoded) => planResize(decoded, params), target, headerPixels);
 	});
-	return output.body;
+	return { body: output.body, contentType: output.contentType };
 };
 
 const encodeWithImages =
 	(images: ImagesBinding): Encoder =>
-	async ({ body }, _dimensions, optimization) => {
+	async ({ body }, optimization) => {
 		const { width, height, quality } = transformParamsOf(optimization);
 		const source = new Response(body).body as ReadableStream<Uint8Array>;
 		const result = await images
 			.input(source)
 			.transform({ ...(width ? { width } : {}), ...(height ? { height } : {}), fit: "scale-down" })
 			.output({ format: mimeOfFormat(optimization.format) as ImageOutputOptions["format"], quality });
-		return result.response().arrayBuffer();
+		// It answers an AVIF that is too large for it with another format: what came is what's stored, if it isn't worse.
+		const output = { body: await result.response().arrayBuffer(), contentType: result.contentType() };
+		const isModernFormat = ["webp", "avif"].includes(formatOfMime(output.contentType) ?? "");
+		if (!isModernFormat || !readImageDimensions(new Uint8Array(output.body), output.contentType))
+			throw new Error(`Cloudflare Images answered ${output.contentType}, ${output.body.byteLength} bytes`);
+		return output;
 	};
 
-/** Who can encode it: the Worker when it fits in its memory, Cloudflare Images when it's bound, or nobody. */
-function encoderFor(env: WorkerEnv, dimensions: Dimensions, optimization: ImageOptimization): Encoder | null {
+/** Memory of the isolate: an AVIF's encoder takes far more than a WebP's, so only a small one is made here. */
+function fitsInWorker(env: WorkerEnv, { body, dimensions }: SourceImage, optimization: ImageOptimization): boolean {
+	if (body.byteLength > MAX_SOURCE_BYTES) return false;
 	const plan = planResize(dimensions, transformParamsOf(optimization));
-	const maxMegapixels = parseMaxMegapixels(env.IMAGE_TRANSFORMS_MAX_MEGAPIXELS);
-	if (fitsWorkerBudget(dimensions, maxMegapixels, plan)) return encodeInWorker;
-	return env.IMAGES ? encodeWithImages(env.IMAGES) : null;
+	if (optimization.format === "avif" && plan.width * plan.height > AUTO_AVIF_MAX_PIXELS) return false;
+	return fitsWorkerBudget(dimensions, parseMaxMegapixels(env.IMAGE_TRANSFORMS_MAX_MEGAPIXELS), plan);
+}
+
+/** Who can encode it: the Worker when it can do it well, Cloudflare Images when it's bound, or nobody. */
+function encoderFor(env: WorkerEnv, image: SourceImage, optimization: ImageOptimization): Encoder | NotOptimizedReason {
+	const isWorkerOff = resolveTransformsMode(env.IMAGE_TRANSFORMS) === ImageTransformsMode.CLOUDFLARE;
+	const isTooLarge = !fitsInWorker(env, image, optimization);
+	if (!isWorkerOff && !isTooLarge && !image.hasOtherColorSpace) return encodeInWorker;
+	if (env.IMAGES && image.body.byteLength <= MAX_IMAGES_INPUT_BYTES) return encodeWithImages(env.IMAGES);
+	if (isTooLarge) return "too_large";
+	return image.hasOtherColorSpace ? "color_profile" : "worker_off";
 }
 
 /** Why an image was stored as it came. */
-export type NotOptimizedReason = "format" | "animated" | "too_large" | "already_optimal" | "failed";
+export type NotOptimizedReason =
+	| "format"
+	| "animated"
+	/** Turned by a mark in the file that the codecs would lose. */
+	| "orientation"
+	| "color_profile"
+	| "too_large"
+	/** `IMAGE_TRANSFORMS = "cloudflare"` without the Images binding. */
+	| "worker_off"
+	| "already_optimal"
+	| "failed";
 
 export type OptimizedUpload = UploadedImage | { reason: NotOptimizedReason };
 
@@ -106,19 +145,26 @@ export async function optimizeImage(
 	const dimensions = readImageDimensions(header, contentType);
 	if (!dimensions) return { reason: "failed" };
 	if (isAnimatedImage(header, contentType)) return { reason: "animated" };
-	const encode = encoderFor(env, dimensions, optimization);
-	if (!encode) return { reason: "too_large" };
+	if (isTurnedByMetadata(header, contentType)) return { reason: "orientation" };
+	const source = { ...image, dimensions, hasOtherColorSpace: await hasOtherColorSpace(header, contentType) };
+	const encode = encoderFor(env, source, optimization);
+	if (typeof encode === "string") return { reason: encode };
 	try {
-		const optimized = {
-			body: await encode(image, dimensions, optimization),
-			contentType: mimeOfFormat(optimization.format),
-		};
-		const plan = planResize(dimensions, transformParamsOf(optimization));
-		const isSameSize = plan.width === dimensions.width && plan.height === dimensions.height;
-		const isWorse = optimized.contentType === contentType && isSameSize && optimized.body.byteLength >= body.byteLength;
-		return isWorse ? { reason: "already_optimal" } : optimized;
+		const optimized = await encode(source, optimization);
+		return isWorthIt(source, optimized, optimization) ? optimized : { reason: "already_optimal" };
 	} catch (error) {
 		console.error("[image-optimize] stored as it came:", error);
 		return { reason: "failed" };
 	}
+}
+
+// Any browser shows them, so there's no other reason to convert one that doesn't get smaller: a flat logo in PNG, say.
+const UNIVERSAL_TYPES = new Set(["image/png", "image/jpeg"]);
+
+function isWorthIt(source: SourceImage, optimized: UploadedImage, optimization: ImageOptimization): boolean {
+	const { dimensions, contentType, body } = source;
+	const plan = planResize(dimensions, transformParamsOf(optimization));
+	const isScaledDown = plan.width !== dimensions.width || plan.height !== dimensions.height;
+	const isOtherFormatNeeded = optimized.contentType !== contentType && !UNIVERSAL_TYPES.has(contentType);
+	return isScaledDown || isOtherFormatNeeded || optimized.body.byteLength < body.byteLength;
 }
