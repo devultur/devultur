@@ -1,7 +1,8 @@
 name: CLA
 
 # GitHub blocks `pull_request_target` in public repositories unless an Actions policy allows it, and then every run ends in
-# `startup_failure`: https://docs.github.com/en/rest/actions/policies. The policy has to name this file only, and both events.
+# `startup_failure`. This repository has one, "CLA" (Settings > Actions > Policies), for this file only and with both events.
+# If this file is renamed, the policy has to name the new one.
 on:
   issue_comment:
     types: [created]
