@@ -194,12 +194,13 @@ describe("Courier fitted to a pitch", () => {
 	});
 
 	it.each([
-		["another font", 5.56, 0.119],
-		["another size", 6, 0.119],
-		["another size", 6, 0.0649],
-	])("keeps them whole under an account number in %s", (_, digit, added) => {
-		const width = 11 * digit;
-		const account: PdfTextItem = { text: "12345678901", x: 120, y: 10, width, height: 10, direction: "ltr" };
+		["another font", "12345678901", 5.56, 0.119],
+		["another size", "12345678901", 6, 0.119],
+		["another size", "12345678901", 6, 0.0649],
+		["a wide bold font", "123456789", 6.37, 0.28],
+	])("keeps them whole under an account number in %s", (_, text, digit, added) => {
+		const width = text.length * digit;
+		const account: PdfTextItem = { text, x: 120, y: 10, width, height: 10, direction: "ltr" };
 		const table = textsOf(fittedPage(added, [account]));
 		expect(table?.slice(1).map((row) => row.at(-1))).toEqual(amounts);
 	});

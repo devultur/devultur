@@ -9,7 +9,6 @@ import { median } from "./pdf-tilt";
 const WIDE_MARK = 0.8;
 const NEAR_NUMBER = 0.03;
 const NEAR_WORD = 0.015;
-const SAME_LETTER = 0.008;
 const ENOUGH_LENGTHS = 3;
 // Nothing longer is an amount.
 const LONGEST = 24;
@@ -75,16 +74,13 @@ const countLengths = (texts: NativeText[]) => new Set(texts.map(({ letters }) =>
 /** The line of the digits if the rest of the texts, which other fonts would have elsewhere, is on it too. */
 function lineOfAll(digits: NativeText[], proof: NativeText[]): Line | undefined {
 	if (proof.length === 0) return undefined;
-	const hasMarks = MARKED_DIGITS.test(proof[0]?.text ?? "");
 	// Longer ones are phones and accounts, in any font.
 	const short = digits.filter(({ letters }) => letters <= LONGEST_GROUP);
 	const ownLine = countLengths(short) > 1 ? lineOf(short, NEAR_WORD) : undefined;
 	const all = [...digits, ...proof];
-	// Any two lengths are on a line. Words prove more against digits alone, if there are enough of them.
-	const line =
-		!hasMarks && ownLine ? ownLine : countLengths(all) < ENOUGH_LENGTHS ? undefined : lineOf(all, NEAR_NUMBER);
-	// Quantities may be in the regular of a bold font.
-	if (!line || (ownLine && Math.abs(ownLine.letter - line.letter) > SAME_LETTER)) return undefined;
+	// Any two lengths are on a line. Short numbers have their own; an account in a wide font would bend one with everything.
+	const line = ownLine ?? (countLengths(all) < ENOUGH_LENGTHS ? undefined : lineOf(all, NEAR_NUMBER));
+	if (!line) return undefined;
 	const digit = median(digits.map(({ width, letters }) => width / letters));
 	const isAlike = ({ text, letters, width }: NativeText) => {
 		const marks = text.match(MARKS)?.length ?? 0;
