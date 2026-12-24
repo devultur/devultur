@@ -41,7 +41,7 @@ export function memoryDb() {
 			return _id;
 		},
 		async get(id: string) {
-			return findById(id) ?? null;
+			return structuredClone(findById(id)) ?? null;
 		},
 		// Like Convex, a field patched to `undefined` is removed.
 		async patch(id: string, fields: Record<string, unknown>) {
@@ -61,12 +61,15 @@ export function memoryDb() {
 		query(table: string) {
 			const conditions: [string, unknown][] = [];
 			const below: [string, number][] = [];
+			// Copies, like Convex's: a document read before a write doesn't change with it.
 			const matches = () =>
-				rows(table).filter(
-					(document) =>
-						conditions.every(([field, value]) => document[field] === value) &&
-						below.every(([field, value]) => (document[field] as number) < value),
-				);
+				rows(table)
+					.filter(
+						(document) =>
+							conditions.every(([field, value]) => document[field] === value) &&
+							below.every(([field, value]) => (document[field] as number) < value),
+					)
+					.map((document) => structuredClone(document));
 			const range: IndexRange = {
 				eq(field, value) {
 					conditions.push([field, value]);

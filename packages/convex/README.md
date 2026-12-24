@@ -767,6 +767,10 @@ try {
 `isDevulturError(error)` is the matching type guard. Errors that aren't Worker refusals, such as a network failure,
 are rethrown unchanged.
 
+When `processVideo` fails, the video's record says so too: `transcodeStatus` is `"failed"`, with the message in
+`transcodeError`. A video that is already being served, or that an earlier launch is still transcoding, keeps its state:
+only the new request failed.
+
 ### Error messages
 
 `describeDevulturError(error, labels?)` turns an error into a message for your users: a component action's refusal,

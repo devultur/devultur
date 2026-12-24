@@ -34,6 +34,21 @@ const failureReasonValidator = v.union(
 	v.literal("internal"),
 );
 
+const transcodeStatusValidator = v.union(
+	v.literal("queued"),
+	v.literal("transcoding"),
+	v.literal("captioning"),
+	v.literal("ready"),
+	v.literal("failed"),
+);
+
+// A video that is being served, or whose launch has already given signs of life.
+const LIVE_STATUSES: ReadonlySet<string> = new Set([
+	MediaStatus.READY,
+	MediaStatus.TRANSCODING,
+	MediaStatus.CAPTIONING,
+]);
+
 // --- Media Actions (call CF Worker) ---
 
 export const issueViewerToken = workerAction({
@@ -147,13 +162,11 @@ export const processVideo = workerAction({
 			result = await media.transcode(args.key, { preset, callbackUrl });
 		} catch (error) {
 			// Fail-loud: the worker didn't accept the transcode (token/suspend/error) → don't leave it hanging.
-			const message = error instanceof Error ? error.message : "Could not start the transcode";
-			await ctx.runMutation(api.public.updateMedia, {
+			await ctx.runMutation(internal.public.undoLaunch, {
 				key: mediaKey,
-				transcodeStatus: MediaStatus.FAILED,
-				transcodeError: message,
-				failureReason: "internal",
-				retriable: true,
+				previousStatus: existing?.transcodeStatus,
+				wasWaitingForCaptions: existing?.captionsPending === true,
+				error: error instanceof Error ? error.message : "Could not start the transcode",
 			});
 			throw error;
 		}
@@ -174,6 +187,49 @@ export const processVideo = workerAction({
 		await ctx.scheduler.runAfter(STUCK_TIMEOUT_MS, internal.public.checkTranscodeStuck, { key: mediaKey });
 
 		return result;
+	},
+});
+
+// The Worker refused a launch, so the record goes back to how it was before it. A video that was being served, or that
+// another launch is still working on, keeps its state: only this request failed. Any other one is marked as failed.
+export const undoLaunch = internalMutation({
+	args: {
+		key: v.string(),
+		previousStatus: v.optional(transcodeStatusValidator),
+		wasWaitingForCaptions: v.boolean(),
+		error: v.string(),
+	},
+	handler: async (ctx, args) => {
+		const record = await ctx.db
+			.query("media")
+			.withIndex("by_key", (q) => q.eq("key", args.key))
+			.first();
+		if (!record) return;
+
+		// The captions of an earlier launch may have arrived since: then there's nothing left to wait for.
+		const captionsPending = args.wasWaitingForCaptions && record.captionsPending === true;
+		const restored = { ...missingSearchText(record), captionsPending };
+
+		// No longer "queued": another launch has reported since, and its state stands. Unless it's waiting for the
+		// captions that this one was going to bring.
+		if (record.transcodeStatus !== MediaStatus.QUEUED) {
+			const isReady = record.transcodeStatus === MediaStatus.CAPTIONING && !captionsPending;
+			await ctx.db.patch(record._id, { ...restored, ...(isReady ? { transcodeStatus: MediaStatus.READY } : {}) });
+			return;
+		}
+
+		const { previousStatus } = args;
+		if (previousStatus && LIVE_STATUSES.has(previousStatus)) {
+			await ctx.db.patch(record._id, { ...restored, transcodeStatus: previousStatus });
+			return;
+		}
+		await ctx.db.patch(record._id, {
+			...restored,
+			transcodeStatus: MediaStatus.FAILED,
+			transcodeError: args.error,
+			failureReason: "internal",
+			retriable: true,
+		});
 	},
 });
 
@@ -270,15 +326,7 @@ export const createMedia = mutation({
 export const updateMedia = mutation({
 	args: {
 		key: v.string(),
-		transcodeStatus: v.optional(
-			v.union(
-				v.literal("queued"),
-				v.literal("transcoding"),
-				v.literal("captioning"),
-				v.literal("ready"),
-				v.literal("failed"),
-			),
-		),
+		transcodeStatus: v.optional(transcodeStatusValidator),
 		transcodeProgress: v.optional(v.object({ current: v.number(), total: v.number() })),
 		transcodeError: v.optional(v.string()),
 		failureReason: v.optional(failureReasonValidator),
