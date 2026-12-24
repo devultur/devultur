@@ -1,5 +1,27 @@
 # @devultur/convex
 
+## 1.13.0
+
+### Minor Changes
+
+- [#136](https://github.com/devultur/devultur/pull/136) [`3bd33ea`](https://github.com/devultur/devultur/commit/3bd33ea4bf04e9c79781ebd413c48ebedd4b99e0) Thanks [@demarchenac](https://github.com/demarchenac)! - Know what happened to a download link. `createDownloadLink` takes `metadata` (who the link is for), and a webhook that lists them gets `download.started`, `download.finished` (with `isComplete` and `bytesSent`) and `download.rejected`. In Convex, `registerDevulturWebhook` runs your `onDownload` mutation once per event; the component's own route acknowledges them.
+
+  TypeScript: `WebhookEvent` has three more types. Code that finds the last type by elimination (`if (event.type === "media.deleted") … else …`) has to name it.
+
+  Update `@devultur/convex` before you list these events for a webhook that points at the component's route: earlier versions answer `400` to them. In general, update it before the Worker: `onDownload` refuses a `reason` it doesn't know.
+
+- [#137](https://github.com/devultur/devultur/pull/137) [`f98a3b2`](https://github.com/devultur/devultur/commit/f98a3b2b3604f912cb9ba14199b1ba37bc333f51) Thanks [@demarchenac](https://github.com/demarchenac)! - Make sure that a file is encrypted at rest. `requireEncryption` on `uploadAsset`, `uploadLargeFile`, `uploadFile`, `createUploadUrl` and `uploads.createToken` refuses the upload with `412 encryption_required`, before any byte is sent, when the file wouldn't be encrypted. `files.head(key)` now says whether the stored file is `encrypted`. Code that builds a `FileHead` itself, such as a typed mock, needs the new field.
+
+- [#135](https://github.com/devultur/devultur/pull/135) [`b275f5f`](https://github.com/devultur/devultur/commit/b275f5f553df80a9fb7304ff0d526a7406eb1fe1) Thanks [@demarchenac](https://github.com/demarchenac)! - `<Preview>` and `<PdfThumbnail>` draw scanned PDFs that used to show as blank pages. `loadPdfjs` now finds pdf.js's image decoders (JBIG2, CCITT and JPEG 2000), and `PdfPreviewProvider` takes a `wasmUrl` for when your bundler can't resolve them, as in `vite dev`. When a page needs a decoder that can't be loaded, the whole document renders its `fallback` with `render_failed` instead of a blank page.
+
+  If you pass a pdf.js loader of your own instead of `loadPdfjs`, set `wasmUrl` when you upgrade. Without it, a document with one of these images, even a small logo on a page of text, now shows its `fallback`.
+
+### Patch Changes
+
+- Updated dependencies [[`3bd33ea`](https://github.com/devultur/devultur/commit/3bd33ea4bf04e9c79781ebd413c48ebedd4b99e0), [`f98a3b2`](https://github.com/devultur/devultur/commit/f98a3b2b3604f912cb9ba14199b1ba37bc333f51)]:
+  - @devultur/core@1.13.0
+  - @devultur/react@1.13.0
+
 ## 1.12.1
 
 ### Patch Changes
