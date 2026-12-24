@@ -28,7 +28,10 @@ const FAKE_TOOLS = [
 	// Their warnings, in the file they are told.
 	`report() { REPORT=\${FFREPORT#file=}; [ -z "$REPORT" ] || echo "$1" > "\${REPORT%:level=24}"; }`,
 	`ffmpeg() {
-  case "$*" in *framecrc*) printf '%s' "$FAKE_PACKETS"; report "$FAKE_MEASURE_LOG"; return ;; esac
+  case "$*" in
+    *framecrc*) printf '%s' "$FAKE_PACKETS"; report "$FAKE_MEASURE_LOG"; return ;;
+    *"-h long"*) return ;;
+  esac
   for OUT in mp4/main-720p.mp4 storyboard/sprite-0.jpg poster.jpg thumbnail.jpg; do echo media > /tmp/$OUT; done
   for RUNG in 360p 720p; do
     echo media > /tmp/output/\${RUNG}_000.ts

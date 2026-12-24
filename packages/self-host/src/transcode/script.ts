@@ -5,6 +5,7 @@ import { masterPlaylistScript, SEGMENT_SECONDS } from "../transcode-ladder";
 import type { MaxResolution } from "../types";
 import { durationScript } from "./duration-script";
 import { ENCODE_ENV, encodedDurationScript, encodeFailedFunction } from "./encode-outcome-script";
+import { encodeProgressFunction, encodeProgressSetup } from "./encode-progress-script";
 import { eventFunctions, SEND_TERMINAL } from "./event-script";
 import { INPUT_ARGS, inputScript } from "./input-script";
 import { encodeParamsJson, perTitleScript } from "./per-title";
@@ -100,6 +101,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		uploadAssetFunction(options.multipartThresholdBytes),
 		segmentUploadFunction(options.outputPrefix),
 		encodeFailedFunction(),
+		encodeProgressFunction(options.videoId),
 		// With `set -e`, any failing command aborts the script and the machine self-destructs
 		// WITHOUT sending `transcode.complete` → the client would be stuck in "transcoding". This trap
 		// emits `transcode.failed` on abnormal exit so the webhook still arrives. `STAGE`
@@ -143,32 +145,21 @@ export function buildScript(options: BuildScriptOptions): string {
 		perTitleScript(plan),
 		ladderSetup,
 		"STAGE=encoding",
+		...encodeProgressSetup(),
 		'echo "[transcode] running ffmpeg hls encode"',
 		// `set -f`: FF_OUTPUTS is expanded unquoted (intentional word-splitting) and carries a `*` in
 		// -force_key_frames's `expr:` → without noglob the shell could expand it against the filesystem.
 		"set -f",
 		// Measurement: encode wall clock (ffmpeg only, no download/upload). × runner vCPU = vCPU-s.
 		"ENCODE_START=$(date +%s)",
-		`${ENCODE_ENV} ffmpeg -nostdin -progress /tmp/ffmpeg_progress ${INPUT_ARGS} $FF_OUTPUTS &`,
+		`${ENCODE_ENV} ffmpeg -nostdin -progress /tmp/ffmpeg_progress ${INPUT_ARGS} $ENCODED_AT_ARGS $FF_OUTPUTS &`,
 		"set +f",
 		"FFMPEG_PID=$!",
-		"LAST_PCT=0",
-		// %.0f: busybox's %d stops at 2^31, which is 36 minutes in microseconds.
-		`DURATION_US=$(awk -v d="$DURATION" 'BEGIN { us = d * 1000000; printf "%.0f", us < 1 ? 1 : us }')`,
 		"while kill -0 $FFMPEG_PID 2>/dev/null; do",
 		"  sleep 5",
 		// Finished segments go up now and leave the disk (segment-upload-script.ts).
 		"  upload_ready_segments",
-		"  if [ -f /tmp/ffmpeg_progress ]; then",
-		'    CURRENT_US=$(grep "out_time_us" /tmp/ffmpeg_progress | tail -1 | cut -d= -f2)',
-		'    if [ -n "$CURRENT_US" ] && [ "$CURRENT_US" -gt 0 ] 2>/dev/null; then',
-		"      PCT=$(( CURRENT_US * 100 / DURATION_US ))",
-		'      if [ "$PCT" -gt "$LAST_PCT" ] && [ "$PCT" -le 100 ]; then',
-		`        send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$PCT,\\"totalSegments\\":100,\\"phase\\":\\"encoding\\"}"`,
-		"        LAST_PCT=$PCT",
-		"      fi",
-		"    fi",
-		"  fi",
+		"  report_encode_progress",
 		"done",
 		"wait $FFMPEG_PID || encode_failed $?",
 		"ENCODE_SECONDS=$(( $(date +%s) - ENCODE_START ))",
