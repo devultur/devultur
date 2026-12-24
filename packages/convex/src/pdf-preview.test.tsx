@@ -66,13 +66,7 @@ describe("<Preview> with pdf.js", () => {
 
 		await waitFor(() => expect(fake.getDocument).toHaveBeenCalled());
 		const source = fake.getDocument.mock.calls[0]![0] as Record<string, unknown>;
-		expect(Object.keys(source).sort()).toEqual([
-			"BinaryDataFactory",
-			"data",
-			"enableScripting",
-			"isEvalSupported",
-			"wasmUrl",
-		]);
+		expect(Object.keys(source).sort()).toEqual(["BinaryDataFactory", "data", "enableScripting", "isEvalSupported"]);
 		expect(source.wasmUrl).toBeUndefined();
 		expect(new TextDecoder().decode(source.data as Uint8Array)).toBe(PDF_BODY);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -123,23 +117,37 @@ describe("<Preview> with pdf.js", () => {
 		warn.mockRestore();
 	});
 
-	it("opens the document once with a wasmUrl object written in the JSX", async () => {
+	it("opens the document once with a wasmUrl and labels written in the JSX, and again for another wasmUrl", async () => {
 		const fake = fakePdfjs({ pageCount: 1 });
 		const loader = async () => fake.pdfjs;
 		const media = privateFile("scan.pdf");
-		const app = () => (
+		const app = (jbig2: string) => (
 			<DevulturProvider api={api as never} baseUrl={BASE_URL}>
-				<PdfPreviewProvider pdfjs={loader} wasmUrl={{ "jbig2.wasm": "/assets/jbig2.wasm" }}>
+				<PdfPreviewProvider pdfjs={loader} wasmUrl={{ "jbig2.wasm": jbig2 }} labels={{ loading: "One moment" }}>
 					<Preview media={media} />
 				</PdfPreviewProvider>
 			</DevulturProvider>
 		);
-		const { rerender } = render(app());
+		const { rerender } = render(app("/assets/jbig2.wasm"));
 		await screen.findByText("Text of page 1");
-		rerender(app());
+		rerender(app("/assets/jbig2.wasm"));
 		await screen.findByText("Text of page 1");
-
 		expect(fake.getDocument).toHaveBeenCalledTimes(1);
+
+		rerender(app("/assets/jbig2-new.wasm"));
+		await waitFor(() => expect(fake.getDocument).toHaveBeenCalledTimes(2));
+	});
+
+	it("says nothing about a decoder that fails after unmount", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const fake = fakePdfjs({ decoder: "jbig2.wasm", isRenderPending: true });
+		const { unmount } = renderWithPdfjs(<Preview media={privateFile("scan.pdf")} />, async () => fake.pdfjs);
+		await waitFor(() => expect(fake.renderTasks.length).toBeGreaterThan(0));
+		unmount();
+		await fake.decode();
+
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
 	});
 
 	it("hands page_cap with the counts to a fallback function past the cap", async () => {
@@ -204,6 +212,27 @@ describe("<Preview> with pdf.js", () => {
 
 		await waitFor(() => expect(fake.getDocument).toHaveBeenCalled());
 		expect(fake.pdfjs.GlobalWorkerOptions.workerSrc).toBe("/assets/pdf.worker.min.mjs");
+	});
+});
+
+describe("wasmUrl on the provider", () => {
+	it.each([
+		["<Preview>", <Preview key="preview" media={privateFile("scan.pdf")} />],
+		["<PdfThumbnail>", <PdfThumbnail key="thumbnail" media={privateFile("scan.pdf")} />],
+	])("is where %s gets a scan's decoder", async (_name, element) => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const fake = fakePdfjs({ pageCount: 1, decoder: "jbig2.wasm" });
+		render(
+			<DevulturProvider api={api as never} baseUrl={BASE_URL}>
+				<PdfPreviewProvider pdfjs={async () => fake.pdfjs} wasmUrl="/pdfjs/wasm/">
+					{element}
+				</PdfPreviewProvider>
+			</DevulturProvider>,
+		);
+
+		await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/pdfjs/wasm/jbig2.wasm"));
+		expect(fake.getDocument.mock.calls[0]![0]).toMatchObject({ wasmUrl: "/pdfjs/wasm/" });
+		warn.mockRestore();
 	});
 });
 

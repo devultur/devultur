@@ -13,8 +13,8 @@ export interface PdfPreviewConfig {
 	/** URL of `pdf.worker.min.mjs`, set on `GlobalWorkerOptions.workerSrc` before a document opens. */
 	workerSrc?: string;
 	/**
-	 * Where pdf.js's image decoders are, for scanned pages: the URL of a copy of `pdfjs-dist/wasm`, ending in `/`, or
-	 * the URL of each file by its name. Default: the ones `loadPdfjs` finds.
+	 * Where pdf.js's image decoders are, for scanned pages: the URL of a copy of the `pdfjs-dist/wasm` folder, or the
+	 * URL of each file by its name. Default: the ones `loadPdfjs` finds. A loader of your own needs it.
 	 */
 	wasmUrl?: PdfWasmUrl;
 	/** Labels for every `<Preview>` and `<PdfThumbnail>` below it; a component's own `labels` win over these. */
@@ -40,9 +40,13 @@ export function PdfPreviewProvider({
 }: PdfPreviewConfig & { children: React.ReactNode }) {
 	// Compared by content: an object written in the app's JSX is new on every render, and would reopen every document.
 	const wasmUrlJson = JSON.stringify(wasmUrl);
+	const stableWasmUrl = React.useMemo<PdfWasmUrl | undefined>(
+		() => (wasmUrlJson ? JSON.parse(wasmUrlJson) : undefined),
+		[wasmUrlJson],
+	);
 	const config = React.useMemo(
-		() => ({ pdfjs, workerSrc, wasmUrl: wasmUrlJson && JSON.parse(wasmUrlJson), labels }),
-		[pdfjs, workerSrc, wasmUrlJson, labels],
+		() => ({ pdfjs, workerSrc, wasmUrl: stableWasmUrl, labels }),
+		[pdfjs, workerSrc, stableWasmUrl, labels],
 	);
 	return <PdfPreviewContext.Provider value={config}>{children}</PdfPreviewContext.Provider>;
 }

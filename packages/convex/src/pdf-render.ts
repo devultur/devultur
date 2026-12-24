@@ -31,8 +31,8 @@ export interface PdfLoadingTask {
 }
 
 /**
- * Where pdf.js's image decoders are: the URL of a copy of `pdfjs-dist/wasm`, ending in `/`, or the URL of each file by
- * its name (`jbig2.wasm`, `openjpeg.wasm`).
+ * Where pdf.js's image decoders are: the URL of a copy of the `pdfjs-dist/wasm` folder, or the URL of each file by its
+ * name (`jbig2.wasm`, `openjpeg.wasm`).
  */
 export type PdfWasmUrl = string | Readonly<Record<string, string>>;
 
@@ -59,12 +59,19 @@ export interface OpenPdfOptions {
 	onMissingDecoder?: (error: Error) => void;
 }
 
+/** pdf.js throws on a folder without its final `/`. */
+function toFolderUrl(wasmUrl: PdfWasmUrl | undefined): PdfWasmUrl | undefined {
+	if (typeof wasmUrl !== "string" || wasmUrl.endsWith("/")) return wasmUrl;
+	return `${wasmUrl}/`;
+}
+
 /**
  * Opens a PDF from bytes already fetched and type-verified: pdf.js never sees the file's URL. All it may ask for is an
  * image decoder. The bytes are copied because pdf.js transfers its buffer to the worker.
  */
 export function openPdf(pdfjs: PdfjsModule, bytes: Uint8Array, options: OpenPdfOptions = {}): PdfLoadingTask {
-	const { workerSrc, wasmUrl = pdfjs.wasmUrl, onMissingDecoder } = options;
+	const { workerSrc, onMissingDecoder } = options;
+	const wasmUrl = toFolderUrl(options.wasmUrl || pdfjs.wasmUrl);
 	if (workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
 	// pdf.js 6 only reads `enableScripting` in the annotation layer, which is never built here (CVE-2026-16633 needs
 	// it on). It's passed anyway so a release that reads it at load time keeps PDF JavaScript off.
@@ -76,7 +83,8 @@ export function openPdf(pdfjs: PdfjsModule, bytes: Uint8Array, options: OpenPdfO
 		isEvalSupported: false,
 		BinaryDataFactory: decoderFactory(wasmUrl, onMissingDecoder),
 		// Where WebAssembly is off (a strict CSP), pdf.js imports the JavaScript version of a decoder from the folder.
-		wasmUrl: typeof wasmUrl === "string" ? wasmUrl : undefined,
+		// No key without one: an app's loader that adds its own `wasmUrl` before these options would lose it.
+		...(typeof wasmUrl === "string" ? { wasmUrl } : {}),
 	};
 	return pdfjs.getDocument(source);
 }

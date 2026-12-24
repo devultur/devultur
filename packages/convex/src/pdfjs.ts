@@ -11,6 +11,15 @@ export const defaultPdfWasmUrl = () => ({
 	"openjpeg.wasm": new URL("pdfjs-dist/wasm/openjpeg.wasm", import.meta.url).href,
 });
 
+/** `undefined` in a bundle without `import.meta.url` (an IIFE): previews still work, and scans ask for a `wasmUrl`. */
+function bundledWasmUrl() {
+	try {
+		return defaultPdfWasmUrl();
+	} catch {
+		return undefined;
+	}
+}
+
 /**
  * Imports the pdf.js legacy build (Safari and iOS 18+; the modern build needs iOS 26.2) and, unless a worker is set
  * already, points `GlobalWorkerOptions.workerSrc` at `defaultPdfWorkerSrc()`. Its image decoders come from
@@ -19,7 +28,7 @@ export const defaultPdfWasmUrl = () => ({
 export async function loadPdfjs(): Promise<PdfjsModule> {
 	const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
 	if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = defaultPdfWorkerSrc();
-	return { ...pdfjs, wasmUrl: defaultPdfWasmUrl() };
+	return { ...pdfjs, wasmUrl: bundledWasmUrl() };
 }
 
 /**

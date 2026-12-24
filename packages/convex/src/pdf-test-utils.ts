@@ -20,6 +20,8 @@ export interface FakePdfjs {
 	getPage: Mock<(pageNumber: number) => Promise<unknown>>;
 	destroy: Mock<() => Promise<void>>;
 	renderTasks: Array<PdfRenderTask & { cancel: Mock }>;
+	/** Asks the last document's options for `decoder`, as a page drawn now would. */
+	decode: () => Promise<void>;
 }
 
 export function fakePdfjs(options: FakePdfjsOptions = {}): FakePdfjs {
@@ -48,7 +50,7 @@ export function fakePdfjs(options: FakePdfjsOptions = {}): FakePdfjs {
 		};
 	});
 	const pdfjs: PdfjsModule = { GlobalWorkerOptions: { workerSrc: "" }, getDocument };
-	return { pdfjs, getDocument, getPage, destroy, renderTasks };
+	return { pdfjs, getDocument, getPage, destroy, renderTasks, decode };
 }
 
 // Records observers so a test decides when an element scrolls into view.

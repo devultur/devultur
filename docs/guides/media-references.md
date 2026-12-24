@@ -400,17 +400,21 @@ needs one downloads it. When the default doesn't load, set `wasmUrl` on the prov
     wasmUrl={{ "jbig2.wasm": jbig2, "openjpeg.wasm": openjpeg }}
   >
   ```
-- **Anything else**: copy `node_modules/pdfjs-dist/wasm/` to your static files and pass the folder's URL, ending in
-  `/`: `wasmUrl="/pdfjs/wasm/"`.
+- **Anything else**: copy `node_modules/pdfjs-dist/wasm/` to your static files and pass the folder's URL:
+  `wasmUrl="/pdfjs/wasm/"`.
+- **A loader of your own** (`() => import("pdfjs-dist/legacy/build/pdf.mjs")`) has no default: set `wasmUrl`, one way or
+  the other.
 - **A Content-Security-Policy that blocks WebAssembly** (no `'wasm-unsafe-eval'` on the worker's response): pass the
   folder's URL. pdf.js then imports the JavaScript version of each decoder from it. With the default or one URL per
   file, scanned pages stay blank there: pdf.js reports nothing the preview can catch.
 
-If a decoder can't be loaded, the document renders its `fallback` with `render_failed`, and `error.cause` says which file
-is missing. A page without its scan would look blank, and nobody would know that something is missing.
+If a page needs a decoder that can't be loaded, the whole document is replaced by its `fallback` with `render_failed`, and
+`error.cause` says which file is missing. A page without its scan would look blank, and nobody would know that something
+is missing.
 
 To load pdf.js your own way (another build, a CDN you host), pass any loader:
-`pdfjs={() => import("pdfjs-dist/legacy/build/pdf.mjs")}`.
+`pdfjs={() => import("pdfjs-dist/legacy/build/pdf.mjs")}`. Set `wasmUrl` too, or a document with a scanned image renders
+its `fallback`.
 
 **The `<iframe>` fallback.** It has no `sandbox`: browsers refuse to run their PDF viewer in a sandboxed frame. A
 blob typed `application/pdf` always opens in the PDF viewer, so a body that isn't a PDF fails to parse instead of
@@ -425,10 +429,11 @@ If your app sends a CSP, previews need, on the pages that show them (not app-wid
 | `img-src blob:` | images |
 | `media-src blob:` | audio |
 | `worker-src 'self' blob:` | pdf.js's worker (`'self'` for a same-origin worker file; add its origin if you host it elsewhere) |
+| `connect-src 'self'` | the decoders of scanned pages (add their origin if you host them elsewhere) |
 | `frame-src blob:` | only the `<iframe>` fallback, when pdf.js isn't installed |
 
-pdf.js needs no `'unsafe-eval'`; `'wasm-unsafe-eval'` lets it decode JPEG 2000 and JBIG2 images with WebAssembly
-(it falls back to JavaScript without it).
+pdf.js needs no `'unsafe-eval'`; `'wasm-unsafe-eval'` lets it decode JPEG 2000 and JBIG2 images with WebAssembly. Without
+it, scanned pages need `wasmUrl` set to a folder, where pdf.js finds the JavaScript version of each decoder.
 
 ### Imperative escape hatch
 
