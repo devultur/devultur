@@ -1,5 +1,20 @@
 # @devultur/self-host
 
+## 1.12.0
+
+### Minor Changes
+
+- [#125](https://github.com/devultur/devultur/pull/125) [`70d9049`](https://github.com/devultur/devultur/commit/70d9049df4bbda72811657d7b6e2319e68d5c9ee) Thanks [@demarchenac](https://github.com/demarchenac)! - Plugins can set `cacheScope` in the request state: it keeps the cached copies of a request apart from those of other requests with the same URL. The edge cache and the images that Cloudflare makes go by URL, so a Worker whose `storagePrefix` depends on the credential, and not only on the host, could answer one tenant with the file that another one has at the same path. Set it in that case. Nothing changes for a Worker with one tenant, or with a host for each.
+
+### Patch Changes
+
+- [#125](https://github.com/devultur/devultur/pull/125) [`70d9049`](https://github.com/devultur/devultur/commit/70d9049df4bbda72811657d7b6e2319e68d5c9ee) Thanks [@demarchenac](https://github.com/demarchenac)! - A public playlist or storyboard only names its files with the `?token=` of the request if it's a valid viewer token. Any other credential in `Authorization`, like an API key that wasn't needed, was copied into them.
+
+- [#126](https://github.com/devultur/devultur/pull/126) [`0318490`](https://github.com/devultur/devultur/commit/03184907d7cf99e546f46cbafe9151b1891fcdd7) Thanks [@demarchenac](https://github.com/demarchenac)! - Tokens accept any letter in their claims. A `userId` like `Łukasz` made `POST /v1/token` fail with 500, and so did a transcode of a video whose key has letters outside Latin-1. With accents like the ones in `José` the token was issued, but its `userId` came back changed; a video with them in its id was transcoded and never reported as completed.
+
+- Updated dependencies []:
+  - @devultur/core@1.12.0
+
 ## 1.11.2
 
 ### Patch Changes

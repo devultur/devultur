@@ -1,5 +1,12 @@
 # @devultur/server
 
+## 1.12.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.12.0
+
 ## 1.11.2
 
 ### Patch Changes
