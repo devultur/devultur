@@ -21,6 +21,8 @@ export interface UploadLargeFileOptions {
 	visibility?: Visibility;
 	/** `Cache-Control`: preset (`immutable` | `revalidate` | `no-cache`) or a string validated by the worker. */
 	cacheControl?: string;
+	/** Fails with `412 encryption_required`, before any byte is sent, if the file wouldn't be encrypted at rest. */
+	requireEncryption?: boolean;
 	/** Already-computed sha256 hex (e.g. from a sync script): used instead of reading the file again. */
 	sha256?: string;
 	/** Parts in flight at once (default 4). */
@@ -67,6 +69,7 @@ export async function uploadLargeFile(
 		overwrite: options.overwrite,
 		visibility: options.visibility,
 		cacheControl: options.cacheControl,
+		requireEncryption: options.requireEncryption,
 		concurrency: options.concurrency,
 		onProgress: options.onProgress,
 		signal: options.signal,

@@ -70,6 +70,8 @@ export const DEVULTUR_ERROR_CODES = [
 	// Encryption at rest
 	"keys_bucket_missing",
 	"encryption_key_missing",
+	"encryption_required",
+	"invalid_require_encryption",
 	// Tokens and sessions
 	"unauthorized",
 	"session_mismatch",

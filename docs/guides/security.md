@@ -90,6 +90,27 @@ any bytes, the upload `PUT` and the multipart create as a backstop, `POST /v1/tr
 `POST /v1/captions` before transcribing. Public files and HLS segments aren't affected. Reading an encrypted file
 whose key can't be loaded answers `500`: the Worker never serves ciphertext.
 
+### Making sure a file is encrypted
+
+Encryption is a setting, and somebody can turn it off. When a file must never be stored in the clear, say so with the
+upload, and check the stored file:
+
+```typescript
+const { uploads, files } = createWorkerClient(secret, baseUrl);
+
+await uploads.uploadAsset(file, { path: "exports/42.zip", requireEncryption: true });
+const { encrypted } = (await files.head("private/asset/exports/42.zip"))!; // about this file, not the setting
+```
+
+- With `requireEncryption`, `POST /v1/upload` answers `412 encryption_required` when the file wouldn't be encrypted (the
+  policy doesn't encrypt, or the file is public), before any byte is sent. `uploadLargeFile` takes it too.
+- `uploads.createToken({ prefix, requireEncryption: true })` signs it into the token: whoever holds it can only upload
+  encrypted files.
+- `files.head(key).encrypted` and the `x-devultur-encrypted: true` header are read from the stored file. Turning
+  encryption on doesn't encrypt what was already there.
+- A Worker from before 1.13 doesn't know the option. The client notices, and fails with the same error instead of
+  uploading.
+
 Per-resource overrides travel in the object metadata (set on upload, read on delivery) and resolve
 against the Worker default — exactly like `visibility`.
 

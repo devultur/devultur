@@ -227,6 +227,8 @@ export interface UploadRequest {
 	lock?: ObjectLock;
 	/** Shorthand for `lock.hold`: retain the file indefinitely from the moment it exists. */
 	hold?: boolean;
+	/** Refuse the upload (412) if the file wouldn't be encrypted at rest. */
+	requireEncryption?: boolean;
 }
 
 export interface UploadPending {

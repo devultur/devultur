@@ -4,6 +4,7 @@ import {
 	AES_BLOCK_BYTES,
 	createDecryptStream,
 	decodeEncryptionMeta,
+	ENCRYPTED_HEADER,
 	EXPIRES_AT_HEADER,
 	REPR_DIGEST_HEADER,
 	reprDigest,
@@ -135,6 +136,7 @@ export async function streamObject(input: StreamObjectInput): Promise<{ response
 		return { response: Response.json({ error: "Decryption key unavailable" }, { status: 500 }), kind: "other" };
 	}
 	const decryption = enc && loaded ? { key: loaded.key, iv: enc.iv } : null;
+	if (enc) headers.set(ENCRYPTED_HEADER, "true");
 
 	if (input.range && object.size > 0) {
 		const response = await rangeResponse(input, decryption);

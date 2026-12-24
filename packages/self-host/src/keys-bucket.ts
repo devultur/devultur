@@ -20,6 +20,19 @@ export function keysBucketMissing(context: Context<WorkerApp>): Response {
 	);
 }
 
+export const ENCRYPTION_REQUIRED_CODE = "encryption_required";
+
+/** The upload asked for encryption at rest, and this file wouldn't get it: the policy doesn't encrypt, or it's public. */
+export function encryptionRequired(context: Context<WorkerApp>): Response {
+	return context.json(
+		{
+			error: "This file wouldn't be encrypted at rest: turn encryption on, and upload it as private",
+			code: ENCRYPTION_REQUIRED_CODE,
+		},
+		412,
+	);
+}
+
 export const ENCRYPTION_KEY_MISSING_CODE = "encryption_key_missing";
 
 /**
