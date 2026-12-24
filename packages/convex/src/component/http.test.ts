@@ -110,6 +110,23 @@ describe("component webhook receiver, signed", () => {
 		expect(runMutation).not.toHaveBeenCalled();
 	});
 
+	it("acknowledges a download without running anything: it changes no record", async () => {
+		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
+		const rejected = createWebhookEvent("download.rejected", {
+			key: "private/file/f1/a.pdf",
+			mediaId: "f1",
+			kind: "file",
+			visibility: "private",
+			link: { id: "link1", maxUses: 1 },
+			reason: "link_used",
+		});
+
+		const { response, runMutation } = await signed(rejected);
+
+		expect(response.status).toBe(200);
+		expect(runMutation).not.toHaveBeenCalled();
+	});
+
 	it("rejects a webhook.test signed with another secret", async () => {
 		componentEnv.DEVULTUR_WEBHOOK_SECRET = SIGNING_SECRET;
 

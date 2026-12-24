@@ -125,10 +125,16 @@ export interface DownloadLinkOptions {
 	maxUses?: number;
 	/** File name in the `Content-Disposition: attachment`. */
 	filename?: string;
+	/**
+	 * Your own data about the link (who it's for, which order), at most 1 KB as JSON, with ASCII keys that don't start
+	 * with `$` or `_`. It comes back in the link's
+	 * `download.*` webhook events, never to whoever opens the link.
+	 */
+	metadata?: Record<string, string>;
 }
 
 export interface DownloadLink {
-	/** Opaque id of the link (the last segment of `url`), to correlate it with delivery logs and events. */
+	/** Opaque id of the link (the last segment of `url`), to correlate it with its `download.*` events. */
 	id: string;
 	url: string;
 	expiresAt: number;

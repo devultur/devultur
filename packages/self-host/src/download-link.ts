@@ -5,6 +5,7 @@
 // consume the same use. An alarm on expiry clears the state. No `cloudflare:workers` import (a class with `fetch`): it can be instantiated in Node tests with a fake
 // storage.
 import type { PluginContext } from "./request-state";
+import type { DownloadLinkInfo } from "./route-result";
 
 export interface DownloadLinkRecord {
 	/** Full storage key (with the storage prefix). */
@@ -24,6 +25,28 @@ export interface DownloadLinkRecord {
 	grantId?: string;
 	/** Opaque metadata the link was issued with. */
 	metadata?: Record<string, string>;
+	/** Scope of the webhook that takes this link's `download.*` events. Without one, nothing is reported. */
+	webhookScope?: string;
+	/** Refusals already reported: each is once per link, however many times somebody opens it. */
+	reportedRefusals?: LinkRefusal[];
+}
+
+/** What a plugin gets to know of a link. */
+export function linkInfoOf({ storagePrefix, key, context }: DownloadLinkRecord): DownloadLinkInfo {
+	return { storagePrefix, key, ...(context ? { context } : {}) };
+}
+
+/** Why a link can't be redeemed any more. */
+export type LinkRefusal = "link_used" | "link_expired";
+
+/**
+ * Body of a `410` of the object. `report`: the link, the first time it's refused for this. It never leaves the Worker, so
+ * the object only gives it to one that asks (`?report=1`): during a rollout, an older Worker relays the body as is.
+ */
+export interface LinkRefusalBody {
+	error: string;
+	code: LinkRefusal;
+	report?: DownloadLinkRecord;
 }
 
 export const DownloadLinkPath = {
@@ -32,6 +55,9 @@ export const DownloadLinkPath = {
 	/** Reads the link without consuming a use (same 404/410 as redemption): the `beforeLinkRedeem` hook decides first. */
 	PEEK: "/peek",
 } as const;
+
+/** Query of `REDEEM` and `PEEK` from a Worker that takes `report` out of a refusal. */
+export const REPORT_REFUSALS_QUERY = "?report=1";
 
 /** Storage surface of a DO that the class uses (the Workers one satisfies it; tests pass a Map). */
 export interface DownloadLinkStorage {
@@ -49,7 +75,15 @@ export interface DownloadLinkState {
 
 const RECORD_KEY = "link";
 
-const linkGone = (code: string, error: string) => Response.json({ error, code }, { status: 410 });
+const REFUSAL_MESSAGES: Record<LinkRefusal, string> = {
+	link_expired: "This download link has expired",
+	link_used: "This download link was already used",
+};
+
+function refusalOf(record: DownloadLinkRecord): LinkRefusal | null {
+	if (record.expiresAt <= Date.now()) return "link_expired";
+	return record.uses >= record.maxUses ? "link_used" : null;
+}
 
 export class DownloadLink {
 	private readonly state: DownloadLinkState;
@@ -61,11 +95,12 @@ export class DownloadLink {
 	}
 
 	async fetch(request: Request): Promise<Response> {
-		const { pathname } = new URL(request.url);
+		const { pathname, search } = new URL(request.url);
+		const canReport = search === REPORT_REFUSALS_QUERY;
 		if (request.method !== "POST") return new Response(null, { status: 405 });
 		if (pathname === DownloadLinkPath.CREATE) return this.state.blockConcurrencyWhile(() => this.create(request));
-		if (pathname === DownloadLinkPath.REDEEM) return this.state.blockConcurrencyWhile(() => this.redeem());
-		if (pathname === DownloadLinkPath.PEEK) return this.state.blockConcurrencyWhile(() => this.peek());
+		if (pathname === DownloadLinkPath.REDEEM) return this.state.blockConcurrencyWhile(() => this.redeem(canReport));
+		if (pathname === DownloadLinkPath.PEEK) return this.state.blockConcurrencyWhile(() => this.peek(canReport));
 		return new Response(null, { status: 404 });
 	}
 
@@ -81,22 +116,29 @@ export class DownloadLink {
 
 	/** The record if it still has a use left, or the response explaining why not: 404 if it never existed (or the alarm already
 	 *  cleared it), 410 if it expired or was already used. */
-	private async usableRecord(): Promise<DownloadLinkRecord | Response> {
+	private async usableRecord(canReport: boolean): Promise<DownloadLinkRecord | Response> {
 		const record = await this.storage.get<DownloadLinkRecord>(RECORD_KEY);
 		if (!record) return Response.json({ error: "Download link not found", code: "link_not_found" }, { status: 404 });
-		if (record.expiresAt <= Date.now()) return linkGone("link_expired", "This download link has expired");
-		if (record.uses >= record.maxUses) return linkGone("link_used", "This download link was already used");
-		return record;
+		const refusal = refusalOf(record);
+		return refusal ? this.refuse(record, refusal, canReport) : record;
 	}
 
-	private async peek(): Promise<Response> {
-		const record = await this.usableRecord();
+	private async refuse(record: DownloadLinkRecord, code: LinkRefusal, canReport: boolean): Promise<Response> {
+		const reported = record.reportedRefusals ?? [];
+		const shouldReport = canReport && record.webhookScope !== undefined && !reported.includes(code);
+		if (shouldReport) await this.storage.put(RECORD_KEY, { ...record, reportedRefusals: [...reported, code] });
+		const body: LinkRefusalBody = { error: REFUSAL_MESSAGES[code], code, ...(shouldReport ? { report: record } : {}) };
+		return Response.json(body, { status: 410 });
+	}
+
+	private async peek(canReport: boolean): Promise<Response> {
+		const record = await this.usableRecord(canReport);
 		return record instanceof Response ? record : Response.json(record);
 	}
 
 	/** Consumes ONE use. */
-	private async redeem(): Promise<Response> {
-		const record = await this.usableRecord();
+	private async redeem(canReport: boolean): Promise<Response> {
+		const record = await this.usableRecord(canReport);
 		if (record instanceof Response) return record;
 		const consumed = { ...record, uses: record.uses + 1 };
 		await this.storage.put(RECORD_KEY, consumed);

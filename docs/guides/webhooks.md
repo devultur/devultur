@@ -66,6 +66,54 @@ caption) is no event; deleting its original by key is a `media.changed` with `or
 
 Metadata and visibility changes aren't events.
 
+### Download events
+
+A download link carries a file to somebody who may have no account in your app. These events say what happened to it:
+when it was used, whether the file went out whole, and when it was turned down. List them in `events` to get them.
+
+```json
+{
+  "key": "private/file/7c2e…/statement.pdf",
+  "mediaId": "7c2e…",
+  "kind": "file",
+  "visibility": "private",
+  "link": { "id": "q3Vt…", "maxUses": 1, "metadata": { "orderId": "42" } },
+  "use": 1,
+  "size": 482113,
+  "isComplete": true,
+  "bytesSent": 482113
+}
+```
+
+| Event | When | Its own fields |
+| --- | --- | --- |
+| `download.started` | The link was used and the file started to go out. | `use` (which use of the link, from 1), `size` (of the whole file), `range` (`{ start, end }`, when only a part was asked for) |
+| `download.finished` | That answer ended. Same `link.id` and `use` as its start. | The same, plus `isComplete` and `bytesSent` |
+| `download.rejected` | Somebody opened the link and got no file. | `reason`: `link_used`, `link_expired`, `file_deleted`, `file_expired` or `not_served` |
+
+- **Who the link was for** is what you wrote in its `metadata` when you created it: `createDownloadLink(key, {
+  metadata: { orderId: "42" } })`, up to 1 KB, with ASCII keys that don't start with `$` or `_`. It isn't proof of who
+  opened it: anybody with the URL can. Whoever opens the link never sees the metadata. A link issued by a download grant
+  also has the grant's `grantId`.
+- **`link.id` opens the file** while the link has uses left: it's the last part of its URL. Don't log it, or show it to
+  somebody who shouldn't have the file.
+- **`isComplete`** means that every byte of that answer left the Worker. The answer may be a part of the file: the whole
+  file went out in one go when `bytesSent === size`. It isn't proof that it arrived: a small file fits in the network's
+  buffers, and counts as sent even if the client left.
+- **`false`**: the client closed the connection first. `bytesSent` is then what the Worker had handed over, which can be
+  some megabytes ahead of what arrived. Over 512 MiB it's missing, because bytes aren't counted one by one (an encrypted
+  file is always counted).
+- **A resumed download** is several uses, each with its `range`. Pair a `download.finished` with its start by `link.id`
+  and `use`, not by the file: two people can download it at once, and events arrive unordered. One whose start has no
+  end is one the Worker couldn't finish reporting.
+- **`link_used` and `link_expired`** come once per link, however many times it's opened. An expired link is forgotten
+  soon after, so most late visits send nothing. A refusal of your own `beforeLinkRedeem` hook sends nothing either.
+- **Which links report**: a link reports to the webhook of the request that created it, and only if that webhook took
+  these events then. A link to a key outside the Worker's own layout (`{visibility}/{kind}/{id}/…`) never does.
+
+Counting the bytes takes some milliseconds of CPU per megabyte, only in links that report. On the Workers Free plan
+(10 ms per request) that can cut the download of a file of a few megabytes: don't list these events there.
+
 ### Transcode and captions events
 
 List their types in `events` (for example `transcode.complete`, `captions.failed`) and they come to the same
@@ -143,7 +191,8 @@ echo "whsec_$(openssl rand -base64 32)"
 
 The component's `/webhook` route takes them with `DEVULTUR_WEBHOOK_SECRET` set: it removes the record of deleted
 media and patches the lock of changed media, applying each event once and in order. `registerDevulturWebhook` puts
-the same on a route of your app and then runs your own mutations, to clean up the references your tables keep; and
+the same on a route of your app and then runs your own mutations, to clean up the references your tables keep or to
+record downloads; and
 `devultur.missingKeys(ctx, ids)` finds the ones already dangling. See
 [Media lifecycle webhooks](../../packages/convex/README.md#media-lifecycle-webhooks).
 
@@ -183,7 +232,7 @@ export default createWorker({
 | `scope` | Names this webhook in queued events and transcode job tickets, which carry only the scope (default `config`; `env` is the variables). See [Secrets are never stored](#secrets-are-never-stored). |
 | `url` | Where events go. It must be `https` on a public host: `http`, `localhost`, private, link-local, loopback and other special-purpose addresses (IPv4 and IPv6, including NAT64, 6to4 and IPv4-mapped forms) are refused, as are hostnames that spell a dotted IPv4 (`10.0.0.1.nip.io`). The event is logged and dropped. Redirects aren't followed. |
 | `secret` | Signing secret, or several during a rotation. A webhook set per request may leave it out: see [Secrets are never stored](#secrets-are-never-stored). |
-| `events` | Types sent. Default `media.deleted` and `media.changed`. |
+| `events` | Types sent. Default `media.deleted` and `media.changed`. Download, transcode and captions events only come when listed. |
 | `allowUnsafeUrl` | Allows `http` and private hosts, for local development only (`MEDIA_WEBHOOK_ALLOW_UNSAFE_URL=true` with the variables). |
 
 The URL check reads the URL as written: the Workers runtime has no DNS lookup, so a hostname that **resolves** to a
@@ -326,8 +375,12 @@ const eventsToQueue: WorkerPlugin = {
 };
 ```
 
-On a runner callback (`original-deleted` after a transcode) the request has no scope of its own:
-`getRouteResult(context).transcodeJob?.context` is the plugin context of the request that launched the job.
+The request of some events has no scope of its own, only the plugin context that `getRouteResult(context)` gives back:
+
+- a runner callback (`original-deleted` after a transcode): `transcodeJob?.context`, of the request that launched the job;
+- a download (`download.*`, only the types the scope's `events` lists): `redeemedLink ?? refusedLink`, with the `context`
+  and `storagePrefix` of the request that created the link. The scope has to resolve (`resolveWebhookTarget`) to a
+  webhook with its URL and secret, even though your hook does the delivery.
 
 ## Deleting a prefix from your own code
 

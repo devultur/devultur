@@ -8,7 +8,7 @@
 // `received` until the handler is done (`markLifecycleEventHandled`), and a redelivery of a `received` id runs the
 // handler again. Applying an event to the records twice changes nothing.
 import { isNewerEvent } from "@devultur/core";
-import { v } from "convex/values";
+import { type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -23,6 +23,9 @@ export const PRUNE_BATCH = 500;
 export const MAX_PRUNE_RUNS = 100;
 /** Keys per `missingKeys` call: one index read each. */
 export const MAX_MISSING_KEYS = 500;
+
+const receivedEventFields = { id: v.string(), type: v.string(), occurredAt: v.string(), mediaId: v.string() };
+type ReceivedEvent = ObjectType<typeof receivedEventFields>;
 
 async function findRecord(ctx: MutationCtx, mediaId: string): Promise<Doc<"media"> | null> {
 	const record = await ctx.db
@@ -72,6 +75,26 @@ const processedEvent = (ctx: MutationCtx, eventId: string) =>
 		.withIndex("by_event_id", (q) => q.eq("eventId", eventId))
 		.first();
 
+type EventStatus = Doc<"processedEvents">["status"];
+
+/** Remembers an event by its id. False when it was already handled: there's nothing left to do with it. */
+async function rememberEvent(ctx: MutationCtx, event: ReceivedEvent, status: EventStatus): Promise<boolean> {
+	const seen = await processedEvent(ctx, event.id);
+	if (seen?.status === "handled") return false;
+	if (seen && status === "handled") await ctx.db.patch(seen._id, { status });
+	if (!seen) {
+		await ctx.db.insert("processedEvents", {
+			eventId: event.id,
+			status,
+			type: event.type,
+			mediaId: event.mediaId,
+			occurredAt: event.occurredAt,
+			processedAt: Date.now(),
+		});
+	}
+	return true;
+}
+
 /**
  * Applies a lifecycle event to the component's records. `awaitsHandler`: an app handler runs after this, so the id
  * stays `received` until `markLifecycleEventHandled`. `isDuplicate`: the id was already handled (nothing done).
@@ -80,22 +103,21 @@ const processedEvent = (ctx: MutationCtx, eventId: string) =>
 export const applyLifecycleEvent = mutation({
 	args: { event: lifecycleEventValidator, awaitsHandler: v.optional(v.boolean()) },
 	handler: async (ctx, { event, awaitsHandler }) => {
-		const status = awaitsHandler ? "received" : "handled";
-		const seen = await processedEvent(ctx, event.id);
-		if (seen?.status === "handled") return { isDuplicate: true, isApplied: false };
-		if (seen && status === "handled") await ctx.db.patch(seen._id, { status });
-		if (!seen) {
-			await ctx.db.insert("processedEvents", {
-				eventId: event.id,
-				status,
-				type: event.type,
-				mediaId: event.data.mediaId,
-				occurredAt: event.occurredAt,
-				processedAt: Date.now(),
-			});
-		}
+		const { id, type, occurredAt, data } = event;
+		const received = { id, type, occurredAt, mediaId: data.mediaId };
+		const isNew = await rememberEvent(ctx, received, awaitsHandler ? "received" : "handled");
+		if (!isNew) return { isDuplicate: true, isApplied: false };
 		return { isDuplicate: false, isApplied: await applyToRecord(ctx, event) };
 	},
+});
+
+/**
+ * An event that changes no record (a download), for an app handler that runs after this. The id stays `received` until
+ * `markLifecycleEventHandled`. `isDuplicate`: it was already handled.
+ */
+export const receiveEvent = mutation({
+	args: receivedEventFields,
+	handler: async (ctx, event) => ({ isDuplicate: !(await rememberEvent(ctx, event, "received")) }),
 });
 
 /** The app's handler of an event is done: a redelivery of its id is a duplicate from now on. */

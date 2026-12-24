@@ -62,6 +62,19 @@ export {
 export type { DownloadUrlOptions } from "./download";
 export { getDownloadUrl } from "./download";
 export type {
+	DownloadEvent,
+	DownloadEventLink,
+	DownloadEventType,
+	DownloadFinishedData,
+	DownloadFinishedEvent,
+	DownloadRejectedData,
+	DownloadRejectedEvent,
+	DownloadRejection,
+	DownloadStartedData,
+	DownloadStartedEvent,
+} from "./download-events";
+export { DownloadEventName } from "./download-events";
+export type {
 	CreateDownloadGrantOptions,
 	DownloadGrant,
 	DownloadGrantLinkCaps,
@@ -114,6 +127,7 @@ export type {
 } from "./lifecycle-events";
 export {
 	createWebhookEvent,
+	isDownloadEvent,
 	isMediaLifecycleEvent,
 	isNewerEvent,
 	isWebhookEvent,

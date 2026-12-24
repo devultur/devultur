@@ -48,4 +48,5 @@ export const dv = {
  *   handler: async (ctx, { event }) => { ... },
  * });
  */
+export { downloadEventValidator } from "./component/downloadValidators";
 export { mediaChangedEventValidator, mediaDeletedEventValidator } from "./component/lifecycleValidators";

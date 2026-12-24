@@ -225,7 +225,8 @@ own store, or to alert. See [Delivery log](webhooks.md#delivery-log).
 ## After the route
 
 - `getRouteResult(context)` tells a middleware that runs after `await next()` what the route did: `redeemedLink`
-  (the download link just redeemed), `issuedGrant` and `revokedGrant` (a download grant, with its public id; a revoke
+  (the download link just redeemed), `refusedLink` (one that gave no file, when it reports it), `deliveredLink` (a promise of what went out of its file, when the link reports its
+  downloads), `issuedGrant` and `revokedGrant` (a download grant, with its public id; a revoke
   says `by: "bearer"` or `"owner"`), `grantDeletedKey` (a grant deleted its file), `originalDeleted` (`transcode.complete` deleted the original),
   `originalRetained` (it kept a locked original instead) and
   `transcodeJob` (the job a runner callback belongs to, with its plugin `context`). A runner reports its start, its

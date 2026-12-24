@@ -164,6 +164,13 @@ export const collectMediaEvents: MiddlewareHandler<WorkerApp> = async (context, 
 	if (pending.length > 0) await inBackground(context, deliver(context, pending.splice(0)));
 };
 
+/** Hands off events of something that ends after the route, when the request's are already gone (a download). */
+export const deliverMediaEvents = (context: EmitContext, events: WebhookEvent[], target: WebhookTarget) =>
+	deliver(
+		context,
+		events.map((event) => ({ event, target })),
+	);
+
 export interface EmitOptions {
 	/** Where to send them. Default: the request's scope (`config.webhooks`, else the `MEDIA_WEBHOOK_*` vars). */
 	target?: WebhookTarget | null;

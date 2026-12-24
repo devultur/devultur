@@ -1,5 +1,6 @@
 import {
 	authenticateWebhook,
+	isDownloadEvent,
 	isMediaLifecycleEvent,
 	isWebhookEvent,
 	isWebhookTestEvent,
@@ -34,8 +35,8 @@ http.route({
 			return new Response("Bad Request", { status: 400 });
 		}
 
-		// A test of the endpoint: authenticated, nothing to apply.
-		if (isWebhookTestEvent(payload)) return new Response("OK", { status: 200 });
+		// A test of the endpoint, or a download, which changes no record (`registerDevulturWebhook` hands it to your app).
+		if (isWebhookTestEvent(payload) || isDownloadEvent(payload)) return new Response("OK", { status: 200 });
 		try {
 			if (isMediaLifecycleEvent(payload)) {
 				await ctx.runMutation(api.lifecycle.applyLifecycleEvent, { event: lifecycleEventArgs(payload) });
