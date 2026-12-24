@@ -60,13 +60,20 @@ describe("<Preview> with pdf.js", () => {
 		expect(await screen.findByText("Text of page 2")).toBeTruthy();
 	});
 
-	it("never hands pdf.js a URL: only the bytes of the single verified fetch", async () => {
+	it("never hands pdf.js the file's URL: only the bytes of the single verified fetch", async () => {
 		const fake = fakePdfjs({ pageCount: 1 });
 		renderWithPdfjs(<Preview media={privateFile("contract.pdf")} />, async () => fake.pdfjs);
 
 		await waitFor(() => expect(fake.getDocument).toHaveBeenCalled());
 		const source = fake.getDocument.mock.calls[0]![0] as Record<string, unknown>;
-		expect(Object.keys(source).sort()).toEqual(["data", "enableScripting", "isEvalSupported"]);
+		expect(Object.keys(source).sort()).toEqual([
+			"BinaryDataFactory",
+			"data",
+			"enableScripting",
+			"isEvalSupported",
+			"wasmUrl",
+		]);
+		expect(source.wasmUrl).toBeUndefined();
 		expect(new TextDecoder().decode(source.data as Uint8Array)).toBe(PDF_BODY);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
@@ -97,6 +104,42 @@ describe("<Preview> with pdf.js", () => {
 		);
 
 		expect(await screen.findByText("Fallback: render_failed")).toBeTruthy();
+	});
+
+	it("hands render_failed to the fallback when a scan's decoder is missing, instead of a blank page", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const fake = fakePdfjs({ pageCount: 2, decoder: "jbig2.wasm" });
+		const { container } = renderWithPdfjs(
+			<Preview
+				media={privateFile("scan.pdf")}
+				fallback={(error) => <p>{`${error.code}: ${(error.cause as Error).message}`}</p>}
+			/>,
+			async () => fake.pdfjs,
+		);
+
+		expect(await screen.findByText(/render_failed: pdf\.js couldn't load jbig2\.wasm/)).toBeTruthy();
+		expect(container.querySelector("canvas")).toBeNull();
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it("opens the document once with a wasmUrl object written in the JSX", async () => {
+		const fake = fakePdfjs({ pageCount: 1 });
+		const loader = async () => fake.pdfjs;
+		const media = privateFile("scan.pdf");
+		const app = () => (
+			<DevulturProvider api={api as never} baseUrl={BASE_URL}>
+				<PdfPreviewProvider pdfjs={loader} wasmUrl={{ "jbig2.wasm": "/assets/jbig2.wasm" }}>
+					<Preview media={media} />
+				</PdfPreviewProvider>
+			</DevulturProvider>
+		);
+		const { rerender } = render(app());
+		await screen.findByText("Text of page 1");
+		rerender(app());
+		await screen.findByText("Text of page 1");
+
+		expect(fake.getDocument).toHaveBeenCalledTimes(1);
 	});
 
 	it("hands page_cap with the counts to a fallback function past the cap", async () => {
@@ -185,6 +228,18 @@ describe("<PdfThumbnail>", () => {
 
 		expect(await screen.findByText("PDF")).toBeTruthy();
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("renders the fallback when a scan's decoder is missing", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const fake = fakePdfjs({ decoder: "jbig2.wasm" });
+		renderWithPdfjs(
+			<PdfThumbnail media={privateFile("scan.pdf")} fallback={<span>PDF</span>} />,
+			async () => fake.pdfjs,
+		);
+
+		expect(await screen.findByText("PDF")).toBeTruthy();
+		warn.mockRestore();
 	});
 
 	it("renders the fallback for media that isn't a PDF", async () => {

@@ -5,14 +5,21 @@ import { countPages, type PdfjsLoader, type PdfjsModule } from "./pdf-render";
 /** The worker next to the legacy build, resolved by your bundler from this package. */
 export const defaultPdfWorkerSrc = () => new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).href;
 
+/** The decoders of scanned images, resolved by your bundler from this package. Each loads with the first scan. */
+export const defaultPdfWasmUrl = () => ({
+	"jbig2.wasm": new URL("pdfjs-dist/wasm/jbig2.wasm", import.meta.url).href,
+	"openjpeg.wasm": new URL("pdfjs-dist/wasm/openjpeg.wasm", import.meta.url).href,
+});
+
 /**
  * Imports the pdf.js legacy build (Safari and iOS 18+; the modern build needs iOS 26.2) and, unless a worker is set
- * already, points `GlobalWorkerOptions.workerSrc` at `defaultPdfWorkerSrc()`.
+ * already, points `GlobalWorkerOptions.workerSrc` at `defaultPdfWorkerSrc()`. Its image decoders come from
+ * `defaultPdfWasmUrl()` unless `PdfPreviewProvider` has a `wasmUrl`.
  */
 export async function loadPdfjs(): Promise<PdfjsModule> {
 	const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
 	if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = defaultPdfWorkerSrc();
-	return pdfjs;
+	return { ...pdfjs, wasmUrl: defaultPdfWasmUrl() };
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 	type PdfjsModule,
 	type PdfPage,
 	type PdfRenderTask,
+	type PdfWasmUrl,
 	pageText,
 	renderPage,
 } from "./pdf-render";
@@ -48,10 +49,11 @@ interface PdfDocumentOptions {
 	pdfjs: PdfjsModule;
 	bytes: Uint8Array;
 	workerSrc?: string;
+	wasmUrl?: PdfWasmUrl;
 }
 
 /** Opens `bytes` with pdf.js, and destroys the document (worker, fonts, caches) on change and unmount. */
-export function usePdfDocument({ pdfjs, bytes, workerSrc }: PdfDocumentOptions): PdfDocumentState {
+export function usePdfDocument({ pdfjs, bytes, workerSrc, wasmUrl }: PdfDocumentOptions): PdfDocumentState {
 	const [state, setState] = React.useState<PdfDocumentState & { bytes: Uint8Array | null }>({
 		bytes: null,
 		document: null,
@@ -60,7 +62,12 @@ export function usePdfDocument({ pdfjs, bytes, workerSrc }: PdfDocumentOptions):
 
 	React.useEffect(() => {
 		let isCurrent = true;
-		const loadingTask = openPdf(pdfjs, bytes, workerSrc);
+		const onMissingDecoder = (error: Error) => {
+			if (!isCurrent) return;
+			console.warn(`[devultur] ${error.message}`);
+			setState({ bytes, document: null, error });
+		};
+		const loadingTask = openPdf(pdfjs, bytes, { workerSrc, wasmUrl, onMissingDecoder });
 		loadingTask.promise
 			.then((document) => {
 				if (isCurrent) setState({ bytes, document, error: null });
@@ -73,7 +80,7 @@ export function usePdfDocument({ pdfjs, bytes, workerSrc }: PdfDocumentOptions):
 			isCurrent = false;
 			void loadingTask.destroy();
 		};
-	}, [pdfjs, bytes, workerSrc]);
+	}, [pdfjs, bytes, workerSrc, wasmUrl]);
 
 	if (state.bytes !== bytes) return { document: null, error: null };
 	return { document: state.document, error: state.error };

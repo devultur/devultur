@@ -6,7 +6,7 @@ import { pageCapError, renderFailedError } from "./media-fetch";
 import { useMediaResource } from "./media-resource";
 import { usePdfjs } from "./pdf-context";
 import { useIsVisible, usePageRender, usePdfDocument } from "./pdf-hooks";
-import type { PdfDocument, PdfjsModule } from "./pdf-render";
+import type { PdfDocument, PdfjsModule, PdfWasmUrl } from "./pdf-render";
 import type { PreviewLabels } from "./preview-labels";
 
 /** Renders `<Preview>`'s fallback for what caused it: a fetch, network or render error, or the `maxPages` cap. */
@@ -62,6 +62,7 @@ export function PdfPreview(props: PdfPreviewProps) {
 		<PdfCanvasDocument
 			pdfjs={pdfjsState.pdfjs}
 			workerSrc={pdfjsState.workerSrc}
+			wasmUrl={pdfjsState.wasmUrl}
 			bytes={bytes}
 			label={label}
 			className={className}
@@ -76,6 +77,7 @@ export function PdfPreview(props: PdfPreviewProps) {
 interface PdfCanvasDocumentProps {
 	pdfjs: PdfjsModule;
 	workerSrc?: string;
+	wasmUrl?: PdfWasmUrl;
 	bytes: Uint8Array;
 	label: string;
 	className?: string;
@@ -86,8 +88,8 @@ interface PdfCanvasDocumentProps {
 }
 
 function PdfCanvasDocument(props: PdfCanvasDocumentProps) {
-	const { pdfjs, workerSrc, bytes, label, className, renderFallback, loading, labels, maxPages } = props;
-	const { document, error } = usePdfDocument({ pdfjs, bytes, workerSrc });
+	const { pdfjs, workerSrc, wasmUrl, bytes, label, className, renderFallback, loading, labels, maxPages } = props;
+	const { document, error } = usePdfDocument({ pdfjs, bytes, workerSrc, wasmUrl });
 	const containerRef = React.useRef<HTMLDivElement>(null);
 	// Measured once the container exists; pages wait for it so none renders twice.
 	const [width, setWidth] = React.useState<number | null>(null);

@@ -5,7 +5,7 @@ const globalWorkerOptions = vi.hoisted(() => ({ workerSrc: "" }));
 const getDocument = vi.hoisted(() => vi.fn());
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({ GlobalWorkerOptions: globalWorkerOptions, getDocument }));
 
-const { countPdfPages, defaultPdfWorkerSrc, loadPdfjs } = await import("./pdfjs");
+const { countPdfPages, defaultPdfWasmUrl, defaultPdfWorkerSrc, loadPdfjs } = await import("./pdfjs");
 
 describe("loadPdfjs", () => {
 	it("imports the legacy build and points the worker at the legacy worker", async () => {
@@ -13,6 +13,14 @@ describe("loadPdfjs", () => {
 
 		expect(pdfjs.GlobalWorkerOptions.workerSrc).toBe(defaultPdfWorkerSrc());
 		expect(defaultPdfWorkerSrc()).toMatch(/pdfjs-dist\/legacy\/build\/pdf\.worker\.min\.mjs$/);
+	});
+
+	it("says where the decoders of scanned images are", async () => {
+		const pdfjs = await loadPdfjs();
+
+		expect(pdfjs.wasmUrl).toEqual(defaultPdfWasmUrl());
+		expect(defaultPdfWasmUrl()["jbig2.wasm"]).toMatch(/pdfjs-dist\/wasm\/jbig2\.wasm$/);
+		expect(defaultPdfWasmUrl()["openjpeg.wasm"]).toMatch(/pdfjs-dist\/wasm\/openjpeg\.wasm$/);
 	});
 
 	it("keeps a worker the app already set", async () => {

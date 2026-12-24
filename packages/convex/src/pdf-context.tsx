@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { countPages, type PdfjsLoader, type PdfjsModule } from "./pdf-render";
+import { countPages, type PdfjsLoader, type PdfjsModule, type PdfWasmUrl } from "./pdf-render";
 import { mergePreviewLabels, type PreviewLabels } from "./preview-labels";
 
 export interface PdfPreviewConfig {
@@ -12,6 +12,11 @@ export interface PdfPreviewConfig {
 	pdfjs?: PdfjsLoader;
 	/** URL of `pdf.worker.min.mjs`, set on `GlobalWorkerOptions.workerSrc` before a document opens. */
 	workerSrc?: string;
+	/**
+	 * Where pdf.js's image decoders are, for scanned pages: the URL of a copy of `pdfjs-dist/wasm`, ending in `/`, or
+	 * the URL of each file by its name. Default: the ones `loadPdfjs` finds.
+	 */
+	wasmUrl?: PdfWasmUrl;
 	/** Labels for every `<Preview>` and `<PdfThumbnail>` below it; a component's own `labels` win over these. */
 	labels?: Partial<PreviewLabels>;
 }
@@ -29,16 +34,22 @@ const PdfPreviewContext = /* @__PURE__ */ React.createContext<PdfPreviewConfig>(
 export function PdfPreviewProvider({
 	pdfjs,
 	workerSrc,
+	wasmUrl,
 	labels,
 	children,
 }: PdfPreviewConfig & { children: React.ReactNode }) {
-	const config = React.useMemo(() => ({ pdfjs, workerSrc, labels }), [pdfjs, workerSrc, labels]);
+	// Compared by content: an object written in the app's JSX is new on every render, and would reopen every document.
+	const wasmUrlJson = JSON.stringify(wasmUrl);
+	const config = React.useMemo(
+		() => ({ pdfjs, workerSrc, wasmUrl: wasmUrlJson && JSON.parse(wasmUrlJson), labels }),
+		[pdfjs, workerSrc, wasmUrlJson, labels],
+	);
 	return <PdfPreviewContext.Provider value={config}>{children}</PdfPreviewContext.Provider>;
 }
 
 export type PdfjsState =
 	| { status: "loading" }
-	| { status: "ready"; pdfjs: PdfjsModule; workerSrc?: string }
+	| { status: "ready"; pdfjs: PdfjsModule; workerSrc?: string; wasmUrl?: PdfWasmUrl }
 	| { status: "unavailable" };
 
 // One import per loader, shared by every preview on the page.
@@ -54,7 +65,7 @@ function loadOnce(loader: PdfjsLoader): Promise<PdfjsModule | null> {
 
 /** pdf.js from the nearest `PdfPreviewProvider`; `unavailable` when none is configured or the import fails. */
 export function usePdfjs(workerSrcOverride?: string): PdfjsState {
-	const { pdfjs: loader, workerSrc } = React.useContext(PdfPreviewContext);
+	const { pdfjs: loader, workerSrc, wasmUrl } = React.useContext(PdfPreviewContext);
 	const [loaded, setLoaded] = React.useState<{ loader: PdfjsLoader; pdfjs: PdfjsModule | null } | null>(null);
 
 	React.useEffect(() => {
@@ -71,7 +82,7 @@ export function usePdfjs(workerSrcOverride?: string): PdfjsState {
 	if (!loader) return { status: "unavailable" };
 	if (loaded?.loader !== loader) return { status: "loading" };
 	if (!loaded.pdfjs) return { status: "unavailable" };
-	return { status: "ready", pdfjs: loaded.pdfjs, workerSrc: workerSrcOverride ?? workerSrc };
+	return { status: "ready", pdfjs: loaded.pdfjs, workerSrc: workerSrcOverride ?? workerSrc, wasmUrl };
 }
 
 /** Counts a PDF's pages: a file's page count, or `null` when it can't be read. */

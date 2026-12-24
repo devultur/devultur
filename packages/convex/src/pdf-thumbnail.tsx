@@ -6,7 +6,7 @@ import { useMediaResource } from "./media-resource";
 import { usePdfjs, usePreviewLabels } from "./pdf-context";
 import { useIsVisible, usePageRender, usePdfDocument } from "./pdf-hooks";
 import { keepBytes } from "./pdf-preview";
-import type { PdfjsModule } from "./pdf-render";
+import type { PdfjsModule, PdfWasmUrl } from "./pdf-render";
 import type { PreviewLabels } from "./preview-labels";
 import { expectedContentType, previewKindOf } from "./preview-type";
 
@@ -66,6 +66,7 @@ export function PdfThumbnail(props: PdfThumbnailProps) {
 			<ThumbnailCanvas
 				pdfjs={pdfjsState.pdfjs}
 				workerSrc={pdfjsState.workerSrc}
+				wasmUrl={pdfjsState.wasmUrl}
 				bytes={bytes}
 				width={width}
 				label={labels.thumbnail(props.title ?? media.filename ?? labels.untitledPdf)}
@@ -84,6 +85,7 @@ export function PdfThumbnail(props: PdfThumbnailProps) {
 interface ThumbnailCanvasProps {
 	pdfjs: PdfjsModule;
 	workerSrc?: string;
+	wasmUrl?: PdfWasmUrl;
 	bytes: Uint8Array;
 	width: number;
 	label: string;
@@ -91,9 +93,10 @@ interface ThumbnailCanvasProps {
 	loading: React.ReactNode;
 }
 
-function ThumbnailCanvas({ pdfjs, workerSrc, bytes, width, label, fallback, loading }: ThumbnailCanvasProps) {
+function ThumbnailCanvas(props: ThumbnailCanvasProps) {
+	const { pdfjs, workerSrc, wasmUrl, bytes, width, label, fallback, loading } = props;
 	const canvasRef = React.useRef<HTMLCanvasElement>(null);
-	const { document, error } = usePdfDocument({ pdfjs, bytes, workerSrc });
+	const { document, error } = usePdfDocument({ pdfjs, bytes, workerSrc, wasmUrl });
 	const { isRendered } = usePageRender({ document, pageNumber: 1, canvasRef, width, isEnabled: true });
 	if (error) return <>{fallback}</>;
 	return (

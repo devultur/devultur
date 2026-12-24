@@ -1,5 +1,6 @@
 // pdf.js glue for `<Preview>` and `<PdfThumbnail>`, with no React. The module is described structurally, so this
 // package's types don't depend on `pdfjs-dist` (an optional peer dependency).
+import { decoderFactory } from "./pdf-decoders";
 
 export interface PdfViewport {
 	width: number;
@@ -29,10 +30,18 @@ export interface PdfLoadingTask {
 	destroy(): Promise<void>;
 }
 
+/**
+ * Where pdf.js's image decoders are: the URL of a copy of `pdfjs-dist/wasm`, ending in `/`, or the URL of each file by
+ * its name (`jbig2.wasm`, `openjpeg.wasm`).
+ */
+export type PdfWasmUrl = string | Readonly<Record<string, string>>;
+
 /** The parts of `pdfjs-dist` (legacy build) that the previews use. */
 export interface PdfjsModule {
 	GlobalWorkerOptions: { workerSrc: string };
 	getDocument(source: { data: Uint8Array }): PdfLoadingTask;
+	/** Where the image decoders are when the app doesn't say. `loadPdfjs` sets it. */
+	wasmUrl?: PdfWasmUrl;
 }
 
 /** Imports pdf.js, e.g. `() => import("pdfjs-dist/legacy/build/pdf.mjs")`. */
@@ -43,23 +52,38 @@ export const MOBILE_MAX_CANVAS_PIXELS = 5_242_880;
 /** The pdf.js viewer's desktop default. */
 export const DESKTOP_MAX_CANVAS_PIXELS = 2 ** 25;
 
+export interface OpenPdfOptions {
+	workerSrc?: string;
+	wasmUrl?: PdfWasmUrl;
+	/** A page has an image whose decoder couldn't be loaded. pdf.js draws the page without it: a scan stays blank. */
+	onMissingDecoder?: (error: Error) => void;
+}
+
 /**
- * Opens a PDF from bytes already fetched and type-verified: pdf.js never sees a URL, so it never fetches anything.
- * The bytes are copied because pdf.js transfers its buffer to the worker.
+ * Opens a PDF from bytes already fetched and type-verified: pdf.js never sees the file's URL. All it may ask for is an
+ * image decoder. The bytes are copied because pdf.js transfers its buffer to the worker.
  */
-export function openPdf(pdfjs: PdfjsModule, bytes: Uint8Array, workerSrc?: string): PdfLoadingTask {
+export function openPdf(pdfjs: PdfjsModule, bytes: Uint8Array, options: OpenPdfOptions = {}): PdfLoadingTask {
+	const { workerSrc, wasmUrl = pdfjs.wasmUrl, onMissingDecoder } = options;
 	if (workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
 	// pdf.js 6 only reads `enableScripting` in the annotation layer, which is never built here (CVE-2026-16633 needs
 	// it on). It's passed anyway so a release that reads it at load time keeps PDF JavaScript off.
 	// `isEvalSupported` (CVE-2024-4367) was removed in 5.7.284 with the PostScript compiler: the 6.4.299 legacy build
 	// and worker never read it and contain no `eval` or `new Function`. Passed anyway: unknown options are ignored.
-	const source = { data: bytes.slice(), enableScripting: false, isEvalSupported: false };
+	const source = {
+		data: bytes.slice(),
+		enableScripting: false,
+		isEvalSupported: false,
+		BinaryDataFactory: decoderFactory(wasmUrl, onMissingDecoder),
+		// Where WebAssembly is off (a strict CSP), pdf.js imports the JavaScript version of a decoder from the folder.
+		wasmUrl: typeof wasmUrl === "string" ? wasmUrl : undefined,
+	};
 	return pdfjs.getDocument(source);
 }
 
 /** A PDF's page count, or `null` when pdf.js can't open it. The document is freed either way. */
 export async function countPages(pdfjs: PdfjsModule, file: Blob, workerSrc?: string): Promise<number | null> {
-	const task = openPdf(pdfjs, new Uint8Array(await file.arrayBuffer()), workerSrc);
+	const task = openPdf(pdfjs, new Uint8Array(await file.arrayBuffer()), { workerSrc });
 	try {
 		const document = await task.promise;
 		return document.numPages;
