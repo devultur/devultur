@@ -1,5 +1,15 @@
 # @devultur/convex
 
+## 1.12.1
+
+### Patch Changes
+
+- [#128](https://github.com/devultur/devultur/pull/128) [`a4c320e`](https://github.com/devultur/devultur/commit/a4c320ed274f10c1c48562aeaab17cecbe167aa3) Thanks [@demarchenac](https://github.com/demarchenac)! - A video that is being served, or that an earlier launch is still transcoding, keeps its state when the Worker refuses to transcode it again: `processVideo` throws the Worker's error, and the record is no longer marked as failed. A video that was never transcoded is still marked as failed.
+
+- Updated dependencies []:
+  - @devultur/core@1.12.1
+  - @devultur/react@1.12.1
+
 ## 1.12.0
 
 ### Patch Changes
