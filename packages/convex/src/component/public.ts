@@ -34,6 +34,22 @@ const failureReasonValidator = v.union(
 	v.literal("internal"),
 );
 
+const transcodeStatusValidator = v.union(
+	v.literal("queued"),
+	v.literal("transcoding"),
+	v.literal("captioning"),
+	v.literal("ready"),
+	v.literal("failed"),
+);
+
+// A video that is being served, or that another launch is taking care of.
+const LIVE_STATUSES: ReadonlySet<string> = new Set([
+	MediaStatus.QUEUED,
+	MediaStatus.READY,
+	MediaStatus.TRANSCODING,
+	MediaStatus.CAPTIONING,
+]);
+
 // --- Media Actions (call CF Worker) ---
 
 export const issueViewerToken = workerAction({
@@ -135,27 +151,29 @@ export const processVideo = workerAction({
 		// "queued" state BEFORE firing (feedback "requesting transcode…").
 		// The transcode.started webhook will move it to "transcoding"; this order avoids a race.
 		// `captionsPending` is set here too, before any webhook can land: `transcode.complete` reads it to choose
-		// between "captioning" (captions still on their way) and "ready".
-		await ctx.runMutation(api.public.updateMedia, {
-			key: mediaKey,
-			transcodeStatus: MediaStatus.QUEUED,
-			captionsPending: hasCaptionLocales,
-		});
+		// between "captioning" (captions still on their way) and "ready". A launch without captions leaves alone those of an
+		// earlier one until the Worker accepts it.
+		const previous = await ctx.runMutation(internal.public.queueLaunch, { key: mediaKey, hasCaptionLocales });
 
 		let result: Awaited<ReturnType<WorkerClient["transcode"]>>;
 		try {
 			result = await media.transcode(args.key, { preset, callbackUrl });
 		} catch (error) {
 			// Fail-loud: the worker didn't accept the transcode (token/suspend/error) → don't leave it hanging.
-			const message = error instanceof Error ? error.message : "Could not start the transcode";
-			await ctx.runMutation(api.public.updateMedia, {
+			await ctx.runMutation(internal.public.undoLaunch, {
 				key: mediaKey,
-				transcodeStatus: MediaStatus.FAILED,
-				transcodeError: message,
-				failureReason: "internal",
-				retriable: true,
+				...previous,
+				error: error instanceof Error ? error.message : "Could not start the transcode",
 			});
+			// It was already "queued", and stays so for the launch that queued it. If that one died, nobody else would say so.
+			if (previous.previousStatus === MediaStatus.QUEUED) {
+				await ctx.scheduler.runAfter(ACCEPT_TIMEOUT_MS, internal.public.checkTranscodeAccepted, { key: mediaKey });
+			}
 			throw error;
+		}
+
+		if (previous.wasWaitingForCaptions && !hasCaptionLocales) {
+			await ctx.runMutation(internal.public.skipCaptions, { key: mediaKey });
 		}
 
 		// Captions is best-effort: its failure shouldn't mark the video as failed, nor leave it waiting for
@@ -177,7 +195,75 @@ export const processVideo = workerAction({
 	},
 });
 
-// The captions request failed: stop waiting for them. A video whose transcode already completed (and is
+// Marks the record as queued and returns how it was. In one step: read apart, another launch could settle in between, and
+// this one would bring back a state that's no longer true.
+export const queueLaunch = internalMutation({
+	args: { key: v.string(), hasCaptionLocales: v.boolean() },
+	handler: async (ctx, args) => {
+		const record = await ctx.db
+			.query("media")
+			.withIndex("by_key", (q) => q.eq("key", args.key))
+			.first();
+		const wasWaitingForCaptions = record?.captionsPending === true;
+		if (record) {
+			await ctx.db.patch(record._id, {
+				...missingSearchText(record),
+				transcodeStatus: MediaStatus.QUEUED,
+				captionsPending: args.hasCaptionLocales || wasWaitingForCaptions,
+			});
+		}
+		return { previousStatus: record?.transcodeStatus, wasWaitingForCaptions };
+	},
+});
+
+// The Worker refused a launch, so the record goes back to how it was before it. A video that was being served, or that
+// another launch is still working on, keeps its state: only this request failed. Any other one is marked as failed.
+export const undoLaunch = internalMutation({
+	args: {
+		key: v.string(),
+		previousStatus: v.optional(transcodeStatusValidator),
+		wasWaitingForCaptions: v.boolean(),
+		error: v.string(),
+	},
+	handler: async (ctx, args) => {
+		const record = await ctx.db
+			.query("media")
+			.withIndex("by_key", (q) => q.eq("key", args.key))
+			.first();
+		if (!record) return;
+
+		// The captions of an earlier launch may have arrived since: then there's nothing left to wait for.
+		const captionsPending = args.wasWaitingForCaptions && record.captionsPending === true;
+		const restored = { ...missingSearchText(record), captionsPending };
+
+		// No longer "queued": another launch has reported since, and its state stands. Unless it's waiting for the
+		// captions that this one was going to bring.
+		if (record.transcodeStatus !== MediaStatus.QUEUED) {
+			const isReady = record.transcodeStatus === MediaStatus.CAPTIONING && !captionsPending;
+			await ctx.db.patch(record._id, { ...restored, ...(isReady ? { transcodeStatus: MediaStatus.READY } : {}) });
+			return;
+		}
+
+		const { previousStatus } = args;
+		if (previousStatus && LIVE_STATUSES.has(previousStatus)) {
+			const isReady = previousStatus === MediaStatus.CAPTIONING && !captionsPending;
+			await ctx.db.patch(record._id, {
+				...restored,
+				transcodeStatus: isReady ? MediaStatus.READY : previousStatus,
+			});
+			return;
+		}
+		await ctx.db.patch(record._id, {
+			...restored,
+			transcodeStatus: MediaStatus.FAILED,
+			transcodeError: args.error,
+			failureReason: "internal",
+			retriable: true,
+		});
+	},
+});
+
+// The captions request failed, or a new launch asked for none: stop waiting for them. A video whose transcode already completed (and is
 // waiting in "captioning") becomes ready.
 export const skipCaptions = internalMutation({
 	args: { key: v.string() },
@@ -270,15 +356,7 @@ export const createMedia = mutation({
 export const updateMedia = mutation({
 	args: {
 		key: v.string(),
-		transcodeStatus: v.optional(
-			v.union(
-				v.literal("queued"),
-				v.literal("transcoding"),
-				v.literal("captioning"),
-				v.literal("ready"),
-				v.literal("failed"),
-			),
-		),
+		transcodeStatus: v.optional(transcodeStatusValidator),
 		transcodeProgress: v.optional(v.object({ current: v.number(), total: v.number() })),
 		transcodeError: v.optional(v.string()),
 		failureReason: v.optional(failureReasonValidator),
