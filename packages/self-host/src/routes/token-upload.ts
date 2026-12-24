@@ -31,6 +31,7 @@ interface UploadTokenRequest {
 	fileExpiresIn?: unknown;
 	visibility?: unknown;
 	lock?: unknown;
+	requireEncryption?: unknown;
 }
 
 const isPositiveInteger = (value: unknown): value is number =>
@@ -70,6 +71,7 @@ export function uploadGrantFromClaims(payload: Record<string, unknown>): UploadG
 		...(isPositiveInteger(payload.max_files) ? { maxFiles: payload.max_files } : {}),
 		...(isPositiveInteger(payload.file_ttl) ? { fileExpiresIn: payload.file_ttl } : {}),
 		...(lock ? { lock } : {}),
+		...(payload.encrypted === true ? { requireEncryption: true } : {}),
 	};
 }
 
@@ -94,6 +96,10 @@ export async function handleUploadToken(context: Context<WorkerApp>): Promise<Re
 	}
 	const lock = body.lock === undefined ? { ok: true as const, lock: undefined } : validateLock(body.lock);
 	if (!lock.ok) return badRequest(context, "invalid_lock", lock.errors.join("; "));
+	const requireEncryption = body.requireEncryption ?? false;
+	if (typeof requireEncryption !== "boolean") {
+		return badRequest(context, "invalid_require_encryption", "requireEncryption must be a boolean");
+	}
 
 	const pathPrefix = assetRelativePath(prefix);
 	const now = Math.floor(Date.now() / 1000);
@@ -121,6 +127,7 @@ export async function handleUploadToken(context: Context<WorkerApp>): Promise<Re
 			...(maxFiles ? { max_files: maxFiles } : {}),
 			...(fileExpiresIn ? { file_ttl: fileExpiresIn } : {}),
 			...(lock.lock ? { lock: lock.lock } : {}),
+			...(requireEncryption ? { encrypted: true } : {}),
 		},
 		decision,
 	);
@@ -134,5 +141,6 @@ export async function handleUploadToken(context: Context<WorkerApp>): Promise<Re
 		...(maxFiles ? { maxFiles } : {}),
 		...(fileExpiresIn ? { fileExpiresIn } : {}),
 		...(lock.lock ? { lock: lock.lock } : {}),
+		...(requireEncryption ? { requireEncryption } : {}),
 	});
 }

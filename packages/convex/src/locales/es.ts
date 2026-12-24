@@ -94,6 +94,8 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	reserved_key: "Este nombre de archivo está reservado.",
 	keys_bucket_missing: "En este momento no se pueden guardar archivos de forma segura.",
 	encryption_key_missing: "Este archivo ya no se puede leer. Vuelve a subirlo.",
+	encryption_required: "Este archivo debe guardarse cifrado, y en este momento no quedaría cifrado.",
+	invalid_require_encryption: "La exigencia de cifrado no es válida.",
 	unauthorized: "No tienes autorización para hacer esto.",
 	session_mismatch: "Tu sesión cambió. Vuelve a cargar la página.",
 	token_rejected: "Se denegó el acceso.",

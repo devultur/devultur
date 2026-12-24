@@ -159,7 +159,7 @@ describe("client.uploads", () => {
 });
 
 describe("client.files", () => {
-	it("reads size, sha256, verification and expiry from a HEAD", async () => {
+	it("reads size, sha256, verification, expiry and encryption from a HEAD", async () => {
 		const calls = stubFetch(
 			() =>
 				new Response(null, {
@@ -168,6 +168,7 @@ describe("client.files", () => {
 						"content-length": "42",
 						"content-type": "application/zip",
 						etag: '"e"',
+						"x-devultur-encrypted": "true",
 						"x-devultur-sha256": "b".repeat(64),
 						"x-devultur-sha256-verified": "true",
 						"x-devultur-expires-at": "1700000000000",
@@ -178,6 +179,7 @@ describe("client.files", () => {
 		expect(head).toEqual({
 			key: "private/asset/a.zip",
 			size: 42,
+			encrypted: true,
 			contentType: "application/zip",
 			etag: '"e"',
 			sha256: "b".repeat(64),
@@ -214,5 +216,44 @@ describe("client.files", () => {
 
 		await client.files.delete("private/asset/a.zip");
 		expect(calls[2]).toMatchObject({ url: `${BASE}/v1/media/private/asset/a.zip`, init: { method: "DELETE" } });
+	});
+});
+
+describe("requireEncryption", () => {
+	const upload = (created: object) => {
+		const calls = stubFetch(({ init }) =>
+			init?.method === "POST" ? Response.json(created) : Response.json({ key: "k", size: 1 }),
+		);
+		const pending = createWorkerClient(API_KEY, BASE).uploads.uploadAsset(new Blob(["x"]), {
+			path: "exports/a.zip",
+			requireEncryption: true,
+		});
+		return { calls, pending };
+	};
+	const created = { key: "private/asset/exports/a.zip", uploadUrl: "/v1/upload/x?u=1" };
+
+	it("asks the Worker, and uploads once it says that the file will be encrypted", async () => {
+		const { calls, pending } = upload({ ...created, encrypted: true });
+		await pending;
+
+		expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ requireEncryption: true });
+		expect(calls).toHaveLength(2);
+	});
+
+	it("sends no bytes to a Worker that doesn't know the option", async () => {
+		const { calls, pending } = upload(created);
+
+		await expect(pending).rejects.toMatchObject({ status: 412, code: "encryption_required" });
+		expect(calls).toHaveLength(1);
+	});
+
+	it("refuses a token from a Worker that doesn't know the option", async () => {
+		stubFetch(() => Response.json({ token: "t", prefix: "exports/", visibility: "private", expiresAt: 1 }));
+		const { uploads } = createWorkerClient(API_KEY, BASE);
+
+		await expect(uploads.createToken({ prefix: "exports/", requireEncryption: true })).rejects.toMatchObject({
+			code: "encryption_required",
+		});
+		await expect(uploads.createToken({ prefix: "exports/" })).resolves.toMatchObject({ token: "t" });
 	});
 });

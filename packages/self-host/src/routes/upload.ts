@@ -10,7 +10,13 @@ import {
 	storageKey,
 	UPLOAD_TOKEN_TTL_SECONDS,
 } from "../helpers";
-import { encryptionKeyMissing, hasEncryptionKey, isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
+import {
+	encryptionKeyMissing,
+	encryptionRequired,
+	hasEncryptionKey,
+	isKeysBucketMissing,
+	keysBucketMissing,
+} from "../keys-bucket";
 import { resolveUploadLock } from "../object-lock/upload-lock";
 import {
 	afterUploadWrite,
@@ -121,10 +127,12 @@ upload.post("/", async (context) => {
 	// it here (upload override ⊕ config default) and persist it in the pending, so the PUT applies the right
 	// `encrypt`/binding instead of falling back to the default (encrypt off) and storing plaintext.
 	const resolvedSecurity = resolveSecurity(body.security, scope.config?.security);
+	const isEncrypted = shouldEncryptAtRest(resolvedSecurity, virtualKey);
+	// Any value but `false` or none requires it: a mistyped one must not store the file in the clear.
+	const requiresEncryption = grant?.requireEncryption || (body.requireEncryption ?? false) !== false;
+	if (requiresEncryption && !isEncrypted) return encryptionRequired(context);
 	// Fail closed before the client sends any bytes or a token's file slot is spent (see keys-bucket.ts).
-	if (isKeysBucketMissing(shouldEncryptAtRest(resolvedSecurity, virtualKey), context.env)) {
-		return keysBucketMissing(context);
-	}
+	if (isKeysBucketMissing(isEncrypted, context.env)) return keysBucketMissing(context);
 	const shouldOverwrite = body.overwrite === true;
 	// Fail-fast (taken asset, locked object): the PUT/complete re-check anyway (the single PUT is conditional in R2).
 	const conflict = target.isAsset ? await assetUploadConflict(context, virtualKey, fullKey, shouldOverwrite) : null;
@@ -139,7 +147,8 @@ upload.post("/", async (context) => {
 		storageKey: fullKey,
 		key: virtualKey,
 		originalFilename: filename,
-		security: resolvedSecurity,
+		// Written as what was checked above: JSON reads `1e999` as Infinity (true) and would store it as `null` (false).
+		security: { ...resolvedSecurity, encrypt: Boolean(resolvedSecurity.encrypt) },
 		...(maxSizeBytes != null ? { maxSizeBytes } : {}),
 		...(scope.context ? { context: scope.context } : {}),
 		// Only the video raw: image/file and the transcode assets always go in Standard.
@@ -169,6 +178,8 @@ upload.post("/", async (context) => {
 		kind: mediaType,
 		visibility: target.visibility,
 		...(expiresAt ? { expiresAt } : {}),
+		// Tells the client that this Worker checks it: one from before 1.13 ignores the field.
+		...(requiresEncryption ? { encrypted: true } : {}),
 	});
 });
 

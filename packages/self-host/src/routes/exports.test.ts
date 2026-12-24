@@ -5,6 +5,7 @@ import { verifyViewerToken } from "../helpers";
 import type { PluginHooks } from "../plugin-hooks";
 import type { DownloadLinkInfo } from "../route-result";
 import { withSignature } from "../test-fixtures";
+import { uploadGrantFromClaims } from "./token-upload";
 import { uploadPendingIdOf, uploadPendingKvKey } from "./upload-pending";
 
 // Private exports in self-host: assets with a client path under an upload token's prefix, conditional
@@ -210,6 +211,108 @@ describe("private delivery gate", () => {
 
 		const res = await worker.send(`/v1/media/${key}`, { headers: { Authorization: `Bearer ${token}` } });
 		expect(res.status).toBe(401);
+	});
+});
+
+describe("uploads that require encryption at rest", () => {
+	const encrypts = { security: { encrypt: true } };
+	const path = "exports/inst-1/pkg.zip";
+	const refused = async (res: Response) => ({ status: res.status, ...((await res.json()) as object) });
+	const REFUSAL = { status: 412, code: "encryption_required" };
+
+	it.each([
+		["the policy doesn't encrypt", {}, { path }],
+		["the file is public", encrypts, { path, visibility: "public" }],
+		["the upload itself turns it off", encrypts, { path, security: { encrypt: false } }],
+	])("are refused when %s, and leave nothing behind", async (_name, options, body) => {
+		const worker = exportsWorker(options);
+		const res = await createAsset(worker, { ...body, requireEncryption: true });
+
+		expect(await refused(res)).toMatchObject(REFUSAL);
+		expect(worker.kv.entries.size).toBe(0);
+	});
+
+	it("are refused with a value that isn't a boolean, rather than stored in the clear", async () => {
+		const res = await createAsset(exportsWorker(), { path, requireEncryption: "yes" });
+		expect(await refused(res)).toMatchObject(REFUSAL);
+	});
+
+	it("go through when the file will be encrypted, and say so", async () => {
+		const worker = exportsWorker(encrypts);
+		const { key, res } = await uploadAsset(worker, { path, requireEncryption: true });
+		expect(res.status).toBe(200);
+		const created = await createAsset(worker, { path: "exports/inst-1/b.zip", requireEncryption: true });
+		expect(await created.json()).toMatchObject({ encrypted: true });
+
+		const stored = worker.mediaBucket.objects.get(`prefix-a/${key}`);
+		expect(stored?.customMetadata.enc).toBeTruthy();
+		expect(stored?.bytes).not.toEqual(BYTES);
+	});
+
+	it("are what a token of that kind always makes, whatever the request says", async () => {
+		const worker = exportsWorker({ uploadGrant: { ...GRANT, requireEncryption: true } });
+		const res = await createAsset(worker, { path, requireEncryption: false });
+		expect(await refused(res)).toMatchObject(REFUSAL);
+	});
+
+	// JSON reads 1e999 as Infinity, which is true, and writes it as null: the PUT would have read "don't encrypt".
+	it.each([
+		"single PUT",
+		"multipart",
+	])("can't be talked out of it with a number JSON can't write (%s)", async (kind) => {
+		const worker = exportsWorker({ uploadGrant: { ...GRANT, requireEncryption: true } });
+		const created = await worker.send("/v1/upload", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: `{"path":"${path}","contentType":"application/zip","security":{"encrypt":1e999}}`,
+		});
+		const { uploadUrl } = (await created.json()) as { uploadUrl: string };
+		const headers = { "Content-Type": "application/zip" };
+		if (kind === "multipart") {
+			const body = JSON.stringify({ size: BYTES.byteLength });
+			await worker.send(`${uploadUrl}&multipart=create`, { method: "POST", body });
+			expect(worker.keysBucket.objects.size).toBe(1);
+			return;
+		}
+		expect((await worker.send(uploadUrl, { method: "PUT", body: BYTES, headers })).status).toBe(200);
+		expect(worker.mediaBucket.objects.get(`prefix-a/private/asset/${path}`)?.customMetadata.enc).toBeTruthy();
+	});
+
+	it("don't spend a file of the token", async () => {
+		const worker = exportsWorker({ uploadGrant: { ...GRANT, requireEncryption: true, maxFiles: 1 } });
+		await createAsset(worker, { path });
+		expect(worker.kv.entries.size).toBe(0);
+	});
+
+	it("are signed into the token", async () => {
+		const worker = exportsWorker();
+		const issued = await worker.postJson("/v1/token/upload", { prefix: "exports/", requireEncryption: true });
+		const { token, requireEncryption } = (await issued.json()) as { token: string; requireEncryption: boolean };
+		expect(requireEncryption).toBe(true);
+		const claims = await verifyViewerToken(token, "delivery-secret");
+		expect(uploadGrantFromClaims(claims as Record<string, unknown>)).toMatchObject({ requireEncryption: true });
+
+		const plain = await worker.postJson("/v1/token/upload", { prefix: "exports/" });
+		expect(await plain.json()).not.toHaveProperty("requireEncryption");
+		const invalid = await worker.postJson("/v1/token/upload", { prefix: "exports/", requireEncryption: "yes" });
+		expect(await refused(invalid)).toMatchObject({ status: 400, code: "invalid_require_encryption" });
+	});
+});
+
+describe("the head of a file", () => {
+	it("says whether that file is encrypted, whatever the policy is now", async () => {
+		const worker = exportsWorker({ security: { encrypt: true }, ownerAccess: true });
+		const { key } = await uploadAsset(worker, { path: "exports/a.zip" });
+		worker.mediaBucket.objects.set("prefix-a/private/asset/exports/old.zip", {
+			bytes: BYTES,
+			httpMetadata: {},
+			customMetadata: {},
+		});
+		const head = async (file: string) =>
+			(await worker.send(`/v1/media/${file}`, { method: "HEAD" })).headers.get("x-devultur-encrypted");
+
+		expect(await head(key)).toBe("true");
+		expect(await head("private/asset/exports/old.zip")).toBeNull();
 	});
 });
 

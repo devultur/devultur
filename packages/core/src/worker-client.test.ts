@@ -150,3 +150,33 @@ describe("upload kinds with older workers", () => {
 		expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({ filename: "test", contentType });
 	});
 });
+
+describe("requireEncryption in browser uploads", () => {
+	const options = { filename: "clip.mp4", contentType: "video/mp4", requireEncryption: true };
+	const answer = (encrypted?: boolean) =>
+		vi.fn(async (_url: string, init?: RequestInit) =>
+			init?.method === "POST"
+				? jsonResponse(200, { uploadUrl: "/v1/upload/put/abc", key: "video/x/raw/clip.mp4", id: "x", encrypted })
+				: jsonResponse(200, { key: "video/x/raw/clip.mp4", size: 2 }),
+		);
+
+	it("reaches the Worker, and goes on when it confirms", async () => {
+		const fetchMock = answer(true);
+		vi.stubGlobal("fetch", fetchMock);
+		const client = createWorkerClient(API_KEY, BASE);
+		await client.createUploadUrl(options);
+		await client.uploadFile(file, { requireEncryption: true });
+		const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+		expect(posts.map(([, init]) => JSON.parse(String(init?.body)).requireEncryption)).toEqual([true, true]);
+	});
+
+	it("gives no URL, and sends no bytes, when the Worker doesn't confirm", async () => {
+		const fetchMock = answer();
+		vi.stubGlobal("fetch", fetchMock);
+		const client = createWorkerClient(API_KEY, BASE);
+		const refusal = { status: 412, code: "encryption_required" };
+		await expect(client.createUploadUrl(options)).rejects.toMatchObject(refusal);
+		await expect(client.uploadFile(file, { requireEncryption: true })).rejects.toMatchObject(refusal);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+});

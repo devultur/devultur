@@ -8,7 +8,10 @@ export const DOWNLOAD_GRANT_PREFIX = "dvg_";
 /** Prefix of a grant's public id (to revoke and audit it; not a credential). */
 export const DOWNLOAD_GRANT_ID_PREFIX = "dgr_";
 
-/** `HEAD /v1/grant/file`: whether the file is encrypted at rest (`true`/`false`). */
+/**
+ * Whether the stored file is encrypted at rest. `HEAD /v1/grant/file` always says (`true`/`false`); `GET` and `HEAD
+ * /v1/media/*` and download links carry it only when it's `true`.
+ */
 export const ENCRYPTED_HEADER = "x-devultur-encrypted";
 /** `HEAD /v1/grant/file`: when the grant expires (epoch ms). */
 export const GRANT_EXPIRES_AT_HEADER = "x-devultur-grant-expires-at";

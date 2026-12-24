@@ -1,8 +1,13 @@
 // `client.uploads` and `client.files`: private exports (multi-GB files generated in CI). An upload token
 // scoped to a prefix for the runner, multipart upload with sha256, `head` to verify before publishing, single-use
 // download links, and server-side streaming without exposing credentials.
-import { errorFromResponse } from "./api-error";
-import type { CreateDownloadGrantOptions, DownloadGrant, DownloadGrantListEntry } from "./download-grant";
+import { DevulturApiError, errorFromResponse } from "./api-error";
+import {
+	type CreateDownloadGrantOptions,
+	type DownloadGrant,
+	type DownloadGrantListEntry,
+	ENCRYPTED_HEADER,
+} from "./download-grant";
 import {
 	EXPIRES_AT_HEADER,
 	IMAGE_HEIGHT_HEADER,
@@ -29,6 +34,8 @@ export interface CreateUploadTokenOptions {
 	visibility?: Visibility;
 	/** Minimum lock of every file uploaded with the token: an upload can make it stricter, never looser. */
 	lock?: ObjectLock;
+	/** Every file uploaded with the token has to be encrypted at rest (see `UploadAssetOptions.requireEncryption`). */
+	requireEncryption?: boolean;
 }
 
 export interface UploadToken {
@@ -41,6 +48,7 @@ export interface UploadToken {
 	maxBytes?: number;
 	maxFiles?: number;
 	fileExpiresIn?: number;
+	requireEncryption?: boolean;
 }
 
 export interface UploadAssetOptions {
@@ -63,6 +71,11 @@ export interface UploadAssetOptions {
 	lock?: ObjectLock;
 	/** Shorthand for `lock.hold`. */
 	hold?: boolean;
+	/**
+	 * Fails with `412 encryption_required`, before any byte is sent, when the file wouldn't be encrypted at rest: the
+	 * Worker's security policy doesn't encrypt, or the file is public.
+	 */
+	requireEncryption?: boolean;
 	/** Parts in flight at once in a multipart upload (default 4). */
 	concurrency?: number;
 	onProgress?: (percent: number) => void;
@@ -81,6 +94,8 @@ interface CreatedAssetUpload {
 	key: string;
 	uploadUrl: string;
 	expiresAt?: number;
+	/** The upload required encryption, and the Worker checked it. */
+	encrypted?: true;
 }
 
 export interface FileHead {
@@ -93,6 +108,11 @@ export interface FileHead {
 	sha256Verified: boolean;
 	/** Expiration (epoch ms) if the file has a TTL. */
 	expiresAt: number | null;
+	/**
+	 * This file is encrypted at rest. It's about the stored file, not the current policy: turning encryption on doesn't
+	 * encrypt what was already there. `false` too with a Worker from before 1.13, which doesn't say.
+	 */
+	encrypted: boolean;
 	/** Intrinsic size (px) of an image the worker read when it was uploaded in a single PUT. */
 	width?: number;
 	height?: number;
@@ -168,8 +188,22 @@ export function headFromResponse(key: string, response: Response): FileHead {
 		sha256: response.headers.get(SHA256_HEADER),
 		sha256Verified: response.headers.get(SHA256_VERIFIED_HEADER) === "true",
 		expiresAt: Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt : null,
+		encrypted: response.headers.get(ENCRYPTED_HEADER) === "true",
 		...(width && height ? { width, height } : {}),
 	};
+}
+
+/** A Worker from before 1.13 ignores `requireEncryption`: going on would store the file in the clear. */
+const encryptionNotChecked = () =>
+	new DevulturApiError(
+		"This Worker doesn't check requireEncryption: update @devultur/self-host to 1.13 or later",
+		412,
+		"encryption_required",
+	);
+
+/** Before sending any byte: the Worker says that it checked, when the upload asked for it. */
+export function assertEncryptionChecked(required: boolean | undefined, created: { encrypted?: boolean }): void {
+	if (required && !created.encrypted) throw encryptionNotChecked();
 }
 
 async function putSingle(uploadUrl: string, file: Blob, options: UploadAssetOptions): Promise<CapabilityUploadResult> {
@@ -189,8 +223,10 @@ async function putSingle(uploadUrl: string, file: Blob, options: UploadAssetOpti
 
 export function createUploadsClient(base: string, request: JsonRequest): UploadsClient {
 	return {
-		createToken(options) {
-			return request<UploadToken>("/v1/token/upload", { method: "POST", body: JSON.stringify(options) });
+		async createToken(options) {
+			const token = await request<UploadToken>("/v1/token/upload", { method: "POST", body: JSON.stringify(options) });
+			if (options.requireEncryption && !token.requireEncryption) throw encryptionNotChecked();
+			return token;
 		},
 
 		async uploadAsset(file, options) {
@@ -208,8 +244,10 @@ export function createUploadsClient(base: string, request: JsonRequest): Uploads
 					cacheControl: options.cacheControl,
 					lock: options.lock,
 					hold: options.hold,
+					requireEncryption: options.requireEncryption,
 				}),
 			});
+			assertEncryptionChecked(options.requireEncryption, created);
 			const uploadUrl = `${base}${created.uploadUrl}`;
 			const result = shouldUseMultipart(uploadUrl, file.size)
 				? await uploadMultipart(uploadUrl, file, {
