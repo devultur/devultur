@@ -24,6 +24,20 @@ export interface DownloadLinkRecord {
 	grantId?: string;
 	/** Opaque metadata the link was issued with. */
 	metadata?: Record<string, string>;
+	/** Scope of the webhook that takes this link's `download.*` events. Without one, nothing is reported. */
+	webhookScope?: string;
+	/** Refusals already reported: each is once per link, however many times somebody opens it. */
+	reportedRefusals?: LinkRefusal[];
+}
+
+/** Why a link can't be redeemed any more. */
+export type LinkRefusal = "link_used" | "link_expired";
+
+/** Body of a `410` of the object. `report`: the link, the first time it's refused for this. Never leaves the Worker. */
+export interface LinkRefusalBody {
+	error: string;
+	code: LinkRefusal;
+	report?: DownloadLinkRecord;
 }
 
 export const DownloadLinkPath = {
@@ -48,8 +62,6 @@ export interface DownloadLinkState {
 }
 
 const RECORD_KEY = "link";
-
-const linkGone = (code: string, error: string) => Response.json({ error, code }, { status: 410 });
 
 export class DownloadLink {
 	private readonly state: DownloadLinkState;
@@ -84,9 +96,17 @@ export class DownloadLink {
 	private async usableRecord(): Promise<DownloadLinkRecord | Response> {
 		const record = await this.storage.get<DownloadLinkRecord>(RECORD_KEY);
 		if (!record) return Response.json({ error: "Download link not found", code: "link_not_found" }, { status: 404 });
-		if (record.expiresAt <= Date.now()) return linkGone("link_expired", "This download link has expired");
-		if (record.uses >= record.maxUses) return linkGone("link_used", "This download link was already used");
+		if (record.expiresAt <= Date.now()) return this.refuse(record, "link_expired", "This download link has expired");
+		if (record.uses >= record.maxUses) return this.refuse(record, "link_used", "This download link was already used");
 		return record;
+	}
+
+	private async refuse(record: DownloadLinkRecord, code: LinkRefusal, error: string): Promise<Response> {
+		const reported = record.reportedRefusals ?? [];
+		const shouldReport = record.webhookScope !== undefined && !reported.includes(code);
+		if (shouldReport) await this.storage.put(RECORD_KEY, { ...record, reportedRefusals: [...reported, code] });
+		const body: LinkRefusalBody = { error, code, ...(shouldReport ? { report: record } : {}) };
+		return Response.json(body, { status: 410 });
 	}
 
 	private async peek(): Promise<Response> {

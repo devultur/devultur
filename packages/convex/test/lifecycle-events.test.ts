@@ -283,3 +283,21 @@ describe("missingKeys", () => {
 		await expect(lifecycle.missingKeys.handler({ db }, { keys })).rejects.toThrow("at most 500");
 	});
 });
+
+describe("receiveEvent", () => {
+	const event = { id: "evt_1", type: "download.finished", occurredAt: "2026-12-24T10:00:00.000Z", mediaId: "vid1" };
+
+	it("is a duplicate only once the app's handler is done, and changes no record", async () => {
+		const { db } = await withVideo();
+		const receive = () => lifecycle.receiveEvent.handler({ db }, event);
+
+		expect(await receive()).toEqual({ isDuplicate: false });
+		expect(await receive()).toEqual({ isDuplicate: false });
+		await lifecycle.markLifecycleEventHandled.handler({ db }, { eventId: event.id });
+		expect(await receive()).toEqual({ isDuplicate: true });
+
+		const [record] = await db.query("media").collect();
+		expect(record).toMatchObject(VIDEO);
+		expect(record).not.toHaveProperty("lifecycleEventAt");
+	});
+});

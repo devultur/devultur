@@ -66,6 +66,42 @@ caption) is no event; deleting its original by key is a `media.changed` with `or
 
 Metadata and visibility changes aren't events.
 
+### Download events
+
+A download link carries a file to somebody who may have no account in your app. These events say what happened to it:
+when it was used, whether the file went out whole, and when it was turned down. List them in `events` to get them.
+
+```json
+{
+  "key": "private/file/7c2e…/statement.pdf",
+  "mediaId": "7c2e…",
+  "kind": "file",
+  "visibility": "private",
+  "link": { "id": "q3Vt…", "maxUses": 1, "metadata": { "orderId": "42" } },
+  "use": 1,
+  "size": 482113,
+  "isComplete": true,
+  "bytesSent": 482113
+}
+```
+
+| Event | When | Its own fields |
+| --- | --- | --- |
+| `download.started` | The link was used and the file started to go out. | `use` (which use of the link, from 1), `size` (of the whole file), `range` (`{ start, end }`, when only a part was asked for) |
+| `download.finished` | That answer ended. Same `link.id` and `use` as its start. | The same, plus `isComplete` and `bytesSent` |
+| `download.rejected` | Somebody opened the link and got no file. | `reason`: `link_used`, `link_expired`, `file_deleted`, `file_expired` or `not_served` |
+
+- **Who downloaded it** is what you wrote in the link's `metadata` when you created it: `createDownloadLink(key, {
+  metadata: { orderId: "42" } })`, up to 1 KB. Whoever opens the link never sees it. A link issued by a download grant
+  also has the grant's `grantId`.
+- **`isComplete`** means that every byte left the Worker. `false`: the client closed the connection first. `bytesSent`
+  is then what the Worker had handed over, which can be some megabytes ahead of what arrived; over 512 MiB it's missing,
+  because bytes aren't counted one by one.
+- **A resumed download** is several uses, each with its `range`.
+- **`link_used` and `link_expired`** come once per link, however many times it's opened. An expired link is forgotten
+  soon after, so most late visits send nothing. A refusal of your own `beforeLinkRedeem` hook sends nothing either.
+- A link reports to the webhook of the request that created it, and only if that webhook took these events then.
+
 ### Transcode and captions events
 
 List their types in `events` (for example `transcode.complete`, `captions.failed`) and they come to the same
@@ -143,7 +179,8 @@ echo "whsec_$(openssl rand -base64 32)"
 
 The component's `/webhook` route takes them with `DEVULTUR_WEBHOOK_SECRET` set: it removes the record of deleted
 media and patches the lock of changed media, applying each event once and in order. `registerDevulturWebhook` puts
-the same on a route of your app and then runs your own mutations, to clean up the references your tables keep; and
+the same on a route of your app and then runs your own mutations, to clean up the references your tables keep or to
+record downloads; and
 `devultur.missingKeys(ctx, ids)` finds the ones already dangling. See
 [Media lifecycle webhooks](../../packages/convex/README.md#media-lifecycle-webhooks).
 
@@ -183,7 +220,7 @@ export default createWorker({
 | `scope` | Names this webhook in queued events and transcode job tickets, which carry only the scope (default `config`; `env` is the variables). See [Secrets are never stored](#secrets-are-never-stored). |
 | `url` | Where events go. It must be `https` on a public host: `http`, `localhost`, private, link-local, loopback and other special-purpose addresses (IPv4 and IPv6, including NAT64, 6to4 and IPv4-mapped forms) are refused, as are hostnames that spell a dotted IPv4 (`10.0.0.1.nip.io`). The event is logged and dropped. Redirects aren't followed. |
 | `secret` | Signing secret, or several during a rotation. A webhook set per request may leave it out: see [Secrets are never stored](#secrets-are-never-stored). |
-| `events` | Types sent. Default `media.deleted` and `media.changed`. |
+| `events` | Types sent. Default `media.deleted` and `media.changed`. Download, transcode and captions events only come when listed. |
 | `allowUnsafeUrl` | Allows `http` and private hosts, for local development only (`MEDIA_WEBHOOK_ALLOW_UNSAFE_URL=true` with the variables). |
 
 The URL check reads the URL as written: the Workers runtime has no DNS lookup, so a hostname that **resolves** to a

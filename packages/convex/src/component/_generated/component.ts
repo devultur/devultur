@@ -113,6 +113,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      receiveEvent: FunctionReference<
+        "mutation",
+        "internal",
+        { id: string; mediaId: string; occurredAt: string; type: string },
+        any,
+        Name
+      >;
     };
     lock: {
       getLock: FunctionReference<

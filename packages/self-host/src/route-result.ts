@@ -2,6 +2,7 @@
 // `await next()` (usage logs, cache purges, notifications). Set by the routes, read with `getRouteResult`.
 import type { Context } from "hono";
 import type { DownloadGrantInfo } from "./download-grants";
+import type { BodyOutcome } from "./media-events/settled-body";
 import type { PluginContext } from "./request-state";
 
 /** A download link as the Worker hands it to plugins. */
@@ -40,6 +41,11 @@ export interface RouteResult {
 	grantDeletedKey?: string;
 	/** `GET /v1/download/{id}` redeemed this link (one use spent). */
 	redeemedLink?: DownloadLinkInfo;
+	/**
+	 * What went out of the redeemed link's file, when the client is done with it. Only for a link that reports its
+	 * downloads (`download.*` events): the Worker counts the bytes then, so nobody else has to.
+	 */
+	deliveredLink?: Promise<BodyOutcome>;
 	/** `transcode.complete` deleted the video's original (`config.transcode.deleteOriginalOnSuccess`). */
 	originalDeleted?: boolean;
 	/** `transcode.complete` was asked to delete the original but kept it: it's locked (retention or hold). */

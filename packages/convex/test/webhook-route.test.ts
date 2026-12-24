@@ -13,7 +13,11 @@ const SECRET = "whsec_YXBwLXdlYmhvb2stc2VjcmV0LWZvci10ZXN0cw==";
 type Handler = (ctx: unknown, request: Request) => Promise<Response>;
 
 const component = {
-	lifecycle: { applyLifecycleEvent: "component.applyLifecycleEvent", markLifecycleEventHandled: "component.handled" },
+	lifecycle: {
+		applyLifecycleEvent: "component.applyLifecycleEvent",
+		receiveEvent: "component.receiveEvent",
+		markLifecycleEventHandled: "component.handled",
+	},
 } as unknown as ComponentApi;
 
 const deleted = createWebhookEvent("media.deleted", {
@@ -30,7 +34,19 @@ const changed = createWebhookEvent("media.changed", {
 	etag: "e2",
 });
 
-function setup(options: { signingSecret?: string; failingHandler?: boolean } = {}) {
+const finished = createWebhookEvent("download.finished", {
+	key: "private/file/f1/statement.pdf",
+	mediaId: "f1",
+	kind: "file",
+	visibility: "private",
+	link: { id: "link1", maxUses: 1, metadata: { orderId: "order-7" } },
+	use: 1,
+	size: 100,
+	isComplete: true,
+	bytesSent: 100,
+});
+
+function setup(options: { signingSecret?: string; failingHandler?: boolean; withoutDownloads?: boolean } = {}) {
 	const routes: { path: string; method: string; handler: Handler }[] = [];
 	const http = { route: (route: (typeof routes)[number]) => routes.push(route) } as unknown as HttpRouter;
 	registerDevulturWebhook(http, component, {
@@ -38,6 +54,7 @@ function setup(options: { signingSecret?: string; failingHandler?: boolean } = {
 		signingSecret: options.signingSecret ?? SECRET,
 		onMediaDeleted: "app.onMediaDeleted" as never,
 		onMediaChanged: "app.onMediaChanged" as never,
+		...(options.withoutDownloads ? {} : { onDownload: "app.onDownload" as never }),
 	});
 	// The component's ids, as `applyLifecycleEvent` keeps them: `received` until handled.
 	const processed = new Map<string, "received" | "handled">();
@@ -48,6 +65,11 @@ function setup(options: { signingSecret?: string; failingHandler?: boolean } = {
 			const isDuplicate = processed.get(id) === "handled";
 			if (!isDuplicate) processed.set(id, args.awaitsHandler ? "received" : "handled");
 			return { isDuplicate, isApplied: !isDuplicate };
+		}
+		if (reference === "component.receiveEvent") {
+			const isDuplicate = processed.get(args.id as string) === "handled";
+			if (!isDuplicate) processed.set(args.id as string, "received");
+			return { isDuplicate };
 		}
 		if (reference === "component.handled") processed.set(args.eventId as string, "handled");
 		if (reference.startsWith("app.") && isHandlerFailing) throw new Error("app handler failed");
@@ -128,6 +150,48 @@ describe("registerDevulturWebhook", () => {
 
 		expect((await post(deleted)).status).toBe(200);
 		expect(runMutation).toHaveBeenCalledWith("app.onMediaDeleted", { event: deleted });
+	});
+
+	it("hands a download to the app once, without touching the component's records", async () => {
+		const { runMutation, post } = setup();
+
+		expect((await post(finished)).status).toBe(200);
+		expect((await post(finished)).status).toBe(200);
+
+		expect(runMutation.mock.calls.map(([reference]) => reference)).toEqual([
+			"component.receiveEvent",
+			"app.onDownload",
+			"component.handled",
+			"component.receiveEvent",
+		]);
+		expect(runMutation).toHaveBeenCalledWith("app.onDownload", { event: finished });
+	});
+
+	it("runs the app's download handler again when it failed", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const { post, recover, runMutation } = setup({ failingHandler: true });
+
+		expect((await post(finished)).status).toBe(500);
+		recover();
+		expect((await post(finished)).status).toBe(200);
+		expect(runMutation.mock.calls.filter(([reference]) => reference === "app.onDownload")).toHaveLength(2);
+	});
+
+	it("acknowledges a download the app has no handler for", async () => {
+		const { runMutation, post } = setup({ withoutDownloads: true });
+
+		expect((await post(finished)).status).toBe(200);
+		expect(runMutation).not.toHaveBeenCalled();
+	});
+
+	it("drops the fields a newer Worker adds to a download", async () => {
+		const { runMutation, post } = setup();
+
+		await post({
+			...finished,
+			data: { ...finished.data, country: "CO", link: { ...finished.data.link, uses: 1 } },
+		} as never);
+		expect(runMutation).toHaveBeenCalledWith("app.onDownload", { event: finished });
 	});
 
 	it("refuses an unsigned or wrongly signed request", async () => {

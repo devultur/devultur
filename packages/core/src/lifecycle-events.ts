@@ -7,6 +7,7 @@
 // - applies an event only when its `occurredAt` is newer than the last one it applied to that media (and, for a
 //   `media.changed`, treats a different `etag` as another version of the object);
 // - treats `media.deleted` as final, unless a later `media.changed` with `replaced` arrives (the key was written again).
+import { type DownloadEvent, DownloadEventName, type DownloadEventType } from "./download-events";
 import type { ObjectLock } from "./lock";
 import type { DevulturKind, Visibility } from "./media";
 import type { MediaEvent, MediaEventType } from "./types";
@@ -95,14 +96,15 @@ export type WebhookTestData = Record<string, never>;
  */
 export type WebhookTestEvent = WebhookEnvelope<typeof WEBHOOK_TEST_EVENT, WebhookTestData>;
 
-export type WebhookEvent = MediaLifecycleEvent | ProcessingWebhookEvent | WebhookTestEvent;
+export type WebhookEvent = MediaLifecycleEvent | DownloadEvent | ProcessingWebhookEvent | WebhookTestEvent;
 export type WebhookEventType = WebhookEvent["type"];
 
-/** The event of a given type: a lifecycle or test event's own shape, or a processing event's envelope. */
+/** The event of a given type: a lifecycle, download or test event's own shape, or a processing event's envelope. */
 export type WebhookEventOf<Type extends WebhookEventType> = Type extends
 	| MediaLifecycleEventType
+	| DownloadEventType
 	| typeof WEBHOOK_TEST_EVENT
-	? Extract<MediaLifecycleEvent | WebhookTestEvent, { type: Type }>
+	? Extract<MediaLifecycleEvent | DownloadEvent | WebhookTestEvent, { type: Type }>
 	: WebhookEnvelope<Type, MediaEvent>;
 
 const EVENT_ID_PREFIX = "evt_";
@@ -134,6 +136,13 @@ export function isWebhookEvent(value: unknown): value is WebhookEvent {
 
 export function isMediaLifecycleEvent(value: unknown): value is MediaLifecycleEvent {
 	return isWebhookEvent(value) && (value.type === "media.deleted" || value.type === "media.changed");
+}
+
+const DOWNLOAD_EVENTS = new Set<string>(Object.values(DownloadEventName));
+
+/** Whether it's an event of a download link: `download.started`, `download.finished` or `download.rejected`. */
+export function isDownloadEvent(value: unknown): value is DownloadEvent {
+	return isWebhookEvent(value) && DOWNLOAD_EVENTS.has(value.type);
 }
 
 export function isWebhookTestEvent(value: unknown): value is WebhookTestEvent {
