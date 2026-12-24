@@ -1,5 +1,6 @@
 import { isBearerOf } from "./bearer";
 import {
+	isDownloadEvent,
 	isMediaLifecycleEvent,
 	isNewerEvent,
 	isWebhookEvent,
@@ -44,12 +45,12 @@ export const LIFECYCLE_EVENT_ID_FIELD = "lifecycleEventId";
  *
  * Lifecycle events: `media.deleted` removes the record; `media.changed` patches its `lock` and `etag`. One older than
  * the last one applied (the record's `lifecycleEventAt`, ties broken by `lifecycleEventId`) is ignored. Deduplicating
- * by the event's `id` is the caller's. A `webhook.test` applies nothing. Transcode and captions events are applied as they
- * come, unless you turn on `ordersProcessingEvents`.
+ * by the event's `id` is the caller's. A `webhook.test` or a `download.*` applies nothing. Transcode and captions events
+ * are applied as they come, unless you turn on `ordersProcessingEvents`.
  */
 export async function handleWebhook(options: HandleWebhookOptions): Promise<void> {
 	const { event } = options;
-	if (isWebhookTestEvent(event)) return;
+	if (isWebhookTestEvent(event) || isDownloadEvent(event)) return;
 	if (isMediaLifecycleEvent(event)) return applyLifecycleEvent(event, options);
 	if (!isWebhookEvent(event)) return applyMediaEvent(event, options);
 	const mediaEvent = event.data as MediaEvent;

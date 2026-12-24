@@ -202,6 +202,15 @@ describe("handleWebhook with ordersProcessingEvents", () => {
 		expect(record.captionLocales).toEqual(["en", "es"]);
 	});
 
+	it("applies nothing for a download, which has no media to patch", async () => {
+		const { apply, record } = ordered({ transcodeStatus: "ready" });
+		const link = { id: "dl_1", maxUses: 1 };
+		const file = { key: "private/file/abc/report.pdf", mediaId: "abc", kind: "file", visibility: "private" } as const;
+		const rejection = { ...file, link, reason: "link_expired" } as const;
+		await apply(createWebhookEvent("download.rejected", rejection, new Date(10_000)));
+		expect(record).toEqual({ transcodeStatus: "ready" });
+	});
+
 	it("applies a bare event as it comes, and stores nothing new when it's off", async () => {
 		const { apply, record } = ordered();
 		await apply(envelope(transcodeComplete, 20));
