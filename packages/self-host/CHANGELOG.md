@@ -1,5 +1,30 @@
 # @devultur/self-host
 
+## 1.14.0
+
+### Minor Changes
+
+- [#141](https://github.com/devultur/devultur/pull/141) [`ca9e8e7`](https://github.com/devultur/devultur/commit/ca9e8e756b0d400f80c16be6b1ef963b8fc5a26f) Thanks [@demarchenac](https://github.com/demarchenac)! - Store an image optimized instead of the uploaded file. `uploadRules.image.optimize` (or `optimize` on one upload, or `upload.optimize` in the Convex config) takes `{ format: "webp" | "avif", maxWidth?, maxHeight?, quality? }`. The original is thrown away. SVG, GIF and animated images stay as they are, and so does a PNG or a JPEG that wouldn't get smaller. Images over 4 megapixels, AVIFs over about one and images in Display P3 need the Cloudflare Images binding (`IMAGES`).
+
+  `uploadFile` in `@devultur/core` returns the size of what was stored, and `uploadFileWithProgress` resolves to the Worker's answer (null for a pre-signed URL).
+
+  TypeScript: `uploadFileWithProgress` used to resolve to nothing. Code that declares its result as `Promise<void>` has to say `Promise<unknown>`, or await it.
+
+  A single upload whose client leaves once every byte is sent is stored anyway.
+
+### Patch Changes
+
+- [#140](https://github.com/devultur/devultur/pull/140) [`ca5f566`](https://github.com/devultur/devultur/commit/ca5f566c31cc0357e329dcc45f62f2e9428eeba1) Thanks [@demarchenac](https://github.com/demarchenac)! - A transcode event that comes late can't undo a newer one in three more cases.
+
+  - The Worker no longer passes on the crash notice of a run that had already completed, or of one launched before it.
+  - The Convex component ignores transcode and captions events from before the record was created (a video deleted and uploaded again with the same id), except a `transcode.complete`.
+  - `handleWebhook` in `@devultur/core` takes `ordersProcessingEvents: true` to ignore a transcode or captions event older than the last one it applied. It stores four more fields in your record, so it's off by default.
+
+  A queued webhook event whose scope a plugin can't resolve (its database is down) waits as after a failed attempt. It used to retry the whole batch at once, and could end in the dead-letter queue within a minute.
+
+- Updated dependencies [[`ca5f566`](https://github.com/devultur/devultur/commit/ca5f566c31cc0357e329dcc45f62f2e9428eeba1), [`ca9e8e7`](https://github.com/devultur/devultur/commit/ca9e8e756b0d400f80c16be6b1ef963b8fc5a26f)]:
+  - @devultur/core@1.14.0
+
 ## 1.13.0
 
 ### Minor Changes
