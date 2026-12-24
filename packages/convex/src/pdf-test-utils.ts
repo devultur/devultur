@@ -8,7 +8,11 @@ export interface FakePdfjsOptions {
 	/** Renders never settle, so unmounting has a task to cancel. */
 	isRenderPending?: boolean;
 	failure?: Error;
+	/** The decoder that every page's image needs. pdf.js asks for it while it draws, and ignores a failure. */
+	decoder?: string;
 }
+
+type DecoderFactory = new () => { fetch(file: { kind: string; filename: string }): Promise<Uint8Array> };
 
 export interface FakePdfjs {
 	pdfjs: PdfjsModule;
@@ -16,27 +20,37 @@ export interface FakePdfjs {
 	getPage: Mock<(pageNumber: number) => Promise<unknown>>;
 	destroy: Mock<() => Promise<void>>;
 	renderTasks: Array<PdfRenderTask & { cancel: Mock }>;
+	/** Asks the last document's options for `decoder`, as a page drawn now would. */
+	decode: () => Promise<void>;
 }
 
-export function fakePdfjs({ pageCount = 3, isRenderPending = false, failure }: FakePdfjsOptions = {}): FakePdfjs {
+export function fakePdfjs(options: FakePdfjsOptions = {}): FakePdfjs {
+	const { pageCount = 3, isRenderPending = false, failure, decoder } = options;
+	let Factory: DecoderFactory | undefined;
+	const decode = async () => {
+		if (decoder && Factory) await new Factory().fetch({ kind: "wasmUrl", filename: decoder }).catch(() => {});
+	};
 	const renderTasks: Array<PdfRenderTask & { cancel: Mock }> = [];
 	const destroy = vi.fn(async () => {});
 	const getPage = vi.fn(async (pageNumber: number) => ({
 		getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
 		render: () => {
-			const task = { promise: isRenderPending ? new Promise<void>(() => {}) : Promise.resolve(), cancel: vi.fn() };
+			const task = { promise: isRenderPending ? new Promise<void>(() => {}) : decode(), cancel: vi.fn() };
 			renderTasks.push(task);
 			return task;
 		},
 		getTextContent: async () => ({ items: [{ str: `Text of page ${pageNumber}` }] }),
 		cleanup: vi.fn(),
 	}));
-	const getDocument = vi.fn((_source: { data: Uint8Array }) => ({
-		promise: failure ? Promise.reject(failure) : Promise.resolve({ numPages: pageCount, getPage }),
-		destroy,
-	}));
+	const getDocument = vi.fn((source: { data: Uint8Array; BinaryDataFactory?: DecoderFactory }) => {
+		Factory = source.BinaryDataFactory;
+		return {
+			promise: failure ? Promise.reject(failure) : Promise.resolve({ numPages: pageCount, getPage }),
+			destroy,
+		};
+	});
 	const pdfjs: PdfjsModule = { GlobalWorkerOptions: { workerSrc: "" }, getDocument };
-	return { pdfjs, getDocument, getPage, destroy, renderTasks };
+	return { pdfjs, getDocument, getPage, destroy, renderTasks, decode };
 }
 
 // Records observers so a test decides when an element scrolls into view.

@@ -236,7 +236,7 @@ While a file loads, `<Preview>` renders `loading`; without it, a visually hidden
 | `too_large`, `type_mismatch` | The body is larger than the cap, or its type disagrees with the expected one |
 | `token_unavailable`, `session_mismatch` | Private media without a viewer token, or a video whose session was refused |
 | `unsupported_type` | The type doesn't preview inline (HTML, SVG, a ZIP…); nothing was fetched |
-| `render_failed` | The bytes arrived but couldn't be shown: pdf.js can't open the PDF, or the video can't be played (`cause` has why) |
+| `render_failed` | The bytes arrived but couldn't be shown: pdf.js can't open the PDF or load the decoder of a [scanned page](#pdfs-with-pdfjs), or the video can't be played (`cause` has why) |
 | `page_cap` | The fallback after the `maxPages` note; `details` is `{ shown, total }` |
 
 The error comes from the preview's own fetch: rendering the fallback never fetches again.
@@ -338,7 +338,8 @@ scrollable pages:
 
 - Pages render to `<canvas>` lazily, as they near the viewport, at the container's width and the screen's pixel
   density, capped at 5,242,880 canvas pixels on phones and tablets (larger canvases render blank on iOS).
-- pdf.js gets the bytes of the same verified fetch, never a URL, so it fetches nothing itself and never sees a token.
+- pdf.js gets the bytes of the same verified fetch, never the file's URL, and never sees a token. All it may ask for
+  is one of its own [image decoders](#pdfs-with-pdfjs), the first time a page needs it.
 - No annotation layer is built and `enableScripting: false` is passed, so PDF JavaScript never runs (versions before
   6.2.108 could run it with scripting on, CVE-2026-16633). `isEvalSupported: false` is passed too, though pdf.js 6
   no longer has that `eval` path (CVE-2024-4367).
@@ -382,8 +383,38 @@ differently, so set it from your own code when the default doesn't load (`worker
   `workerSrc="/pdf.worker.min.mjs"`.
 - **Anything else**: serve `node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs` as a static file and pass its URL.
 
+**Scanned pages.** Office scanners write JBIG2, CCITT or JPEG 2000 images, and pdf.js ships their decoders as separate
+files (`jbig2.wasm`, `openjpeg.wasm`). `loadPdfjs` finds them the way it finds the worker, and only the first page that
+needs one downloads it. When the default doesn't load, set `wasmUrl` on the provider:
+
+- **Vite and TanStack Start**: the default works in a build. Import both as assets for `vite dev`.
+
+  ```tsx
+  import workerSrc from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+  import jbig2 from "pdfjs-dist/wasm/jbig2.wasm?url";
+  import openjpeg from "pdfjs-dist/wasm/openjpeg.wasm?url";
+
+  <PdfPreviewProvider
+    pdfjs={loadPdfjs}
+    workerSrc={workerSrc}
+    wasmUrl={{ "jbig2.wasm": jbig2, "openjpeg.wasm": openjpeg }}
+  >
+  ```
+- **Anything else**: copy `node_modules/pdfjs-dist/wasm/` to your static files and pass the folder's URL:
+  `wasmUrl="/pdfjs/wasm/"`.
+- **A loader of your own** (`() => import("pdfjs-dist/legacy/build/pdf.mjs")`) has no default: set `wasmUrl`, one way or
+  the other.
+- **A Content-Security-Policy that blocks WebAssembly** (no `'wasm-unsafe-eval'` on the worker's response): pass the
+  folder's URL. pdf.js then imports the JavaScript version of each decoder from it. With the default or one URL per
+  file, scanned pages stay blank there: pdf.js reports nothing the preview can catch.
+
+If a page needs a decoder that can't be loaded, the whole document is replaced by its `fallback` with `render_failed`, and
+`error.cause` says which file is missing. A page without its scan would look blank, and nobody would know that something
+is missing.
+
 To load pdf.js your own way (another build, a CDN you host), pass any loader:
-`pdfjs={() => import("pdfjs-dist/legacy/build/pdf.mjs")}`.
+`pdfjs={() => import("pdfjs-dist/legacy/build/pdf.mjs")}`. Set `wasmUrl` too, or a document with a scanned image renders
+its `fallback`.
 
 **The `<iframe>` fallback.** It has no `sandbox`: browsers refuse to run their PDF viewer in a sandboxed frame. A
 blob typed `application/pdf` always opens in the PDF viewer, so a body that isn't a PDF fails to parse instead of
@@ -398,10 +429,11 @@ If your app sends a CSP, previews need, on the pages that show them (not app-wid
 | `img-src blob:` | images |
 | `media-src blob:` | audio |
 | `worker-src 'self' blob:` | pdf.js's worker (`'self'` for a same-origin worker file; add its origin if you host it elsewhere) |
+| `connect-src 'self'` | the decoders of scanned pages (add their origin if you host them elsewhere) |
 | `frame-src blob:` | only the `<iframe>` fallback, when pdf.js isn't installed |
 
-pdf.js needs no `'unsafe-eval'`; `'wasm-unsafe-eval'` lets it decode JPEG 2000 and JBIG2 images with WebAssembly
-(it falls back to JavaScript without it).
+pdf.js needs no `'unsafe-eval'`; `'wasm-unsafe-eval'` lets it decode JPEG 2000 and JBIG2 images with WebAssembly. Without
+it, scanned pages need `wasmUrl` set to a folder, where pdf.js finds the JavaScript version of each decoder.
 
 ### Imperative escape hatch
 

@@ -68,7 +68,7 @@ export type { MediaPickerSelectionProps } from "./media-picker-selection";
 export type { MediaPickerUploadProps } from "./media-picker-upload";
 export { useMediaUrl, useVideoProps, type VideoProps } from "./media-url-hooks";
 export { type PdfPreviewConfig, PdfPreviewProvider } from "./pdf-context";
-export type { PdfjsLoader, PdfjsModule } from "./pdf-render";
+export type { PdfjsLoader, PdfjsModule, PdfWasmUrl } from "./pdf-render";
 export { PdfThumbnail, type PdfThumbnailProps } from "./pdf-thumbnail";
 export { Preview, type PreviewProps } from "./preview";
 export { defaultPreviewLabels, type PreviewLabels } from "./preview-labels";
