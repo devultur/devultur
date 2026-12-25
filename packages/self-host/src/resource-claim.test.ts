@@ -5,7 +5,7 @@ describe("mediaResource", () => {
 	it.each([
 		["private/video/v1/raw/clip.mp4", "video/v1/"],
 		["private/video/v1/hls/playlist.m3u8", "video/v1/"],
-		["public/image/i1/photo.jpg", "image/i1/"],
+		["private/image/i1/photo.jpg", "image/i1/"],
 		["private/file/f1/doc.pdf", "file/f1/"],
 		["private/asset/a.zip", "asset/a.zip$"],
 		["private/asset/video/v1/a.mp4", "asset/video/v1/a.mp4$"],
@@ -18,6 +18,8 @@ describe("mediaResource", () => {
 	it.each([
 		"",
 		"image/i1/photo.jpg",
+		"public/image/i1/photo.jpg",
+		"public/asset/a.zip",
 		"private/",
 		"private/video",
 		"private/video/",

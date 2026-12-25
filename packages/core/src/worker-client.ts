@@ -123,8 +123,9 @@ export interface IssueTokenOptions {
 	/** Client's session secret → ties the token to the browser session (sent in the header on delivery). */
 	sessionSecret?: string;
 	/**
-	 * Media key with its visibility (`private/video/<id>/raw/a.mp4`, `private/asset/a.zip`): the token opens only that
-	 * media, with everything made from it. Omitted → every private file. A Worker from before 1.15 ignores it: the call
+	 * Private media key with its visibility (`private/video/<id>/raw/a.mp4`, `private/asset/a.zip`): the token opens
+	 * only that media, with everything made from it. A public one is refused (`invalid_key`): it needs no token.
+	 * Omitted → every private file. A Worker from before 1.15 ignores it: the call
 	 * then fails instead of returning a token that opens everything.
 	 */
 	key?: string;

@@ -263,7 +263,10 @@ Nest a provider around that file. The media inside use its token, and the ones o
 </DevulturProvider>
 ```
 
-Another media shown inside the nested provider fails: the delivery answers `403 token_rejected`. Your action runs again
+A public media needs no token, and the Worker refuses to issue one for its key (`400 invalid_key`). When the file may be
+public, add `lazyToken` to the nested provider: it then calls your action only for a private one.
+
+Another private media shown inside the nested provider fails: the delivery answers `403 token_rejected`. Your action runs again
 on every renewal (every minute with `expiresIn: 300`), and a token already handed out works until it expires. What a
 token opens, how short to make it, and what changes for videos:
 [Tokens for one media](https://github.com/devultur/devultur/blob/main/docs/guides/security.md#tokens-for-one-media).

@@ -59,7 +59,7 @@ export const issueViewerToken = workerAction({
 	args: {
 		sessionSecret: v.optional(v.string()),
 		userId: v.optional(v.string()),
-		/** Media key with its visibility: the token opens only that media. Omitted → every private file. */
+		/** Private media key with its visibility: the token opens only that media. Omitted → every private file. */
 		key: v.optional(v.string()),
 		/** Lifetime in seconds. Only your server sets it, like `userId`. Omitted → 2 hours. */
 		expiresIn: v.optional(v.number()),

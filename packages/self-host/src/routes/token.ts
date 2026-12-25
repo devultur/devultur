@@ -1,4 +1,4 @@
-import { computeFingerprint, DEFAULT_SECURITY, TokenScope } from "@devultur/core";
+import { computeFingerprint, DEFAULT_SECURITY, TokenScope, visibilityFromKey } from "@devultur/core";
 import { Hono } from "hono";
 import { SERVICE_SUBJECT_PREFIX, signViewerToken } from "../helpers";
 import { cappedExpiry, decideCredential, withPluginClaims } from "../plugin-hooks";
@@ -9,6 +9,13 @@ import type { TokenRequest, WorkerApp } from "../types";
 import { handleUploadToken } from "./token-upload";
 
 const DEFAULT_VIEWER_TOKEN_TTL_SECONDS = 7200;
+
+/** Why `key` can't bind a token. */
+function invalidKeyMessage(key: unknown): string {
+	const isPublic = typeof key === "string" && visibilityFromKey(key) === "public";
+	if (isPublic) return "key is a public media's, which needs no token: ask for one only for a private media";
+	return "key must be a private media key with its visibility, like `private/image/<id>/a.png`";
+}
 
 const token = new Hono<WorkerApp>();
 
@@ -36,10 +43,7 @@ token.post("/", async (context) => {
 	}
 	const requestedResource = body.key === undefined ? undefined : mediaResource(body.key);
 	if (requestedResource === null) {
-		return context.json(
-			{ error: "key must be a media key with its visibility, like `private/image/<id>/a.png`", code: "invalid_key" },
-			400,
-		);
+		return context.json({ error: invalidKeyMessage(body.key), code: "invalid_key" }, 400);
 	}
 	const now = Math.floor(Date.now() / 1000);
 	const requestedExp = now + (body.expiresIn ?? DEFAULT_VIEWER_TOKEN_TTL_SECONDS);

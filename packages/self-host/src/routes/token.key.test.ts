@@ -203,6 +203,21 @@ describe("POST /v1/token with a key", () => {
 	});
 });
 
+describe("a public media's key", () => {
+	it.each([
+		// The same path exists as a private file, which a token bound without the visibility would open.
+		["an asset", "public/asset/exports/a.zip"],
+		["a generated key", "public/video/v1/raw/clip.mp4"],
+	])("gives no token for %s, and says that it needs none", async (_label, key) => {
+		const response = await issue({ userId: "u1", key });
+		expect(response.status).toBe(400);
+		const body = (await response.json()) as { error: string; code: string };
+		expect(body.code).toBe("invalid_key");
+		expect(body.error).toMatch(/public media's, which needs no token/);
+		expect(body).not.toHaveProperty("token");
+	});
+});
+
 describe("a viewer token's key and the plugins' `res` claim", () => {
 	const claiming = (res: Json, name = "claiming"): WorkerPlugin => ({
 		name,

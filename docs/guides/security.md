@@ -40,7 +40,7 @@ origin — the default `createWorker` does; a custom worker that restricts CORS 
 ## Tokens for one media
 
 A viewer token opens every private file under its storage prefix. To share one file with somebody, ask for a token bound
-to its `key`, the media key with its visibility that `files.createDownloadGrant` also takes:
+to its `key`, the private media key with its visibility that `files.createDownloadGrant` also takes:
 
 ```typescript
 const { token, expiresIn } = await createWorkerClient(secret, baseUrl).issueToken(userId, {
@@ -52,14 +52,13 @@ const { token, expiresIn } = await createWorkerClient(secret, baseUrl).issueToke
 
 | `key` | What the token opens |
 | --- | --- |
-| Generated: `{visibility}/video\|image\|file/{id}/…` | Everything under that id: a video's playlist, segments, HLS key, original, poster, storyboard and captions; an image and its transforms |
-| Any other, like `{visibility}/asset/{path}` | Exactly that file: `asset/a.zip` doesn't open `asset/a.zip.bak` |
+| Generated: `private/video\|image\|file/{id}/…` | Everything under that id: a video's playlist, segments, HLS key, original, poster, storyboard and captions; an image and its transforms |
+| Any other, like `private/asset/{path}` | Exactly that file: `asset/a.zip` doesn't open `asset/a.zip.bak` |
 
 Anything else answers `403 token_rejected`. Session and IP binding work as with any viewer token.
 
-- **The visibility isn't part of it.** A token for `public/asset/a.zip` also opens `private/asset/a.zip`. Public files
-  need no token, so refuse their keys where a browser picks the `key`. An asset key names a path, not a version: a file
-  uploaded later at the same path opens too.
+- **Private media only.** A public media needs no token, so its key gets `400 invalid_key`.
+- **An asset key names a path,** not a version: a file uploaded later at the same path opens too.
 - **Taking access back.** A token already handed out works until it expires: nothing revokes it. If your app takes
   access back, pass a short `expiresIn` and check access every time you issue one. What a browser already downloaded
   stays with it.
