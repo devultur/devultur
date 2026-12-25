@@ -348,6 +348,13 @@ export const media = createMediaRouter({
 | `POST /v1/webhooks/transcode` | `TRANSCODE_WEBHOOK_SECRET` and the ticket of the job |
 | `GET /health`, `POST /v1/metrics/playback` | Open |
 
+`POST /v1/token` takes `{ userId, key?, expiresIn?, sessionSecret?, scopes? }` and answers
+`{ token, expiresIn, expiresAt, key? }`. The token opens every private file under the storage prefix, or only one media
+with `key`, a media key with its visibility (`private/image/<id>/photo.jpg`, `private/asset/a.zip`). The answer repeats
+the `key` it's bound to; one without it comes from a Worker from before 1.15, and that token opens everything. A bad
+`key` gets `400 invalid_key`, and one outside what a [plugin](plugins.md#hooks) allows, `403 prefix_escalation`. See
+[Tokens for one media](security.md#tokens-for-one-media).
+
 The browser never talks to a control route. It uploads to the URL your backend got from
 `POST /v1/upload`, and plays private media with a viewer token your backend issued.
 

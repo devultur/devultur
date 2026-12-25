@@ -63,6 +63,7 @@ export function memoryBucket() {
 		customMetadata: stored.customMetadata,
 		body: new Response(slice).body,
 		arrayBuffer: async () => slice.slice().buffer,
+		text: async () => new TextDecoder().decode(slice),
 	});
 	return {
 		objects,

@@ -1,6 +1,7 @@
 // Claims of the tokens the Worker signs. Standard names where one exists: `aud` (RFC 7519) is the storage prefix the
 // token is valid for, `scope` (RFC 8693 / RFC 9068) is a space-separated list of scopes. `res` is the path prefix
-// (resource) its keys must fall under. The Worker sets `aud` itself, so a plugin can never widen it.
+// (resource) its keys must fall under, or one exact path (resource-claim.ts). The Worker sets `aud` itself, so a plugin can
+// never widen it.
 
 /** `aud` claim of a token issued under `storagePrefix` (without its trailing slash). The bucket root adds nothing. */
 export function audienceClaim(storagePrefix: string): { aud?: string } {

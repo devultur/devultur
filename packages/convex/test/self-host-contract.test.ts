@@ -358,6 +358,24 @@ describe("@devultur/convex against a self-hosted Worker", () => {
 		expect((await contract.send(`/v1/media/${key}`)).status).toBe(401);
 	});
 
+	it("issues a viewer token for one file, for as long as the app says", async () => {
+		const contract = setup();
+		const shared = await uploadThroughComponent(contract, { filename: "doc.pdf", contentType: "application/pdf" });
+		const other = await uploadThroughComponent(contract, { filename: "other.pdf", contentType: "application/pdf" });
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		const issued = (await contract.run("issueViewerToken", { key: shared.key, expiresIn: 300 })) as {
+			token: string;
+			expiresIn: number;
+		};
+
+		expect(issued.expiresIn).toBe(300);
+		expect((await contract.send(`/v1/media/${shared.key}?token=${issued.token}`)).status).toBe(200);
+		expect((await contract.send(`/v1/media/${other.key}?token=${issued.token}`)).status).toBe(403);
+		const refused = await contract.run("issueViewerToken", { key: "" }).catch((error: unknown) => error);
+		expect(devulturErrorOf(refused)).toMatchObject({ code: "invalid_key", status: 400 });
+	});
+
 	it("receives the Worker's transcode webhooks with the bearer it checks against DEVULTUR_SECRET", async () => {
 		const contract = setup();
 		const { key } = await uploadThroughComponent(contract, { filename: "clip.mp4", contentType: "video/mp4" });

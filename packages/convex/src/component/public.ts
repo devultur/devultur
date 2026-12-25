@@ -55,13 +55,21 @@ const LIVE_STATUSES: ReadonlySet<string> = new Set([
 
 export const issueViewerToken = workerAction({
 	// `userId`: the token's subject. Your server sets it (a guard's `userId`, see `defineDevulturFunctions`), never a
-	// browser: the exposed `issueViewerToken` only takes `sessionSecret`. Omitted → the shared `viewer` subject.
-	args: { sessionSecret: v.optional(v.string()), userId: v.optional(v.string()) },
+	// browser: the exposed `issueViewerToken` doesn't take it. Omitted → the shared `viewer` subject.
+	args: {
+		sessionSecret: v.optional(v.string()),
+		userId: v.optional(v.string()),
+		/** Media key with its visibility: the token opens only that media. Omitted → every private file. */
+		key: v.optional(v.string()),
+		/** Lifetime in seconds. Only your server sets it, like `userId`. Omitted → 2 hours. */
+		expiresIn: v.optional(v.number()),
+	},
 	handler: async (_ctx, args) => {
 		const media = getMediaClient();
 		const { token, expiresIn } = await media.issueToken(args.userId ?? "viewer", {
-			expiresIn: DEFAULT_TOKEN_EXPIRY_SECONDS,
+			expiresIn: args.expiresIn ?? DEFAULT_TOKEN_EXPIRY_SECONDS,
 			sessionSecret: args.sessionSecret,
+			key: args.key,
 		});
 		return { token, expiresIn };
 	},

@@ -101,7 +101,10 @@ export const { createUploadUrl, confirmUpload, issueViewerToken, getMedia, listM
 
 - `kind` is `"query"`, `"mutation"` or `"action"`, and `ctx` is that kind's context (every one has `ctx.auth`).
 - The guard may return `{ userId }`: `issueViewerToken` then issues the viewer token for that user (its subject)
-  instead of the shared `viewer` one. The browser never names it: the exposed function only takes `sessionSecret`.
+  instead of the shared `viewer` one. The browser never names it: the exposed function only takes `sessionSecret` and `key`.
+- `issueViewerToken`'s `key` is optional: with it, the token opens only that media; without it, every private file. If
+  your guard decides by file, refuse a call without `key` too, or a browser only has to leave it out
+  (see [Sharing one file](#sharing-one-file)).
 - That `userId` is also the only user the progress functions (`saveProgress`, `loadProgress`, `markComplete`,
   `resetProgress`) act for: a call whose `userId` is another user's is refused with `user_mismatch` (403), so a
   signed-in user can't read or overwrite someone else's progress. Return `{ userId, canActForOthers: true }` for a
@@ -191,7 +194,7 @@ optional field of `DevulturMedia` and of `dv.media()`. It is informational: deli
 
 An app that shows private media from several workspaces (an admin console that previews each one, for example) can
 send extra arguments with every viewer token request. Pass them in `tokenArgs`, and pass your own action in
-`issueViewerToken`: the component's `issueViewerToken` accepts only `sessionSecret`.
+`issueViewerToken`: the exposed `issueViewerToken` accepts only `sessionSecret` and `key`.
 
 ```typescript
 // convex/admin.ts
@@ -222,6 +225,49 @@ The provider sends `{ sessionSecret, ...tokenArgs }` on the first issuance, on e
 `tokenArgs` are compared by value, so a new object with the same values changes nothing. When they change, the
 provider drops the current token, private media wait for the new one, and a response for the previous arguments is
 ignored. Your action returns what the component's action returns: `{ token, expiresIn }` or the token string.
+
+### Sharing one file
+
+To show somebody one file without opening the rest, issue a token bound to its `key`. The exposed `issueViewerToken`
+takes it, so `tokenArgs={{ key }}` is enough when your guard can decide on the file. Its tokens last 2 hours. If your app
+takes access back, use an action of your own, which can also shorten them:
+
+```typescript
+// convex/shares.ts
+import { v } from "convex/values";
+import { components, internal } from "./_generated/api";
+import { action } from "./_generated/server";
+
+export const issueSharedFileToken = action({
+  args: { sessionSecret: v.string(), shareId: v.id("shares") },
+  handler: async (ctx, { sessionSecret, shareId }): Promise<{ token: string; expiresIn: number }> => {
+    // Your own check. It throws once the share is taken back, and returns the file's key, which the browser never picks.
+    const { key } = await ctx.runQuery(internal.shares.requireActiveShare, { shareId });
+    return ctx.runAction(components.devultur.public.issueViewerToken, { sessionSecret, key, expiresIn: 300 });
+  },
+});
+```
+
+Nest a provider around that file. The media inside use its token, and the ones outside keep the outer provider's:
+
+```tsx
+<DevulturProvider api={api.devultur} baseUrl={MEDIA_URL}>
+  <MyFiles />
+  <DevulturViewerProvider
+    baseUrl={MEDIA_URL}
+    issueViewerToken={api.shares.issueSharedFileToken}
+    tokenArgs={{ shareId }}
+  >
+    <Preview media={share.file} />
+  </DevulturViewerProvider>
+</DevulturProvider>
+```
+
+Another media shown inside the nested provider fails: the delivery answers `403 token_rejected`. Your action runs again
+on every renewal (every minute with `expiresIn: 300`), and a token already handed out works until it expires. What a
+token opens, how short to make it, and what changes for videos:
+[Tokens for one media](https://github.com/devultur/devultur/blob/main/docs/guides/security.md#tokens-for-one-media).
+It needs a Worker of version 1.15 or later: with an older one, the action throws `token_key_unsupported`.
 
 ### Display-only apps
 

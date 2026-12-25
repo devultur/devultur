@@ -37,6 +37,47 @@ When a legitimate session changes UA/IP mid-flight, a bound resource returns `40
 `<Image>` re-verifies the status with a `fetch`, so the delivery worker must allow CORS from the app
 origin — the default `createWorker` does; a custom worker that restricts CORS would lose this recovery.)
 
+## Tokens for one media
+
+A viewer token opens every private file under its storage prefix. To share one file with somebody, ask for a token bound
+to its `key`, the media key with its visibility that `files.createDownloadGrant` also takes:
+
+```typescript
+const { token, expiresIn } = await createWorkerClient(secret, baseUrl).issueToken(userId, {
+  key: "private/video/<id>/raw/clip.mp4",
+  expiresIn: 300, // seconds
+  sessionSecret,
+});
+```
+
+| `key` | What the token opens |
+| --- | --- |
+| Generated: `{visibility}/video\|image\|file/{id}/…` | Everything under that id: a video's playlist, segments, HLS key, original, poster, storyboard and captions; an image and its transforms |
+| Any other, like `{visibility}/asset/{path}` | Exactly that file: `asset/a.zip` doesn't open `asset/a.zip.bak` |
+
+Anything else answers `403 token_rejected`. Session and IP binding work as with any viewer token.
+
+- **The visibility isn't part of it.** A token for `public/asset/a.zip` also opens `private/asset/a.zip`. Public files
+  need no token, so refuse their keys where a browser picks the `key`. An asset key names a path, not a version: a file
+  uploaded later at the same path opens too.
+- **Taking access back.** A token already handed out works until it expires: nothing revokes it. If your app takes
+  access back, pass a short `expiresIn` and check access every time you issue one. What a browser already downloaded
+  stays with it.
+- **Renewals ask your app again.** The Convex providers call your token action for each new token, so that's where
+  access ends: once it throws, no new token comes, and the last one works until it expires. The provider doesn't try
+  again by itself.
+- **How short.** The providers renew 5 minutes before the token expires, and never sooner than a minute after getting
+  it. Up to 6 minutes, then, a token is renewed every minute. Under a minute, it expires before its renewal: use
+  2 minutes at least. Return the token with its `expiresIn`, or the provider assumes 2 hours.
+- **Videos.** `<Preview>` and `useVideoProps` put the token in the video's URL, so each renewal loads the video again
+  from the start. Give a video a token that lasts 5 minutes longer than a viewing.
+- **Older Workers.** A Worker from before 1.15 ignores `key`. `issueToken` notices, and throws a `DevulturApiError`
+  with the code `token_key_unsupported` instead of returning a token that opens everything. If you call
+  `POST /v1/token` yourself, check that the answer repeats your `key`.
+
+For a file another system hands out, use a [download grant](#download-grants), which you can revoke. In Convex, see
+[Sharing one file](../../packages/convex/README.md#sharing-one-file).
+
 ## L4 — encryption
 
 Turn on `encrypt` (Worker-wide or per-resource). Only **private** assets are encrypted (public stays

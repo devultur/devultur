@@ -1,11 +1,13 @@
-import { coversScope, extractId, isWithinPathPrefix, relativeMediaPath, TokenScope } from "@devultur/core";
+import { coversScope, extractId, relativeMediaPath, TokenScope } from "@devultur/core";
 import { isServiceToken, SERVICE_SUBJECT_PREFIX } from "../helpers";
+import { resourceCovers } from "../resource-claim";
 import { readTokenScopes } from "../token-claims";
 
 // Claims that bind a verified viewer token to part of the bucket: `aud` = storage prefix it was issued under (without
-// its trailing slash), `res` = path prefix its keys must fall under, `scope` = what it may do. `POST /v1/token` sets
-// `aud` itself whenever the request has a storage prefix; an `issueCredential` plugin may add `res`. The delivery gate
-// enforces each one that is present, whatever auth plugin runs in front. A token without a claim is not limited by it.
+// its trailing slash), `res` = path prefix its keys must fall under, or the one exact path (resource-claim.ts), `scope` =
+// what it may do. `POST /v1/token` sets `aud` itself whenever the request has a storage prefix, and `res` when it asks for
+// one media; an `issueCredential` plugin may add `res` too. The delivery gate enforces each one that is present, whatever
+// auth plugin runs in front. A token without a claim is not limited by it.
 
 /** Code of every refusal of a valid token: which claim failed is logged, never told to the caller. */
 export const TOKEN_REJECTED_CODE = "token_rejected";
@@ -36,7 +38,7 @@ function isOutsideResource(payload: Record<string, unknown>, key: string): boole
 	if (payload.res === undefined) return false;
 	if (typeof payload.res !== "string") return true;
 	const relativePath = relativeMediaPath(key);
-	return relativePath === null || !isWithinPathPrefix(relativePath, payload.res);
+	return relativePath === null || !resourceCovers(payload.res, relativePath);
 }
 
 /** The transcode runner's token reads the files of its own video, whatever the shape of their key. */

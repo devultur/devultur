@@ -96,8 +96,8 @@ interface DevulturProviderProps {
 	/**
 	 * Extra arguments sent with `sessionSecret` on every viewer token issuance (first, renewal and re-issue), for
 	 * example `{ workspaceId }`. Compared by value: when they change, the current token is dropped and a new one is
-	 * issued. The component's own `issueViewerToken` accepts only `sessionSecret`, so pass your own action in
-	 * `issueViewerToken` that takes these arguments.
+	 * issued. The component's own `issueViewerToken` accepts only `key` (a token for that one media), so for any other
+	 * argument pass your own action in `issueViewerToken`.
 	 */
 	tokenArgs?: ViewerTokenArgs;
 	/**

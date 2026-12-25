@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { SERVICE_SUBJECT_PREFIX, signViewerToken } from "../helpers";
 import { cappedExpiry, decideCredential, withPluginClaims } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
+import { mediaResource, narrowerResource, resourcePath } from "../resource-claim";
 import { audienceClaim, hasInvalidScope, scopeClaim } from "../token-claims";
 import type { TokenRequest, WorkerApp } from "../types";
 import { handleUploadToken } from "./token-upload";
@@ -33,14 +34,27 @@ token.post("/", async (context) => {
 	if (!Array.isArray(requestedScopes) || hasInvalidScope(requestedScopes)) {
 		return context.json({ error: "scopes must be non-empty strings without spaces", code: "invalid_scopes" }, 400);
 	}
+	const requestedResource = body.key === undefined ? undefined : mediaResource(body.key);
+	if (requestedResource === null) {
+		return context.json(
+			{ error: "key must be a media key with its visibility, like `private/image/<id>/a.png`", code: "invalid_key" },
+			400,
+		);
+	}
 	const now = Math.floor(Date.now() / 1000);
 	const requestedExp = now + (body.expiresIn ?? DEFAULT_VIEWER_TOKEN_TTL_SECONDS);
 	const decision = await decideCredential(context, {
 		kind: "viewer",
 		scopes: requestedScopes,
+		...(requestedResource ? { path: resourcePath(requestedResource) } : {}),
 		expiresAt: requestedExp * 1000,
 	});
 	if (!decision.allow) return decision.response;
+	// The request can only narrow what a plugin's `res` allows, whether or not that plugin looked at `path`.
+	const resource = requestedResource && narrowerResource(requestedResource, decision.claims?.res);
+	if (resource === null) {
+		return context.json({ error: "key is outside what this credential may issue", code: "prefix_escalation" }, 403);
+	}
 	const exp = cappedExpiry(requestedExp, decision.expiresAt, (epochMs) => Math.floor(epochMs / 1000));
 	const expiresIn = exp - now;
 
@@ -67,6 +81,7 @@ token.post("/", async (context) => {
 			...scopeClaim(requestedScopes),
 			// The storage prefix it was issued under: the delivery gate rejects the token under any other.
 			...audienceClaim(scope.storagePrefix),
+			...(resource ? { res: resource } : {}),
 			iat: now,
 			exp,
 		},
@@ -75,7 +90,8 @@ token.post("/", async (context) => {
 
 	const jwt = await signViewerToken(payload, context.env.DELIVERY_SIGN_SECRET);
 
-	return context.json({ token: jwt, expiresIn, expiresAt: exp });
+	// `key` comes back so that a client can tell this Worker from an older one, which ignores it.
+	return context.json({ token: jwt, expiresIn, expiresAt: exp, ...(resource ? { key: body.key } : {}) });
 });
 
 // Upload token bound to a prefix (CI), see token-upload.ts. Download links: the `downloadLinks()` plugin.

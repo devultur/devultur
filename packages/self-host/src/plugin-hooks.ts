@@ -24,7 +24,10 @@ export interface CredentialRequest {
 	scopes: string[];
 	/**
 	 * What it is bound to: the upload prefix (`asset/…/`), the key of the download link or grant, or the original being
-	 * transcoded.
+	 * transcoded. For a viewer token, the one media the request asked for, without its visibility: the folder of a
+	 * generated key (`video/<id>/`), or exactly that file when it has no trailing slash (`asset/a.zip`). A viewer token
+	 * without it opens everything under the storage prefix. The Worker signs the narrower of this and your `res` claim,
+	 * and refuses the token when neither is inside the other.
 	 */
 	path?: string;
 	/** Expiry the request asked for (epoch ms). */

@@ -197,3 +197,47 @@ describe("requireEncryption in browser uploads", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 });
+
+describe("issueToken for one media", () => {
+	const KEY = "private/video/v1/raw/clip.mp4";
+	const issued = { token: "t", expiresIn: 300, expiresAt: 1 };
+	const answer = (status: number, body: unknown) => {
+		const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(status, body));
+		vi.stubGlobal("fetch", fetchMock);
+		return fetchMock;
+	};
+	const client = createWorkerClient(API_KEY, BASE);
+
+	it("sends the key with the other options, and returns the token once the Worker repeats it", async () => {
+		const fetchMock = answer(200, { ...issued, key: KEY });
+		const options = { key: KEY, expiresIn: 300, sessionSecret: "s", scopes: ["media:read"] };
+		await expect(client.issueToken("u1", options)).resolves.toEqual({ ...issued, key: KEY });
+		expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ userId: "u1", ...options });
+	});
+
+	it.each([
+		["doesn't repeat the key", KEY, issued],
+		["repeats another one", KEY, { ...issued, key: "private/video/v2/raw/clip.mp4" }],
+		["ignores an empty key", "", issued],
+	])("throws, without the token, when the Worker %s", async (_label, key, body) => {
+		answer(200, body);
+		const error = (await client.issueToken("u1", { key }).catch((thrown) => thrown)) as DevulturApiError;
+		expect(error).toBeInstanceOf(DevulturApiError);
+		expect(error).toMatchObject({ status: 412, code: "token_key_unsupported" });
+		expect(error.message).toMatch(/update @devultur\/self-host to 1\.15 or later/);
+	});
+
+	it("keeps working with any Worker when no key is asked for", async () => {
+		const fetchMock = answer(200, issued);
+		await expect(client.issueToken("u1")).resolves.toEqual(issued);
+		expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ userId: "u1" });
+	});
+
+	it("passes on the Worker's refusal", async () => {
+		answer(403, { error: "outside", code: "prefix_escalation" });
+		await expect(client.issueToken("u1", { key: KEY })).rejects.toMatchObject({
+			status: 403,
+			code: "prefix_escalation",
+		});
+	});
+});

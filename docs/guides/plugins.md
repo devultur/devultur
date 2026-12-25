@@ -102,6 +102,9 @@ updateRequestState(context, { context: { appId: "web" } });
 
 **`issueCredential`** runs before the Worker issues a viewer token, an upload token, a download link, a download grant
 or the runner's service token. It gets the `kind`, the `scopes`, the `path` it is bound to and the requested `expiresAt` (epoch ms).
+For a viewer token, `path` is there only when the request asks for [one media](security.md#tokens-for-one-media), and it
+has no visibility: `video/<id>/` for a generated key, or `asset/a.zip`, with no trailing slash, for exactly that file.
+Without `path`, the token opens everything your claims allow.
 Return `{ allow: false, response }` to refuse, or `{ allow: true, expiresAt?, claims? }` to issue it: `expiresAt`
 caps the expiry, and `claims` are added to a token. The hooks of every plugin run in order: the first refusal wins,
 the earliest `expiresAt` applies, and the claims of all of them are added.
@@ -122,7 +125,10 @@ const viewerTokensOnlyRead: WorkerPlugin = {
 
 The Worker sets the claims that bound a token itself, and a plugin can't override them: `aud` is the storage
 prefix it was issued under (without its trailing slash) and `scope` its space-separated scopes. The delivery gate
-also enforces `res`, a path prefix its keys must fall under, when a plugin adds it. A token outside what its claims
+also enforces `res`, a path prefix its keys must fall under, when a plugin adds it. End it with `/` for a folder, or with
+`$` for one exact file (`asset/a.zip$`): with neither, `asset/a.zip` also opens `asset/a.zip.bak`. When the request asks
+for one media, the Worker signs the narrower of that media and your `res`, and answers `403 prefix_escalation` when
+neither is inside the other, so a request never widens what your plugin allows. A token outside what its claims
 allow gets `403 { "code": "token_rejected" }`; which claim failed is only logged.
 A token signed with the names these claims had before 1.0 (`pid`, `ppx`, `scopes`) is refused as invalid.
 
