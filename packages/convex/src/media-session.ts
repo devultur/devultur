@@ -54,19 +54,23 @@ export interface MediaSession {
 
 interface MediaSessionOptions {
 	issueViewerToken: IssueViewerToken;
+	/** The action's name: with another one, the current token is dropped. */
+	actionName?: string;
 	tokenArgs?: ViewerTokenArgs;
 	baseUrl?: string;
 	/** Issue the viewer token only once a private media asks for it (`requestToken`). Default `false`. */
 	isLazy?: boolean;
 }
 
-export function useMediaSession({ issueViewerToken, tokenArgs, baseUrl, isLazy }: MediaSessionOptions): MediaSession {
+export function useMediaSession(options: MediaSessionOptions): MediaSession {
+	const { issueViewerToken, actionName, tokenArgs, baseUrl, isLazy } = options;
 	// Client session secret: generated ONCE (in memory, per app session), bound to the token at
 	// issuance, and sent in `${SESSION_HEADER}` on every delivery → real session binding (works even
 	// when the token is issued server-side). Empty outside the browser (SSR) → no binding.
 	const [sessionSecret] = React.useState(() => (typeof crypto !== "undefined" ? crypto.randomUUID() : ""));
 	const { token, tokenStatus, tokenError, reissueToken, retryToken, requestToken } = useViewerToken({
 		issueViewerToken,
+		actionName,
 		sessionSecret,
 		tokenArgs,
 		isLazy,

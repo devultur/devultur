@@ -28,18 +28,22 @@ export function mediaResource(key: unknown): string | null {
 	return id && file ? `${kind}/${id}/` : null;
 }
 
-/** Does a `res` claim open this path (without its visibility segment)? Pure. */
+/**
+ * Does a `res` claim open this path? For a plugin that reads the claim itself: `relativePath` has no visibility segment
+ * (`relativeMediaPath(key)` from `@devultur/core`, whose `null` nothing opens). Pure.
+ */
 export function resourceCovers(resource: string, relativePath: string): boolean {
 	return isExact(resource) ? relativePath === resourcePath(resource) : isWithinPathPrefix(relativePath, resource);
 }
 
 /**
  * The narrower of the `res` a request asks for and the one a plugin claimed, whichever it is. `null` = neither is
- * inside the other (or the claim isn't a string, which opens nothing). Pure.
+ * inside the other (or the claim isn't a string, which opens nothing). An exact claim only ever answers itself: one that
+ * names a folder (`video/<id>/$`) opens nothing, and the folder would widen it. Pure.
  */
 export function narrowerResource(requested: string, claimed: unknown): string | null {
 	if (claimed === undefined) return requested;
 	if (typeof claimed !== "string") return null;
-	if (resourceCovers(claimed, resourcePath(requested))) return requested;
+	if (!isExact(claimed) && resourceCovers(claimed, resourcePath(requested))) return requested;
 	return resourceCovers(requested, resourcePath(claimed)) ? claimed : null;
 }

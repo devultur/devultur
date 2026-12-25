@@ -69,6 +69,8 @@ describe("narrowerResource", () => {
 		["a folder around an exact file", "asset/a.zip$", "asset/", "asset/a.zip$"],
 		["the same path as a prefix, which is wider", "asset/a.zip$", "asset/a.zip", "asset/a.zip$"],
 		["the same exact path", "asset/a.zip$", "asset/a.zip$", "asset/a.zip$"],
+		["an exact claim on the folder, which opens nothing", "video/v1/", "video/v1/$", "video/v1/$"],
+		["an exact claim on nothing", "video/v1/", "$", null],
 		["an empty claim, which limits nothing", "video/v1/", "", "video/v1/"],
 		["another id", "video/v1/", "video/v2/", null],
 		["another id with the same start", "video/v1/", "video/v10/", null],

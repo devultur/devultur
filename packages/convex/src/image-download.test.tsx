@@ -2,7 +2,7 @@
 
 import type React from "react";
 import type { DevulturMedia } from "@devultur/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { actions } = vi.hoisted(() => ({ actions: new Map<string, (args: unknown) => Promise<unknown>>() }));
@@ -13,7 +13,7 @@ vi.mock("convex/react", () => ({
 	useConvex: () => ({}),
 }));
 
-const { DevulturProvider, DownloadLink, Image } = await import("./react");
+const { DevulturProvider, DevulturViewerProvider, DownloadLink, Image } = await import("./react");
 
 const BASE_URL = "https://media.example";
 const api = { issueViewerToken: "issueViewerToken", createUploadUrl: "createUploadUrl", deleteMedia: "deleteMedia" };
@@ -114,5 +114,107 @@ describe("<DownloadLink> with private media", () => {
 		expect(sessionHeaderOf(fetchMock.mock.calls[1]![1])).toEqual(expect.any(String));
 		expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:media");
 		click.mockRestore();
+	});
+});
+
+describe("a press on <DownloadLink> before the viewer token", () => {
+	interface Issuance {
+		args: unknown;
+		resolve: (value: unknown) => void;
+		reject: (error: Error) => void;
+	}
+	let issuances: Issuance[];
+	let saved: string[];
+	const onDownloadError = vi.fn();
+	const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+	const press = () => fireEvent.click(screen.getByRole("link", { name: "Download" }));
+
+	/** The link under a provider of its own, as one nested around a single file. */
+	const oneFile = (file: string, lazyToken = false) => (
+		<DevulturViewerProvider
+			baseUrl={BASE_URL}
+			issueViewerToken={"issueViewerToken" as never}
+			tokenArgs={{ file }}
+			lazyToken={lazyToken}
+		>
+			<DownloadLink media={{ ...privateFile, id: file, filename: `${file}.pdf` }} onDownloadError={onDownloadError}>
+				Download
+			</DownloadLink>
+		</DevulturViewerProvider>
+	);
+
+	beforeEach(() => {
+		issuances = [];
+		saved = [];
+		onDownloadError.mockReset();
+		actions.set(
+			"issueViewerToken",
+			(args) => new Promise((resolve, reject) => issuances.push({ args, resolve, reject })),
+		);
+		vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+			saved.push(this.download);
+		});
+	});
+
+	afterEach(() => vi.restoreAllMocks());
+
+	it.each([
+		["", false],
+		[" with lazyToken", true],
+	])("waits for the issuance in flight and downloads once, however many times it's pressed%s", async (_mode, isLazy) => {
+		render(oneFile("a", isLazy));
+		press();
+		press();
+		await settle();
+		press();
+		expect(issuances).toHaveLength(1);
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		issuances[0]!.resolve({ token: "a-token", expiresIn: 300 });
+		await settle();
+		expect(fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("token"))).toEqual(["a-token"]);
+		expect(saved).toEqual(["a.pdf"]);
+		expect(issuances).toHaveLength(1);
+		expect(onDownloadError).not.toHaveBeenCalled();
+	});
+
+	it("reports token_unavailable, without fetching, when that issuance fails", async () => {
+		render(oneFile("a"));
+		press();
+		issuances[0]!.reject(new Error("The share was taken back"));
+		await settle();
+		expect(onDownloadError).toHaveBeenCalledOnce();
+		expect(onDownloadError.mock.calls[0]![0]).toMatchObject({ code: "token_unavailable" });
+		expect(fetchMock).not.toHaveBeenCalled();
+		// The issuance isn't started again by a later press: `retryToken()` does that.
+		press();
+		expect(onDownloadError).toHaveBeenCalledTimes(2);
+		expect(issuances).toHaveLength(1);
+	});
+
+	it("downloads at once on a press after the token, and again on the next one", async () => {
+		render(oneFile("a"));
+		press();
+		issuances[0]!.resolve({ token: "a-token", expiresIn: 300 });
+		await settle();
+		press();
+		await settle();
+		expect(saved).toEqual(["a.pdf", "a.pdf"]);
+		expect(issuances).toHaveLength(1);
+	});
+
+	it("takes the press on the next file while the previous one still waits, never with its token", async () => {
+		const view = render(oneFile("a"));
+		press();
+		view.rerender(oneFile("b"));
+		press();
+		expect(issuances.map(({ args }) => args)).toMatchObject([{ file: "a" }, { file: "b" }]);
+		issuances[0]!.resolve({ token: "a-token", expiresIn: 300 });
+		issuances[1]!.resolve({ token: "b-token", expiresIn: 300 });
+		await settle();
+		expect(saved).toEqual(["b.pdf"]);
+		expect(fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("token"))).toEqual(["b-token"]);
+		// The press on the first file ends too: its token was dropped.
+		expect(onDownloadError.mock.calls.map(([error]) => error.code)).toEqual(["token_unavailable"]);
 	});
 });

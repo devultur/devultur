@@ -4,7 +4,7 @@ import React from "react";
 import { type DevulturMedia, mediaPath } from "@devultur/core";
 import { uploadFileWithProgress } from "@devultur/react";
 import { useAction, useConvex, useMutation } from "convex/react";
-import type { FunctionReference } from "convex/server";
+import { type FunctionReference, getFunctionName } from "convex/server";
 import {
 	type DevulturApi,
 	DevulturApiContext,
@@ -109,8 +109,13 @@ interface DevulturProviderProps {
 }
 
 export function DevulturProvider({ api, baseUrl, tokenArgs, issueViewerToken, children }: DevulturProviderProps) {
-	const issueViewerTokenAction = useAction(issueViewerToken ?? api.issueViewerToken);
-	const session = useMediaSession({ issueViewerToken: issueViewerTokenAction, tokenArgs, baseUrl });
+	const tokenAction = issueViewerToken ?? api.issueViewerToken;
+	const session = useMediaSession({
+		issueViewerToken: useAction(tokenAction),
+		actionName: getFunctionName(tokenAction),
+		tokenArgs,
+		baseUrl,
+	});
 	const createUploadUrlAction = useAction(api.createUploadUrl);
 	const deleteMediaAction = useAction(api.deleteMedia);
 	// Fallback ref to respect the rules of hooks; only invoked if `api.confirmUpload` exists.

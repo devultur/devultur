@@ -264,11 +264,12 @@ Nest a provider around that file. The media inside use its token, and the ones o
 ```
 
 A public media needs no token, and the Worker refuses to issue one for its key (`400 invalid_key`). When the file may be
-public, add `lazyToken` to the nested provider: it then calls your action only for a private one.
+public, add `lazyToken` to the nested provider: it then calls your action only once a private one is shown. If the same
+provider goes from one file to another, give it a `key` too (`key={shareId}`), so each file starts over.
 
-Another private media shown inside the nested provider fails: the delivery answers `403 token_rejected`. Your action runs again
-on every renewal (every minute with `expiresIn: 300`), and a token already handed out works until it expires. What a
-token opens, how short to make it, and what changes for videos:
+Another private media shown inside the nested provider fails: the delivery answers `403 token_rejected`. A public one
+still shows. Your action runs again on every renewal (every minute with `expiresIn: 300`), and a token already handed out
+works until it expires. What a token opens, how short to make it, and what changes for videos:
 [Tokens for one media](https://github.com/devultur/devultur/blob/main/docs/guides/security.md#tokens-for-one-media).
 It needs a Worker of version 1.15 or later: with an older one, the action throws `token_key_unsupported`.
 

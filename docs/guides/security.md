@@ -55,7 +55,7 @@ const { token, expiresIn } = await createWorkerClient(secret, baseUrl).issueToke
 | Generated: `private/video\|image\|file/{id}/…` | Everything under that id: a video's playlist, segments, HLS key, original, poster, storyboard and captions; an image and its transforms |
 | Any other, like `private/asset/{path}` | Exactly that file: `asset/a.zip` doesn't open `asset/a.zip.bak` |
 
-Anything else answers `403 token_rejected`. Session and IP binding work as with any viewer token.
+Any other private media answers `403 token_rejected`; public media stay open to everybody. Session and IP binding work as with any viewer token.
 
 - **Private media only.** A public media needs no token, so its key gets `400 invalid_key`.
 - **An asset key names a path,** not a version: a file uploaded later at the same path opens too.

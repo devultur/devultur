@@ -128,7 +128,9 @@ prefix it was issued under (without its trailing slash) and `scope` its space-se
 also enforces `res`, a path prefix its keys must fall under, when a plugin adds it. End it with `/` for a folder, or with
 `$` for one exact file (`asset/a.zip$`): with neither, `asset/a.zip` also opens `asset/a.zip.bak`. When the request asks
 for one media, the Worker signs the narrower of that media and your `res`, and answers `403 prefix_escalation` when
-neither is inside the other, so a request never widens what your plugin allows. A token outside what its claims
+neither is inside the other, so a request never widens what your plugin allows. A plugin that reads `res` itself uses
+`resourceCovers(res, path)` from `@devultur/self-host`, the gate's own rule, with the key's path without its visibility
+(`relativeMediaPath(key)` from `@devultur/core`; `null` is a key no `res` opens). A token outside what its claims
 allow gets `403 { "code": "token_rejected" }`; which claim failed is only logged.
 A token signed with the names these claims had before 1.0 (`pid`, `ppx`, `scopes`) is refused as invalid.
 
