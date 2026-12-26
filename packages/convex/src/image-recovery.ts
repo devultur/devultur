@@ -33,9 +33,9 @@ const MIN_TOKEN_LIFE_MS = 10_000;
 
 /**
  * The token to try again with, or `null` when no new one comes. A token of another session (`session_mismatch`) is
- * useless from now on, so it's dropped even then. Any other one expired: its renewal failed, or never ran because the
- * computer slept through it. That one stays held when no new one comes, so what is already shown stays too, and the next
- * fetch asks again.
+ * useless from now on, so it's dropped when asking for another fails. Any other one expired: its renewal failed, or never
+ * ran because the computer slept through it. That one stays held when asking fails, so what is already shown stays too,
+ * and the next fetch asks again.
  */
 export async function replaceToken(
 	{ token: refused, isMismatch }: RefusedToken,

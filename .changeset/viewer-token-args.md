@@ -8,4 +8,4 @@ A press on `<DownloadLink>` (and `<DocumentLink>` or `<AttachmentCard>`) before 
 
 A viewer token refused because it expired is replaced once, like one of another session. That happens after a failed renewal, or when the computer slept through it. Before, private media failed with a 401 until `retryToken()` or a reload.
 
-`<DownloadLink onDownloadError>` also gets `http_error`, without a `status`, when the connection is lost. Before, nothing was reported. `getCaptionsText` no longer changes when its token is replaced, so an effect that depends on it doesn't fetch the captions again. Without a token it rejects with `token_unavailable`.
+`<DownloadLink onDownloadError>` also gets `http_error`, without a `status`, when the connection is lost. Before, nothing was reported. `getCaptionsText` no longer changes when its token is replaced, so an effect that depends on it doesn't fetch the captions again. Without a token it rejects with `token_unavailable`, and once an issuance failed it no longer asks for one: `retryToken()` does.

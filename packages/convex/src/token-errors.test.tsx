@@ -199,6 +199,25 @@ describe("a token the delivery refuses", () => {
 		expect(runs).toBe(2);
 	});
 
+	it("asks once where the captions stand in for a video that got no token", async () => {
+		const issue = vi.fn(async (): Promise<unknown> => {
+			throw new Error("Not allowed any more");
+		});
+		tokenAction.current = issue;
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useEffect(() => {
+				getCaptionsText(video, "es").catch(() => {});
+			}, [getCaptionsText]);
+			return <p>Captions</p>;
+		}
+		renderWithProvider(<Preview media={video} fallback={<Captions />} />);
+
+		expect(await screen.findByText("Captions")).toBeTruthy();
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(issue).toHaveBeenCalledOnce();
+	});
+
 	it("reads the captions once a token comes, after none could be issued", async () => {
 		const issue = vi.fn(async (): Promise<unknown> => {
 			throw new Error("The connection was lost");

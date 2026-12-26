@@ -43,7 +43,10 @@ export interface MediaSession {
 	sessionSecret: string;
 	/** Delivery URL from a reference (non-hook → usable in handlers and `.map`). Token-transparent. */
 	url: (media: DevulturMedia, options?: MediaRenderOptions) => string;
-	/** Downloads a video's subtitle text for a locale (auth-transparent). */
+	/**
+	 * Downloads a video's subtitle text for a locale (auth-transparent). Without a viewer token it rejects with the
+	 * `MediaFetchError` code `token_unavailable`, and once an issuance failed it doesn't ask for one: `retryToken()` does.
+	 */
 	getCaptionsText: (media: DevulturMedia, locale: string) => Promise<string>;
 	/**
 	 * Re-issues the viewer token (new session fingerprint with the current UA/IP) and updates the context.
@@ -95,10 +98,10 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 
 	// Read when it runs: a function that changed with each token would make an effect that calls it run for each. An
 	// insertion effect, so it's up to date for a child's layout effect too.
-	const tokenRef = React.useRef(token);
+	const heldRef = React.useRef({ token, tokenStatus, tokenError });
 	React.useInsertionEffect(() => {
-		tokenRef.current = token;
-	}, [token]);
+		heldRef.current = { token, tokenStatus, tokenError };
+	}, [token, tokenStatus, tokenError]);
 	const hasToken = token !== null;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a first token changes it, so an effect that failed without one runs again.
@@ -114,8 +117,11 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 					headers: sessionSecret ? { [SESSION_HEADER]: sessionSecret } : undefined,
 				});
 
-			// Lazy issuance may not have a token yet: this asks for one and waits for it.
-			const viewerToken = isPrivate ? (tokenRef.current ?? (await retryToken())) : null;
+			// Lazy issuance may not have a token yet: this asks for one and waits for it. After a failure it doesn't. The
+			// fallback of a preview may be what calls it, and asking takes that fallback down and brings it back.
+			const held = heldRef.current;
+			if (isPrivate && held.tokenStatus === "error") throw tokenUnavailableError(held.tokenError);
+			const viewerToken = isPrivate ? (held.token ?? (await retryToken())) : null;
 			if (isPrivate && !viewerToken) throw tokenUnavailableError();
 			let response = await fetchWith(viewerToken ?? undefined);
 			// 401 (another session's token, or an expired one) → a new token once, and retry. Transparent.
