@@ -1,5 +1,29 @@
 # @devultur/convex
 
+## 1.15.0
+
+### Minor Changes
+
+- [#146](https://github.com/devultur/devultur/pull/146) [`d6a33a8`](https://github.com/devultur/devultur/commit/d6a33a8b426af26934e495f55053cdc31dd72c59) Thanks [@demarchenac](https://github.com/demarchenac)! - Viewer tokens for one media. `issueToken(userId, { key })` and `POST /v1/token` with a `key` give a token that opens only that media: a video with its playlist, segments, HLS key, poster, storyboard and captions, an image with its transforms, or one `asset/` file. A public media needs no token, so its key gets `400 invalid_key`. In Convex, the exposed `issueViewerToken` takes `key` too, so your guard decides on that file and `tokenArgs={{ key }}` works; the component's own also takes `expiresIn`, for your server only.
+
+  Update the Worker first: one from before this version ignores `key`, and `issueToken` then throws `token_key_unsupported` instead of returning a token that opens everything.
+
+  Plugins: `issueCredential` gets the media in `path` for a viewer token too. A `res` claim still limits the token, whatever `key` the request asks for, and it can name one exact path by ending in `$`. A plugin that reads `res` itself uses the new `resourceCovers`, the rule the delivery gate follows.
+
+### Patch Changes
+
+- [#146](https://github.com/devultur/devultur/pull/146) [`d6a33a8`](https://github.com/devultur/devultur/commit/d6a33a8b426af26934e495f55053cdc31dd72c59) Thanks [@demarchenac](https://github.com/demarchenac)! - The providers issue a new viewer token whenever `tokenArgs` change, also on the way back to earlier ones. Before, going back after a failed issuance could show the first token again and never renew it. Another `issueViewerToken` action also drops the token of the previous one.
+
+  A press on `<DownloadLink>` (and `<DocumentLink>` or `<AttachmentCard>`) before the viewer token is there waits for it, instead of failing with a 401. When the token can't be issued, `<DownloadLink onDownloadError>` gets `token_unavailable`, and the next press asks for the token again. Before, it needed `retryToken()`.
+
+  A viewer token refused because it expired is replaced once, like one of another session. That happens after a failed renewal, or when the computer slept through it. Before, private media failed with a 401 until `retryToken()` or a reload.
+
+  `<DownloadLink onDownloadError>` also gets `http_error`, without a `status`, when the connection is lost. Before, nothing was reported. `getCaptionsText` no longer changes when its token is replaced, so an effect that depends on it doesn't fetch the captions again. Without a token it rejects with `token_unavailable`, and once an issuance failed it no longer asks for one: `retryToken()` does.
+
+- Updated dependencies [[`d6a33a8`](https://github.com/devultur/devultur/commit/d6a33a8b426af26934e495f55053cdc31dd72c59)]:
+  - @devultur/core@1.15.0
+  - @devultur/react@1.15.0
+
 ## 1.14.1
 
 ### Patch Changes
