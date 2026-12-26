@@ -1,5 +1,13 @@
 # @devultur/react
 
+## 1.15.0
+
+### Patch Changes
+
+- Updated dependencies [[`d6a33a8`](https://github.com/devultur/devultur/commit/d6a33a8b426af26934e495f55053cdc31dd72c59)]:
+  - @devultur/core@1.15.0
+  - @devultur/primitives@1.15.0
+
 ## 1.14.1
 
 ### Patch Changes
