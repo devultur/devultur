@@ -26,7 +26,10 @@ interface RefusedToken {
  * for other `tokenArgs`. The files of a page are refused one after another: the first asks for a token, and the rest
  * share it.
  */
-const replacements = new WeakMap<TokenSource["retryToken"], { refused: string; fresh: string }>();
+const replacements = new WeakMap<TokenSource["retryToken"], { refused: string; fresh: string; issuedAt: number }>();
+
+/** A replacement refused sooner than this didn't expire. The delivery refuses them all, and asking again never ends. */
+const MIN_TOKEN_LIFE_MS = 10_000;
 
 /**
  * The token to try again with, or `null` when no new one comes. A token of another session (`session_mismatch`) is
@@ -38,11 +41,13 @@ export async function replaceToken(
 	{ token: refused, isMismatch }: RefusedToken,
 	{ reissueToken, retryToken }: TokenSource,
 ): Promise<string | null> {
-	const replacement = replacements.get(retryToken);
-	if (refused && replacement?.refused === refused) return replacement.fresh;
+	const last = replacements.get(retryToken);
+	if (refused && last?.refused === refused) return last.fresh;
+	// `abs`: a clock set back since then must not keep a token from being replaced.
+	if (refused && last?.fresh === refused && Math.abs(Date.now() - last.issuedAt) < MIN_TOKEN_LIFE_MS) return null;
 	const fresh = await (isMismatch ? reissueToken() : retryToken());
 	// An action that hands back the same token may have another one next time, so that isn't kept.
-	if (refused && fresh && fresh !== refused) replacements.set(retryToken, { refused, fresh });
+	if (refused && fresh && fresh !== refused) replacements.set(retryToken, { refused, fresh, issuedAt: Date.now() });
 	return fresh;
 }
 

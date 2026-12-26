@@ -12,6 +12,7 @@ import {
 } from "@devultur/core";
 import type { FunctionReference } from "convex/server";
 import { tokenAfterRefusal } from "./image-recovery";
+import { tokenUnavailableError } from "./media-fetch";
 import { type IssueViewerToken, type TokenStatus, useViewerToken, type ViewerTokenArgs } from "./viewer-token";
 
 /** Transform/delivery options for media URLs (without `token`, which the context injects). */
@@ -92,12 +93,15 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 		[baseUrl, token, requestTokenAfterRender],
 	);
 
-	// Read when it runs: each new token would change the function, and an effect that calls it would run again.
+	// Read when it runs: a function that changed with each token would make an effect that calls it run for each. An
+	// insertion effect, so it's up to date for a child's layout effect too.
 	const tokenRef = React.useRef(token);
-	React.useLayoutEffect(() => {
+	React.useInsertionEffect(() => {
 		tokenRef.current = token;
 	}, [token]);
+	const hasToken = token !== null;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a first token changes it, so an effect that failed without one runs again.
 	const getCaptionsText = React.useCallback(
 		async (media: DevulturMedia, locale: string): Promise<string> => {
 			if (!baseUrl) throw new Error("Devultur `getCaptionsText()` requires `baseUrl` on <DevulturProvider>");
@@ -112,6 +116,7 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 
 			// Lazy issuance may not have a token yet: this asks for one and waits for it.
 			const viewerToken = isPrivate ? (tokenRef.current ?? (await retryToken())) : null;
+			if (isPrivate && !viewerToken) throw tokenUnavailableError();
 			let response = await fetchWith(viewerToken ?? undefined);
 			// 401 (another session's token, or an expired one) → a new token once, and retry. Transparent.
 			if (isPrivate && response.status === 401) {
@@ -121,7 +126,7 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 			if (!response.ok) throw new Error(`Captions fetch failed: ${response.status}`);
 			return response.text();
 		},
-		[baseUrl, reissueToken, retryToken, sessionSecret],
+		[baseUrl, hasToken, reissueToken, retryToken, sessionSecret],
 	);
 
 	return React.useMemo(

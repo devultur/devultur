@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isSessionMismatch, replaceToken } from "./image-recovery";
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -17,6 +17,8 @@ describe("isSessionMismatch", () => {
 });
 
 describe("replaceToken", () => {
+	afterEach(() => vi.restoreAllMocks());
+
 	const sourceOf = (...tokens: Array<string | null>) => {
 		const next = async () => tokens.shift() ?? null;
 		return { reissueToken: vi.fn(next), retryToken: vi.fn(next) };
@@ -32,9 +34,27 @@ describe("replaceToken", () => {
 		expect(source.reissueToken).not.toHaveBeenCalled();
 	});
 
-	it("asks again once the new one is refused too", async () => {
+	it("asks again for the new one once it had time to expire, and not before", async () => {
+		const now = vi.spyOn(Date, "now").mockReturnValue(0);
 		const source = sourceOf("second", "third");
 		await replaceToken(expired("first"), source);
+
+		now.mockReturnValue(9_999);
+		await expect(replaceToken(expired("second"), source)).resolves.toBeNull();
+		await expect(replaceToken({ token: "second", isMismatch: true }, source)).resolves.toBeNull();
+		expect(source.retryToken).toHaveBeenCalledOnce();
+		expect(source.reissueToken).not.toHaveBeenCalled();
+
+		now.mockReturnValue(10_000);
+		await expect(replaceToken(expired("second"), source)).resolves.toBe("third");
+	});
+
+	it("asks again when the computer's clock was set back since", async () => {
+		const now = vi.spyOn(Date, "now").mockReturnValue(3_600_000);
+		const source = sourceOf("second", "third");
+		await replaceToken(expired("first"), source);
+
+		now.mockReturnValue(0);
 		await expect(replaceToken(expired("second"), source)).resolves.toBe("third");
 	});
 

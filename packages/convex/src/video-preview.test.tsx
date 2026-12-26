@@ -49,7 +49,7 @@ vi.mock("convex/react", () => ({
 	useConvex: () => ({}),
 }));
 
-const { DevulturProvider, Preview } = await import("./react");
+const { DevulturProvider, Image, Preview } = await import("./react");
 
 const api = { issueViewerToken: "issueViewerToken", createUploadUrl: "createUploadUrl", deleteMedia: "deleteMedia" };
 const video: DevulturMedia = { id: "v1", kind: "video", visibility: "private" };
@@ -145,6 +145,26 @@ describe("<Preview> video errors", () => {
 		await settle();
 		expect(screen.queryByText(/Fallback/)).toBeNull();
 		expect(tokenCalls.count).toBe(2);
+	});
+
+	it("stays in a fallback that shows private media, instead of asking for tokens without end", async () => {
+		vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }));
+		const poster: DevulturMedia = { id: "p1", kind: "image", visibility: "private" };
+		render(
+			<DevulturProvider api={api as never} baseUrl="https://media.example">
+				<Preview media={video} fallback={<Image media={poster} alt="Poster" fallback={<span>No poster</span>} />} />
+			</DevulturProvider>,
+		);
+		await waitFor(() => expect(tokenCalls.count).toBe(1));
+		await settle();
+
+		// Every player that comes back is refused, as the poster is.
+		for (let round = 0; round < 10; round += 1) {
+			act(() => players.at(-1)?.emitError(unauthorized()));
+			await act(settle);
+		}
+		expect(tokenCalls.count).toBe(2);
+		expect(screen.getByText("No poster")).toBeTruthy();
 	});
 
 	it("asks for no token when a public video is refused", async () => {

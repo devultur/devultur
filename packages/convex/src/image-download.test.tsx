@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type React from "react";
+import React from "react";
 import type { DevulturMedia } from "@devultur/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ vi.mock("convex/react", () => ({
 	useConvex: () => ({}),
 }));
 
-const { DevulturProvider, DevulturViewerProvider, DownloadLink, Image } = await import("./react");
+const { DevulturProvider, DevulturViewerProvider, DownloadLink, Image, useDevultur } = await import("./react");
 
 const BASE_URL = "https://media.example";
 const api = { issueViewerToken: "issueViewerToken", createUploadUrl: "createUploadUrl", deleteMedia: "deleteMedia" };
@@ -140,6 +140,37 @@ describe("<DownloadLink> with private media", () => {
 		expect(sessionHeaderOf(fetchMock.mock.calls[1]![1])).toEqual(expect.any(String));
 		expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:media");
 		click.mockRestore();
+	});
+});
+
+describe("a child's layout effect, in the commit that changes tokenArgs", () => {
+	it("reads captions with the new token, never the previous one", async () => {
+		actions.set("issueViewerToken", async (args) => ({
+			token: `${(args as { file: string }).file}-token`,
+			expiresIn: 300,
+		}));
+		const video: DevulturMedia = { id: "v1", kind: "video", visibility: "private" };
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useLayoutEffect(() => {
+				void getCaptionsText(video, "es");
+			}, [getCaptionsText]);
+			return null;
+		}
+		const oneVideo = (file: string) => (
+			<DevulturViewerProvider baseUrl={BASE_URL} issueViewerToken={"issueViewerToken" as never} tokenArgs={{ file }}>
+				<Captions />
+			</DevulturViewerProvider>
+		);
+		const view = render(oneVideo("a"));
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		fetchMock.mockClear();
+
+		view.rerender(oneVideo("b"));
+
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		const tokens = fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("token"));
+		expect(tokens).toEqual(["b-token", "b-token"]);
 	});
 });
 

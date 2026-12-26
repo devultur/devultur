@@ -114,8 +114,8 @@ export function useViewerToken(options: UseViewerTokenOptions) {
 	const latestRef = React.useRef({ request, issueViewerToken });
 	const inFlightRef = React.useRef<Issuance | null>(null);
 
-	// A layout effect, so it's up to date when a child's own effect asks for a token.
-	React.useLayoutEffect(() => {
+	// An insertion effect, so it's up to date when a child's own effect asks for a token, a layout effect included.
+	React.useInsertionEffect(() => {
 		latestRef.current = { request, issueViewerToken };
 	}, [request, issueViewerToken]);
 

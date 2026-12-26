@@ -175,19 +175,57 @@ describe("a token the delivery refuses", () => {
 	])("doesn't run an effect that reads captions again for each new token, all of them refused%s", async (_as, refusal) => {
 		const issue = vi.fn(async () => ({ token: `token-${issue.mock.calls.length}`, expiresIn: 3600 }));
 		tokenAction.current = issue;
-		fetchMock.mockImplementation(async () => new Response(JSON.stringify(refusal), { status: 401 }));
+		// Slow enough for the page to be drawn with each token.
+		fetchMock.mockImplementation(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			return new Response(JSON.stringify(refusal), { status: 401 });
+		});
+		let runs = 0;
 		function Captions() {
 			const { getCaptionsText } = useDevultur();
 			React.useEffect(() => {
+				runs += 1;
 				getCaptionsText(video, "es").catch(() => {});
 			}, [getCaptionsText]);
 			return null;
 		}
 		renderWithProvider(<Captions />);
 
-		await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
-		expect(fetchMock).toHaveBeenCalledTimes(2);
+		// Outside `act`, which would hold every render until the end.
+		await waitFor(() => expect(issue).toHaveBeenCalledTimes(2));
+		await new Promise((resolve) => setTimeout(resolve, 40));
 		expect(issue).toHaveBeenCalledTimes(2);
+		// On mount, and once the first token is there.
+		expect(runs).toBe(2);
+	});
+
+	it("reads the captions once a token comes, after none could be issued", async () => {
+		const issue = vi.fn(async (): Promise<unknown> => {
+			throw new Error("The connection was lost");
+		});
+		tokenAction.current = issue;
+		const texts: string[] = [];
+		const failures: unknown[] = [];
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useEffect(() => {
+				getCaptionsText(video, "es").then(
+					(text) => texts.push(text),
+					(error) => failures.push(error.code),
+				);
+			}, [getCaptionsText]);
+			return null;
+		}
+		renderWithProvider(<Captions />);
+		await waitFor(() => expect(failures).toEqual(["token_unavailable"]));
+		expect(issue).toHaveBeenCalledOnce();
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		workingIssuance();
+		await act(async () => {
+			await latest!.retryToken();
+		});
+		await waitFor(() => expect(texts).toEqual(["text body"]));
 	});
 });
 
