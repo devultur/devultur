@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type React from "react";
+import React from "react";
 import type { DevulturMedia } from "@devultur/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,15 +157,37 @@ describe("a token the delivery refuses", () => {
 		expect(latest?.token).toBeNull();
 	});
 
+	const video: DevulturMedia = { id: "v1", kind: "video", visibility: "private" };
+
 	it("is replaced for a video's captions too", async () => {
 		await drawNotes();
 		tokenAction.current = async () => ({ token: "fresh-token", expiresIn: 3600 });
-		const video: DevulturMedia = { id: "v1", kind: "video", visibility: "private" };
 
 		await act(async () => {
 			await expect(latest!.getCaptionsText(video, "es")).resolves.toBe("text body");
 		});
 		expect(latest?.token).toBe("fresh-token");
+	});
+
+	it.each([
+		["", { error: "Unauthorized" }],
+		[" as another session's", { error: "Session mismatch", code: "session_mismatch" }],
+	])("doesn't run an effect that reads captions again for each new token, all of them refused%s", async (_as, refusal) => {
+		const issue = vi.fn(async () => ({ token: `token-${issue.mock.calls.length}`, expiresIn: 3600 }));
+		tokenAction.current = issue;
+		fetchMock.mockImplementation(async () => new Response(JSON.stringify(refusal), { status: 401 }));
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useEffect(() => {
+				getCaptionsText(video, "es").catch(() => {});
+			}, [getCaptionsText]);
+			return null;
+		}
+		renderWithProvider(<Captions />);
+
+		await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(issue).toHaveBeenCalledTimes(2);
 	});
 });
 

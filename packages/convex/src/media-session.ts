@@ -92,6 +92,12 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 		[baseUrl, token, requestTokenAfterRender],
 	);
 
+	// Read when it runs: each new token would change the function, and an effect that calls it would run again.
+	const tokenRef = React.useRef(token);
+	React.useLayoutEffect(() => {
+		tokenRef.current = token;
+	}, [token]);
+
 	const getCaptionsText = React.useCallback(
 		async (media: DevulturMedia, locale: string): Promise<string> => {
 			if (!baseUrl) throw new Error("Devultur `getCaptionsText()` requires `baseUrl` on <DevulturProvider>");
@@ -105,17 +111,17 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 				});
 
 			// Lazy issuance may not have a token yet: this asks for one and waits for it.
-			const viewerToken = isPrivate ? (token ?? (await retryToken())) : null;
+			const viewerToken = isPrivate ? (tokenRef.current ?? (await retryToken())) : null;
 			let response = await fetchWith(viewerToken ?? undefined);
 			// 401 (another session's token, or an expired one) → a new token once, and retry. Transparent.
 			if (isPrivate && response.status === 401) {
-				const fresh = await tokenAfterRefusal(response, { reissueToken, retryToken });
+				const fresh = await tokenAfterRefusal(response, viewerToken, { reissueToken, retryToken });
 				if (fresh) response = await fetchWith(fresh);
 			}
 			if (!response.ok) throw new Error(`Captions fetch failed: ${response.status}`);
 			return response.text();
 		},
-		[baseUrl, token, reissueToken, retryToken, sessionSecret],
+		[baseUrl, reissueToken, retryToken, sessionSecret],
 	);
 
 	return React.useMemo(

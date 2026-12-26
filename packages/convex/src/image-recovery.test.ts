@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { isSessionMismatch } from "./image-recovery";
+import { describe, expect, it, vi } from "vitest";
+import { isSessionMismatch, replaceToken } from "./image-recovery";
 
 const jsonResponse = (status: number, body: unknown) =>
 	new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -13,5 +13,42 @@ describe("isSessionMismatch", () => {
 		expect(await isSessionMismatch(jsonResponse(401, { code: "unauthorized" }))).toBe(false);
 		expect(await isSessionMismatch(jsonResponse(401, { error: "nope" }))).toBe(false);
 		expect(await isSessionMismatch(new Response("not json", { status: 401 }))).toBe(false);
+	});
+});
+
+describe("replaceToken", () => {
+	const sourceOf = (...tokens: Array<string | null>) => {
+		const next = async () => tokens.shift() ?? null;
+		return { reissueToken: vi.fn(next), retryToken: vi.fn(next) };
+	};
+	const expired = (token: string) => ({ token, isMismatch: false });
+
+	it("asks once for the files refused one after another with the same token", async () => {
+		const source = sourceOf("second", "third");
+		await expect(replaceToken(expired("first"), source)).resolves.toBe("second");
+		await expect(replaceToken(expired("first"), source)).resolves.toBe("second");
+		await expect(replaceToken({ token: "first", isMismatch: true }, source)).resolves.toBe("second");
+		expect(source.retryToken).toHaveBeenCalledOnce();
+		expect(source.reissueToken).not.toHaveBeenCalled();
+	});
+
+	it("asks again once the new one is refused too", async () => {
+		const source = sourceOf("second", "third");
+		await replaceToken(expired("first"), source);
+		await expect(replaceToken(expired("second"), source)).resolves.toBe("third");
+	});
+
+	it.each([
+		["none comes", null],
+		["the same one comes back", "first"],
+	])("asks again when %s", async (_answer, answer) => {
+		const source = sourceOf(answer, "second");
+		await expect(replaceToken(expired("first"), source)).resolves.toBe(answer);
+		await expect(replaceToken(expired("first"), source)).resolves.toBe("second");
+	});
+
+	it("never gives one provider's token to another", async () => {
+		await replaceToken(expired("first"), sourceOf("theirs"));
+		await expect(replaceToken(expired("first"), sourceOf("ours"))).resolves.toBe("ours");
 	});
 });

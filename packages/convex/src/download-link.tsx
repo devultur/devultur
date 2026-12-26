@@ -2,7 +2,13 @@
 
 import React from "react";
 import { type DevulturMedia, mediaUrl } from "@devultur/core";
-import { fetchMedia, MediaFetchError, tokenUnavailableError } from "./media-fetch";
+import {
+	fetchMedia,
+	MediaFetchError,
+	type MediaFetchRequest,
+	networkError,
+	tokenUnavailableError,
+} from "./media-fetch";
 import { useDevultur } from "./provider-hooks";
 import { useRequestTokenWhen } from "./request-token";
 
@@ -13,7 +19,8 @@ export interface DownloadLinkProps
 	filename?: string;
 	/**
 	 * A private download that failed: `token_unavailable` when the viewer token the press waited for couldn't be issued
-	 * (`useDevultur().tokenError` has why), `http_error` when the delivery refused it. The next press tries again.
+	 * (`useDevultur().tokenError` has why), `http_error` when the delivery refused it, or never answered (no `status`).
+	 * The next press tries again.
 	 */
 	onDownloadError?: (error: MediaFetchError) => void;
 	children: React.ReactNode;
@@ -23,6 +30,17 @@ export interface DownloadLinkProps
 interface WaitingPress {
 	file: string;
 	retryToken: () => Promise<string | null>;
+}
+
+/** The file, or why it didn't come. */
+async function fetchFile(request: MediaFetchRequest): Promise<Blob | MediaFetchError> {
+	try {
+		const response = await fetchMedia(request);
+		if (response.ok) return await response.blob();
+		return new MediaFetchError("http_error", `Media fetch failed: ${response.status}`, response.status);
+	} catch (error) {
+		return networkError(error);
+	}
 }
 
 /**
@@ -62,19 +80,18 @@ export function DownloadLink({ media, filename, onDownloadError, children, ...an
 			}
 			// URL with an explicit token → on retry we use the fresh token (the context's `url()` would stay
 			// stale inside the handler until the next render).
-			const response = await fetchMedia({
+			const file = await fetchFile({
 				buildUrl: (freshToken) => mediaUrl(baseUrl, media, { download: filename ?? true, token: freshToken }),
 				token: viewerToken,
 				sessionSecret,
 				reissueToken,
 				retryToken,
 			});
-			if (!response.ok) {
-				const status = response.status;
-				onDownloadError?.(new MediaFetchError("http_error", `Media fetch failed: ${status}`, status));
+			if (file instanceof MediaFetchError) {
+				onDownloadError?.(file);
 				return;
 			}
-			const objectUrl = URL.createObjectURL(await response.blob());
+			const objectUrl = URL.createObjectURL(file);
 			const anchor = document.createElement("a");
 			anchor.href = objectUrl;
 			anchor.download = filename ?? media.filename ?? "download";

@@ -92,7 +92,7 @@ export async function fetchMedia(request: MediaFetchRequest): Promise<Response> 
 	if (!isPrivate || !canReissue || response.status !== 401) return response;
 
 	request.onReissue?.();
-	const freshToken = await tokenAfterRefusal(response, request);
+	const freshToken = await tokenAfterRefusal(response, token, request);
 	if (!freshToken) return response;
 	return fetch(buildUrl(freshToken), { headers, signal });
 }

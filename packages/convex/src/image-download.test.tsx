@@ -79,6 +79,27 @@ describe("<Image> with private media", () => {
 		]);
 	});
 
+	it("gets one new token for a page of images whose token expired, however far apart they are refused", async () => {
+		let count = 0;
+		fetchMock.mockImplementation(async (url) => {
+			if (new URL(url).searchParams.get("token") !== "viewer-token") return new Response("bytes");
+			count += 1;
+			await new Promise((resolve) => setTimeout(resolve, count * 5));
+			return expiredResponse();
+		});
+		const images = Array.from({ length: 8 }, (_, index) => ({ ...privateImage, id: `img${index}` }));
+		renderWithDevultur(
+			<div>
+				{images.map((image) => (
+					<Image key={image.id} media={image} alt="ID" />
+				))}
+			</div>,
+		);
+
+		await waitFor(() => expect(screen.getAllByRole("img", { name: "ID" })).toHaveLength(8));
+		expect(issueViewerToken).toHaveBeenCalledTimes(2);
+	});
+
 	it("waits for the first viewer token instead of fetching without one", async () => {
 		let issueFirstToken: (value: unknown) => void = () => {};
 		actions.set("issueViewerToken", () => new Promise((resolve) => (issueFirstToken = resolve)));
@@ -219,6 +240,25 @@ describe("a press on <DownloadLink> before the viewer token", () => {
 		await settle();
 		expect(saved).toEqual(["a.pdf"]);
 		expect(onDownloadError).toHaveBeenCalledOnce();
+	});
+
+	it("reports http_error without a status when the connection is lost, before the answer or halfway", async () => {
+		render(oneFile("a"));
+		issuances[0]!.resolve({ token: "a-token", expiresIn: 300 });
+		await settle();
+		fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		press();
+		await settle();
+		const halfway = new ReadableStream({ start: (controller) => controller.error(new TypeError("network error")) });
+		fetchMock.mockResolvedValueOnce(new Response(halfway));
+		press();
+		await settle();
+		const failures = onDownloadError.mock.calls.map(([error]) => [error.code, error.status]);
+		expect(failures).toEqual([
+			["http_error", undefined],
+			["http_error", undefined],
+		]);
+		expect(saved).toEqual([]);
 	});
 
 	it("downloads at once on a press after the token, and again on the next one", async () => {

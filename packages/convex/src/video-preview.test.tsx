@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // A stand-in for hls.js: each instance records its `ERROR` handler so a test can report a refused request.
 const { players, tokenCalls } = vi.hoisted(() => ({
 	players: [] as Array<{ emitError: (data: unknown) => void; destroyed: boolean }>,
-	tokenCalls: { count: 0, isRefused: false },
+	tokenCalls: { count: 0, isRefused: false, isCached: false },
 }));
 // The player's primitive resolves hls.js from its own `node_modules` (this package doesn't depend on it).
 vi.mock("../../primitives/node_modules/hls.js/dist/hls.mjs", () => {
@@ -42,7 +42,7 @@ vi.mock("convex/react", () => ({
 	useAction: () => async () => {
 		tokenCalls.count += 1;
 		if (tokenCalls.isRefused) throw new Error("Not allowed any more");
-		return { token: `viewer-token-${tokenCalls.count}`, expiresIn: 3600 };
+		return { token: `viewer-token-${tokenCalls.isCached ? 1 : tokenCalls.count}`, expiresIn: 3600 };
 	},
 	useMutation: () => vi.fn(),
 	useQuery: () => undefined,
@@ -61,10 +61,10 @@ const unauthorized = (code?: string) => ({
 	networkDetails: { response: code ? JSON.stringify({ code, message: "refused" }) : "" },
 });
 
-function renderVideo() {
+function renderVideo(media: DevulturMedia) {
 	return render(
 		<DevulturProvider api={api as never} baseUrl="https://media.example">
-			<Preview media={video} fallback={(error) => <span>Fallback: {error.code}</span>} />
+			<Preview media={media} fallback={(error) => <span>Fallback: {error.code}</span>} />
 		</DevulturProvider>,
 	);
 }
@@ -72,7 +72,7 @@ function renderVideo() {
 afterEach(() => {
 	cleanup();
 	players.length = 0;
-	Object.assign(tokenCalls, { count: 0, isRefused: false });
+	Object.assign(tokenCalls, { count: 0, isRefused: false, isCached: false });
 	vi.unstubAllGlobals();
 });
 
@@ -80,8 +80,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 // The player is rebuilt for each new token: the live one is the last.
 const livePlayer = () => players.filter((player) => !player.destroyed).at(-1)!;
 
-async function renderPlayingVideo() {
-	renderVideo();
+async function renderPlayingVideo(media = video) {
+	renderVideo(media);
 	await waitFor(() => expect(tokenCalls.count).toBe(1));
 	await settle();
 }
@@ -121,6 +121,38 @@ describe("<Preview> video errors", () => {
 
 		act(() => livePlayer().emitError(unauthorized(refusal)));
 		expect(await screen.findByText(`Fallback: ${code}`)).toBeTruthy();
+	});
+
+	it("hands token_unavailable to the fallback when the same token comes back, which would leave the player stopped", async () => {
+		tokenCalls.isCached = true;
+		await renderPlayingVideo();
+
+		act(() => livePlayer().emitError(unauthorized()));
+		expect(await screen.findByText("Fallback: token_unavailable")).toBeTruthy();
+		expect(tokenCalls.count).toBe(2);
+	});
+
+	it("waits for the new token through every request the player loses with the old one", async () => {
+		await renderPlayingVideo();
+		const player = livePlayer();
+
+		act(() => {
+			player.emitError(unauthorized());
+			player.emitError(unauthorized());
+		});
+		expect(screen.queryByText(/Fallback/)).toBeNull();
+		await waitFor(() => expect(livePlayer()).not.toBe(player));
+		await settle();
+		expect(screen.queryByText(/Fallback/)).toBeNull();
+		expect(tokenCalls.count).toBe(2);
+	});
+
+	it("asks for no token when a public video is refused", async () => {
+		await renderPlayingVideo({ ...video, visibility: "public" });
+
+		act(() => livePlayer().emitError(unauthorized()));
+		expect(await screen.findByText(/Fallback/)).toBeTruthy();
+		expect(tokenCalls.count).toBe(1);
 	});
 
 	it("hands http_error to the fallback when the playlist never got an answer", async () => {

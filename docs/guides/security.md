@@ -38,6 +38,7 @@ When a legitimate session changes UA/IP mid-flight, a bound resource returns `40
 origin — the default `createWorker` does; a custom worker that restricts CORS would lose this recovery.)
 
 A token that expired recovers the same way. It happens when its renewal failed, or when the computer slept through it.
+The files of a page share the new one, however many are refused.
 
 ## Tokens for one media
 

@@ -13,15 +13,44 @@ export async function isSessionMismatch(response: Response): Promise<boolean> {
 	}
 }
 
+type TokenSource = Pick<MediaSession, "reissueToken" | "retryToken">;
+
+/** A token the delivery answered 401 to, and whether it was another session's. */
+interface RefusedToken {
+	token: string | null | undefined;
+	isMismatch: boolean;
+}
+
 /**
- * The token to retry with after the delivery answered 401, or `null` when no new one comes. The refused one is another
- * session's (`session_mismatch`: useless from now on), or it expired: its renewal failed, or never ran because the
- * computer slept through it. That one stays held when no new one comes, so what is already shown stays too, and the
- * next fetch asks again.
+ * The last token refused and the one that replaced it, by the `retryToken` it was asked with, which is a different one
+ * for other `tokenArgs`. The files of a page are refused one after another: the first asks for a token, and the rest
+ * share it.
  */
+const replacements = new WeakMap<TokenSource["retryToken"], { refused: string; fresh: string }>();
+
+/**
+ * The token to try again with, or `null` when no new one comes. A token of another session (`session_mismatch`) is
+ * useless from now on, so it's dropped even then. Any other one expired: its renewal failed, or never ran because the
+ * computer slept through it. That one stays held when no new one comes, so what is already shown stays too, and the next
+ * fetch asks again.
+ */
+export async function replaceToken(
+	{ token: refused, isMismatch }: RefusedToken,
+	{ reissueToken, retryToken }: TokenSource,
+): Promise<string | null> {
+	const replacement = replacements.get(retryToken);
+	if (refused && replacement?.refused === refused) return replacement.fresh;
+	const fresh = await (isMismatch ? reissueToken() : retryToken());
+	// An action that hands back the same token may have another one next time, so that isn't kept.
+	if (refused && fresh && fresh !== refused) replacements.set(retryToken, { refused, fresh });
+	return fresh;
+}
+
+/** `replaceToken` for a fetch that was answered 401. */
 export async function tokenAfterRefusal(
 	response: Response,
-	{ reissueToken, retryToken }: Pick<MediaSession, "reissueToken" | "retryToken">,
+	token: string | null | undefined,
+	source: TokenSource,
 ): Promise<string | null> {
-	return (await isSessionMismatch(response)) ? reissueToken() : retryToken();
+	return replaceToken({ token, isMismatch: await isSessionMismatch(response) }, source);
 }
