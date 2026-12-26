@@ -98,11 +98,15 @@ export function exposedFunctions(component: ComponentApi, config?: DevulturCompo
 	const optimize = config?.upload?.optimize;
 
 	return {
-		issueViewerToken: exposed("action", { sessionSecret: v.optional(v.string()) }, async (ctx, args, caller) =>
-			ctx.runAction(component.public.issueViewerToken, {
-				...args,
-				...(caller.userId ? { userId: caller.userId } : {}),
-			}),
+		// `key`: the one media the token opens, which the guard sees. The lifetime isn't the browser's to pick.
+		issueViewerToken: exposed(
+			"action",
+			{ sessionSecret: v.optional(v.string()), key: v.optional(v.string()) },
+			async (ctx, args, caller) =>
+				ctx.runAction(component.public.issueViewerToken, {
+					...args,
+					...(caller.userId ? { userId: caller.userId } : {}),
+				}),
 		),
 
 		// Visibility: the caller's (after the guard's rewrite), else `config.upload.visibility`, else the Worker's default.

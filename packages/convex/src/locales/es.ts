@@ -100,6 +100,8 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	unauthorized: "No tienes autorización para hacer esto.",
 	session_mismatch: "Tu sesión cambió. Vuelve a cargar la página.",
 	token_rejected: "Se denegó el acceso.",
+	prefix_escalation: "Se denegó el acceso.",
+	token_key_unsupported: "El servidor de medios está desactualizado y no permite esto.",
 	reserved_user_id: "Este identificador de usuario está reservado.",
 	invalid_scopes: "Los permisos solicitados no son válidos.",
 	user_mismatch: "Solo puedes ver y cambiar tu propio progreso.",

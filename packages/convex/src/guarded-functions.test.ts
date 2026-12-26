@@ -110,6 +110,33 @@ describe("defineDevulturFunctions", () => {
 		expect(run).toHaveBeenCalledWith("public.issueViewerToken", { sessionSecret: "s", userId: "user-1" });
 	});
 
+	it("lets the guard decide on the key a viewer token is asked for", async () => {
+		const { ctx, run } = fakeCtx();
+		const guard = vi.fn((_ctx: unknown, operation: DevulturOperation) => {
+			if (operation.name === "issueViewerToken" && operation.args.key !== "private/file/f1/a.pdf") {
+				throw new Error("denied");
+			}
+		});
+		const { issueViewerToken } = defineDevulturFunctions(devultur, { guard });
+		const issue = definitionOf({ issueViewerToken }, "issueViewerToken").handler;
+		const args = { sessionSecret: "s", key: "private/file/f1/a.pdf" };
+
+		await issue(ctx, args);
+		expect(guard).toHaveBeenCalledWith(ctx, { name: "issueViewerToken", kind: "action", args });
+		expect(run).toHaveBeenCalledWith("public.issueViewerToken", args);
+		await expect(issue(ctx, { ...args, key: "private/file/f2/b.pdf" })).rejects.toThrow("denied");
+		await expect(issue(ctx, { sessionSecret: "s" })).rejects.toThrow("denied");
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	it("takes the key from the browser, never the lifetime", () => {
+		type IssueArgs = Extract<DevulturOperation, { name: "issueViewerToken" }>["args"];
+		expectTypeOf<IssueArgs>().toEqualTypeOf<{ sessionSecret?: string; key?: string }>();
+		const exposed = Devultur.exposeApi(component as ComponentApi);
+		const { args } = definitionOf(exposed, "issueViewerToken") as unknown as { args: object };
+		expect(Object.keys(args).sort()).toEqual(["key", "sessionSecret"]);
+	});
+
 	it("issues the shared subject when the guard returns nothing, as exposeApi does", async () => {
 		const { ctx, run } = fakeCtx();
 		const { issueViewerToken } = defineDevulturFunctions(devultur, { guard: () => undefined });

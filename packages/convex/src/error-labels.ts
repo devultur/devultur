@@ -118,6 +118,8 @@ export const devulturErrorLabels: DevulturErrorLabels = {
 	unauthorized: "You aren't authorized to do this.",
 	session_mismatch: "Your session changed. Reload the page.",
 	token_rejected: "Access was denied.",
+	prefix_escalation: "Access was denied.",
+	token_key_unsupported: "The media server is out of date and can't do this.",
 	reserved_user_id: "This user ID is reserved.",
 	invalid_scopes: "The requested permissions aren't valid.",
 	user_mismatch: "You can only see and change your own progress.",

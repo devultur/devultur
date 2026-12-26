@@ -18,7 +18,7 @@ vi.mock("convex/react", () => ({
 	useConvex: () => ({}),
 }));
 
-const { DevulturProvider, useDevultur } = await import("./react");
+const { DevulturProvider, DevulturViewerProvider, useDevultur } = await import("./react");
 
 const api = {
 	issueViewerToken: "issueViewerToken",
@@ -124,6 +124,20 @@ describe("DevulturProvider tokenArgs", () => {
 		expect(latest?.token).toBe("token-w2");
 	});
 
+	it("issues a token for the new file when the key changes, and ignores the old file's late answer", async () => {
+		const calls = deferredAction("issueViewerToken");
+		const { rerender } = renderProvider({ tokenArgs: { key: "private/file/f1/a.pdf" } });
+		await waitFor(() => expect(calls).toHaveLength(1));
+		expect(calls[0]!.args).toEqual({ key: "private/file/f1/a.pdf", sessionSecret: expect.any(String) });
+
+		rerender({ tokenArgs: { key: "private/file/f2/b.pdf" } });
+		await waitFor(() => expect(calls).toHaveLength(2));
+		expect(calls[1]!.args).toMatchObject({ key: "private/file/f2/b.pdf" });
+		await act(async () => calls[1]!.resolve("token-f2"));
+		await act(async () => calls[0]!.resolve("token-f1-late"));
+		expect(latest?.token).toBe("token-f2");
+	});
+
 	it("doesn't reissue when equal args arrive as a new object", async () => {
 		const calls = deferredAction("issueViewerToken");
 		const { rerender } = renderProvider({ tokenArgs: { workspaceId: "w1", role: "admin" } });
@@ -162,6 +176,50 @@ describe("DevulturProvider tokenArgs", () => {
 		await waitFor(() => expect(customCalls).toHaveLength(1));
 		expect(customCalls[0]!.args).toMatchObject({ workspaceId: "w1" });
 		expect(defaultCalls).toHaveLength(0);
+	});
+});
+
+describe("a nested <DevulturViewerProvider>", () => {
+	it("holds its own file's token without disturbing the outer one", async () => {
+		const outerCalls = deferredAction("issueViewerToken");
+		const innerCalls = deferredAction("shares.issueFileToken");
+		let inner: ReturnType<typeof useDevultur> | null = null;
+		function InnerProbe() {
+			inner = useDevultur();
+			return null;
+		}
+		const page = (fileKey: string | null) => (
+			<DevulturProvider api={api} baseUrl="https://media.example">
+				<Probe />
+				{fileKey ? (
+					<DevulturViewerProvider
+						baseUrl="https://media.example"
+						issueViewerToken={"shares.issueFileToken" as never}
+						tokenArgs={{ key: fileKey }}
+					>
+						<InnerProbe />
+					</DevulturViewerProvider>
+				) : null}
+			</DevulturProvider>
+		);
+		const view = render(page("private/file/f1/a.pdf"));
+		await waitFor(() => expect(innerCalls).toHaveLength(1));
+		await act(async () => {
+			outerCalls[0]!.resolve("outer-token");
+			innerCalls[0]!.resolve("f1-token");
+		});
+		expect(latest?.token).toBe("outer-token");
+		expect(inner!.token).toBe("f1-token");
+		expect(innerCalls[0]!.args.sessionSecret).not.toBe(outerCalls[0]!.args.sessionSecret);
+
+		view.rerender(page("private/file/f2/b.pdf"));
+		await waitFor(() => expect(innerCalls).toHaveLength(2));
+		expect(inner!.token).toBeNull();
+		await act(async () => innerCalls[1]!.resolve("f2-token"));
+		expect(inner!.token).toBe("f2-token");
+		view.rerender(page(null));
+		expect(latest?.token).toBe("outer-token");
+		expect(outerCalls).toHaveLength(1);
 	});
 });
 

@@ -1,13 +1,21 @@
-import { computeFingerprint, DEFAULT_SECURITY, TokenScope } from "@devultur/core";
+import { computeFingerprint, DEFAULT_SECURITY, TokenScope, visibilityFromKey } from "@devultur/core";
 import { Hono } from "hono";
 import { SERVICE_SUBJECT_PREFIX, signViewerToken } from "../helpers";
 import { cappedExpiry, decideCredential, withPluginClaims } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
+import { mediaResource, narrowerResource, resourcePath } from "../resource-claim";
 import { audienceClaim, hasInvalidScope, scopeClaim } from "../token-claims";
 import type { TokenRequest, WorkerApp } from "../types";
 import { handleUploadToken } from "./token-upload";
 
 const DEFAULT_VIEWER_TOKEN_TTL_SECONDS = 7200;
+
+/** Why `key` can't bind a token. */
+function invalidKeyMessage(key: unknown): string {
+	const isPublic = typeof key === "string" && visibilityFromKey(key) === "public";
+	if (isPublic) return "key is a public media's, which needs no token: ask for one only for a private media";
+	return "key must be a private media key with its visibility, like `private/image/<id>/a.png`";
+}
 
 const token = new Hono<WorkerApp>();
 
@@ -33,14 +41,24 @@ token.post("/", async (context) => {
 	if (!Array.isArray(requestedScopes) || hasInvalidScope(requestedScopes)) {
 		return context.json({ error: "scopes must be non-empty strings without spaces", code: "invalid_scopes" }, 400);
 	}
+	const requestedResource = body.key === undefined ? undefined : mediaResource(body.key);
+	if (requestedResource === null) {
+		return context.json({ error: invalidKeyMessage(body.key), code: "invalid_key" }, 400);
+	}
 	const now = Math.floor(Date.now() / 1000);
 	const requestedExp = now + (body.expiresIn ?? DEFAULT_VIEWER_TOKEN_TTL_SECONDS);
 	const decision = await decideCredential(context, {
 		kind: "viewer",
 		scopes: requestedScopes,
+		...(requestedResource ? { path: resourcePath(requestedResource) } : {}),
 		expiresAt: requestedExp * 1000,
 	});
 	if (!decision.allow) return decision.response;
+	// The request can only narrow what a plugin's `res` allows, whether or not that plugin looked at `path`.
+	const resource = requestedResource && narrowerResource(requestedResource, decision.claims?.res);
+	if (resource === null) {
+		return context.json({ error: "key is outside what this credential may issue", code: "prefix_escalation" }, 403);
+	}
 	const exp = cappedExpiry(requestedExp, decision.expiresAt, (epochMs) => Math.floor(epochMs / 1000));
 	const expiresIn = exp - now;
 
@@ -67,6 +85,7 @@ token.post("/", async (context) => {
 			...scopeClaim(requestedScopes),
 			// The storage prefix it was issued under: the delivery gate rejects the token under any other.
 			...audienceClaim(scope.storagePrefix),
+			...(resource ? { res: resource } : {}),
 			iat: now,
 			exp,
 		},
@@ -75,7 +94,8 @@ token.post("/", async (context) => {
 
 	const jwt = await signViewerToken(payload, context.env.DELIVERY_SIGN_SECRET);
 
-	return context.json({ token: jwt, expiresIn, expiresAt: exp });
+	// `key` comes back so that a client can tell this Worker from an older one, which ignores it.
+	return context.json({ token: jwt, expiresIn, expiresAt: exp, ...(resource ? { key: body.key } : {}) });
 });
 
 // Upload token bound to a prefix (CI), see token-upload.ts. Download links: the `downloadLinks()` plugin.

@@ -125,6 +125,7 @@ export {
 	type WebhookConfig,
 	type WorkerConfig,
 } from "./request-state";
+export { resourceCovers } from "./resource-claim";
 export {
 	type DownloadGrantEvent,
 	type DownloadLinkInfo,

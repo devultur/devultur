@@ -77,6 +77,8 @@ export const DEVULTUR_ERROR_CODES = [
 	"unauthorized",
 	"session_mismatch",
 	"token_rejected",
+	"prefix_escalation",
+	"token_key_unsupported",
 	"reserved_user_id",
 	"invalid_scopes",
 	// The progress functions, given another user's `userId` than the guard's

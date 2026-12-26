@@ -4,7 +4,7 @@ import React from "react";
 import { type DevulturMedia, mediaPath } from "@devultur/core";
 import { uploadFileWithProgress } from "@devultur/react";
 import { useAction, useConvex, useMutation } from "convex/react";
-import type { FunctionReference } from "convex/server";
+import { type FunctionReference, getFunctionName } from "convex/server";
 import {
 	type DevulturApi,
 	DevulturApiContext,
@@ -96,8 +96,8 @@ interface DevulturProviderProps {
 	/**
 	 * Extra arguments sent with `sessionSecret` on every viewer token issuance (first, renewal and re-issue), for
 	 * example `{ workspaceId }`. Compared by value: when they change, the current token is dropped and a new one is
-	 * issued. The component's own `issueViewerToken` accepts only `sessionSecret`, so pass your own action in
-	 * `issueViewerToken` that takes these arguments.
+	 * issued. The component's own `issueViewerToken` accepts only `key` (a token for that one media), so for any other
+	 * argument pass your own action in `issueViewerToken`.
 	 */
 	tokenArgs?: ViewerTokenArgs;
 	/**
@@ -109,8 +109,13 @@ interface DevulturProviderProps {
 }
 
 export function DevulturProvider({ api, baseUrl, tokenArgs, issueViewerToken, children }: DevulturProviderProps) {
-	const issueViewerTokenAction = useAction(issueViewerToken ?? api.issueViewerToken);
-	const session = useMediaSession({ issueViewerToken: issueViewerTokenAction, tokenArgs, baseUrl });
+	const tokenAction = issueViewerToken ?? api.issueViewerToken;
+	const session = useMediaSession({
+		issueViewerToken: useAction(tokenAction),
+		actionName: getFunctionName(tokenAction),
+		tokenArgs,
+		baseUrl,
+	});
 	const createUploadUrlAction = useAction(api.createUploadUrl);
 	const deleteMediaAction = useAction(api.deleteMedia);
 	// Fallback ref to respect the rules of hooks; only invoked if `api.confirmUpload` exists.

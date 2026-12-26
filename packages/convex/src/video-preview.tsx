@@ -6,6 +6,7 @@
 import React from "react";
 import type { DevulturMedia } from "@devultur/core";
 import { VideoPlayer, type VideoPlayerError } from "@devultur/react";
+import { replaceToken } from "./image-recovery";
 import { MediaFetchError, networkError, renderFailedError, tokenUnavailableError } from "./media-fetch";
 import { useVideoProps } from "./media-url-hooks";
 import type { RenderFallback } from "./pdf-preview";
@@ -42,28 +43,35 @@ function fetchErrorOf(error: VideoPlayerError): MediaFetchError {
 }
 
 export function VideoPreview({ media, renderFallback, loading, metrics, className }: VideoPreviewProps) {
-	const { token, tokenStatus, tokenError, reissueToken } = useDevultur();
+	const { token, tokenStatus, tokenError, reissueToken, retryToken } = useDevultur();
 	const videoProps = useVideoProps(media);
 	const [failure, setFailure] = React.useState<PlaybackFailure | null>(null);
-	const hasReissuedRef = React.useRef(false);
+	const replacedTokenRef = React.useRef<string | undefined>(undefined);
 	const playerToken = videoProps?.token;
+	const isPrivate = media.visibility === "private";
 
 	const handleError = React.useCallback(
 		(error: VideoPlayerError) => {
-			// A `session_mismatch` re-issues once, like the other fetches; the new token rebuilds the player.
-			const isFirstMismatch = error.code === "session_mismatch" && !hasReissuedRef.current;
-			if (isFirstMismatch) {
-				hasReissuedRef.current = true;
-				void reissueToken();
+			const fail = () => setFailure({ token: playerToken, error: fetchErrorOf(error) });
+			const isRefused = isPrivate && error.status === UNAUTHORIZED;
+			// The player reports every request it loses. The first one already asked for another token.
+			if (isRefused && replacedTokenRef.current === playerToken) return;
+			if (!isRefused || replacedTokenRef.current) {
+				fail();
 				return;
 			}
-			setFailure({ token: playerToken, error: fetchErrorOf(error) });
+			// A private 401 gets a new token once, like the other fetches, and that token rebuilds the player.
+			replacedTokenRef.current = playerToken;
+			const refused = { token: playerToken, isMismatch: error.code === "session_mismatch" };
+			void replaceToken(refused, { reissueToken, retryToken }).then((freshToken) => {
+				// With the same token nothing changes, and the player stays as it stopped.
+				if (!freshToken || freshToken === playerToken) fail();
+			});
 		},
-		[reissueToken, playerToken],
+		[reissueToken, retryToken, playerToken, isPrivate],
 	);
 
 	if (!videoProps) return null;
-	const isPrivate = media.visibility === "private";
 	if (isPrivate && tokenStatus === "error") return <>{renderFallback(tokenUnavailableError(tokenError))}</>;
 	// Without a token the playlist request would be refused (a 401) and flash the fallback.
 	if (isPrivate && !token) return <>{loading}</>;

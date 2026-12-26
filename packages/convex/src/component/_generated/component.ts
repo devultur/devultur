@@ -242,7 +242,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       issueViewerToken: FunctionReference<
         "action",
         "internal",
-        { sessionSecret?: string; userId?: string },
+        {
+          expiresIn?: number;
+          key?: string;
+          sessionSecret?: string;
+          userId?: string;
+        },
         any,
         Name
       >;

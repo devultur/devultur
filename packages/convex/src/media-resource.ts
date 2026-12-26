@@ -75,6 +75,7 @@ export function useMediaResource<Value>(
 			token: context.token,
 			sessionSecret: context.sessionSecret,
 			reissueToken: context.reissueToken,
+			retryToken: context.retryToken,
 			isPrivate: target.visibility === "private",
 			signal: controller.signal,
 			maxBytes: current.maxBytes,

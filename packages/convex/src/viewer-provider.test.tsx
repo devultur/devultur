@@ -111,6 +111,31 @@ describe("<DevulturViewerProvider>", () => {
 		expect(latest?.token).toBeNull();
 	});
 
+	it("with lazyToken and a file's key in tokenArgs, issues nothing over a public media", async () => {
+		const oneFile = (media: DevulturMedia, key: string) => (
+			<DevulturViewerProvider
+				baseUrl={BASE_URL}
+				issueViewerToken={"devultur.issueViewerToken" as never}
+				tokenArgs={{ key }}
+				lazyToken
+			>
+				<Probe />
+				<Preview media={media} />
+			</DevulturViewerProvider>
+		);
+		const view = render(oneFile(publicFile, "public/file/f2/readme.txt"));
+		expect(await screen.findByText("hello")).toBeTruthy();
+		expect(calls).toEqual([]);
+		expect(latest?.tokenStatus).toBe("idle");
+
+		const key = "private/file/f1/notes.txt";
+		view.rerender(oneFile(privateFile, key));
+		await waitFor(() => expect(latest?.tokenStatus).toBe("ready"));
+		expect(calls).toEqual([
+			{ reference: "devultur.issueViewerToken", args: { key, sessionSecret: expect.any(String) } },
+		]);
+	});
+
 	it("with lazyToken, issues the token once the first private media is shown", async () => {
 		const view = renderViewer(<Preview media={publicFile} />, { lazyToken: true });
 		await screen.findByText("hello");

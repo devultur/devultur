@@ -122,12 +122,31 @@ export interface IssueTokenOptions {
 	expiresIn?: number;
 	/** Client's session secret → ties the token to the browser session (sent in the header on delivery). */
 	sessionSecret?: string;
+	/**
+	 * Private media key with its visibility (`private/video/<id>/raw/a.mp4`, `private/asset/a.zip`): the token opens
+	 * only that media, with everything made from it. A public one is refused (`invalid_key`): it needs no token.
+	 * Omitted → every private file. A Worker from before 1.15 ignores it: the call
+	 * then fails instead of returning a token that opens everything.
+	 */
+	key?: string;
 }
 
 export interface TokenResult {
 	token: string;
 	expiresIn: number;
 	expiresAt: number;
+	/** The media it opens, when one was asked for. */
+	key?: string;
+}
+
+/** A Worker from before 1.15 ignores `key`: its token opens every file, so it never leaves here. */
+function assertKeyBound(key: string | undefined, issued: TokenResult): void {
+	if (key === undefined || issued.key === key) return;
+	throw new DevulturApiError(
+		"This Worker doesn't bind a token to a key: update @devultur/self-host to 1.15 or later",
+		412,
+		"token_key_unsupported",
+	);
 }
 
 export type FetchApi = (path: string, init?: RequestInit) => Promise<Response>;
@@ -289,15 +308,18 @@ export function createWorkerClient(credential: string, baseUrl: string): WorkerC
 		},
 
 		async issueToken(userId: string, options?: IssueTokenOptions): Promise<TokenResult> {
-			return request<TokenResult>("/v1/token", {
+			const issued = await request<TokenResult>("/v1/token", {
 				method: "POST",
 				body: JSON.stringify({
 					userId,
 					scopes: options?.scopes,
 					expiresIn: options?.expiresIn,
 					sessionSecret: options?.sessionSecret,
+					key: options?.key,
 				}),
 			});
+			assertKeyBound(options?.key, issued);
+			return issued;
 		},
 	};
 }

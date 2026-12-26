@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type React from "react";
+import React from "react";
 import type { DevulturMedia } from "@devultur/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -115,6 +115,136 @@ describe("token status", () => {
 		await waitFor(() => expect(latest?.tokenStatus).toBe("error"));
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(calls).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a token the delivery refuses", () => {
+	const isExpired = (url: string) => new URL(url).searchParams.get("token") === "viewer-token";
+	const expired = () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+	const drawNotes = async () => {
+		workingIssuance();
+		renderWithProvider(
+			<>
+				<Preview media={privateFile("notes.txt")} />
+				<DownloadLink media={privateFile("notes.txt")}>Download</DownloadLink>
+			</>,
+		);
+		expect(await screen.findByText("text body")).toBeTruthy();
+		fetchMock.mockImplementation(async (url) => (isExpired(url) ? expired() : new Response("text body")));
+	};
+
+	it("leaves what is drawn where it is when it expired and a later press gets no new one", async () => {
+		await drawNotes();
+		failingIssuance();
+
+		fireEvent.click(screen.getByRole("link", { name: "Download" }));
+
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+		expect(screen.getByText("text body")).toBeTruthy();
+		expect(latest?.tokenStatus).toBe("ready");
+	});
+
+	it("is dropped, unlike an expired one, when it's another session's and no new one comes", async () => {
+		await drawNotes();
+		const mismatch = { error: "Session mismatch", code: "session_mismatch" };
+		fetchMock.mockImplementation(async () => new Response(JSON.stringify(mismatch), { status: 401 }));
+		failingIssuance();
+
+		fireEvent.click(screen.getByRole("link", { name: "Download" }));
+
+		await waitFor(() => expect(latest?.tokenStatus).toBe("error"));
+		expect(latest?.token).toBeNull();
+	});
+
+	const video: DevulturMedia = { id: "v1", kind: "video", visibility: "private" };
+
+	it("is replaced for a video's captions too", async () => {
+		await drawNotes();
+		tokenAction.current = async () => ({ token: "fresh-token", expiresIn: 3600 });
+
+		await act(async () => {
+			await expect(latest!.getCaptionsText(video, "es")).resolves.toBe("text body");
+		});
+		expect(latest?.token).toBe("fresh-token");
+	});
+
+	it.each([
+		["", { error: "Unauthorized" }],
+		[" as another session's", { error: "Session mismatch", code: "session_mismatch" }],
+	])("doesn't run an effect that reads captions again for each new token, all of them refused%s", async (_as, refusal) => {
+		const issue = vi.fn(async () => ({ token: `token-${issue.mock.calls.length}`, expiresIn: 3600 }));
+		tokenAction.current = issue;
+		// Slow enough for the page to be drawn with each token.
+		fetchMock.mockImplementation(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			return new Response(JSON.stringify(refusal), { status: 401 });
+		});
+		let runs = 0;
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useEffect(() => {
+				runs += 1;
+				getCaptionsText(video, "es").catch(() => {});
+			}, [getCaptionsText]);
+			return null;
+		}
+		renderWithProvider(<Captions />);
+
+		// Outside `act`, which would hold every render until the end.
+		await waitFor(() => expect(issue).toHaveBeenCalledTimes(2));
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(issue).toHaveBeenCalledTimes(2);
+		// On mount, and once the first token is there.
+		expect(runs).toBe(2);
+	});
+
+	it("asks once where the captions stand in for a video that got no token", async () => {
+		const issue = vi.fn(async (): Promise<unknown> => {
+			throw new Error("Not allowed any more");
+		});
+		tokenAction.current = issue;
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useEffect(() => {
+				getCaptionsText(video, "es").catch(() => {});
+			}, [getCaptionsText]);
+			return <p>Captions</p>;
+		}
+		renderWithProvider(<Preview media={video} fallback={<Captions />} />);
+
+		expect(await screen.findByText("Captions")).toBeTruthy();
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(issue).toHaveBeenCalledOnce();
+	});
+
+	it("reads the captions once a token comes, after none could be issued", async () => {
+		const issue = vi.fn(async (): Promise<unknown> => {
+			throw new Error("The connection was lost");
+		});
+		tokenAction.current = issue;
+		const texts: string[] = [];
+		const failures: unknown[] = [];
+		function Captions() {
+			const { getCaptionsText } = useDevultur();
+			React.useEffect(() => {
+				getCaptionsText(video, "es").then(
+					(text) => texts.push(text),
+					(error) => failures.push(error.code),
+				);
+			}, [getCaptionsText]);
+			return null;
+		}
+		renderWithProvider(<Captions />);
+		await waitFor(() => expect(failures).toEqual(["token_unavailable"]));
+		expect(issue).toHaveBeenCalledOnce();
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		workingIssuance();
+		await act(async () => {
+			await latest!.retryToken();
+		});
+		await waitFor(() => expect(texts).toEqual(["text body"]));
 	});
 });
 

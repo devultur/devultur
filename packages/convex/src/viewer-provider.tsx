@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useAction } from "convex/react";
+import { getFunctionName } from "convex/server";
 import { DevulturCapabilityError } from "./capability-error";
 import { DevulturContext, type DevulturContextValue } from "./devultur-context";
 import { useMediaSession, type ViewerTokenAction } from "./media-session";
@@ -68,17 +69,19 @@ function ConvexViewerSession({
 	...props
 }: ViewerSessionProps & { issueViewerToken: ViewerTokenAction }) {
 	const issueViewerTokenAction = useAction(issueViewerToken);
-	return <ViewerSession issueViewerToken={issueViewerTokenAction} {...props} />;
+	const actionName = getFunctionName(issueViewerToken);
+	return <ViewerSession issueViewerToken={issueViewerTokenAction} actionName={actionName} {...props} />;
 }
 
 function ViewerSession({
 	baseUrl,
 	issueViewerToken,
+	actionName,
 	tokenArgs,
 	lazyToken = false,
 	children,
-}: ViewerSessionProps & { issueViewerToken: IssueViewerToken }) {
-	const session = useMediaSession({ issueViewerToken, tokenArgs, baseUrl, isLazy: lazyToken });
+}: ViewerSessionProps & { issueViewerToken: IssueViewerToken; actionName?: string }) {
+	const session = useMediaSession({ issueViewerToken, actionName, tokenArgs, baseUrl, isLazy: lazyToken });
 	const devulturValue = React.useMemo(() => ({ ...session, ...VIEWER_ACTIONS }), [session]);
 	return <DevulturContext value={devulturValue}>{children}</DevulturContext>;
 }
