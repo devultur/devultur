@@ -37,6 +37,8 @@ When a legitimate session changes UA/IP mid-flight, a bound resource returns `40
 `<Image>` re-verifies the status with a `fetch`, so the delivery worker must allow CORS from the app
 origin — the default `createWorker` does; a custom worker that restricts CORS would lose this recovery.)
 
+A token that expired recovers the same way. It happens when its renewal failed, or when the computer slept through it.
+
 ## Tokens for one media
 
 A viewer token opens every private file under its storage prefix. To share one file with somebody, ask for a token bound
@@ -64,7 +66,8 @@ Any other private media answers `403 token_rejected`; public media stay open to 
   stays with it.
 - **Renewals ask your app again.** The Convex providers call your token action for each new token, so that's where
   access ends: once it throws, no new token comes, and the last one works until it expires. The provider doesn't try
-  again by itself.
+  again on a timer. It asks again when something needs the token: a press on `<DownloadLink>`, or a private file fetched
+  after the last one expired.
 - **How short.** The providers renew 5 minutes before the token expires, and never sooner than a minute after getting
   it. Up to 6 minutes, then, a token is renewed every minute. Under a minute, it expires before its renewal: use
   2 minutes at least. Return the token with its `expiresIn`, or the provider assumes 2 hours.

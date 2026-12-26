@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // A stand-in for hls.js: each instance records its `ERROR` handler so a test can report a refused request.
 const { players, tokenCalls } = vi.hoisted(() => ({
 	players: [] as Array<{ emitError: (data: unknown) => void; destroyed: boolean }>,
-	tokenCalls: { count: 0 },
+	tokenCalls: { count: 0, isRefused: false },
 }));
 // The player's primitive resolves hls.js from its own `node_modules` (this package doesn't depend on it).
 vi.mock("../../primitives/node_modules/hls.js/dist/hls.mjs", () => {
@@ -41,6 +41,7 @@ vi.mock("../../primitives/node_modules/hls.js/dist/hls.mjs", () => {
 vi.mock("convex/react", () => ({
 	useAction: () => async () => {
 		tokenCalls.count += 1;
+		if (tokenCalls.isRefused) throw new Error("Not allowed any more");
 		return { token: `viewer-token-${tokenCalls.count}`, expiresIn: 3600 };
 	},
 	useMutation: () => vi.fn(),
@@ -71,7 +72,7 @@ function renderVideo() {
 afterEach(() => {
 	cleanup();
 	players.length = 0;
-	tokenCalls.count = 0;
+	Object.assign(tokenCalls, { count: 0, isRefused: false });
 	vi.unstubAllGlobals();
 });
 
@@ -98,11 +99,28 @@ describe("<Preview> video errors", () => {
 		expect(await screen.findByText("Fallback: session_mismatch")).toBeTruthy();
 	});
 
-	it("hands token_unavailable to the fallback on another 401", async () => {
+	it("gets a new token once on another 401, as for one that expired, then hands token_unavailable to the fallback", async () => {
 		await renderPlayingVideo();
 
-		act(() => livePlayer().emitError(unauthorized("token_rejected")));
+		act(() => livePlayer().emitError(unauthorized()));
+		await waitFor(() => expect(tokenCalls.count).toBe(2));
+		await settle();
+		expect(screen.queryByText(/Fallback/)).toBeNull();
+
+		act(() => livePlayer().emitError(unauthorized()));
 		expect(await screen.findByText("Fallback: token_unavailable")).toBeTruthy();
+		expect(tokenCalls.count).toBe(2);
+	});
+
+	it.each([
+		["token_unavailable", undefined],
+		["token_unavailable", "session_mismatch"],
+	])("hands %s to the fallback when no new token comes (%s)", async (code, refusal) => {
+		await renderPlayingVideo();
+		tokenCalls.isRefused = true;
+
+		act(() => livePlayer().emitError(unauthorized(refusal)));
+		expect(await screen.findByText(`Fallback: ${code}`)).toBeTruthy();
 	});
 
 	it("hands http_error to the fallback when the playlist never got an answer", async () => {

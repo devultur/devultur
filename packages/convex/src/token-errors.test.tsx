@@ -118,6 +118,57 @@ describe("token status", () => {
 	});
 });
 
+describe("a token the delivery refuses", () => {
+	const isExpired = (url: string) => new URL(url).searchParams.get("token") === "viewer-token";
+	const expired = () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+	const drawNotes = async () => {
+		workingIssuance();
+		renderWithProvider(
+			<>
+				<Preview media={privateFile("notes.txt")} />
+				<DownloadLink media={privateFile("notes.txt")}>Download</DownloadLink>
+			</>,
+		);
+		expect(await screen.findByText("text body")).toBeTruthy();
+		fetchMock.mockImplementation(async (url) => (isExpired(url) ? expired() : new Response("text body")));
+	};
+
+	it("leaves what is drawn where it is when it expired and a later press gets no new one", async () => {
+		await drawNotes();
+		failingIssuance();
+
+		fireEvent.click(screen.getByRole("link", { name: "Download" }));
+
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+		expect(screen.getByText("text body")).toBeTruthy();
+		expect(latest?.tokenStatus).toBe("ready");
+	});
+
+	it("is dropped, unlike an expired one, when it's another session's and no new one comes", async () => {
+		await drawNotes();
+		const mismatch = { error: "Session mismatch", code: "session_mismatch" };
+		fetchMock.mockImplementation(async () => new Response(JSON.stringify(mismatch), { status: 401 }));
+		failingIssuance();
+
+		fireEvent.click(screen.getByRole("link", { name: "Download" }));
+
+		await waitFor(() => expect(latest?.tokenStatus).toBe("error"));
+		expect(latest?.token).toBeNull();
+	});
+
+	it("is replaced for a video's captions too", async () => {
+		await drawNotes();
+		tokenAction.current = async () => ({ token: "fresh-token", expiresIn: 3600 });
+		const video: DevulturMedia = { id: "v1", kind: "video", visibility: "private" };
+
+		await act(async () => {
+			await expect(latest!.getCaptionsText(video, "es")).resolves.toBe("text body");
+		});
+		expect(latest?.token).toBe("fresh-token");
+	});
+});
+
 describe("previews when the token can't be issued", () => {
 	it("<Preview> renders its fallback with token_unavailable, then the file after a retry", async () => {
 		failingIssuance();

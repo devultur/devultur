@@ -12,8 +12,8 @@ export interface DownloadLinkProps
 	/** Name it downloads as. Without this it uses the upload's original name. */
 	filename?: string;
 	/**
-	 * A private download that failed: `token_unavailable` when the viewer token couldn't be issued, right away or after
-	 * the press waited for it (`useDevultur().retryToken()` tries again), `http_error` when the delivery refused it.
+	 * A private download that failed: `token_unavailable` when the viewer token the press waited for couldn't be issued
+	 * (`useDevultur().tokenError` has why), `http_error` when the delivery refused it. The next press tries again.
 	 */
 	onDownloadError?: (error: MediaFetchError) => void;
 	children: React.ReactNode;
@@ -31,12 +31,13 @@ interface WaitingPress {
  *
  * Private: an `<a download>` NAVIGATES, and a navigation can't send `${SESSION_HEADER}` → with session
  * binding the gate gives a 401. So, for private media, we intercept the click, blob-fetch with the header
- * (like private `<Image>`) and trigger the download from the object URL. Public keeps native navigation. A press before
- * the viewer token is there waits for it, and pressing again meanwhile does nothing more.
+ * (like private `<Image>`) and trigger the download from the object URL. Public keeps native navigation. A press without
+ * a viewer token waits for one, and pressing again meanwhile does nothing more. Somebody is asking, so it also asks again
+ * where the last issuance failed.
  */
 export function DownloadLink({ media, filename, onDownloadError, children, ...anchorProps }: DownloadLinkProps) {
 	const devultur = useDevultur();
-	const { url, token, tokenStatus, tokenError, baseUrl, sessionSecret, reissueToken, retryToken } = devultur;
+	const { url, token, baseUrl, sessionSecret, reissueToken, retryToken } = devultur;
 	useRequestTokenWhen(devultur, media?.visibility === "private");
 	const waitingPressRef = React.useRef<WaitingPress | null>(null);
 
@@ -45,17 +46,13 @@ export function DownloadLink({ media, filename, onDownloadError, children, ...an
 			// Public (or no media/baseUrl) → let the `<a>` navigate (tokenless, cacheable, no header).
 			if (media?.visibility !== "private" || !baseUrl) return;
 			event.preventDefault();
-			if (tokenStatus === "error") {
-				onDownloadError?.(tokenUnavailableError(tokenError));
-				return;
-			}
 			let viewerToken = token;
 			if (!viewerToken) {
 				const press = { file: mediaUrl(baseUrl, media, { download: filename ?? true }), retryToken };
 				const waiting = waitingPressRef.current;
 				if (waiting?.file === press.file && waiting.retryToken === retryToken) return;
 				waitingPressRef.current = press;
-				// Shares the issuance in flight, or starts the first one. `null`: it failed, or it's no longer the one asked for.
+				// Shares the issuance in flight, or starts one. `null`: it failed, or it's no longer the one asked for.
 				viewerToken = await retryToken();
 				if (waitingPressRef.current === press) waitingPressRef.current = null;
 			}
@@ -70,6 +67,7 @@ export function DownloadLink({ media, filename, onDownloadError, children, ...an
 				token: viewerToken,
 				sessionSecret,
 				reissueToken,
+				retryToken,
 			});
 			if (!response.ok) {
 				const status = response.status;
@@ -83,18 +81,7 @@ export function DownloadLink({ media, filename, onDownloadError, children, ...an
 			anchor.click();
 			URL.revokeObjectURL(objectUrl);
 		},
-		[
-			media,
-			baseUrl,
-			token,
-			tokenStatus,
-			tokenError,
-			filename,
-			sessionSecret,
-			reissueToken,
-			retryToken,
-			onDownloadError,
-		],
+		[media, baseUrl, token, filename, sessionSecret, reissueToken, retryToken, onDownloadError],
 	);
 
 	if (!media) return null;

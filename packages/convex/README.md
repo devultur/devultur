@@ -375,8 +375,15 @@ if (tokenStatus === "error") return <button onClick={retryToken}>Try again</butt
 The status turns `"error"` when the action throws (your guard refused, for example) or returns no token, and stays
 there until `retryToken()`: a failed issuance isn't retried on its own. Meanwhile private media fails at once with the
 `MediaFetchError` code `token_unavailable` instead of loading: `useMediaObjectUrl` returns it as `error`,
-`<Preview>` passes it to its `fallback`, `<PdfThumbnail>` and `<Image>` render their `fallback` (`<Image onLoadError>`
-receives it), and `<DownloadLink onDownloadError>` receives it on click. They load once `retryToken()` gets a token.
+`<Preview>` passes it to its `fallback`, and `<PdfThumbnail>` and `<Image>` render their `fallback`
+(`<Image onLoadError>` receives it). They load once `retryToken()` gets a token.
+
+A press on `<DownloadLink>` calls `retryToken()` itself, so each press tries again. `onDownloadError` receives
+`token_unavailable` when no token comes.
+
+A renewal that fails keeps the token there is, and the status stays `"ready"`: what's on the page stays. Once that token
+expires, the next private media fetched is refused with a 401, and asks for a new one before it fails. The same happens
+when the computer slept through the renewal.
 
 `<Preview>`'s video plays in `<VideoPlayer>` from `@devultur/react`, with its playback metrics on: anonymous, no
 cookies, sent to the media host (see [Playback metrics](https://github.com/devultur/devultur/blob/main/docs/guides/video-player.md#playback-metrics),
@@ -385,8 +392,8 @@ also in `node_modules/@devultur/convex/docs/guides/video-player.md`).
 player's look is a stylesheet: import it once, at the top of your global CSS, with
 `@import "@devultur/convex/styles.css";` (the same as `@devultur/react/styles.css`).
 
-`<Preview>`'s video re-issues the token once when the delivery answers the playlist or a segment with a 401
-`session_mismatch`; after that, or on any other 401, it renders its `fallback` with `session_mismatch` or
+`<Preview>`'s video asks for a new token once when the delivery answers the playlist or a segment with a 401, and starts
+over with it. When none comes, or on another 401, it renders its `fallback` with `session_mismatch` or
 `token_unavailable`. `<VideoPlayer onError>` (from `@devultur/react`) reports these failures when you render the
 player yourself.
 

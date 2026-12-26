@@ -29,6 +29,8 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 const pdfResponse = (headers: Record<string, string> = {}) =>
 	new Response("%PDF-1.7", { headers: { "Content-Type": "application/pdf", ...headers } });
 const mismatchResponse = () => new Response(JSON.stringify({ code: "session_mismatch" }), { status: 401 });
+/** What the delivery answers to a token past its expiry: no code tells it from any other bad one. */
+const expiredResponse = () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
 
 let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 let objectUrlCount = 0;
@@ -60,13 +62,16 @@ describe("useMediaObjectUrl", () => {
 		expect(result.current).toMatchObject({ contentType: "application/pdf", isLoading: false, error: null });
 	});
 
-	it("re-issues the token once and retries on a 401 session_mismatch", async () => {
+	it.each([
+		["another session's", mismatchResponse],
+		["expired", expiredResponse],
+	])("gets a new token once and retries when the one it had is %s", async (_refused, refusal) => {
 		const issueViewerToken = vi
 			.fn()
 			.mockResolvedValueOnce({ token: "viewer-token", expiresIn: 3600 })
 			.mockResolvedValueOnce({ token: "fresh-token", expiresIn: 3600 });
 		actions.set("issueViewerToken", issueViewerToken);
-		fetchMock.mockResolvedValueOnce(mismatchResponse());
+		fetchMock.mockResolvedValueOnce(refusal());
 
 		const { result } = renderHook(() => useMediaObjectUrl(privatePdf), { wrapper });
 

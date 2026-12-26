@@ -11,7 +11,7 @@ import {
 	SESSION_HEADER,
 } from "@devultur/core";
 import type { FunctionReference } from "convex/server";
-import { isSessionMismatch } from "./image-recovery";
+import { tokenAfterRefusal } from "./image-recovery";
 import { type IssueViewerToken, type TokenStatus, useViewerToken, type ViewerTokenArgs } from "./viewer-token";
 
 /** Transform/delivery options for media URLs (without `token`, which the context injects). */
@@ -107,9 +107,9 @@ export function useMediaSession(options: MediaSessionOptions): MediaSession {
 			// Lazy issuance may not have a token yet: this asks for one and waits for it.
 			const viewerToken = isPrivate ? (token ?? (await retryToken())) : null;
 			let response = await fetchWith(viewerToken ?? undefined);
-			// 401 `session_mismatch` → re-issue once and retry. Transparent.
-			if (isPrivate && response.status === 401 && (await isSessionMismatch(response))) {
-				const fresh = await reissueToken();
+			// 401 (another session's token, or an expired one) → a new token once, and retry. Transparent.
+			if (isPrivate && response.status === 401) {
+				const fresh = await tokenAfterRefusal(response, { reissueToken, retryToken });
 				if (fresh) response = await fetchWith(fresh);
 			}
 			if (!response.ok) throw new Error(`Captions fetch failed: ${response.status}`);

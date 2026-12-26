@@ -126,7 +126,7 @@ export function Image({
 /**
  * Private media: `<img src>` is native → can't send headers, so delivery with session binding would give a 401.
  * Like video (hls.js) and captions, it's fetched with `${SESSION_HEADER}` into an object URL, and THAT goes in the
- * src. It waits for the first viewer token; on a 401 `session_mismatch` `fetchMedia` re-issues once and retries with
+ * src. It waits for the first viewer token; on a 401 `fetchMedia` asks for a new one once and retries with
  * the fresh token. Public stays native, and only its load failure is tracked here. When the viewer token couldn't be
  * issued, a private image fails at once (`token_unavailable`) and loads once `retryToken()` gets one.
  */
@@ -136,13 +136,13 @@ function usePrivateImage(
 	onLoadError?: (error: Error) => void,
 ) {
 	const devultur = useDevultur();
-	const { token, tokenStatus, tokenError, baseUrl, reissueToken, sessionSecret } = devultur;
+	const { token, tokenStatus, tokenError, baseUrl, reissueToken, retryToken, sessionSecret } = devultur;
 	const [isFailed, setIsFailed] = React.useState(false);
 	const [blobSrc, setBlobSrc] = React.useState<string | null>(null);
 	// Read when the fetch starts: a re-issued or renewed token must not re-run the fetch (each run downloads the file again).
-	const sessionRef = React.useRef({ token, reissueToken, onLoadError });
+	const sessionRef = React.useRef({ token, reissueToken, retryToken, onLoadError });
 	React.useEffect(() => {
-		sessionRef.current = { token, reissueToken, onLoadError };
+		sessionRef.current = { token, reissueToken, retryToken, onLoadError };
 	});
 
 	const isPrivate = media?.visibility === "private";
@@ -181,6 +181,7 @@ function usePrivateImage(
 					token: sessionRef.current.token,
 					sessionSecret,
 					reissueToken: sessionRef.current.reissueToken,
+					retryToken: sessionRef.current.retryToken,
 				});
 				if (!response.ok) {
 					const status = response.status;

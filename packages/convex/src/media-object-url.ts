@@ -37,7 +37,7 @@ const revokeObjectUrl = (objectUrl: string) => URL.revokeObjectURL(objectUrl);
 
 /**
  * An in-memory URL for any media, for elements that can't send headers (`<iframe>`, `<audio>`, `<img>`). Private
- * media is fetched with the session header (one re-issue and retry on a 401 `session_mismatch`) into an object
+ * media is fetched with the session header (one new token and retry on a 401) into an object
  * URL that is revoked when the media changes and on unmount. Public media returns its delivery URL, unfetched,
  * unless `contentType` asks for it to be verified.
  *

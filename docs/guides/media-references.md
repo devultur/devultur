@@ -234,7 +234,7 @@ While a file loads, `<Preview>` renders `loading`; without it, a visually hidden
 | --- | --- |
 | `http_error` | The delivery refused the fetch (`status` has the HTTP status), or never answered: a network failure (no `status`) |
 | `too_large`, `type_mismatch` | The body is larger than the cap, or its type disagrees with the expected one |
-| `token_unavailable`, `session_mismatch` | Private media without a viewer token, or a video whose session was refused |
+| `token_unavailable`, `session_mismatch` | Private media without a viewer token, or a video refused again with a new one |
 | `unsupported_type` | The type doesn't preview inline (HTML, SVG, a ZIP…); nothing was fetched |
 | `render_failed` | The bytes arrived but couldn't be shown: pdf.js can't open the PDF or load the decoder of a [scanned page](#pdfs-with-pdfjs), or the video can't be played (`cause` has why) |
 | `page_cap` | The fallback after the `maxPages` note; `details` is `{ shown, total }` |
@@ -285,7 +285,7 @@ const { objectUrl, isLoading, error } = useMediaObjectUrl(document.file, {
 if (objectUrl) return <iframe src={objectUrl} title={document.file.filename} />;
 ```
 
-Private media is fetched with the session header (one token re-issue and retry on a `401 session_mismatch`, as
+Private media is fetched with the session header (one new token and a retry on a `401`, as
 `<Image>` does) into an object URL that is revoked when `media` changes and on unmount; the in-flight fetch is
 aborted too. Public media returns its delivery URL without fetching, unless you pass `contentType`: then it's
 fetched and verified like private media. `error` is a `MediaFetchError` with a stable

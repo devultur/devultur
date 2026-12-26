@@ -1,8 +1,8 @@
 // Delivery fetch shared by `<Image>`, `<DownloadLink>`, `useMediaObjectUrl` and `<Preview>`. A native `<img src>`, a
 // navigation or an `<iframe src>` can't send `${SESSION_HEADER}`, so private media is fetched here with the header and
-// handed to the element as an object URL. A 401 `session_mismatch` re-issues the viewer token once and retries.
+// handed to the element as an object URL. A 401 asks for a new viewer token once and retries.
 import { SESSION_HEADER } from "@devultur/core";
-import { isSessionMismatch } from "./image-recovery";
+import { tokenAfterRefusal } from "./image-recovery";
 import { trustedContentType } from "./preview-type";
 
 /** Why a media couldn't be fetched or shown. Stable: match on it, not on `message`. */
@@ -71,7 +71,10 @@ export interface MediaFetchRequest {
 	buildUrl: (viewerToken: string | undefined) => string;
 	token: string | null;
 	sessionSecret: string;
+	/** For a token of another session. */
 	reissueToken: () => Promise<string | null>;
+	/** For a token that expired. */
+	retryToken: () => Promise<string | null>;
 	/** Public delivery sends no token and no header, and never re-issues. Default `true`. */
 	isPrivate?: boolean;
 	/** `false` → a 401 is returned as is (the caller already re-issued for this media). Default `true`. */
@@ -81,16 +84,15 @@ export interface MediaFetchRequest {
 	signal?: AbortSignal;
 }
 
-/** Fetches a delivery URL; a private 401 `session_mismatch` re-issues the token once and retries with the fresh one. */
+/** Fetches a delivery URL; a private 401 (another session's token, or an expired one) gets a new token once and retries. */
 export async function fetchMedia(request: MediaFetchRequest): Promise<Response> {
-	const { buildUrl, token, sessionSecret, reissueToken, signal, isPrivate = true, canReissue = true } = request;
+	const { buildUrl, token, sessionSecret, signal, isPrivate = true, canReissue = true } = request;
 	const headers = isPrivate && sessionSecret ? { [SESSION_HEADER]: sessionSecret } : undefined;
 	const response = await fetch(buildUrl(isPrivate ? (token ?? undefined) : undefined), { headers, signal });
 	if (!isPrivate || !canReissue || response.status !== 401) return response;
-	if (!(await isSessionMismatch(response))) return response;
 
 	request.onReissue?.();
-	const freshToken = await reissueToken();
+	const freshToken = await tokenAfterRefusal(response, request);
 	if (!freshToken) return response;
 	return fetch(buildUrl(freshToken), { headers, signal });
 }

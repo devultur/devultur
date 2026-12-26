@@ -29,6 +29,8 @@ function renderWithDevultur(element: React.ReactElement) {
 }
 
 const mismatchResponse = () => new Response(JSON.stringify({ code: "session_mismatch" }), { status: 401 });
+/** What the delivery answers to a token past its expiry: no code tells it from any other bad one. */
+const expiredResponse = () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
 const sessionHeaderOf = (init?: RequestInit) => new Headers(init?.headers).get("X-Devultur-Session");
 
 let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
@@ -60,8 +62,11 @@ describe("<Image> with private media", () => {
 		expect(sessionHeaderOf(fetchMock.mock.calls[0]![1])).toEqual(expect.any(String));
 	});
 
-	it("re-issues once on a 401 session_mismatch and renders the retried blob", async () => {
-		fetchMock.mockResolvedValueOnce(mismatchResponse());
+	it.each([
+		["another session's token", mismatchResponse],
+		["an expired token", expiredResponse],
+	])("gets a new token once for %s, and renders the retried blob", async (_refused, refusal) => {
+		fetchMock.mockResolvedValueOnce(refusal());
 		renderWithDevultur(<Image media={privateImage} alt="ID" />);
 
 		await screen.findByRole("img", { name: "ID" });
@@ -178,18 +183,42 @@ describe("a press on <DownloadLink> before the viewer token", () => {
 		expect(onDownloadError).not.toHaveBeenCalled();
 	});
 
-	it("reports token_unavailable, without fetching, when that issuance fails", async () => {
+	it("reports token_unavailable, without fetching, when that issuance fails, and asks again on the next press", async () => {
 		render(oneFile("a"));
 		press();
-		issuances[0]!.reject(new Error("The share was taken back"));
+		issuances[0]!.reject(new Error("The connection was lost"));
 		await settle();
-		expect(onDownloadError).toHaveBeenCalledOnce();
-		expect(onDownloadError.mock.calls[0]![0]).toMatchObject({ code: "token_unavailable" });
+		expect(onDownloadError.mock.calls.map(([error]) => error.code)).toEqual(["token_unavailable"]);
 		expect(fetchMock).not.toHaveBeenCalled();
-		// The issuance isn't started again by a later press: `retryToken()` does that.
-		press();
-		expect(onDownloadError).toHaveBeenCalledTimes(2);
 		expect(issuances).toHaveLength(1);
+
+		press();
+		issuances[1]!.resolve({ token: "a-token", expiresIn: 300 });
+		await settle();
+		expect(saved).toEqual(["a.pdf"]);
+		expect(onDownloadError).toHaveBeenCalledOnce();
+	});
+
+	it("gets another token for one that expired, asking on each press until one comes", async () => {
+		render(oneFile("a"));
+		issuances[0]!.resolve({ token: "old-token", expiresIn: 300 });
+		await settle();
+		fetchMock.mockImplementation(async (url) =>
+			new URL(url).searchParams.get("token") === "old-token" ? expiredResponse() : new Response("bytes"),
+		);
+
+		press();
+		await settle();
+		issuances[1]!.reject(new Error("The connection was lost"));
+		await settle();
+		expect(onDownloadError.mock.calls.map(([error]) => error)).toMatchObject([{ code: "http_error", status: 401 }]);
+
+		press();
+		await settle();
+		issuances[2]!.resolve({ token: "new-token", expiresIn: 300 });
+		await settle();
+		expect(saved).toEqual(["a.pdf"]);
+		expect(onDownloadError).toHaveBeenCalledOnce();
 	});
 
 	it("downloads at once on a press after the token, and again on the next one", async () => {

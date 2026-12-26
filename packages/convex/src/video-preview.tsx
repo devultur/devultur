@@ -42,7 +42,7 @@ function fetchErrorOf(error: VideoPlayerError): MediaFetchError {
 }
 
 export function VideoPreview({ media, renderFallback, loading, metrics, className }: VideoPreviewProps) {
-	const { token, tokenStatus, tokenError, reissueToken } = useDevultur();
+	const { token, tokenStatus, tokenError, reissueToken, retryToken } = useDevultur();
 	const videoProps = useVideoProps(media);
 	const [failure, setFailure] = React.useState<PlaybackFailure | null>(null);
 	const hasReissuedRef = React.useRef(false);
@@ -50,16 +50,20 @@ export function VideoPreview({ media, renderFallback, loading, metrics, classNam
 
 	const handleError = React.useCallback(
 		(error: VideoPlayerError) => {
-			// A `session_mismatch` re-issues once, like the other fetches; the new token rebuilds the player.
-			const isFirstMismatch = error.code === "session_mismatch" && !hasReissuedRef.current;
-			if (isFirstMismatch) {
-				hasReissuedRef.current = true;
-				void reissueToken();
+			const fail = () => setFailure({ token: playerToken, error: fetchErrorOf(error) });
+			const isFirstRefusal = error.status === UNAUTHORIZED && !hasReissuedRef.current;
+			if (!isFirstRefusal) {
+				fail();
 				return;
 			}
-			setFailure({ token: playerToken, error: fetchErrorOf(error) });
+			// A 401 gets a new token once, like the other fetches, and that token rebuilds the player.
+			hasReissuedRef.current = true;
+			const isMismatch = error.code === "session_mismatch";
+			void (isMismatch ? reissueToken() : retryToken()).then((freshToken) => {
+				if (!freshToken) fail();
+			});
 		},
-		[reissueToken, playerToken],
+		[reissueToken, retryToken, playerToken],
 	);
 
 	if (!videoProps) return null;
