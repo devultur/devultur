@@ -1,5 +1,12 @@
 # @devultur/primitives
 
+## 1.15.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.15.1
+
 ## 1.15.0
 
 ### Patch Changes
