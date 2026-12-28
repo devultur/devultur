@@ -47,6 +47,12 @@ describe("POST /v1/token and the issueCredential hook", () => {
 		expect(Object.keys(claims).sort()).toEqual(["bind", "exp", "fp", "fpip", "iat", "ip", "nonce", "scope", "sub"]);
 	});
 
+	it.each(["3600", "abc", [60], true, 0, -5])("refuses %j instead of a number of seconds", async (expiresIn) => {
+		const res = await issueToken({ userId: "u1", expiresIn });
+		expect(res.status).toBe(400);
+		expect(await res.json()).toMatchObject({ code: "invalid_expires_in" });
+	});
+
 	it("asks the hook with the kind, the scopes and the requested expiry", async () => {
 		const { hooks, requests } = recordingHook({ allow: true });
 		const before = Date.now();

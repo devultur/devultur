@@ -75,6 +75,11 @@ describe("verifyViewerToken", () => {
 		expect(await verifyViewerToken(token, secret)).toBeNull();
 	});
 
+	it.each([undefined, null, "9999999999"])("rejects a token that expires at %j", async (exp) => {
+		const token = await signToken({ sub: "user-1", exp }, secret);
+		expect(await verifyViewerToken(token, secret)).toBeNull();
+	});
+
 	it.each([
 		{ pid: "prefix-a" },
 		{ ppx: "image/clientA/" },

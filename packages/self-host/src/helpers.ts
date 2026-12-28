@@ -126,7 +126,8 @@ export async function verifyViewerToken(
 	}
 
 	const now = Math.floor(Date.now() / 1000);
-	if (typeof payload.exp === "number" && payload.exp < now) return null;
+	// Without a numeric expiry a token would be good forever.
+	if (typeof payload.exp !== "number" || payload.exp < now) return null;
 	// A reserved claim is one the gate no longer reads, so it wouldn't limit the token: refuse it rather than serve it unbound.
 	if (reservedClaimName(payload)) return null;
 	return payload;

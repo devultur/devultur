@@ -349,7 +349,8 @@ export const media = createMediaRouter({
 | `GET /health`, `POST /v1/metrics/playback` | Open |
 
 `POST /v1/token` takes `{ userId, key?, expiresIn?, sessionSecret?, scopes? }` and answers
-`{ token, expiresIn, expiresAt, key? }`. The token opens every private file under the storage prefix, or only one media
+`{ token, expiresIn, expiresAt, key? }`. `expiresIn` is how long this token lasts, a positive number of seconds: two hours by
+default, with no maximum, and anything else gets `400 invalid_expires_in`. The token opens every private file under the storage prefix, or only one media
 with `key`, a private media key with its visibility (`private/image/<id>/photo.jpg`, `private/asset/a.zip`). The answer repeats
 the `key` it's bound to; one without it comes from a Worker from before 1.15, and that token opens everything. A bad
 `key`, or a public media's, which needs no token, gets `400 invalid_key`, and one outside what a [plugin](plugins.md#hooks) allows, `403 prefix_escalation`. See

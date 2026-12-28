@@ -17,6 +17,9 @@ function invalidKeyMessage(key: unknown): string {
 	return "key must be a private media key with its visibility, like `private/image/<id>/a.png`";
 }
 
+/** Added to a clock, a string is concatenated: the token would get an expiry that nothing can compare. */
+const isLifetime = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
+
 const token = new Hono<WorkerApp>();
 
 token.post("/", async (context) => {
@@ -45,8 +48,12 @@ token.post("/", async (context) => {
 	if (requestedResource === null) {
 		return context.json({ error: invalidKeyMessage(body.key), code: "invalid_key" }, 400);
 	}
+	const requestedLifetime = body.expiresIn ?? DEFAULT_VIEWER_TOKEN_TTL_SECONDS;
+	if (!isLifetime(requestedLifetime)) {
+		return context.json({ error: "expiresIn must be a positive number of seconds", code: "invalid_expires_in" }, 400);
+	}
 	const now = Math.floor(Date.now() / 1000);
-	const requestedExp = now + (body.expiresIn ?? DEFAULT_VIEWER_TOKEN_TTL_SECONDS);
+	const requestedExp = now + requestedLifetime;
 	const decision = await decideCredential(context, {
 		kind: "viewer",
 		scopes: requestedScopes,
