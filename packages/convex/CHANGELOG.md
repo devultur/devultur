@@ -1,5 +1,17 @@
 # @devultur/convex
 
+## 1.16.0
+
+### Minor Changes
+
+- [#151](https://github.com/devultur/devultur/pull/151) [`cc858bc`](https://github.com/devultur/devultur/commit/cc858bc2bed2c60c318fab13d8882ec6577cfce2) Thanks [@demarchenac](https://github.com/demarchenac)! - Open a PDF at a page and highlight a passage. `<Preview>` takes `initialPage`, which scrolls to that page once the document opens, and `highlights`, areas of its pages in fractions of their size. The new `<PdfUrlPreview src>` shows a PDF by its address, such as one of your app's static files, and needs no `DevulturProvider`.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.16.0
+  - @devultur/react@1.16.0
+
 ## 1.15.1
 
 ### Patch Changes

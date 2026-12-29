@@ -1,5 +1,12 @@
 # @devultur/example-plugins
 
+## 0.0.34
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/self-host@1.16.0
+
 ## 0.0.33
 
 ### Patch Changes
