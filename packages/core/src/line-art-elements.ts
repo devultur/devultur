@@ -103,7 +103,7 @@ export function readGroups(art: Pick<LineArt, "pieces">, answer: unknown): ArtEl
 
 function parseAnswer(text: string): unknown {
 	// What the model says around it can have brackets too: "I couldn't read [12]".
-	const start = text.search(/\{\s*"|\[\s*(\{|\])/);
+	const start = text.search(/\{\s*"|\[\s*\{/);
 	const end = start < 0 ? -1 : endOfJson(text, start);
 	if (end < 0) throw new TypeError("The answer has no JSON");
 	try {

@@ -58,11 +58,11 @@ It throws a `LineArtError` with a `code`:
 
 ### What makes a good photo
 
-- **The whole page, with its four corners in the photo.** With part of the frame out of it, the person has to mark the
-  corners.
-- **From above, or almost.** From less than 50 degrees over the table it may not find the frame. The proportions come
-  from the corners and a phone's usual lens, so in a photo that was cropped or taken with a wide lens they can be a bit
-  off.
+- **The whole page, with its four corners in the photo.** With part of the frame out of it, it finds no frame, or one
+  with another shape. Let the person move the corners also when it found some.
+- **From above, or almost, with the main camera.** From less than 50 degrees over the table it may not find the frame.
+  The proportions come from the corners and that camera's lens. In a cropped photo they can be a bit off, and in one
+  taken at an angle with the 0.5x lens, by 20% or more.
 - **Even light.** A soft shadow is fine, and one that leaves less than half of the light with a sharp edge is taken for
   a line.
 - **Dark lines on a page without color.** What is already painted in a light color, red or blue still counts as paper,

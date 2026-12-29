@@ -1,7 +1,7 @@
 // Lines that stop before they reach another: the edge of a table, the sauce of a pizza. A person sees two parts there,
 // and the ink alone leaves them open.
 import { drawLine } from "./line-art-areas";
-import { newPlane, type Plane, type Point } from "./line-art-image";
+import { blur, lightest, newPlane, type Plane, type Point } from "./line-art-image";
 
 /** In pixels from the end of a line: nearer than this, the ink ahead can be its own. */
 const OWN_LINE = 9;
@@ -18,7 +18,7 @@ export function closeGaps(
 	{ reach, minSize }: { reach: number; minSize: number },
 ): [Point, Point][] {
 	const added: [Point, Point][] = [];
-	const thin = skeleton(walls);
+	const thin = skeleton(withoutSolid(walls, Math.round(reach / 10)));
 	const split = newSplitCheck(inside);
 	for (const { end, direction } of openEnds(thin)) {
 		// A gap of one or two pixels first. What is this near can also be the end of the line itself, which is thicker.
@@ -31,6 +31,13 @@ export function closeGaps(
 		if (target && closeWith(walls, end, target, split, minSize)) added.push([end, target]);
 	}
 	return added;
+}
+
+/** The lines without what is all black: its corners aren't lines that stop, and to thin it takes long. */
+function withoutSolid({ width, height, data }: Plane, radius: number): Plane {
+	const full = blur({ width, height, data: data.map((value) => value * 255) }, radius);
+	const solid = lightest({ width, height, data: full.data.map((value) => (value === 255 ? 1 : 0)) }, radius + 2);
+	return { width, height, data: data.map((value, at) => (solid.data[at] ? 0 : value)) };
 }
 
 /** Draws a line if it leaves its two sides apart, and tells if it did. */

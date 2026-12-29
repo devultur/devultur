@@ -5,13 +5,14 @@ import type { ArtElement } from "./line-art-elements";
 
 /** A marker, a pencil or a paint. `hex` is how it looks on paper. */
 export interface Ink {
+	/** Its own: two inks with the same `id` are the same one. */
 	id: string;
 	hex: string;
 }
 /** `analogous` stays around one hue, and the others add the ones opposite or at even steps. */
 export type ColorHarmony = "analogous" | "complementary" | "triadic" | "split";
 
-type LockedInks = Readonly<Record<string, string | Pick<Ink, "id">>>;
+type LockedInks = Readonly<Record<string, string | Pick<Ink, "id"> | undefined>>;
 
 export interface SuggestColorsOptions<Item extends Ink = Ink> {
 	inks: readonly Item[];

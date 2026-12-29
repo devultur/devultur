@@ -6,7 +6,7 @@ import type { ArtElement } from "./line-art-elements";
 import type { PixelImage } from "./line-art-image";
 
 /** For each element, by its id: a color like `#d4bda5`, or an ink of `suggestColors`. */
-export type ElementColors = Readonly<Record<string, string | Pick<Ink, "hex">>>;
+export type ElementColors = Readonly<Record<string, string | Pick<Ink, "hex"> | undefined>>;
 /** Pixels that go straight to a canvas: `new ImageData(image.data, image.width)`. */
 export interface PaintedImage extends PixelImage {
 	data: Uint8ClampedArray<ArrayBuffer>;

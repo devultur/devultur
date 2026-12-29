@@ -16,36 +16,17 @@ export function piecesOf(walls: Plane, inside: Plane, scale: number): Uint16Arra
 	const open = newPlane(width, height);
 	for (let at = 0; at < open.data.length; at++) open.data[at] = inside.data[at] && !walls.data[at] ? 1 : 0;
 	const { labels, areas } = connectedAreas(open, false);
-	const outside = sliversOf(labels, areas.length, inside, scale);
-	const isKept = areas.map(({ size }, label) => outside.has(label) || size >= 150 * scale ** 2);
+	const isKept = areas.map(({ size }) => size >= 150 * scale ** 2);
 	for (let at = 0; at < labels.length; at++) if (!isKept[labels[at]!]) labels[at] = 0;
-	// The slivers are still there: what's next to them isn't of the drawing either.
 	spreadLabels(labels, inside);
 	let count = 0;
-	const ids = areas.map((_, label) => (label > 0 && isKept[label] && !outside.has(label) ? ++count : 0));
+	const ids = areas.map((_, label) => (label > 0 && isKept[label] ? ++count : 0));
 	if (count > MAX_PIECES) throw new LineArtError("too_many_pieces", "This isn't line art: it has too many areas");
 	if (count === 0) throw new LineArtError("no_lines", "The lines don't enclose anything");
 	return Uint16Array.from(labels, (label) => ids[label]!);
 }
 
-/** What is left between a frame that isn't straight and its outline: thin, and next to the outside. */
-function sliversOf(labels: Int32Array, count: number, inside: Plane, scale: number): Set<number> {
-	const { width, height, data } = inside;
-	const deepest = deepestPoints(labels, width, height, count - 1);
-	const reach = Math.round(4 * scale) + 1;
-	const slivers = new Set<number>();
-	for (let at = 0; at < labels.length; at++) {
-		const label = labels[at]!;
-		if (!label || slivers.has(label) || deepest[label]!.depth > 5 * scale) continue;
-		const isNextToOutside = [at - reach, at + reach, at - reach * width, at + reach * width].some(
-			(next) => next >= 0 && next < data.length && !data[next],
-		);
-		if (isNextToOutside) slivers.add(label);
-	}
-	return slivers;
-}
-
-export function describePieces(map: Uint16Array, width: number, height: number): LineArtPiece[] {
+export function describePieces(map: Uint16Array, ink: Uint8Array, width: number, height: number): LineArtPiece[] {
 	const count = map.reduce((most, id) => Math.max(most, id), 0);
 	const labels = Int32Array.from(map);
 	const areas = new Uint32Array(count + 1);
@@ -62,8 +43,17 @@ export function describePieces(map: Uint16Array, width: number, height: number):
 	}
 	// Two pieces that only touch where three lines cross aren't side by side.
 	const minBorder = Math.max(width, height) / 130;
-	return deepestPoints(labels, width, height, count).flatMap(({ x, y, depth }, id) => {
+	const whole = deepestPoints(labels, width, height, count);
+	// A number or a dot goes on paper: next to a black cat, the deepest point of a wall can be the cat.
+	const onPaper = deepestPoints(
+		Int32Array.from(labels, (id, at) => (ink[at]! < LINE_INK ? id : 0)),
+		width,
+		height,
+		count,
+	);
+	return whole.flatMap((deepest, id) => {
 		if (!areas[id] || id === 0) return [];
+		const { x, y, depth } = onPaper[id]!.depth ? onPaper[id]! : deepest;
 		const neighbors = [...borders[id]!].filter(([, length]) => length >= minBorder).map(([other]) => other);
 		return [{ id, area: areas[id]!, center: { x, y }, radius: depth, neighbors: neighbors.sort((a, b) => a - b) }];
 	});
@@ -124,18 +114,32 @@ export function splitPiece(art: LineArt, id: number, path: readonly Point[]): Li
 			ids[label] = index ? newest + index : id;
 		});
 	const map = art.map.map((other, at) => ids[next[at]!] || other);
-	return { ...art, map, pieces: describePieces(map, width, height) };
+	return { ...art, map, pieces: describePieces(map, art.ink, width, height) };
 }
 
 function drawPath(path: readonly Point[], width: number, height: number): Plane {
 	const drawn = newPlane(width, height);
-	// A finger can leave the image, but a line to a point a million pixels away would take forever.
-	const onImage = path.map(({ x, y }) => ({
-		x: Math.min(2 * width, Math.max(-width, x)),
-		y: Math.min(2 * height, Math.max(-height, y)),
-	}));
-	onImage.slice(1).forEach((point, index) => {
-		drawLine(drawn, onImage[index]!, point, 1);
+	path.slice(1).forEach((point, index) => {
+		const line = nearImage(path[index]!, point, width, height);
+		if (line) drawLine(drawn, ...line, 1);
 	});
 	return drawn;
+}
+
+/** The part of a line that is next to the image. A finger can leave it, and a million pixels would take forever. */
+function nearImage(from: Point, to: Point, width: number, height: number): [Point, Point] | null {
+	let start = 0;
+	let end = 1;
+	for (const [at, way, size] of [
+		[from.x, to.x - from.x, width],
+		[from.y, to.y - from.y, height],
+	] as const) {
+		if (way === 0 && (at < -2 || at > size + 2)) return null;
+		if (way === 0) continue;
+		const [one, other] = [(-2 - at) / way, (size + 2 - at) / way];
+		start = Math.max(start, Math.min(one, other));
+		end = Math.min(end, Math.max(one, other));
+	}
+	const along = (part: number) => ({ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part });
+	return start < end ? [along(start), along(end)] : null;
 }

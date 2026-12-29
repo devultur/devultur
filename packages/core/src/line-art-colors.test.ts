@@ -97,6 +97,12 @@ describe("elements", () => {
 		expect(readGroups(tiles, answer)).toEqual([{ id: "element-1", name: 'All [new] "}"', pieces: [1, 2, 3, 4, 5, 6] }]);
 	});
 
+	it("doesn't take an empty list before the answer for the answer", () => {
+		const answer = 'Unreadable: []. {"elements":[{"name":"All","pieces":[1,2,3,4,5,6]}]}';
+		expect(readGroups(tiles, answer)).toHaveLength(1);
+		expect(readGroups(tiles, '{"elements":[]}')).toHaveLength(6);
+	});
+
 	it("asks for the numbers that the image shows", () => {
 		expect(groupingPrompt(tiles, "Spanish")).toMatch(/up to 6\.[\s\S]*in Spanish/);
 		const image = numberPieces(tiles, { scale: 2 });

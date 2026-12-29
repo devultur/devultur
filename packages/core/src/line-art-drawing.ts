@@ -86,3 +86,19 @@ export function photographed(plane: Plane): { image: PixelImage; corners: Point[
 	];
 	return { image: { width, height, data }, corners };
 }
+
+/** Lines in both ways, that make `count` by `count` boxes. */
+export function grid(plane: Plane, [left, top, right, bottom]: [number, number, number, number], count: number): void {
+	for (let line = 0; line <= count; line++) {
+		const x = left + ((right - left) * line) / count;
+		const y = top + ((bottom - top) * line) / count;
+		polyline(plane, [
+			{ x, y: top },
+			{ x, y: bottom },
+		]);
+		polyline(plane, [
+			{ x: left, y },
+			{ x: right, y },
+		]);
+	}
+}

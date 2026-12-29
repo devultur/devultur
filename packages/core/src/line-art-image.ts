@@ -29,7 +29,7 @@ export const newPlane = (width: number, height: number): Plane => ({
  * Grays of an image no longer than `longSide`, averaging the pixels that become one. What's transparent is white paper.
  * The lightest channel is the gray: a red or a blue that is already painted isn't as dark as a line.
  */
-export function toGray(image: PixelImage, longSide: number): Plane {
+export function toGray(image: PixelImage, longSide: number, channel = Math.max): Plane {
 	const scale = Math.max(1, Math.max(image.width, image.height) / longSide);
 	const gray = newPlane(Math.max(1, Math.round(image.width / scale)), Math.max(1, Math.round(image.height / scale)));
 	const edges = (from: number, to: number) =>
@@ -38,18 +38,26 @@ export function toGray(image: PixelImage, longSide: number): Plane {
 	const rows = edges(image.height, gray.height);
 	for (let y = 0; y < gray.height; y++) {
 		for (let x = 0; x < gray.width; x++) {
-			gray.data[y * gray.width + x] = averageGray(image, columns[x]!, rows[y]!, columns[x + 1]!, rows[y + 1]!);
+			gray.data[y * gray.width + x] = averageGray(
+				image,
+				[columns[x]!, rows[y]!, columns[x + 1]!, rows[y + 1]!],
+				channel,
+			);
 		}
 	}
 	return gray;
 }
 
-function averageGray({ data, width }: PixelImage, left: number, top: number, right: number, bottom: number): number {
+function averageGray(
+	{ data, width }: PixelImage,
+	[left, top, right, bottom]: readonly [number, number, number, number],
+	channel: (...values: number[]) => number,
+): number {
 	let sum = 0;
 	for (let y = top; y < bottom; y++) {
 		for (let at = (y * width + left) * 4, end = (y * width + right) * 4; at < end; at += 4) {
 			const opacity = data[at + 3]! / 255;
-			const light = Math.max(data[at]!, data[at + 1]!, data[at + 2]!);
+			const light = channel(data[at]!, data[at + 1]!, data[at + 2]!);
 			sum += light * opacity + 255 * (1 - opacity);
 		}
 	}

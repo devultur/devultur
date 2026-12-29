@@ -1,6 +1,6 @@
 // A page to color, in pieces: a photo of a drawing becomes flat lines and the areas they enclose, ready to paint one by
 // one. No model and no dependency: in line art, the ink already says where each piece ends.
-import { type Areas, connectedAreas, drawLine, fillPolygon } from "./line-art-areas";
+import { type Areas, connectedAreas, deepestPoints, drawLine, fillPolygon } from "./line-art-areas";
 import { LineArtError } from "./line-art-error";
 import { findFrame, hullOf } from "./line-art-frame";
 import { closeGaps } from "./line-art-gaps";
@@ -43,9 +43,9 @@ export interface LineArtPiece {
 	id: number;
 	/** In pixels, with the ink around it up to the middle of the line. */
 	area: number;
-	/** Its deepest point: always inside, also when the piece is a ring. */
+	/** The deepest point of its paper: always inside, also when the piece is a ring, and never on a line. */
 	center: Point;
-	/** From `center` to the nearest edge. */
+	/** From `center` to the nearest line. */
 	radius: number;
 	/** The pieces on the other side of its lines. */
 	neighbors: number[];
@@ -86,7 +86,8 @@ export function readLineArt(image: PixelImage, options: ReadLineArtOptions = {})
 	const degrees = turnOf(options.turn ?? 0);
 	const page = turn(gray, degrees);
 	const given = options.corners && cornersOnPage(options.corners, image, gray, degrees);
-	const corners = given === undefined ? findFrame(page) : given;
+	const corners =
+		given === undefined ? findFrame(page, turn(toGray(image, Math.max(2000, size), Math.min), degrees)) : given;
 	const { flat, scale, margin } = corners ? flatPage(page, corners, size) : wholePage(image, size, degrees);
 	const even = evenLight(flat, Math.round(12 * scale));
 	const lines = linesOf(even, 25 * scale ** 2);
@@ -94,12 +95,13 @@ export function readLineArt(image: PixelImage, options: ReadLineArtOptions = {})
 	const walls = { ...lines, data: lines.data.slice() };
 	if (options.closeGaps !== false) closeGaps(walls, inside, { reach: 75 * scale, minSize: 1500 * scale ** 2 });
 	const map = piecesOf(walls, inside, scale);
+	const ink = inkOf(even, inside, scale);
 	return {
 		width: flat.width,
 		height: flat.height,
-		ink: inkOf(even, inside, scale),
+		ink,
 		map,
-		pieces: describePieces(map, flat.width, flat.height),
+		pieces: describePieces(map, ink, flat.width, flat.height),
 		margin,
 		corners: corners && cornersOnPhoto(corners, page, image, degrees),
 	};
@@ -160,16 +162,42 @@ function closeFrame(lines: Plane, scale: number, margin: number): Plane {
 			Math.max(left, top, width - 1 - right, height - 1 - bottom) < near,
 	);
 	if (frame < 0) return between;
-	const drawn = insideOf(found, frame, lines);
 	const outline = hullOf(found, frame, width);
 	const inside = fillPolygon(outline, width, height);
 	// A drawing can reach the four sides without a frame: nothing between the corners is lost then.
-	if (shareInside(between, inside) < 0.95) return between;
-	if (shareInside(inside, drawn) > 0.9) return drawn;
+	const isFrame = shareInside(between, inside) >= 0.95 && !wideParts(between, inside, 40 * scale).data.includes(1);
+	if (!isFrame) return between;
+	// Next to a frame that isn't straight, what is left inside its outline is thin. What is wide is a part of the drawing
+	// that an opening in the frame leaves out.
+	const drawn = insideOf(found, frame, lines);
+	const open = wideParts(inside, drawn, 20 * scale, 0.4);
+	if (!open.data.includes(1)) return drawn;
 	outline.forEach((point, index) => {
 		drawLine(lines, point, outline[(index + 1) % outline.length]!, Math.max(1, Math.round(2 * scale)));
 	});
-	return inside;
+	return { ...drawn, data: drawn.data.map((value, at) => value | open.data[at]!) };
+}
+
+/**
+ * The parts of a mask that another doesn't have, without the thin ones. With `share`, also the ones that are thin but go
+ * in from the edge of the mask, for the square of what they take of it: a shelf, and not the wave of a line.
+ */
+function wideParts(mask: Plane, other: Plane, depth: number, share = Number.POSITIVE_INFINITY): Plane {
+	const { width, height } = mask;
+	const rest = newPlane(width, height);
+	for (let at = 0; at < rest.data.length; at++) rest.data[at] = mask.data[at] && !other.data[at] ? 1 : 0;
+	const { labels, areas } = connectedAreas(rest, false);
+	const deepest = deepestPoints(labels, width, height, areas.length - 1);
+	const edges = new Uint32Array(areas.length);
+	for (let at = 0; at < labels.length; at++) {
+		if (!labels[at]) continue;
+		if ([-1, 1, -width, width].some((step) => !mask.data[at + step])) edges[labels[at]!]!++;
+	}
+	const isWide = areas.map(
+		({ size }, label) => label > 0 && (deepest[label]!.depth > depth || size > share * edges[label]! ** 2),
+	);
+	for (let at = 0; at < rest.data.length; at++) rest.data[at] = isWide[labels[at]!] ? 1 : 0;
+	return rest;
 }
 
 /** What an area of ink keeps apart from the edge of the image, with its own ink. */

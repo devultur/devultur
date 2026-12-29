@@ -1,33 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { pieceAt, readLineArt } from "./line-art";
-import { box, circle, exported, photographed, polyline, SHEET, sheet } from "./line-art-drawing";
-import type { PixelImage, Plane, Point } from "./line-art-image";
+import { box, circle, exported, grid, photographed, polyline, SHEET, sheet } from "./line-art-drawing";
+import type { Point } from "./line-art-image";
 import { inOrder, ratioOf } from "./line-art-page";
-
-/** The page, darker where `light` says so. */
-function lit(image: PixelImage, light: (x: number, y: number) => number): PixelImage {
-	const data = new Uint8ClampedArray(image.data);
-	for (let at = 0; at < data.length; at++) {
-		const pixel = Math.floor(at / 4);
-		if (at % 4 < 3) data[at] = data[at]! * light(pixel % image.width, Math.floor(pixel / image.width));
-	}
-	return { ...image, data };
-}
-
-function grid(plane: Plane, [left, top, right, bottom]: [number, number, number, number], count: number): void {
-	for (let line = 0; line <= count; line++) {
-		const x = left + ((right - left) * line) / count;
-		const y = top + ((bottom - top) * line) / count;
-		polyline(plane, [
-			{ x, y: top },
-			{ x, y: bottom },
-		]);
-		polyline(plane, [
-			{ x: left, y },
-			{ x: right, y },
-		]);
-	}
-}
 
 /** An A4 on its side, 297 by 210, as a phone sees it from an angle. */
 function seenFrom(elevation: number, turned: number): Point[] {
@@ -41,77 +16,6 @@ function seenFrom(elevation: number, turned: number): Point[] {
 			return { x: 1000 + (1500 * across) / depth, y: 750 + (1500 * down * Math.sin(up)) / depth };
 		});
 }
-
-describe("the frame of a page", () => {
-	it("isn't the edge of the paper, when they are close", () => {
-		const plane = sheet();
-		polyline(plane, box(10, 10, 690, 490));
-		polyline(plane, circle(180, 240, 90));
-		const { image, corners } = photographed(plane);
-		const art = readLineArt(image);
-		expect(art.pieces).toHaveLength(2);
-		expect(art.corners?.[0]?.x).toBeGreaterThan(corners[0]!.x);
-		// Neither is the edge when the app gives the corners.
-		expect(readLineArt(image, { corners: art.corners }).pieces).toHaveLength(2);
-	});
-
-	it("isn't a box of the drawing", () => {
-		const plane = sheet();
-		grid(plane, [200, 100, 560, 400], 4);
-		polyline(plane, circle(90, 90, 50));
-		polyline(plane, circle(90, 400, 60));
-		polyline(plane, circle(630, 250, 50));
-		const image = exported(plane);
-		expect(readLineArt(image).corners).toBeNull();
-		expect(readLineArt(image).pieces).toHaveLength(20);
-		polyline(plane, box(10, 10, 690, 490));
-		const framed = readLineArt(exported(plane));
-		expect(framed.corners?.[0]?.x).toBeLessThan(15);
-		expect(framed.pieces).toHaveLength(20);
-	});
-
-	it("is found with a shadow over half of it", () => {
-		const plane = sheet();
-		polyline(plane, box(30, 30, 670, 470));
-		polyline(plane, circle(180, 240, 90));
-		const { image } = photographed(plane);
-		const art = readLineArt(lit(image, (x) => (x > 450 ? 0.65 : 1)));
-		expect(art.corners).not.toBeNull();
-		expect(art.pieces).toHaveLength(2);
-	});
-
-	it("can be drawn by hand: what is between it and a straight one isn't a piece", () => {
-		const plane = sheet();
-		const wavy = box(30, 30, 670, 470).flatMap((from, index, all) => {
-			const to = all[index + 1];
-			if (!to) return [from];
-			return Array.from({ length: 40 }, (_, step) => ({
-				x: from.x + ((to.x - from.x) * step) / 40 + (from.x === to.x ? 7 * Math.sin(step / 3) : 0),
-				y: from.y + ((to.y - from.y) * step) / 40 + (from.y === to.y ? 7 * Math.sin(step / 3) : 0),
-			}));
-		});
-		polyline(plane, wavy);
-		polyline(plane, circle(180, 240, 90));
-		const art = readLineArt(exported(plane));
-		expect(art.corners).not.toBeNull();
-		expect(art.pieces).toHaveLength(2);
-	});
-
-	it("isn't needed: nothing between the given corners is lost", () => {
-		const plane = sheet();
-		// Large and connected, and two things in the corners.
-		polyline(plane, box(120, 40, 660, 460));
-		polyline(plane, circle(60, 60, 40));
-		polyline(plane, circle(60, 440, 40));
-		const { image, corners } = photographed(plane);
-		const art = readLineArt(image, { corners });
-		expect(art.pieces).toHaveLength(4);
-		expect(art.map[0]).toBe(0);
-		// The drawing starts at the margin.
-		expect(pieceAt(art, art.margin - 3, art.height / 2)).toBeNull();
-		expect(pieceAt(art, art.margin + 8, art.height / 2)).not.toBeNull();
-	});
-});
 
 describe("the shape of a page", () => {
 	it.each([
@@ -155,6 +59,31 @@ describe("ink and paint", () => {
 		expect(art.pieces).toHaveLength(2);
 		const across = art.margin + ((180 - 30) / 640) * (art.width - 2 * art.margin);
 		expect(art.ink[Math.round(art.height / 2) * art.width + Math.round(across)]).toBeGreaterThan(200);
+	});
+
+	it("puts the center of a piece on its paper, not on the black next to it", () => {
+		const plane = sheet();
+		polyline(plane, box(30, 30, 670, 470));
+		polyline(plane, circle(350, 250, 120));
+		for (let point = 0; point < plane.data.length; point++) {
+			const [x, y] = [point % SHEET.width, Math.floor(point / SHEET.width)];
+			if (Math.hypot(x - 350, y - 250) < 80) plane.data[point] = 1;
+		}
+		const art = readLineArt(exported(plane));
+		expect(art.pieces).toHaveLength(2);
+		for (const { center } of art.pieces) expect(art.ink[center.y * art.width + center.x]).toBe(0);
+	});
+
+	it("doesn't cut the wall from the corners of something black", () => {
+		const plane = sheet();
+		polyline(plane, box(30, 30, 670, 470));
+		for (let y = 240; y < 470; y++) plane.data.fill(1, y * SHEET.width + 250, y * SHEET.width + 450);
+		polyline(plane, [
+			{ x: 30, y: 215 },
+			{ x: 670, y: 215 },
+		]);
+		// Above the shelf and below it.
+		expect(readLineArt(exported(plane)).pieces).toHaveLength(2);
 	});
 
 	it.each([

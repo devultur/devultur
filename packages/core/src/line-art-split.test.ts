@@ -64,6 +64,19 @@ describe("splitPiece", () => {
 		).toHaveLength(5);
 	});
 
+	it("cuts in the same place however far the points are", () => {
+		const art = readLineArt(exported(room()), { corners: null });
+		const ball = pieceAt(art, 180, 240)?.id ?? 0;
+		const halves = [150, 3000, 1e9].map((far) => {
+			const cut = splitPiece(art, ball, [
+				{ x: 180 - far, y: 240 - far },
+				{ x: 180 + far, y: 240 + far },
+			]);
+			return [pieceAt(cut, 130, 270)?.area, pieceAt(cut, 230, 210)?.area] as [number, number];
+		});
+		for (const [one, other] of halves) expect(one / other).toBeCloseTo(1, 1);
+	});
+
 	describe("next to a line that stops too early", () => {
 		/** The edge of a table that never gets to the right side. */
 		const table = () => {
