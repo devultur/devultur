@@ -1,6 +1,6 @@
 // The drawing with a number on each piece, for a vision model or a person to name them.
 import type { LineArt } from "./line-art";
-import type { PixelImage } from "./line-art-image";
+import type { PaintedImage } from "./line-art-paint";
 
 /** Digits of 3 by 5 dots, a row in each three bits. Drawn here because a worker or Node has no fonts. */
 const DIGITS = [
@@ -20,7 +20,7 @@ const DIGITS = [
  * The lines, a pale color in each piece, and its number at its deepest point. `scale` makes the image larger than the
  * drawing: the numbers of small pieces need it.
  */
-export function numberPieces(art: LineArt, { scale = 1 }: { scale?: 1 | 2 | 3 } = {}): PixelImage {
+export function numberPieces(art: LineArt, { scale = 1 }: { scale?: 1 | 2 | 3 } = {}): PaintedImage {
 	const width = art.width * scale;
 	const height = art.height * scale;
 	const data = new Uint8ClampedArray(width * height * 4).fill(255);
@@ -53,7 +53,7 @@ function paleOf(id: number): readonly number[] {
 	return [0, 2.094, 4.189].map((phase) => Math.round(222 + 30 * Math.cos(turn + phase)));
 }
 
-function drawDigit(image: PixelImage, digit: number, left: number, top: number, dot: number): void {
+function drawDigit(image: PaintedImage, digit: number, left: number, top: number, dot: number): void {
 	const dots = DIGITS[digit]!;
 	for (let y = 0; y < 5 * dot; y++) {
 		for (let x = 0; x < 3 * dot; x++) {

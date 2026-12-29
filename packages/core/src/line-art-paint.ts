@@ -1,27 +1,31 @@
 // The drawing with its colors, under its own lines.
 
 import type { LineArt } from "./line-art";
-import { hexToRgb } from "./line-art-colors";
+import { hexToRgb, type Ink } from "./line-art-colors";
 import type { ArtElement } from "./line-art-elements";
 import type { PixelImage } from "./line-art-image";
 
-/** A color like `#d4bda5` for each element, by its id. */
-export type ElementColors = Readonly<Record<string, string>>;
+/** For each element, by its id: a color like `#d4bda5`, or an ink of `suggestColors`. */
+export type ElementColors = Readonly<Record<string, string | Pick<Ink, "hex">>>;
+/** Pixels that go straight to a canvas: `new ImageData(image.data, image.width)`. */
+export interface PaintedImage extends PixelImage {
+	data: Uint8ClampedArray<ArrayBuffer>;
+}
 
 /**
  * Paints each element and draws the lines on top. What has no color is white, and what's outside the drawing is
- * transparent. The result goes straight to a canvas: `new ImageData(painted.data, painted.width)`.
+ * transparent.
  */
 export function paintLineArt(
 	art: Pick<LineArt, "width" | "height" | "ink" | "map">,
 	elements: readonly ArtElement[],
 	colors: ElementColors,
-): PixelImage & { data: Uint8ClampedArray<ArrayBuffer> } {
+): PaintedImage {
 	const palette = new Uint8Array(65_536 * 3).fill(255);
 	for (const { id, pieces } of elements) {
 		const color = Object.hasOwn(colors, id) ? colors[id] : undefined;
 		if (color === undefined) continue;
-		const rgb = hexToRgb(color);
+		const rgb = hexToRgb(typeof color === "string" ? color : color.hex);
 		for (const piece of pieces) palette.set(rgb, piece * 3);
 	}
 	const data = new Uint8ClampedArray(art.width * art.height * 4);

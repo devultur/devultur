@@ -1,26 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { type LineArt, LineArtError, pieceAt, readLineArt, splitPiece } from "./line-art";
-import { box, circle, exported, photographed, polyline, sheet } from "./line-art-drawing";
-import { type PixelImage, type Plane, toGray, turn } from "./line-art-image";
-
-/** A frame with a ball, a box with a shelf in it, and a dot too small to paint. */
-function room(): Plane {
-	const plane = sheet();
-	polyline(plane, box(30, 30, 670, 470));
-	polyline(plane, circle(180, 240, 90));
-	polyline(plane, box(360, 120, 600, 380));
-	polyline(plane, [
-		{ x: 360, y: 250 },
-		{ x: 600, y: 250 },
-	]);
-	return plane;
-}
-
-/** The piece at a point of the frame, from 0 to 1 on each side. */
-const at = (art: LineArt, across: number, down: number) => {
-	const margin = art.corners ? 70 * (Math.max(art.width, art.height) / 1600) : 0;
-	return pieceAt(art, margin + across * (art.width - 2 * margin), margin + down * (art.height - 2 * margin));
-};
+import { LineArtError, pieceAt, readLineArt } from "./line-art";
+import { at, box, circle, exported, photographed, polyline, room, sheet } from "./line-art-drawing";
+import { type PixelImage, toGray, turn } from "./line-art-image";
 
 const turned = (image: PixelImage, degrees: 90 | 180 | 270): PixelImage => {
 	const gray = turn(toGray(image, 1e6), degrees);
@@ -158,47 +139,102 @@ describe("readLineArt", () => {
 		expect(() => readLineArt(image)).toThrow(LineArtError);
 	});
 
-	it("refuses corners that don't make a page", () => {
+	it.each<[string, [number, number][]]>([
+		[
+			"three",
+			[
+				[100, 100],
+				[900, 100],
+				[900, 700],
+			],
+		],
+		[
+			"two equal ones",
+			[
+				[100, 100],
+				[100, 100],
+				[900, 700],
+				[100, 700],
+			],
+		],
+		[
+			"three in line",
+			[
+				[100, 100],
+				[500, 100],
+				[900, 100],
+				[100, 700],
+			],
+		],
+		[
+			"one inside the other three",
+			[
+				[100, 100],
+				[900, 100],
+				[300, 250],
+				[100, 700],
+			],
+		],
+		[
+			"one that isn't a number",
+			[
+				[100, 100],
+				[900, 100],
+				[Number.NaN, 700],
+				[100, 700],
+			],
+		],
+		[
+			"one that never ends",
+			[
+				[100, 100],
+				[900, 100],
+				[Number.POSITIVE_INFINITY, 700],
+				[100, 700],
+			],
+		],
+	])("refuses corners that don't make a page: %s", (_what, corners) => {
 		const { image } = photographed(room());
-		const point = { x: 10, y: 10 };
-		expect(() => readLineArt(image, { corners: [point, point, point] })).toThrow("4 corners");
-		expect(() => readLineArt(image, { corners: [point, point, point, point] })).toThrow(RangeError);
+		expect(() => readLineArt(image, { corners: corners.map(([x, y]) => ({ x, y })) })).toThrow(
+			expect.objectContaining({ name: "LineArtError", code: "invalid_corners" }),
+		);
+	});
+
+	it("takes the same turn however it's written, and refuses half a turn of the wrist", () => {
+		const { image } = photographed(room());
+		const read = (turn: number) => readLineArt(image, { turn: turn as 0, size: 400 });
+		expect(read(-90)).toEqual(read(270));
+		expect(read(360)).toEqual(read(0));
+		expect(() => read(45)).toThrow(RangeError);
+	});
+
+	it("says when it's a texture and not a drawing", () => {
+		const plane = sheet();
+		for (let x = 4; x < 700; x += 8)
+			polyline(
+				plane,
+				[
+					{ x, y: 0 },
+					{ x, y: 499 },
+				],
+				0,
+			);
+		for (let y = 4; y < 500; y += 8)
+			polyline(
+				plane,
+				[
+					{ x: 0, y },
+					{ x: 699, y },
+				],
+				0,
+			);
+		expect(() => readLineArt(exported(plane), { corners: null })).toThrow(
+			expect.objectContaining({ code: "too_many_pieces" }),
+		);
 	});
 
 	it("goes to a worker and back", () => {
 		const art = readLineArt(exported(room()), { corners: null });
 		expect(structuredClone(art)).toEqual(art);
-	});
-});
-
-describe("splitPiece", () => {
-	it("cuts a piece in two, and the largest part keeps its id", () => {
-		const art = readLineArt(exported(room()), { corners: null });
-		const ball = pieceAt(art, 180, 240);
-		const cut = splitPiece(art, ball?.id ?? 0, [
-			{ x: 60, y: 280 },
-			{ x: 180, y: 290 },
-			{ x: 300, y: 280 },
-		]);
-		expect(cut.pieces).toHaveLength(art.pieces.length + 1);
-		expect(pieceAt(cut, 180, 200)?.id).toBe(ball?.id);
-		const below = pieceAt(cut, 180, 310);
-		expect(below?.id).toBe(art.pieces.length + 1);
-		expect((below?.area ?? 0) + (pieceAt(cut, 180, 200)?.area ?? 0)).toBe(ball?.area);
-		expect(below?.neighbors).toContain(ball?.id);
-		// The original stays as it was.
-		expect(pieceAt(art, 180, 310)?.id).toBe(ball?.id);
-	});
-
-	it("does nothing with a path that doesn't cross it", () => {
-		const art = readLineArt(exported(room()), { corners: null });
-		const ball = pieceAt(art, 180, 240)?.id ?? 0;
-		const path = [
-			{ x: 170, y: 240 },
-			{ x: 190, y: 240 },
-		];
-		expect(splitPiece(art, ball, path)).toBe(art);
-		expect(splitPiece(art, 999, path)).toBe(art);
-		expect(splitPiece(art, ball, [])).toBe(art);
 	});
 });

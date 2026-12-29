@@ -40,9 +40,9 @@ function freeId(wanted: string, used: Set<string>): string {
 	return id;
 }
 
-/** One element with the pieces of several. It keeps the id, the name and the color of the first one in `ids`. */
+/** One element with the pieces of several. It keeps the id, the name and the color of the first one of `ids`. */
 export function joinElements(elements: readonly ArtElement[], ids: readonly string[]): ArtElement[] {
-	const [first] = ids;
+	const first = ids.find((id) => elements.some((element) => element.id === id));
 	const joined = ids.flatMap((id) => elements.find((element) => element.id === id)?.pieces ?? []);
 	return elements.flatMap((element) => {
 		if (element.id === first) return [{ ...element, pieces: [...new Set(joined)] }];
@@ -102,12 +102,28 @@ export function readGroups(art: Pick<LineArt, "pieces">, answer: unknown): ArtEl
 }
 
 function parseAnswer(text: string): unknown {
-	const start = text.search(/[[{]/);
-	const end = Math.max(text.lastIndexOf("}"), text.lastIndexOf("]"));
-	if (start < 0 || end < start) throw new TypeError("The answer has no JSON");
+	// What the model says around it can have brackets too: "I couldn't read [12]".
+	const start = text.search(/\{\s*"|\[\s*(\{|\])/);
+	const end = start < 0 ? -1 : endOfJson(text, start);
+	if (end < 0) throw new TypeError("The answer has no JSON");
 	try {
-		return JSON.parse(text.slice(start, end + 1));
+		return JSON.parse(text.slice(start, end));
 	} catch (cause) {
 		throw new TypeError("The answer's JSON is broken", { cause });
 	}
+}
+
+/** Where the bracket that opens at `start` closes, or -1. The ones in a name don't count. */
+function endOfJson(text: string, start: number): number {
+	let depth = 0;
+	let isInName = false;
+	for (let at = start; at < text.length; at++) {
+		const letter = text[at]!;
+		if (isInName && letter === "\\") at++;
+		else if (letter === '"') isInName = !isInName;
+		else if (isInName) continue;
+		else if (letter === "{" || letter === "[") depth++;
+		else if ((letter === "}" || letter === "]") && --depth === 0) return at + 1;
+	}
+	return -1;
 }

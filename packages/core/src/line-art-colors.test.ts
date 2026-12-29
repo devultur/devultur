@@ -11,6 +11,7 @@ import {
 	readLineArt,
 	suggestColors,
 } from "./line-art";
+import { hexToRgb } from "./line-art-colors";
 import { box, exported, polyline, sheet } from "./line-art-drawing";
 
 /** Six tiles in a frame, two rows of three. Without the paper around them. */
@@ -30,7 +31,6 @@ const INKS = Array.from({ length: 48 }, (_, index) => {
 			.padStart(2, "0");
 	return { id: `M${index}`, hex: `#${part(0)}${part(2.09)}${part(4.19)}` };
 });
-const hexOf = (id: string | undefined) => INKS.find((ink) => ink.id === id)?.hex ?? "";
 /** The same numbers each time. */
 const numbers = (seed: number) => {
 	// Near seeds would start with near numbers.
@@ -52,6 +52,15 @@ describe("elements", () => {
 		const { x, y } = tiles.pieces[0]?.center ?? { x: 0, y: 0 };
 		expect(elementAt(tiles, joined, x, y)?.id).toBe(second.id);
 		expect(elementAt(tiles, joined, 0, 0)).toBeNull();
+	});
+
+	it("joins with the first one that exists, and loses no piece", () => {
+		const elements = elementsOf(tiles);
+		const [first, second] = elements as [ArtElement, ArtElement];
+		const joined = joinElements(elements, ["nothing", second.id, first.id]);
+		expect(joined.find(({ id }) => id === second.id)?.pieces).toEqual([...second.pieces, ...first.pieces]);
+		expect(joined.flatMap(({ pieces }) => pieces)).toHaveLength(6);
+		expect(joinElements(elements, ["nothing"])).toEqual(elements);
 	});
 
 	it("puts each piece in one element, and none is lost", () => {
@@ -80,9 +89,19 @@ describe("elements", () => {
 		for (const wrong of ["I can't", "{broken}", null, {}, 3]) expect(() => readGroups(tiles, wrong)).toThrow(TypeError);
 	});
 
+	it.each([
+		'I couldn\'t read [12] or {this}. {"elements":[{"name":"All [new] \\"}\\"","pieces":[1,2,3,4,5,6]}]} Is it OK [yes/no]?',
+		'[{"name":"All [new] \\"}\\"","pieces":[1,2,3,4,5,6]}] and nothing in [7].',
+		'{"note":"[ok]","elements":[{"name":"All [new] \\"}\\"","pieces":[1,2,3,4,5,6]}]}',
+	])("finds the JSON between other brackets: %s", (answer) => {
+		expect(readGroups(tiles, answer)).toEqual([{ id: "element-1", name: 'All [new] "}"', pieces: [1, 2, 3, 4, 5, 6] }]);
+	});
+
 	it("asks for the numbers that the image shows", () => {
 		expect(groupingPrompt(tiles, "Spanish")).toMatch(/up to 6\.[\s\S]*in Spanish/);
 		const image = numberPieces(tiles, { scale: 2 });
+		// The type that `new ImageData` takes.
+		expect(image.data satisfies Uint8ClampedArray<ArrayBuffer>).toBeInstanceOf(Uint8ClampedArray);
 		expect([image.width, image.height]).toEqual([tiles.width * 2, tiles.height * 2]);
 		// Something is written in the middle of each piece.
 		for (const { center } of tiles.pieces) {
@@ -124,7 +143,7 @@ describe("suggestColors", () => {
 		const variants = [1, 2, 3].map((seed) => suggestColors(tiles, elements, { inks: INKS, random: numbers(seed) }));
 		for (const variant of variants) {
 			expect(Object.keys(variant)).toEqual(ids);
-			for (const ink of Object.values(variant)) expect(hexOf(ink)).not.toBe("");
+			for (const ink of Object.values(variant)) expect(INKS).toContain(ink);
 		}
 		expect(new Set(variants.map((variant) => JSON.stringify(variant))).size).toBe(3);
 		expect(suggestColors(tiles, elements, { inks: INKS, random: numbers(1) })).toEqual(variants[0]);
@@ -134,12 +153,15 @@ describe("suggestColors", () => {
 		const locked = { [ids[0]!]: "M7", [ids[3]!]: "M20" };
 		for (let seed = 1; seed < 20; seed++) {
 			const colors = suggestColors(tiles, elements, { inks: INKS, locked, maxInks: 3, random: numbers(seed) });
-			expect(colors).toMatchObject(locked);
+			for (const [id, ink] of Object.entries(locked)) expect(colors[id]?.id).toBe(ink);
 			expect(new Set(Object.values(colors)).size).toBeLessThanOrEqual(3);
 		}
+		// What it gave can be locked as it is.
+		const [first] = [suggestColors(tiles, elements, { inks: INKS })[ids[0]!]!];
+		expect(suggestColors(tiles, elements, { inks: INKS, locked: { [ids[0]!]: first } })[ids[0]!]).toBe(first);
 		// It can't use less than what's locked.
 		const one = suggestColors(tiles, elements, { inks: INKS, locked, maxInks: 1 });
-		expect(new Set(Object.values(one))).toEqual(new Set(["M7", "M20"]));
+		expect(new Set(Object.values(one).map(({ id }) => id))).toEqual(new Set(["M7", "M20"]));
 	});
 
 	it("rarely gives two neighbors the same ink", () => {
@@ -165,7 +187,7 @@ describe("suggestColors", () => {
 			new Set(
 				Array.from(
 					{ length: 30 },
-					(_, seed) => suggestColors(tiles, sea, { inks, keepRealColors, random: numbers(seed + 1) }).sea,
+					(_, seed) => suggestColors(tiles, sea, { inks, keepRealColors, random: numbers(seed + 1) }).sea?.id,
 				),
 			);
 		expect(inksOf(true)).toEqual(new Set(["blue"]));
@@ -179,11 +201,19 @@ describe("suggestColors", () => {
 		const real = [{ ...cheese, color: "#eac45c" }, ...others];
 		for (let seed = 1; seed <= 40; seed++) {
 			const colors = suggestColors(tiles, real, { inks, maxInks: 3, random: numbers(seed) });
-			const [red, green, blue] = [1, 3, 5].map((start) =>
-				Number.parseInt((inks.find(({ id }) => id === colors[cheese.id])?.hex ?? "").slice(start, start + 2), 16),
-			) as [number, number, number];
+			const [red, green, blue] = hexToRgb(colors[cheese.id]?.hex ?? "");
 			expect(Math.min(red, green) - blue).toBeGreaterThan(20);
 		}
+	});
+
+	it("gives inks that can be painted as they are, with what the app added to them", () => {
+		const inks = INKS.map((ink, index) => ({ ...ink, name: `Marker ${index}` }));
+		const colors = suggestColors(tiles, elements, { inks, random: numbers(1) });
+		expect(colors[ids[0]!]?.name).toMatch(/^Marker /);
+		const hexes = Object.fromEntries(Object.entries(colors).map(([id, { hex }]) => [id, hex]));
+		const [byInk, byHex] = [colors, hexes].map((chosen) => paintLineArt(tiles, elements, chosen).data);
+		// Comparing millions of bytes one by one takes long.
+		expect(byInk!.every((value, at) => value === byHex![at])).toBe(true);
 	});
 
 	it("says what is wrong", () => {

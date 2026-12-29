@@ -1,4 +1,5 @@
 // A drawing made by code, for the tests: lines on white paper, and the photo that a person would take of it.
+import { type LineArt, pieceAt } from "./line-art";
 import { drawLine } from "./line-art-areas";
 import { newPlane, type PixelImage, type Plane, type Point } from "./line-art-image";
 
@@ -8,9 +9,10 @@ export function sheet(): Plane {
 	return newPlane(SHEET.width, SHEET.height);
 }
 
-export function polyline(plane: Plane, points: readonly Point[]): void {
+/** Lines of 5 pixels, or of `2 * radius + 1`. */
+export function polyline(plane: Plane, points: readonly Point[], radius = 2): void {
 	points.slice(1).forEach((point, index) => {
-		drawLine(plane, points[index]!, point, 2);
+		drawLine(plane, points[index]!, point, radius);
 	});
 }
 
@@ -27,6 +29,25 @@ export const circle = (x: number, y: number, radius: number): Point[] =>
 		x: x + radius * Math.cos((step * Math.PI) / 30),
 		y: y + radius * Math.sin((step * Math.PI) / 30),
 	}));
+
+/** A frame with a ball, a box with a shelf in it, and a dot too small to paint. */
+export function room(): Plane {
+	const plane = sheet();
+	polyline(plane, box(30, 30, 670, 470));
+	polyline(plane, circle(180, 240, 90));
+	polyline(plane, box(360, 120, 600, 380));
+	polyline(plane, [
+		{ x: 360, y: 250 },
+		{ x: 600, y: 250 },
+	]);
+	return plane;
+}
+
+/** The piece at a point of the frame, from 0 to 1 on each side. */
+export const at = (art: LineArt, across: number, down: number) => {
+	const { margin } = art;
+	return pieceAt(art, margin + across * (art.width - 2 * margin), margin + down * (art.height - 2 * margin));
+};
 
 /** Black lines on white, as a drawing program saves it. */
 export function exported(plane: Plane): PixelImage {

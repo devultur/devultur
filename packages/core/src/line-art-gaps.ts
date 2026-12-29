@@ -3,6 +3,11 @@
 import { drawLine } from "./line-art-areas";
 import { newPlane, type Plane, type Point } from "./line-art-image";
 
+/** In pixels from the end of a line: nearer than this, the ink ahead can be its own. */
+const OWN_LINE = 9;
+
+type SplitCheck = (walls: Plane, from: Point, to: Point, minSize: number) => boolean;
+
 /**
  * Goes on with each open line, in its direction, until the next one, when that closes a part of at least `minSize`
  * pixels on each side. `reach` is the longest gap. Changes `walls`, and returns the lines it added.
@@ -16,15 +21,32 @@ export function closeGaps(
 	const thin = skeleton(walls);
 	const split = newSplitCheck(inside);
 	for (const { end, direction } of openEnds(thin)) {
-		const target = nextLine(walls, end, direction, reach);
-		if (!target) continue;
-		const trial = { ...walls, data: walls.data.slice() };
-		drawLine(trial, end, target, 1);
-		if (!split(trial, end, target, minSize)) continue;
-		walls.data.set(trial.data);
-		added.push([end, target]);
+		// A gap of one or two pixels first. What is this near can also be the end of the line itself, which is thicker.
+		const near = nextLine(walls, end, direction, 1, OWN_LINE);
+		if (near && closeWith(walls, end, near, split, minSize)) {
+			added.push([end, near]);
+			continue;
+		}
+		const target = nextLine(walls, end, direction, OWN_LINE, reach);
+		if (target && closeWith(walls, end, target, split, minSize)) added.push([end, target]);
 	}
 	return added;
+}
+
+/** Draws a line if it leaves its two sides apart, and tells if it did. */
+function closeWith(walls: Plane, from: Point, to: Point, split: SplitCheck, minSize: number): boolean {
+	const left = Math.max(0, Math.min(from.x, to.x) - 1);
+	const right = Math.max(from.x, to.x) + 2;
+	const bottom = Math.min(walls.height - 1, Math.max(from.y, to.y) + 1);
+	const before: { at: number; row: Uint8Array }[] = [];
+	for (let y = Math.max(0, Math.min(from.y, to.y) - 1); y <= bottom; y++) {
+		const start = y * walls.width;
+		before.push({ at: start + left, row: walls.data.slice(start + left, start + Math.min(walls.width, right)) });
+	}
+	drawLine(walls, from, to, 1);
+	if (split(walls, from, to, minSize)) return true;
+	for (const { at, row } of before) walls.data.set(row, at);
+	return false;
 }
 
 /** Where each open line ends, and which way it was going. */
@@ -55,19 +77,24 @@ function openEnds(thin: Plane): { end: Point; direction: Point }[] {
 	return ends;
 }
 
-/** The nearest ink ahead, up to 50 degrees to each side. Straight on is worth more than near. */
-function nextLine(walls: Plane, end: Point, direction: Point, reach: number): Point | null {
+/**
+ * The nearest ink ahead, between two distances and up to 50 degrees to each side. Straight on is worth more than near.
+ * The ink that starts at the line's own end doesn't count.
+ */
+function nextLine(walls: Plane, end: Point, direction: Point, from: number, reach: number): Point | null {
 	let best: (Point & { cost: number }) | null = null;
 	for (let angle = -50; angle <= 50; angle += 5) {
 		const turn = (angle * Math.PI) / 180;
 		const dx = direction.x * Math.cos(turn) - direction.y * Math.sin(turn);
 		const dy = direction.x * Math.sin(turn) + direction.y * Math.cos(turn);
-		// The first steps are still the end of the line itself, which is thicker than its skeleton.
-		for (let step = 9; step < reach; step++) {
+		let isOut = from > 1;
+		for (let step = from; step < reach; step++) {
 			const x = Math.round(end.x + dx * step);
 			const y = Math.round(end.y + dy * step);
 			if (x < 0 || y < 0 || x >= walls.width || y >= walls.height) break;
-			if (!walls.data[y * walls.width + x]) continue;
+			const isInk = walls.data[y * walls.width + x];
+			if (!isInk) isOut = true;
+			if (!isInk || !isOut) continue;
 			const cost = step * (1 + Math.abs(angle) / 60);
 			if (!best || cost < best.cost) best = { x, y, cost };
 			break;
@@ -80,12 +107,13 @@ function nextLine(walls: Plane, end: Point, direction: Point, reach: number): Po
  * Tells if a new line leaves its two sides apart. Both sides grow at once: they meet, or the smaller one runs out, so it
  * never walks the whole page to learn about a small part.
  */
-function newSplitCheck(inside: Plane) {
+function newSplitCheck(inside: Plane): SplitCheck {
 	const { width, height } = inside;
 	const seen = new Int32Array(width * height);
 	const queues = [new Int32Array(width * height), new Int32Array(width * height)] as const;
+	const steps = [-1, 1, -width, width];
 	let round = 0;
-	return (walls: Plane, from: Point, to: Point, minSize: number): boolean => {
+	return (walls, from, to, minSize) => {
 		round += 2;
 		const isOpen = (at: number) => inside.data[at] === 1 && !walls.data[at];
 		const seeds = sidesOf(from, to, width, height, isOpen);
@@ -101,13 +129,11 @@ function newSplitCheck(inside: Plane) {
 				if (heads[side]! >= counts[side]!) break;
 				const at = queues[side][heads[side]!++]!;
 				const x = at % width;
-				for (const [next, isInImage] of [
-					[at - 1, x > 0],
-					[at + 1, x < width - 1],
-					[at - width, at >= width],
-					[at + width, at < width * (height - 1)],
-				] as const) {
-					if (!isInImage || !isOpen(next) || seen[next] === round + side) continue;
+				for (const step of steps) {
+					const next = at + step;
+					if ((step === -1 && x === 0) || (step === 1 && x === width - 1)) continue;
+					// Above and below the image there's nothing open.
+					if (!isOpen(next) || seen[next] === round + side) continue;
 					if (seen[next] === round + 1 - side) return false;
 					seen[next] = round + side;
 					queues[side][counts[side]!++] = next;

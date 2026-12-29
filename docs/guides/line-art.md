@@ -18,20 +18,22 @@ const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(
 const context = canvas.getContext("2d")!;
 context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
-const art = readLineArt(context.getImageData(0, 0, canvas.width, canvas.height));
+let art = readLineArt(context.getImageData(0, 0, canvas.width, canvas.height));
 ```
+
+Use a canvas of its own for this, not the one where you paint: the result has another size.
 
 It evens out the light, removes what shows through from the other side of the paper, makes the page flat and finds the
 pieces.
 
 | Option | What it does |
 | --- | --- |
-| `turn` | Turns the photo clockwise first: 90, 180 or 270. A photo from above often comes on its side. |
+| `turn` | Turns the photo clockwise first: 90, 180 or 270 degrees. A photo from above often comes on its side. |
 | `corners` | The four corners of the drawing, in pixels of the image you pass and in any order. Without them, it looks for the frame that many pages have around the drawing. `null` reads the image as it is: use it for a scan or an exported drawing. |
 | `size` | The longest side of the result, from 400 to 3000. 1600 by default. |
 | `closeGaps` | Goes on with a line that stops just before the next one, as the edge of a table often does. True by default. |
 
-It takes about a second and a half on a laptop, so call it in a [web worker](#in-a-web-worker).
+It takes between one and two seconds on a laptop, so call it in a [web worker](#in-a-web-worker).
 
 `art.corners` has the corners it used, on the image you passed. It's `null` when it found no frame: the drawing then
 comes with the perspective of the photo, and whatever is around the page counts as pieces. Let the person mark the four
@@ -39,13 +41,33 @@ corners and read it again.
 
 The result is plain data:
 
+- `width`, `height` and `margin`: with corners, the drawing comes flat and with `margin` pixels of paper around it.
 - `ink`: how dark the lines are at each pixel.
 - `map`: the piece at each pixel. The pixels under a line belong to the nearest piece, so the color reaches it without a
   white border. 0 is outside the drawing.
 - `pieces`: each one with its `id`, `area`, `center`, `radius` and `neighbors`.
 
-It throws a `LineArtError` with a `code`: `no_lines`, `too_many_pieces` (an ordinary photo, or a very fine pattern) or
-`invalid_image`.
+It throws a `LineArtError` with a `code`:
+
+| Code | Why |
+| --- | --- |
+| `no_lines` | It found no lines, or they close nothing. |
+| `too_many_pieces` | More than 4,000: a texture and not a drawing. An ordinary photo usually gives no error, only a few odd pieces. |
+| `invalid_corners` | There aren't four, or they don't make a page: two are the same or three are in line. |
+| `invalid_image` | The pixels don't fit the size, or it's smaller than 16 pixels. |
+
+### What makes a good photo
+
+- **The whole page, with its four corners in the photo.** With part of the frame out of it, the person has to mark the
+  corners.
+- **From above, or almost.** From less than 50 degrees over the table it may not find the frame. The proportions come
+  from the corners and a phone's usual lens, so in a photo that was cropped or taken with a wide lens they can be a bit
+  off.
+- **Even light.** A soft shadow is fine, and one that leaves less than half of the light with a sharp edge is taken for
+  a line.
+- **Dark lines on a page without color.** What is already painted in a light color, red or blue still counts as paper,
+  but dark green or brown looks like ink. Lines in a bright color look like paper.
+- **A frame with corners.** With very round ones, or without a frame, the person marks the corners.
 
 ## Pieces and elements
 
@@ -62,13 +84,16 @@ const tapped = points.map(({ x, y }) => elementAt(art, elements, x, y)?.id).filt
 elements = joinElements(elements, tapped);
 ```
 
-When a line is too open to close by itself, two things come as one piece. Let the person draw the missing line, across
-the whole piece:
+When a line is too open to close by itself, two things come as one piece. Let the person draw the missing part of the
+line, or a cut across the whole piece:
 
 ```ts
 art = splitPiece(art, pieceId, path); // `path` is a list of points.
 elements = elementsOf(art, elements); // Adds an element for the new piece.
 ```
+
+The lines that are printed stay as the border, also when the person draws over them. If the path leaves nothing apart,
+it returns the same `art`.
 
 ### Let a vision model group them
 
@@ -95,7 +120,7 @@ const { text } = await generateText({
 // In the app.
 import { groupingPrompt, numberPieces, readGroups } from "@devultur/core/line-art";
 
-const numbered = numberPieces(art); // Pixels: draw them on a canvas and send its PNG.
+const numbered = numberPieces(art); // Pixels, like the ones of `paintLineArt`: draw them on a canvas and send its PNG.
 const prompt = groupingPrompt(art, "Spanish"); // The language of the names.
 elements = readGroups(art, text);
 ```
@@ -110,6 +135,8 @@ the model's provider, not the photo.
 import { paintLineArt } from "@devultur/core/line-art";
 
 const painted = paintLineArt(art, elements, { [pot.id]: "#d4bda5" });
+canvas.width = painted.width;
+canvas.height = painted.height;
 context.putImageData(new ImageData(painted.data, painted.width), 0, 0);
 ```
 
@@ -129,13 +156,18 @@ const inks = [
   // The markers that the person has.
 ];
 
-const inkOf = suggestColors(art, elements, {
+const colors = suggestColors(art, elements, {
   inks,
   locked: { [pot.id]: "Y69" },
   harmony: "complementary",
   maxInks: 14,
 });
+const painted = paintLineArt(art, elements, colors);
+colors[floor.id].id; // The marker of the floor.
 ```
+
+Each color is one of the `inks` you passed, with everything you had in it. To lock what a variant gave, pass it back:
+`locked: { [floor.id]: colors[floor.id] }`.
 
 The hues start from the locked colors and follow the `harmony`: `analogous`, `complementary` (by default), `triadic` or
 `split`. Large areas get light and quiet colors, small ones get stronger ones, and neighbors get colors that can be told
@@ -169,3 +201,12 @@ worker.postMessage({ image, options: { turn: 90 } });
 ```
 
 `art` can be kept in IndexedDB as it is, so each page is read once.
+
+## In a mobile app
+
+It's plain TypeScript over pixels, so it runs wherever JavaScript does. In a web app or a web view (Capacitor, or a
+[DOM component](https://docs.expo.dev/guides/dom-components/) of Expo) all of this works as it is.
+
+In React Native itself, take the pixels from the photo with a library like
+[Skia](https://shopify.github.io/react-native-skia/), and draw the result with it. Hermes has no JIT, so reading a page
+takes around ten times longer there: a web view is the better place for that step, and `size: 1000` cuts it in half.

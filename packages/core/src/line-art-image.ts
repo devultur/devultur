@@ -25,7 +25,10 @@ export const newPlane = (width: number, height: number): Plane => ({
 	data: new Uint8Array(width * height),
 });
 
-/** Grays of an image no longer than `longSide`, averaging the pixels that become one. What's transparent is white paper. */
+/**
+ * Grays of an image no longer than `longSide`, averaging the pixels that become one. What's transparent is white paper.
+ * The lightest channel is the gray: a red or a blue that is already painted isn't as dark as a line.
+ */
 export function toGray(image: PixelImage, longSide: number): Plane {
 	const scale = Math.max(1, Math.max(image.width, image.height) / longSide);
 	const gray = newPlane(Math.max(1, Math.round(image.width / scale)), Math.max(1, Math.round(image.height / scale)));
@@ -46,7 +49,7 @@ function averageGray({ data, width }: PixelImage, left: number, top: number, rig
 	for (let y = top; y < bottom; y++) {
 		for (let at = (y * width + left) * 4, end = (y * width + right) * 4; at < end; at += 4) {
 			const opacity = data[at + 3]! / 255;
-			const light = data[at]! * 0.299 + data[at + 1]! * 0.587 + data[at + 2]! * 0.114;
+			const light = Math.max(data[at]!, data[at + 1]!, data[at + 2]!);
 			sum += light * opacity + 255 * (1 - opacity);
 		}
 	}
@@ -129,10 +132,12 @@ function slideMax(from: Uint8Array, to: Uint8Array, start: number, step: number,
 
 /** The lines on paper lit evenly: what the shadows, the paper's tone and the other side of the page add goes away. */
 export function evenLight(gray: Plane, radius: number): Plane {
-	const paper = blur(lightest(gray, radius), radius * 2);
+	const near = blur(lightest(gray, radius), radius * 2);
+	// In the middle of something black there's no paper near: far from it there is.
+	const far = blur(lightest(gray, radius * 30), radius * 10);
 	const even = newPlane(gray.width, gray.height);
 	for (let at = 0; at < even.data.length; at++) {
-		even.data[at] = Math.min(255, Math.round((gray.data[at]! * 255) / Math.max(1, paper.data[at]!)));
+		even.data[at] = Math.min(255, Math.round((gray.data[at]! * 255) / Math.max(1, near.data[at]!, far.data[at]! / 2)));
 	}
 	return even;
 }

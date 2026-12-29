@@ -11,10 +11,12 @@ export interface Ink {
 /** `analogous` stays around one hue, and the others add the ones opposite or at even steps. */
 export type ColorHarmony = "analogous" | "complementary" | "triadic" | "split";
 
-export interface SuggestColorsOptions {
-	inks: readonly Ink[];
-	/** The ids of the inks that stay, by element. The rest is chosen around them. */
-	locked?: Readonly<Record<string, string>>;
+type LockedInks = Readonly<Record<string, string | Pick<Ink, "id">>>;
+
+export interface SuggestColorsOptions<Item extends Ink = Ink> {
+	inks: readonly Item[];
+	/** The inks that stay, by element: their ids, or what `suggestColors` gave. The rest is chosen around them. */
+	locked?: LockedInks;
 	harmony?: ColorHarmony;
 	/** Keeps each element with a `color` near it. True by default. */
 	keepRealColors?: boolean;
@@ -26,6 +28,8 @@ export interface SuggestColorsOptions {
 
 type Lab = readonly [light: number, green: number, blue: number];
 interface KnownInk extends Ink {
+	/** Its place in `inks`. */
+	index: number;
 	lab: Lab;
 	hue: number;
 	chroma: number;
@@ -75,17 +79,17 @@ const hueOf = (lab: Lab) => (Math.atan2(lab[2], lab[1]) * 180) / Math.PI;
 const chromaOf = (lab: Lab) => Math.hypot(lab[1], lab[2]);
 
 /**
- * An ink for each element, by its id. Call it again for another variant, with `locked` for the colors that the person
- * already likes.
+ * One of the inks for each element, by its id: `paintLineArt` takes it as it is. Call it again for another variant, with
+ * `locked` for the colors that the person already likes.
  */
-export function suggestColors(
+export function suggestColors<Item extends Ink>(
 	art: Pick<LineArt, "pieces">,
 	elements: readonly ArtElement[],
-	options: SuggestColorsOptions,
-): Record<string, string> {
-	const inks = options.inks.map((ink): KnownInk => {
-		const lab = labOf(ink.hex);
-		return { ...ink, lab, hue: hueOf(lab), chroma: chromaOf(lab) };
+	options: SuggestColorsOptions<Item>,
+): Record<string, Item> {
+	const inks = options.inks.map(({ id, hex }, index): KnownInk => {
+		const lab = labOf(hex);
+		return { id, hex, index, lab, hue: hueOf(lab), chroma: chromaOf(lab) };
 	});
 	if (inks.length === 0) throw new RangeError("It needs at least one ink");
 	const random = options.random ?? Math.random;
@@ -104,13 +108,15 @@ export function suggestColors(
 	const beside = neighborsOf(art, elements);
 	const chosen = settle(wanted, beside, locked);
 	const few = options.maxInks ? limitInks(chosen, beside, locked, options.maxInks) : chosen;
-	return Object.fromEntries(elements.map(({ id }, index) => [id, few[index]!.ink.id]));
+	return Object.fromEntries(elements.map(({ id }, index) => [id, options.inks[few[index]!.ink.index]!]));
 }
 
-function lockedInk(id: string, locked: Readonly<Record<string, string>>, inks: readonly KnownInk[]): KnownInk | null {
-	if (!Object.hasOwn(locked, id)) return null;
-	const ink = inks.find((known) => known.id === locked[id]);
-	if (!ink) throw new RangeError(`There's no ink ${locked[id]}, locked in ${id}`);
+function lockedInk(element: string, locked: LockedInks, inks: readonly KnownInk[]): KnownInk | null {
+	const wanted = Object.hasOwn(locked, element) ? locked[element] : undefined;
+	if (wanted === undefined) return null;
+	const id = typeof wanted === "string" ? wanted : wanted.id;
+	const ink = inks.find((known) => known.id === id);
+	if (!ink) throw new RangeError(`There's no ink ${id}, locked in ${element}`);
 	return ink;
 }
 

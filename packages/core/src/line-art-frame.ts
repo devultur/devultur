@@ -1,6 +1,7 @@
 // The ink of a page, and the frame around its drawing.
-import { type Areas, connectedAreas } from "./line-art-areas";
-import { blur, newPlane, type Plane, type Point } from "./line-art-image";
+import { type Area, type Areas, connectedAreas, fillPolygon } from "./line-art-areas";
+import { blur, lightest, newPlane, type Plane, type Point } from "./line-art-image";
+import { inOrder } from "./line-art-page";
 
 /** The pixels darker than what's around them. */
 export function inkOfPhoto(gray: Plane): Plane {
@@ -53,7 +54,8 @@ const areaOf = (points: readonly Point[]) =>
 
 /**
  * The four corners of the frame that a page has around its drawing, from the top left and clockwise. `null` when there's
- * no frame: ink that is connected, on light paper, as wide as a good part of the photo and with four sides.
+ * no frame: ink that is connected, on light paper, as wide as a good part of the photo, with four sides and with the
+ * rest of the drawing inside.
  */
 export function findFrame(gray: Plane): Point[] | null {
 	const ink = inkOfPhoto(gray);
@@ -61,44 +63,63 @@ export function findFrame(gray: Plane): Point[] | null {
 	const candidates = found.areas
 		.map((area, label) => ({ ...area, label }))
 		.slice(1)
-		.sort((left, right) => right.size - left.size)
+		.sort((one, other) => boxOf(other) - boxOf(one))
 		.slice(0, 8);
-	const paper = paperLevel(gray);
-	for (const { label, left, right, top, bottom } of candidates) {
-		if ((right - left) * (bottom - top) < gray.data.length * 0.15) continue;
-		if (shareOnPaper(gray, ink, found.labels, label, paper) < 0.8) continue;
-		const hull = hullOf(found, label, gray.width);
+	const paper = paperOf(gray);
+	for (const area of candidates) {
+		if (boxOf(area) < gray.data.length * 0.15) continue;
+		if (shareOnPaper(ink, found.labels, area.label, paper) < 0.8) continue;
+		const hull = hullOf(found, area.label, gray.width);
 		const corners = cornersOf(hull);
 		// A round drawing has these four points too, but they hold much less than its outline.
 		const fullness = areaOf(hull) / areaOf(corners);
-		if (fullness > 0.92 && fullness < 1.1) return corners;
+		if (fullness < 0.92 || fullness > 1.1) continue;
+		// A window or a table has four sides too, and most of the drawing around it.
+		if (shareOutside(ink, hull, paper) < 0.12) return inOrder(corners);
 	}
 	return null;
 }
 
-/** Lighter than this is paper: a bit less than the light that most of the lightest part of the photo has. */
-function paperLevel({ data }: Plane): number {
-	const counts = new Uint32Array(256);
-	for (const value of data) counts[value]!++;
-	let level = 255;
-	for (let seen = 0; level > 0 && seen < data.length * 0.1; level--) seen += counts[level]!;
-	return level * 0.7;
+const boxOf = ({ left, right, top, bottom }: Area) => (right - left) * (bottom - top);
+
+/** The pixels almost as light as the lightest ones near them, on a photo that a shadow can cross. */
+function paperOf(gray: Plane): Plane {
+	const soft = blur(gray, 1);
+	const light = lightest(soft, Math.round(Math.max(gray.width, gray.height) / 40));
+	const paper = newPlane(gray.width, gray.height);
+	for (let at = 0; at < paper.data.length; at++) paper.data[at] = soft.data[at]! > light.data[at]! * 0.8 ? 1 : 0;
+	return paper;
 }
 
 /** How much of what's next to an area of ink is paper. The edge of a table or of a book has it on one side only. */
-function shareOnPaper(gray: Plane, ink: Plane, labels: Int32Array, label: number, paper: number): number {
-	const reach = 4;
+function shareOnPaper(ink: Plane, labels: Int32Array, label: number, paper: Plane): number {
 	let near = 0;
 	let onPaper = 0;
 	for (let at = 0; at < labels.length; at++) {
 		if (labels[at] !== label) continue;
-		for (const next of [at - reach, at + reach, at - reach * gray.width, at + reach * gray.width]) {
-			if (next < 0 || next >= labels.length || ink.data[next]) continue;
+		for (const step of [-1, 1, -ink.width, ink.width]) {
+			// The pixels that touch a line are half ink: the paper starts after them.
+			const next = at + step * 4;
+			if (ink.data[at + step] || next < 0 || next >= labels.length || ink.data[next]) continue;
 			near++;
-			if (gray.data[next]! > paper) onPaper++;
+			onPaper += paper.data[next]!;
 		}
 	}
 	return near ? onPaper / near : 0;
+}
+
+/** How much of the ink on paper is out of an outline. */
+function shareOutside(ink: Plane, outline: readonly Point[], paper: Plane): number {
+	const inside = fillPolygon(outline, ink.width, ink.height);
+	const isBetweenPaper = (at: number, reach: number) => paper.data[at - reach] === 1 && paper.data[at + reach] === 1;
+	let all = 0;
+	let outside = 0;
+	for (let at = 0; at < ink.data.length; at++) {
+		if (!ink.data[at] || !(isBetweenPaper(at, 6) || isBetweenPaper(at, 6 * ink.width))) continue;
+		all++;
+		if (!inside.data[at]) outside++;
+	}
+	return outside / Math.max(1, all);
 }
 
 function cornersOf(points: readonly Point[]): Point[] {
