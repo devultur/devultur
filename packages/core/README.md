@@ -37,9 +37,10 @@ const src = buildMediaUrl("https://media.example.com", key, { token, width: 640,
 ## Documentation
 
 Guides and API reference: [github.com/devultur/devultur/tree/main/docs](https://github.com/devultur/devultur/tree/main/docs).
-The guides on [retention and holds](https://github.com/devultur/devultur/blob/main/docs/guides/object-lock.md) and
-[native PDF text](https://github.com/devultur/devultur/blob/main/docs/guides/documents.md) ship with the package, for
-the installed version, in `node_modules/@devultur/core/docs/guides/`.
+The guides on [retention and holds](https://github.com/devultur/devultur/blob/main/docs/guides/object-lock.md),
+[native PDF text](https://github.com/devultur/devultur/blob/main/docs/guides/documents.md) and
+[coloring a drawing by pieces](https://github.com/devultur/devultur/blob/main/docs/guides/line-art.md) ship with the
+package, for the installed version, in `node_modules/@devultur/core/docs/guides/`.
 
 ## License
 

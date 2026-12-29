@@ -16,6 +16,7 @@ package's source.
 - [Upload zone parts](guides/upload-zone-parts.md): uploads with progress, cancel and retry, as parts on ui-sdk's
   file input
 - [Image cropper parts](guides/image-cropper-parts.md)
+- [Color a drawing by pieces](guides/line-art.md): the areas of a page to color, painted one by one, with palettes
 - [Progress tracking](guides/progress-tracking.md)
 - [Security](guides/security.md)
 - [Media webhooks](guides/webhooks.md): signed events when media is deleted, replaced or its lock changes
