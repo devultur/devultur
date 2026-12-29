@@ -349,6 +349,36 @@ scrollable pages:
   M pages" note and `fallback` follow the pages.
 - The document and its worker are destroyed, and pending renders cancelled, when `media` changes and on unmount.
 
+**Open at a page, and highlight a passage.** `initialPage` scrolls to a page (from 1) once the document opens, and
+`highlights` marks areas of its pages, for a citation that says where its text is:
+
+```tsx
+<Preview
+  media={document.file}
+  initialPage={9}
+  highlights={[{ page: 9, x: 0.1, y: 0.42, width: 0.8, height: 0.2 }]}
+/>
+```
+
+- `x`, `y`, `width` and `height` are fractions (0 to 1) of the page as it is displayed, from its top left corner. To
+  find a passage, divide the boxes that [`extractPdfText`](documents.md) gives by the page's `width` and `height`.
+- With a highlight on the opening page, the preview scrolls to that highlight. A sticky header covers its start unless
+  you leave room: `[data-pdf-page], [data-pdf-highlight] { scroll-margin-top: 6rem }`.
+- The color is the CSS variable `--devultur-pdf-highlight`. Keep it light: it's multiplied with the page.
+- Highlights are only drawn with pdf.js, and aren't announced to screen readers. In the `<iframe>`, `initialPage` goes
+  in the address, and iOS Safari ignores it.
+
+**A PDF that isn't a Devultur media.** `<PdfUrlPreview>` shows a PDF by its address, such as one of your app's static
+files, with the same pages, type check and `MediaFetchError`s. It needs no `DevulturProvider`:
+
+```tsx
+import { PdfUrlPreview } from "@devultur/convex/react";
+
+<PdfUrlPreview src="/documents/handbook.pdf" title="Handbook" initialPage={9} />
+```
+
+Another origin has to allow the fetch with CORS. Don't pass an address that a visitor can write.
+
 `loadPdfjs` imports the **legacy build** (`pdfjs-dist/legacy/build/pdf.mjs`), which runs on Safari and iOS 18+; the
 modern build needs iOS 26.2. It lives in its own entry, `@devultur/convex/pdfjs`, so apps without `pdfjs-dist` never
 bundle an import they can't resolve. Without a provider, or when the import fails, PDFs render in the `<iframe>`

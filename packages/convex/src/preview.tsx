@@ -8,6 +8,7 @@ import { useMediaObjectUrl } from "./media-object-url";
 import { useMediaResource } from "./media-resource";
 import { usePreviewLabels } from "./pdf-context";
 import { PdfPreview, type RenderFallback, VISUALLY_HIDDEN } from "./pdf-preview";
+import type { PdfHighlight } from "./pdf-render";
 import type { PreviewLabels } from "./preview-labels";
 import { expectedContentType, type PreviewKind, previewKindOf } from "./preview-type";
 import { useDevultur } from "./provider-hooks";
@@ -47,6 +48,13 @@ export interface PreviewProps {
 	 * can declare millions of pages).
 	 */
 	maxPages?: number;
+	/**
+	 * Page the PDF opens at, from 1: the preview scrolls to its first highlight, or to its top without one. A number
+	 * past the last page shown opens that one. In the `<iframe>`, the browser's viewer decides (iOS Safari ignores it).
+	 */
+	initialPage?: number;
+	/** Areas of the PDF's pages to highlight, drawn with pdf.js only. The color is `--devultur-pdf-highlight`. */
+	highlights?: readonly PdfHighlight[];
 	/** URL of pdf.js's worker for this preview; overrides `PdfPreviewProvider`'s `workerSrc`. */
 	pdfWorkerSrc?: string;
 	/** Overrides any string shown or announced; wins over `PdfPreviewProvider`'s `labels`. English by default. */
