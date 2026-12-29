@@ -9,7 +9,8 @@ import { DEVULTUR_ERROR_CODES } from "../src/error-codes";
 
 const PACKAGES_DIR = join(import.meta.dirname, "..", "..");
 const SCANNED = ["self-host/src", "core/src", "convex/src"];
-const NOT_SOURCE = /\.test\.tsx?$|fixture|harness|_generated/;
+// `line-art` runs in the app on its own: the Worker and the component never send its errors.
+const NOT_SOURCE = /\.test\.tsx?$|fixture|harness|_generated|\/line-art/;
 
 // `code: "x"`, the routes' `failure(400, "x", …)` / `badRequest(context, "x", …)` / `linkGone("x", …)`, `X_CODE = "x"`.
 const CODE_LITERALS = [
