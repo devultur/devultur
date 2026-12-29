@@ -173,6 +173,19 @@ describe("suggestColors", () => {
 		expect(inksOf(false)).toEqual(new Set(["cream"]));
 	});
 
+	it("doesn't paint the cheese green to save an ink", () => {
+		const [cheese, ...others] = elements as [ArtElement, ...ArtElement[]];
+		const inks = [...INKS, { id: "yellow", hex: "#eac45c" }];
+		const real = [{ ...cheese, color: "#eac45c" }, ...others];
+		for (let seed = 1; seed <= 40; seed++) {
+			const colors = suggestColors(tiles, real, { inks, maxInks: 3, random: numbers(seed) });
+			const [red, green, blue] = [1, 3, 5].map((start) =>
+				Number.parseInt((inks.find(({ id }) => id === colors[cheese.id])?.hex ?? "").slice(start, start + 2), 16),
+			) as [number, number, number];
+			expect(Math.min(red, green) - blue).toBeGreaterThan(20);
+		}
+	});
+
 	it("says what is wrong", () => {
 		expect(() => suggestColors(tiles, elements, { inks: [] })).toThrow("at least one ink");
 		expect(() => suggestColors(tiles, elements, { inks: INKS, locked: { [ids[0]!]: "X" } })).toThrow("no ink X");

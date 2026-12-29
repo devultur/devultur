@@ -34,6 +34,8 @@ interface Candidate {
 	ink: KnownInk;
 	/** How far it is from what the element wanted. */
 	miss: number;
+	/** What each step away costs. */
+	weight: number;
 }
 
 const HARMONY_STEPS: Record<ColorHarmony, readonly number[]> = {
@@ -44,6 +46,8 @@ const HARMONY_STEPS: Record<ColorHarmony, readonly number[]> = {
 };
 /** Two neighbors closer than this look the same. */
 const MIN_CONTRAST = 0.13;
+/** A green wall is one more idea, and a green pizza is a mistake: food would rather look like the plate under it. */
+const REAL_COLOR_WEIGHT = 12;
 
 export function hexToRgb(hex: string): [number, number, number] {
 	if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new RangeError(`A color is like #d4bda5, not ${hex}`);
@@ -89,12 +93,12 @@ export function suggestColors(
 	const hues = huesAround(locked, options.harmony ?? "complementary", random);
 	const wanted = elements.map((element, index) => {
 		const ink = locked[index];
-		if (ink) return [{ ink, miss: 0 }];
+		if (ink) return [{ ink, miss: 0, weight: 1 }];
 		const share = areaShare(art, element);
 		return Array.from({ length: 7 }, () => {
 			const real = options.keepRealColors !== false && element.color ? labOf(element.color) : null;
 			const target = real ? near(real, random) : targetFor(share, hues, random);
-			return closest(inks, target);
+			return { ...closest(inks, target), weight: real ? REAL_COLOR_WEIGHT : 1 };
 		});
 	});
 	const beside = neighborsOf(art, elements);
@@ -136,7 +140,7 @@ const near = ([light, green, blue]: Lab, random: () => number): Lab => [
 	blue + between(-0.015, 0.015, random),
 ];
 
-function closest(inks: readonly KnownInk[], target: Lab): Candidate {
+function closest(inks: readonly KnownInk[], target: Lab): Omit<Candidate, "weight"> {
 	return inks
 		.map((ink) => ({ ink, miss: distance(ink.lab, target) }))
 		.reduce((best, candidate) => (candidate.miss < best.miss ? candidate : best));
@@ -169,7 +173,7 @@ function costOf(candidate: Candidate, index: number, chosen: readonly Candidate[
 	);
 	// The same ink in several places holds a drawing together.
 	const isRepeated = chosen.some((other, at) => at !== index && other.ink === candidate.ink);
-	return candidate.miss * 3 + clash * 5 - (isRepeated ? 0.05 : 0);
+	return candidate.miss * candidate.weight * 3 + clash * 5 - (isRepeated ? 0.05 : 0);
 }
 
 /** Each element takes its best candidate next to what the others have, until nobody changes. */
@@ -225,7 +229,7 @@ function swapFor(
 	const changes = current.flatMap((candidate, index): [number, Candidate][] => {
 		if (candidate.ink !== gone) return [];
 		const best = others
-			.map((ink) => ({ ink, miss: candidate.miss + distance(ink.lab, gone.lab) }))
+			.map((ink) => ({ ...candidate, ink, miss: candidate.miss + distance(ink.lab, gone.lab) }))
 			.reduce((one, other) =>
 				costOf(other, index, current, beside) < costOf(one, index, current, beside) ? other : one,
 			);
