@@ -1,5 +1,11 @@
 # @devultur/core
 
+## 1.17.0
+
+### Minor Changes
+
+- [#150](https://github.com/devultur/devultur/pull/150) [`0f71a56`](https://github.com/devultur/devultur/commit/0f71a56c39031eb7954fa1274b8df420c5bba630) Thanks [@demarchenac](https://github.com/demarchenac)! - Color a drawing by pieces with `@devultur/core/line-art`. `readLineArt` turns a photo of a page to color into clean lines and the areas they enclose, in the browser and without a service. `paintLineArt` paints them, `suggestColors` picks inks for the whole page around the ones that a person locked, and `numberPieces` with `readGroups` let a vision model of your choice group the pieces into things.
+
 ## 1.16.0
 
 ## 1.15.1
