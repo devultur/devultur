@@ -73,6 +73,33 @@ describe("transcode through a runner", () => {
 		expect(launches[0]?.env.TRANSCODE_SCRIPT_B64).toBeTruthy();
 	});
 
+	it.each([
+		"$(id)",
+		"`id`",
+		'a"b',
+		"a\\b",
+		"a\nb",
+		"a b",
+		"a;b",
+		"..",
+		".",
+	])("refuses an id that the runner's shell would interpret, and launches nothing: %j", async (id) => {
+		const { send, launches, kv } = setup();
+		for (const key of [`public/video/${id}/raw/clip.mp4`, `private/file/${id}/clip.mp4`, `video/${id}/raw/clip.mp4`]) {
+			const response = await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key }) });
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({ code: "invalid_key" });
+		}
+		expect([launches.length, kv.size]).toEqual([0, 0]);
+	});
+
+	it.each(["intro_1", "class.2026"])("launches the id %s", async (id) => {
+		const { send, launches } = setup();
+		const key = `public/video/${id}/raw/clip.mp4`;
+		expect((await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key }) })).status).toBe(200);
+		expect(launches[0]?.env.VIDEO_ID).toBe(id);
+	});
+
 	it("hands the machine a signed service token typed as `transcode`", async () => {
 		const { send, launches } = setup();
 		await send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });

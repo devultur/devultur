@@ -37,6 +37,7 @@ import { TranscodeLaunchErrorCode } from "../transcode/runner";
 import { createRunner } from "../transcode/runners";
 import { buildScript } from "../transcode/script";
 import { readStatus, writeQueuedStatus } from "../transcode/status";
+import { isTranscodeId } from "../transcode/video-id";
 import { presetToMaxResolution } from "../transcode-ladder";
 import {
 	MaxResolution,
@@ -70,6 +71,10 @@ transcode.post("/", async (context) => {
 	}
 
 	const videoId = extractId(body.key);
+	if (isVideoId(videoId, body.key) && !isTranscodeId(videoId)) {
+		const error = "To transcode it, the id of the media can only have letters, numbers, dots, hyphens and underscores";
+		return context.json({ error, code: "invalid_key" }, 400);
+	}
 	// The renditions/thumbnail live in the SAME visibility folder as the raw (`{visibility}/video/{id}/`).
 	// Without this prefix, the HLS/thumbnail get written to `video/{id}/…` but delivery looks for them under
 	// `{visibility}/video/{id}/…` → 404 after transcoding. Visibility is derived from the input key.

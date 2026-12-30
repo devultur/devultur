@@ -15,6 +15,7 @@ import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
 import { putOutput, retryFunction, uploadAssetFunction } from "./upload-script";
+import { isTranscodeId } from "./video-id";
 
 // Encode measurement for the Worker's operator (it's logged and a plugin reads it; the app's webhook doesn't get
 // it): ffmpeg wall clock, vCPU and runner, highest rendition (`duration`, already in the event, = source duration) and
@@ -82,6 +83,7 @@ export interface BuildScriptOptions {
 }
 
 export function buildScript(options: BuildScriptOptions): string {
+	if (!isTranscodeId(options.videoId)) throw new Error("A transcode can't run for this video id");
 	// L4: HLS muxer option to encrypt the segments (AES-128 CBC) reading the keyinfo. Empty if the
 	// video isn't encrypted → ladder identical to today. Private MP4s are encrypted at rest in the PUT (file-level L4).
 	const hlsKeyOption = options.encrypt ? "-hls_key_info_file /tmp/enc.keyinfo " : "";

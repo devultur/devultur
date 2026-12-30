@@ -9,6 +9,12 @@ const options = {
 	thumbnailKey: "video/abc123/thumbnails/thumbnail.jpg",
 };
 
+it("doesn't write a script for an id that the shell would interpret", () => {
+	for (const videoId of ["$(id)", "`id`", 'a"b', "a b", "..", ""]) {
+		expect(() => buildScript({ ...options, videoId })).toThrow();
+	}
+});
+
 describe("buildScript — L4 HLS AES-128 encryption", () => {
 	it("without encrypt: clean ladder, no keyinfo or -hls_key_info_file", () => {
 		const script = buildScript(options);
