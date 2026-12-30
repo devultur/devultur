@@ -1,5 +1,13 @@
 # @devultur/convex
 
+## 1.17.0
+
+### Patch Changes
+
+- Updated dependencies [[`0f71a56`](https://github.com/devultur/devultur/commit/0f71a56c39031eb7954fa1274b8df420c5bba630)]:
+  - @devultur/core@1.17.0
+  - @devultur/react@1.17.0
+
 ## 1.16.0
 
 ### Minor Changes
