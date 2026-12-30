@@ -3,7 +3,7 @@
 import { drawLine } from "./line-art-areas";
 import { blur, lightest, newPlane, type Plane, type Point } from "./line-art-image";
 
-/** In pixels from the end of a line: nearer than this, the ink ahead can be its own. */
+/** In pixels of a drawing of the usual size, from the end of a line: nearer than this, the ink ahead can be its own. */
 const OWN_LINE = 9;
 
 type SplitCheck = (walls: Plane, from: Point, to: Point, minSize: number) => boolean;
@@ -15,29 +15,49 @@ type SplitCheck = (walls: Plane, from: Point, to: Point, minSize: number) => boo
 export function closeGaps(
 	walls: Plane,
 	inside: Plane,
-	{ reach, minSize }: { reach: number; minSize: number },
+	{ reach, minSize, scale }: { reach: number; minSize: number; scale: number },
 ): [Point, Point][] {
 	const added: [Point, Point][] = [];
-	const thin = skeleton(withoutSolid(walls, Math.round(reach / 10)));
+	const solid = solidOf(walls, Math.round(reach / 10));
+	const thin = skeleton({ ...walls, data: walls.data.map((value, at) => (solid.data[at] ? 0 : value)) });
 	const split = newSplitCheck(inside);
-	for (const { end, direction } of openEnds(thin)) {
+	const own = Math.max(5, Math.round(OWN_LINE * scale));
+	for (const { end, direction } of openEnds(thin, walls, scale)) {
+		if (isCutOff(walls, solid, end, direction)) continue;
 		// A gap of one or two pixels first. What is this near can also be the end of the line itself, which is thicker.
-		const near = nextLine(walls, end, direction, 1, OWN_LINE);
+		const near = nextLine(walls, end, direction, 1, own);
 		if (near && closeWith(walls, end, near, split, minSize)) {
 			added.push([end, near]);
 			continue;
 		}
-		const target = nextLine(walls, end, direction, OWN_LINE, reach);
+		const target = nextLine(walls, end, direction, own, reach);
 		if (target && closeWith(walls, end, target, split, minSize)) added.push([end, target]);
 	}
 	return added;
 }
 
-/** The lines without what is all black: its corners aren't lines that stop, and to thin it takes long. */
-function withoutSolid({ width, height, data }: Plane, radius: number): Plane {
+/** What is all black: its corners aren't lines that stop, and to thin it takes long. */
+function solidOf({ width, height, data }: Plane, radius: number): Plane {
 	const full = blur({ width, height, data: data.map((value) => value * 255) }, radius);
-	const solid = lightest({ width, height, data: full.data.map((value) => (value === 255 ? 1 : 0)) }, radius + 2);
-	return { width, height, data: data.map((value, at) => (solid.data[at] ? 0 : value)) };
+	return lightest({ width, height, data: full.data.map((value) => (value === 255 ? 1 : 0)) }, radius + 2);
+}
+
+/** A line that goes on into something black, like a corner of thick lines, only stops because that was left out. */
+function isCutOff(walls: Plane, solid: Plane, end: Point, direction: Point): boolean {
+	return [-60, -30, 0, 30, 60].some((angle) => {
+		const ahead = turned(direction, angle);
+		for (let step = 0; ; step++) {
+			const x = Math.round(end.x + ahead.x * step);
+			const y = Math.round(end.y + ahead.y * step);
+			if (x < 0 || y < 0 || x >= walls.width || y >= walls.height || !walls.data[y * walls.width + x]) return false;
+			if (solid.data[y * walls.width + x]) return true;
+		}
+	});
+}
+
+function turned({ x, y }: Point, degrees: number): Point {
+	const angle = (degrees * Math.PI) / 180;
+	return { x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) };
 }
 
 /** Draws a line if it leaves its two sides apart, and tells if it did. */
@@ -57,8 +77,9 @@ function closeWith(walls: Plane, from: Point, to: Point, split: SplitCheck, minS
 }
 
 /** Where each open line ends, and which way it was going. */
-function openEnds(thin: Plane): { end: Point; direction: Point }[] {
+function openEnds(thin: Plane, walls: Plane, scale: number): { end: Point; direction: Point }[] {
 	const { width, height, data } = thin;
+	const long = Math.max(9, Math.round(19 * scale));
 	const ends: { end: Point; direction: Point }[] = [];
 	const around = (at: number) =>
 		[-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1].map((step) => at + step);
@@ -66,15 +87,21 @@ function openEnds(thin: Plane): { end: Point; direction: Point }[] {
 		for (let x = 1; x < width - 1; x++) {
 			const start = y * width + x;
 			if (!data[start] || around(start).filter((at) => data[at]).length !== 1) continue;
+			const thickness = thicknessAt(walls, start);
+			const alone = Math.max(long, 5 * thickness);
 			const path = [start];
-			while (path.length < 19) {
-				const next = around(path[path.length - 1]!).find((at) => data[at] && !path.includes(at));
+			while (path.length < alone) {
+				const at = path[path.length - 1]!;
+				const next = waysFrom(thin, at) > 2 ? undefined : around(at).find((to) => data[to] && !path.includes(to));
 				if (next === undefined) break;
 				path.push(next);
 			}
 			// Shorter than this is a bump on the side of a line.
-			if (path.length < 15) continue;
-			const last = path[path.length - 1]!;
+			if (path.length < long * 0.8) continue;
+			// Where two lines meet in a tip, their ink is one line for a bit, and it gets thicker until they part.
+			const isShort = path.length < alone;
+			if (isShort && thicknessAt(walls, path[Math.floor(path.length * 0.6)]!) > thickness * 1.15) continue;
+			const last = path[Math.min(path.length, long) - 1]!;
 			const dx = x - (last % width);
 			const dy = y - Math.floor(last / width);
 			const length = Math.hypot(dx, dy) || 1;
@@ -84,6 +111,24 @@ function openEnds(thin: Plane): { end: Point; direction: Point }[] {
 	return ends;
 }
 
+/** How many lines leave a pixel of a thin line: 1 at its end, 2 along it, and more where lines meet. */
+function waysFrom({ width, data }: Plane, at: number): number {
+	const steps = [-width, -width + 1, 1, width + 1, width, width - 1, -1, -width - 1];
+	return steps.filter((step, index) => !data[at + step] && data[at + steps[(index + 1) % 8]!]).length;
+}
+
+/** The shortest way across the ink at a pixel. */
+function thicknessAt({ width, height, data }: Plane, at: number): number {
+	const across = [1, width, width + 1, width - 1].map((step) => {
+		let count = 1;
+		for (const way of [-1, 1]) {
+			for (let next = at + step * way; next >= 0 && next < width * height && data[next]; next += step * way) count++;
+		}
+		return step === 1 || step === width ? count : count * Math.SQRT2;
+	});
+	return Math.min(...across);
+}
+
 /**
  * The nearest ink ahead, between two distances and up to 50 degrees to each side. Straight on is worth more than near.
  * The ink that starts at the line's own end doesn't count.
@@ -91,17 +136,15 @@ function openEnds(thin: Plane): { end: Point; direction: Point }[] {
 function nextLine(walls: Plane, end: Point, direction: Point, from: number, reach: number): Point | null {
 	let best: (Point & { cost: number }) | null = null;
 	for (let angle = -50; angle <= 50; angle += 5) {
-		const turn = (angle * Math.PI) / 180;
-		const dx = direction.x * Math.cos(turn) - direction.y * Math.sin(turn);
-		const dy = direction.x * Math.sin(turn) + direction.y * Math.cos(turn);
-		let isOut = from > 1;
-		for (let step = from; step < reach; step++) {
+		const { x: dx, y: dy } = turned(direction, angle);
+		let isOut = false;
+		for (let step = 1; step < reach; step++) {
 			const x = Math.round(end.x + dx * step);
 			const y = Math.round(end.y + dy * step);
 			if (x < 0 || y < 0 || x >= walls.width || y >= walls.height) break;
 			const isInk = walls.data[y * walls.width + x];
 			if (!isInk) isOut = true;
-			if (!isInk || !isOut) continue;
+			if (!isInk || !isOut || step < from) continue;
 			const cost = step * (1 + Math.abs(angle) / 60);
 			if (!best || cost < best.cost) best = { x, y, cost };
 			break;

@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pieceAt, readLineArt } from "./line-art";
 import { box, circle, exported, grid, photographed, polyline, SHEET, sheet } from "./line-art-drawing";
 import type { Point } from "./line-art-image";
 import { inOrder, ratioOf } from "./line-art-page";
+
+// Each one reads whole pages, and a runner of CI takes several times longer than a laptop.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** An A4 on its side, 297 by 210, as a phone sees it from an angle. */
 function seenFrom(elevation: number, turned: number): Point[] {

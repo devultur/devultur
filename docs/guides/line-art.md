@@ -126,7 +126,7 @@ elements = readGroups(art, text);
 ```
 
 `readGroups` leaves out the numbers that don't exist or are repeated, and gives an element to each piece that the model
-forgot. A model still makes mistakes, so keep the way to join and split by hand. This step sends the clean drawing to
+forgot. It throws a `TypeError` when the answer has no JSON or was cut off: ask again, or go on without groups. A model still makes mistakes, so keep the way to join and split by hand. This step sends the clean drawing to
 the model's provider, not the photo.
 
 ## Paint
@@ -163,7 +163,7 @@ const colors = suggestColors(art, elements, {
   maxInks: 14,
 });
 const painted = paintLineArt(art, elements, colors);
-colors[floor.id].id; // The marker of the floor.
+colors[floor.id]?.id; // The marker of the floor.
 ```
 
 Each color is one of the `inks` you passed, with everything you had in it. To lock what a variant gave, pass it back:

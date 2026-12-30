@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pieceAt, readLineArt } from "./line-art";
 import { at, box, circle, exported, grid, photographed, polyline, sheet } from "./line-art-drawing";
 import type { PixelImage } from "./line-art-image";
+
+// Each one reads whole pages, and a runner of CI takes several times longer than a laptop.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** The page, darker where `light` says so. */
 function lit(image: PixelImage, light: (x: number, y: number) => number): PixelImage {

@@ -23,12 +23,14 @@ export function piecesOf(walls: Plane, inside: Plane, scale: number): Uint16Arra
 	const ids = areas.map((_, label) => (label > 0 && isKept[label] ? ++count : 0));
 	if (count > MAX_PIECES) throw new LineArtError("too_many_pieces", "This isn't line art: it has too many areas");
 	if (count === 0) throw new LineArtError("no_lines", "The lines don't enclose anything");
-	return Uint16Array.from(labels, (label) => ids[label]!);
+	// A loop: `from` with a function takes twenty times longer on a whole page.
+	const map = new Uint16Array(labels.length);
+	for (let at = 0; at < map.length; at++) map[at] = ids[labels[at]!]!;
+	return map;
 }
 
 export function describePieces(map: Uint16Array, ink: Uint8Array, width: number, height: number): LineArtPiece[] {
 	const count = map.reduce((most, id) => Math.max(most, id), 0);
-	const labels = Int32Array.from(map);
 	const areas = new Uint32Array(count + 1);
 	const borders = Array.from({ length: count + 1 }, () => new Map<number, number>());
 	const meet = (one: number, other: number) => {
@@ -43,17 +45,11 @@ export function describePieces(map: Uint16Array, ink: Uint8Array, width: number,
 	}
 	// Two pieces that only touch where three lines cross aren't side by side.
 	const minBorder = Math.max(width, height) / 130;
-	const whole = deepestPoints(labels, width, height, count);
 	// A number or a dot goes on paper: next to a black cat, the deepest point of a wall can be the cat.
-	const onPaper = deepestPoints(
-		Int32Array.from(labels, (id, at) => (ink[at]! < LINE_INK ? id : 0)),
-		width,
-		height,
-		count,
-	);
-	return whole.flatMap((deepest, id) => {
+	const paper = new Int32Array(map.length);
+	for (let at = 0; at < paper.length; at++) paper[at] = ink[at]! < LINE_INK ? map[at]! : 0;
+	return deepestPoints(paper, width, height, count).flatMap(({ x, y, depth }, id) => {
 		if (!areas[id] || id === 0) return [];
-		const { x, y, depth } = onPaper[id]!.depth ? onPaper[id]! : deepest;
 		const neighbors = [...borders[id]!].filter(([, length]) => length >= minBorder).map(([other]) => other);
 		return [{ id, area: areas[id]!, center: { x, y }, radius: depth, neighbors: neighbors.sort((a, b) => a - b) }];
 	});

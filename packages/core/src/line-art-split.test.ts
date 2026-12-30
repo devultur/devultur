@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pieceAt, readLineArt, splitPiece } from "./line-art";
 import { at, box, exported, photographed, polyline, room, sheet } from "./line-art-drawing";
+
+// Each one reads whole pages, and a runner of CI takes several times longer than a laptop.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("splitPiece", () => {
 	it("cuts a piece in two, and the largest part keeps its id", () => {

@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LineArtError, pieceAt, readLineArt } from "./line-art";
 import { at, box, circle, exported, photographed, polyline, room, sheet } from "./line-art-drawing";
 import { type PixelImage, toGray, turn } from "./line-art-image";
+
+// Each one reads whole pages, and a runner of CI takes several times longer than a laptop.
+vi.setConfig({ testTimeout: 30_000 });
 
 const turned = (image: PixelImage, degrees: 90 | 180 | 270): PixelImage => {
 	const gray = turn(toGray(image, 1e6), degrees);

@@ -93,7 +93,7 @@ export function readLineArt(image: PixelImage, options: ReadLineArtOptions = {})
 	const lines = linesOf(even, 25 * scale ** 2);
 	const inside = corners ? closeFrame(lines, scale, margin) : allOf(lines);
 	const walls = { ...lines, data: lines.data.slice() };
-	if (options.closeGaps !== false) closeGaps(walls, inside, { reach: 75 * scale, minSize: 1500 * scale ** 2 });
+	if (options.closeGaps !== false) closeGaps(walls, inside, { reach: 75 * scale, minSize: 1500 * scale ** 2, scale });
 	const map = piecesOf(walls, inside, scale);
 	const ink = inkOf(even, inside, scale);
 	return {
@@ -142,12 +142,14 @@ function linesOf(even: Plane, minSize: number): Plane {
  */
 function closeFrame(lines: Plane, scale: number, margin: number): Plane {
 	const { width, height } = lines;
+	// A bit in from the corners, which are at the outer edge of the frame's line: past it there's a strip of paper.
+	const edge = margin + Math.round(3 * scale);
 	const between = fillPolygon(
 		[
-			{ x: margin, y: margin },
-			{ x: width - margin, y: margin },
-			{ x: width - margin, y: height - margin },
-			{ x: margin, y: height - margin },
+			{ x: edge, y: edge },
+			{ x: width - edge, y: edge },
+			{ x: width - edge, y: height - edge },
+			{ x: edge, y: height - edge },
 		],
 		width,
 		height,
@@ -165,12 +167,14 @@ function closeFrame(lines: Plane, scale: number, margin: number): Plane {
 	const outline = hullOf(found, frame, width);
 	const inside = fillPolygon(outline, width, height);
 	// A drawing can reach the four sides without a frame: nothing between the corners is lost then.
-	const isFrame = shareInside(between, inside) >= 0.95 && !wideParts(between, inside, 40 * scale).data.includes(1);
+	const isWide = (_size: number, _edge: number, depth: number) => depth > 40 * scale;
+	const isFrame = shareInside(between, inside) >= 0.95 && !partsOutOf(inside, between, isWide).data.includes(1);
 	if (!isFrame) return between;
-	// Next to a frame that isn't straight, what is left inside its outline is thin. What is wide is a part of the drawing
-	// that an opening in the frame leaves out.
+	// Between a frame and its outline there's paper where the frame isn't straight, or next to what sticks out of it. A
+	// part of the drawing that an opening leaves out goes in much farther than the opening is wide.
 	const drawn = insideOf(found, frame, lines);
-	const open = wideParts(inside, drawn, 20 * scale, 0.4);
+	const goesIn = (size: number, edge: number) => size > 0.6 * edge ** 2 || size > 40 * scale * edge;
+	const open = partsOutOf(drawn, inside, goesIn);
 	if (!open.data.includes(1)) return drawn;
 	outline.forEach((point, index) => {
 		drawLine(lines, point, outline[(index + 1) % outline.length]!, Math.max(1, Math.round(2 * scale)));
@@ -178,25 +182,21 @@ function closeFrame(lines: Plane, scale: number, margin: number): Plane {
 	return { ...drawn, data: drawn.data.map((value, at) => value | open.data[at]!) };
 }
 
-/**
- * The parts of a mask that another doesn't have, without the thin ones. With `share`, also the ones that are thin but go
- * in from the edge of the mask, for the square of what they take of it: a shelf, and not the wave of a line.
- */
-function wideParts(mask: Plane, other: Plane, depth: number, share = Number.POSITIVE_INFINITY): Plane {
-	const { width, height } = mask;
+/** The parts of `whole` that a mask leaves out, by their size, how much of the edge of `whole` they take, and their depth. */
+function partsOutOf(mask: Plane, whole: Plane, isKept: (size: number, edge: number, depth: number) => boolean): Plane {
+	const { width, height } = whole;
 	const rest = newPlane(width, height);
-	for (let at = 0; at < rest.data.length; at++) rest.data[at] = mask.data[at] && !other.data[at] ? 1 : 0;
+	for (let at = 0; at < rest.data.length; at++) rest.data[at] = whole.data[at] && !mask.data[at] ? 1 : 0;
 	const { labels, areas } = connectedAreas(rest, false);
+	if (areas.length === 1) return rest;
 	const deepest = deepestPoints(labels, width, height, areas.length - 1);
 	const edges = new Uint32Array(areas.length);
 	for (let at = 0; at < labels.length; at++) {
 		if (!labels[at]) continue;
-		if ([-1, 1, -width, width].some((step) => !mask.data[at + step])) edges[labels[at]!]!++;
+		if ([-1, 1, -width, width].some((step) => !whole.data[at + step])) edges[labels[at]!]!++;
 	}
-	const isWide = areas.map(
-		({ size }, label) => label > 0 && (deepest[label]!.depth > depth || size > share * edges[label]! ** 2),
-	);
-	for (let at = 0; at < rest.data.length; at++) rest.data[at] = isWide[labels[at]!] ? 1 : 0;
+	const kept = areas.map(({ size }, label) => label > 0 && isKept(size, edges[label]!, deepest[label]!.depth));
+	for (let at = 0; at < rest.data.length; at++) rest.data[at] = kept[labels[at]!] ? 1 : 0;
 	return rest;
 }
 
