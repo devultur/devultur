@@ -8,10 +8,11 @@
 import type { Context } from "hono";
 import { parseSecurityHeader, RESOURCE_SECURITY_HEADER, storageKey } from "../helpers";
 import { getRequestState, isAuthenticated } from "../request-state";
+import { TRANSCODE_ID } from "../transcode/video-id";
 import type { UploadPending, WorkerApp } from "../types";
 import { objectExpiresAt } from "./object-response";
 
-const DERIVED_ASSET_KEY = /^(public|private)\/video\/[A-Za-z0-9-]+\/(hls|mp4|thumbnails|storyboard)\/[^/]+$/;
+const DERIVED_ASSET_KEY = new RegExp(`^(public|private)/video/${TRANSCODE_ID}/(hls|mp4|thumbnails|storyboard)/[^/]+$`);
 
 // What the runner uploads; anything else gets stored as binary (it doesn't pick an arbitrary servable content-type).
 const DERIVED_CONTENT_TYPES = new Set([

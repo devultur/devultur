@@ -74,6 +74,7 @@ describe("derived asset multipart", () => {
 	it("recognizes only keys of a video's derived assets", () => {
 		expect(isDerivedAssetKey(MP4_KEY)).toBe(true);
 		expect(isDerivedAssetKey("public/video/vid1/thumbnails/poster.jpg")).toBe(true);
+		expect(isDerivedAssetKey("private/video/class_1.2026/mp4/main-1080p.mp4")).toBe(true);
 		expect(isDerivedAssetKey("private/video/vid1/raw/clip.mp4")).toBe(false);
 		expect(isDerivedAssetKey("private/video/vid1/mp4/nested/a.mp4")).toBe(false);
 		expect(isDerivedAssetKey("private/image/img1/a.jpg")).toBe(false);
