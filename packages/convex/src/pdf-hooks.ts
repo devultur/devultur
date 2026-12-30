@@ -2,12 +2,14 @@
 
 import React from "react";
 import {
+	cssPageSize,
 	isRenderCancelled,
 	openPdf,
 	type PdfDocument,
 	type PdfjsModule,
 	type PdfPage,
 	type PdfRenderTask,
+	type PdfViewport,
 	type PdfWasmUrl,
 	pageText,
 	renderPage,
@@ -100,12 +102,14 @@ interface PageRenderOptions {
 export interface PageRenderState {
 	isRendered: boolean;
 	text: string;
+	/** The page's size in CSS pixels, once it's drawn. */
+	size: PdfViewport | null;
 }
 
 /** Renders one page into `canvasRef` while enabled; cancels the render and frees the page on change and unmount. */
 export function usePageRender(options: PageRenderOptions): PageRenderState {
 	const { document, pageNumber, canvasRef, width, isEnabled, shouldExtractText = false } = options;
-	const [state, setState] = React.useState<PageRenderState>({ isRendered: false, text: "" });
+	const [state, setState] = React.useState<PageRenderState>({ isRendered: false, text: "", size: null });
 
 	React.useEffect(() => {
 		const canvas = canvasRef.current;
@@ -117,9 +121,10 @@ export function usePageRender(options: PageRenderOptions): PageRenderState {
 		const draw = async () => {
 			page = await document.getPage(pageNumber);
 			if (!isCurrent) return;
+			const size = cssPageSize(page, width);
 			renderTask = renderPage(page, canvas, width);
 			await renderTask.promise;
-			if (isCurrent) setState((previous) => ({ ...previous, isRendered: true }));
+			if (isCurrent) setState((previous) => ({ ...previous, isRendered: true, size }));
 			if (!shouldExtractText) return;
 			const text = await pageText(page);
 			if (isCurrent) setState((previous) => ({ ...previous, text }));
@@ -137,4 +142,39 @@ export function usePageRender(options: PageRenderOptions): PageRenderState {
 	}, [document, pageNumber, canvasRef, width, isEnabled, shouldExtractText]);
 
 	return state;
+}
+
+/**
+ * The size of page `pageNumber` in CSS pixels at `width` wide: `undefined` until it's known, `null` when it can't be
+ * read. A `null` `pageNumber` asks for nothing.
+ */
+export function usePageSize(
+	document: PdfDocument | null,
+	pageNumber: number | null,
+	width: number | null,
+): PdfViewport | null | undefined {
+	const requestKey = document && pageNumber !== null && width !== null ? `${pageNumber}|${width}` : null;
+	const [measured, setMeasured] = React.useState<{
+		document: PdfDocument;
+		requestKey: string;
+		size: PdfViewport | null;
+	} | null>(null);
+
+	React.useEffect(() => {
+		if (!document || requestKey === null || pageNumber === null || width === null) return;
+		let isCurrent = true;
+		const settle = (size: PdfViewport | null) => {
+			if (isCurrent) setMeasured({ document, requestKey, size });
+		};
+		document.getPage(pageNumber).then(
+			(page) => settle(cssPageSize(page, width)),
+			() => settle(null),
+		);
+		return () => {
+			isCurrent = false;
+		};
+	}, [document, requestKey, pageNumber, width]);
+
+	if (measured?.document !== document || measured?.requestKey !== requestKey) return undefined;
+	return measured.size;
 }

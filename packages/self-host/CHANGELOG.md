@@ -1,5 +1,12 @@
 # @devultur/self-host
 
+## 1.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.16.0
+
 ## 1.15.1
 
 ### Patch Changes
