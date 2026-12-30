@@ -9,7 +9,9 @@
 		"cloudflare",
 		"hls",
 		"upload",
-		"signed-url"
+		"signed-url",
+		"line-art",
+		"coloring"
 	],
 	"private": false,
 	"license": "MIT",
@@ -35,6 +37,10 @@
 		"./documents": {
 			"import": "./dist/documents.js",
 			"types": "./dist/documents.d.ts"
+		},
+		"./line-art": {
+			"import": "./dist/line-art.js",
+			"types": "./dist/line-art.d.ts"
 		}
 	},
 	"files": [
@@ -42,8 +48,8 @@
 		"docs"
 	],
 	"scripts": {
-		"build": "tsup src/index.ts --format esm --dts && tsup src/documents.ts --format esm --dts && node ../../scripts/copy-guides.mts",
-		"dev": "tsup src/index.ts src/documents.ts --format esm --dts --watch",
+		"build": "tsup src/index.ts --format esm --dts && tsup src/documents.ts --format esm --dts && tsup src/line-art.ts --format esm --dts && node ../../scripts/copy-guides.mts",
+		"dev": "tsup src/index.ts src/documents.ts src/line-art.ts --format esm --dts --watch",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
