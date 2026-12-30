@@ -93,12 +93,29 @@ webhooks.post("/transcode", async (context) => {
 	const outputBaseUrl = await loadOutputBaseUrl(context.env.MEDIA_KV, body.videoId, new URL(context.req.url).origin);
 	const clientEvent = withClientStoryboard(withoutOperatorFields(withOutputUrls(body, outputBaseUrl)));
 
-	await forwardToClientWebhook(clientEvent, webhookData, await signingTargetFor(context, jobTarget));
+	const id = await reportEventId(job.runId, body);
+	await forwardToClientWebhook(clientEvent, webhookData, {
+		id,
+		signingTarget: await signingTargetFor(context, jobTarget),
+	});
 	// Also to the media webhook, when it opted in to the event's type.
-	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, eventTarget);
+	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id });
 
 	return context.json({ received: true });
 });
+
+const TERMINAL_EVENTS = new Set<unknown>([MediaEventName.TRANSCODE_COMPLETE, MediaEventName.TRANSCODE_FAILED]);
+
+/**
+ * The id of the event a runner's report becomes. The runner sends a report again when it got no answer, and the app must
+ * be able to tell that it's the same event: a run ends once, and any other report is the same when it says the same.
+ */
+async function reportEventId(runId: string, report: { event?: unknown }): Promise<string> {
+	const said = TERMINAL_EVENTS.has(report.event) ? report.event : JSON.stringify(report);
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${runId}\n${said}`));
+	const hex = Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return `evt_${hex}`;
+}
 
 const PROCESSING_EVENTS = new Set<string>(Object.values(MediaEventName));
 
@@ -144,12 +161,9 @@ async function getWebhookData(kv: KVNamespace, videoId: string): Promise<Webhook
  */
 async function callbackHeaders(
 	body: string,
-	credential: string,
-	signingTarget: WebhookTarget | null,
+	{ credential, id, signingTarget }: { credential: string; id: string; signingTarget: WebhookTarget | null },
 ): Promise<Record<string, string>> {
-	const signature = signingTarget
-		? await signWebhook({ id: `msg_${crypto.randomUUID()}`, payload: body, secret: signingTarget.secrets })
-		: {};
+	const signature = signingTarget ? await signWebhook({ id, payload: body, secret: signingTarget.secrets }) : {};
 	return {
 		"Content-Type": "application/json",
 		...(credential ? { Authorization: `Bearer ${credential}` } : {}),
@@ -157,11 +171,11 @@ async function callbackHeaders(
 	};
 }
 
-/** Posts a job's event to its `callbackUrl`, signed when the job has a webhook (`signingTarget`). */
+/** Posts a job's event to its `callbackUrl`, signed when the job has a webhook (`signingTarget`), as the message `id`. */
 async function forwardToClientWebhook(
 	event: unknown,
 	webhookData: WebhookData | null,
-	signingTarget: WebhookTarget | null,
+	{ id = `msg_${crypto.randomUUID()}`, signingTarget }: { id?: string; signingTarget: WebhookTarget | null },
 ): Promise<void> {
 	if (!webhookData?.url) return;
 
@@ -169,7 +183,7 @@ async function forwardToClientWebhook(
 		const body = JSON.stringify(event);
 		const response = await fetch(webhookData.url, {
 			method: "POST",
-			headers: await callbackHeaders(body, webhookData.credential, signingTarget),
+			headers: await callbackHeaders(body, { credential: webhookData.credential, id, signingTarget }),
 			body,
 		});
 

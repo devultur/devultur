@@ -42,6 +42,9 @@ const QUEUE_BATCH_LIMIT = 100;
  */
 export const MAX_DIRECT_DELIVERIES = 10;
 
+/** Waits between the attempts to hand a batch to the queue: a send that fails is usually fine a moment later. */
+const QUEUE_RETRY_WAITS_MS = [200, 1_000];
+
 /** Context variable collecting the request's events until the route is done. Internal. */
 export const MEDIA_EVENTS_VARIABLE = "mediaEvents";
 
@@ -68,9 +71,36 @@ interface SendOptions {
 	report?: DeliveryReporter;
 }
 
+/** Hands one batch to the queue. False when it didn't take it after every attempt. */
+async function sendBatch(queue: Queue<WebhookMessage>, batch: WebhookMessage[]): Promise<boolean> {
+	for (const waitMs of [...QUEUE_RETRY_WAITS_MS, null]) {
+		try {
+			await queue.sendBatch(batch.map((body) => ({ body })));
+			return true;
+		} catch (error) {
+			console.error(`[media-webhook] the queue didn't take ${batch.length} events:`, error);
+			if (waitMs !== null) await new Promise((resolve) => setTimeout(resolve, waitMs));
+		}
+	}
+	return false;
+}
+
+/** Queues `events` by scope. Returns the ones the queue didn't take: a batch that failed can't cost the others. */
+async function enqueue(queue: Queue<WebhookMessage>, scope: string, events: WebhookEvent[]): Promise<WebhookEvent[]> {
+	const refused: WebhookEvent[] = [];
+	for (const batch of chunk(events, QUEUE_BATCH_LIMIT)) {
+		const isQueued = await sendBatch(
+			queue,
+			batch.map((event) => ({ event, scope })),
+		);
+		if (!isQueued) refused.push(...batch);
+	}
+	return refused;
+}
+
 /**
- * Hands `events` to `target`: queued (by scope) with `WEBHOOK_QUEUE`, otherwise one attempt each, within the budget,
- * signed with the secrets its scope resolves to then when it carries none.
+ * Hands `events` to `target`: queued (by scope) with `WEBHOOK_QUEUE`. Without one, or for what it didn't take, one
+ * attempt each, within the budget, signed with the secrets its scope resolves to then when it carries none.
  */
 export async function sendToTarget(
 	env: WorkerEnv,
@@ -87,15 +117,11 @@ export async function sendToTarget(
 	// A test goes to any endpoint: it checks the endpoint, whatever event types it takes.
 	const wanted = events.filter((event) => isWebhookTestEvent(event) || target.events.includes(event.type));
 	if (wanted.length === 0) return;
-	const queue = env.WEBHOOK_QUEUE;
-	if (queue) {
-		const messages: WebhookMessage[] = wanted.map((event) => ({ event, scope: target.scope }));
-		for (const batch of chunk(messages, QUEUE_BATCH_LIMIT)) await queue.sendBatch(batch.map((body) => ({ body })));
-		return;
-	}
-	const now = wanted.slice(0, budget.remaining);
+	const direct = env.WEBHOOK_QUEUE ? await enqueue(env.WEBHOOK_QUEUE, target.scope, wanted) : wanted;
+	if (direct.length === 0) return;
+	const now = direct.slice(0, budget.remaining);
 	budget.remaining -= now.length;
-	const dropped = wanted.slice(now.length);
+	const dropped = direct.slice(now.length);
 	if (dropped.length > 0) {
 		console.error(
 			`[media-webhook] ${dropped.length} events to ${target.url} dropped: bind WEBHOOK_QUEUE for bulk changes`,
@@ -176,6 +202,11 @@ export interface EmitOptions {
 	target?: WebhookTarget | null;
 }
 
+export interface ProcessingEmitOptions extends EmitOptions {
+	/** The event's id, for one that can be reported again: every report of it carries the same. Default: a new one. */
+	id?: string;
+}
+
 /** The webhook a request's events go to: `target` when given (null: none), else the request scope's. */
 export function webhookTargetFor(context: EmitContext, target?: WebhookTarget | null): WebhookTarget | null {
 	return target !== undefined ? target : webhookTargetOf(getRequestState(context).config, context.env);
@@ -220,8 +251,13 @@ export function emitMediaChanged(context: EmitContext, data: MediaChangedData, o
 }
 
 /** A transcode or captions event, in the envelope, for an endpoint that opted in to it. */
-export function emitProcessingEvent(context: EmitContext, event: MediaEvent, options?: EmitOptions): Promise<void> {
-	return emitMediaEvents(context, [createWebhookEvent(event.event, event)], options);
+export function emitProcessingEvent(
+	context: EmitContext,
+	event: MediaEvent,
+	{ id, ...options }: ProcessingEmitOptions = {},
+): Promise<void> {
+	const envelope = createWebhookEvent(event.event, event);
+	return emitMediaEvents(context, [id ? { ...envelope, id } : envelope], options);
 }
 
 /**

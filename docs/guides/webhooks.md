@@ -284,7 +284,11 @@ error leaves the queued events unacknowledged, and the queue retries them.
 Without a queue, each event gets one attempt after the response, and at most 10 per request
 (`MAX_DIRECT_DELIVERIES`; the rest are logged as dropped), since each costs subrequests. Bind a queue to retry
 failures and for bulk changes (a hold on a prefix, a prefix delete). A request's events go to the queue in one
-`sendBatch` per 100.
+`sendBatch` per 100. If the queue still refuses a batch after three tries, its events get that single direct attempt
+instead, so an outage of the queue doesn't lose them silently.
+
+A transcode reports its end again when it got no answer. Every report of the same run's end carries the same event `id`,
+so a receiver that ignores the ids it already handled applies it once.
 
 ```toml
 [[queues.producers]]
