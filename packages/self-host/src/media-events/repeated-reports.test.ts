@@ -1,11 +1,12 @@
 // The runner sends its report again when it gets no answer, and a queue can refuse a message: the app still hears about
 // the end of a job, and can tell a repeated event by its id.
-import { createWebhookEvent, type WebhookEvent } from "@devultur/core";
+import { createWebhookEvent, isNewerEvent, type WebhookEvent } from "@devultur/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lockedFixture } from "../object-lock/worker-fixture";
 import type { WebhookConfig } from "../request-state";
 import { clientWebhookKvKey } from "../routes/webhooks";
 import { JOB_TICKET_HEADER, signJobTicket } from "../transcode/job-ticket";
+import { writeQueuedStatus } from "../transcode/status";
 import type { WorkerEnv } from "../types";
 import type { DeliveryRecord, WebhookMessage } from "./delivery";
 import { sendMediaEvents } from "./emit";
@@ -87,6 +88,32 @@ describe("a report the runner sends again", () => {
 		expect(ids[0]).toMatch(/^evt_[0-9a-f]{32}$/);
 		expect(ids[1]).toBe(ids[0]);
 		expect(ids[2]).not.toBe(ids[0]);
+	});
+
+	it("keeps the time of the first report, also when the video is being transcoded again by then", async () => {
+		const fixture = fixtureWithWebhook();
+		const launch = async () => {
+			const { ticket, run } = await signJobTicket(fixture.env.DELIVERY_SIGN_SECRET, { videoId: "vid4" });
+			await writeQueuedStatus(fixture.env.MEDIA_KV as unknown as KVNamespace, "vid4", {
+				jobRef: "cf-vid4",
+				runner: "cloudflare",
+				run,
+			});
+			return ticket;
+		};
+		const first = await launch();
+		await report(fixture, first, complete);
+		vi.advanceTimersByTime(5000);
+		const second = await launch();
+		await report(fixture, second, { event: "transcode.started", videoId: "vid4", totalSegments: 8, duration: 6 });
+		vi.advanceTimersByTime(5000);
+		await report(fixture, first, complete);
+		await report(fixture, second, complete);
+
+		const [ended, started, repeated, endedAgain] = received;
+		expect(repeated).toEqual(ended);
+		expect(isNewerEvent(repeated, started)).toBe(false);
+		expect(isNewerEvent(endedAgain, started)).toBe(true);
 	});
 
 	it("doesn't make two different reports of a run the same event", async () => {

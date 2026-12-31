@@ -85,8 +85,10 @@ function setup(options: SetupOptions = {}) {
 			delete: async (key: string) => void kv.delete(key),
 		},
 		MEDIA_BUCKET: {
-			// Empty bucket: the lock check finds nothing to overwrite.
-			head: async () => null,
+			head: async (key: string) => {
+				const object = objects.get(key);
+				return object ? { customMetadata: object.options?.customMetadata } : null;
+			},
 			createMultipartUpload: async (key: string, multipartOptions?: R2MultipartOptions) => {
 				const uploadId = `up-${uploads.size + 1}`;
 				uploads.set(uploadId, { key, options: multipartOptions, parts: new Map(), isAborted: false });
@@ -101,6 +103,7 @@ function setup(options: SetupOptions = {}) {
 				return stored ? { arrayBuffer: async () => stored, customMetadata: undefined } : null;
 			},
 			head: async (path: string) => (keys.has(path) ? { key: path } : null),
+			delete: async (path: string) => void keys.delete(path),
 		},
 	} as unknown as WorkerApp["Bindings"];
 
@@ -251,6 +254,23 @@ describe("multipart upload routes", () => {
 		expect(uploads.get("up-1")?.isAborted).toBe(true);
 		expect(kv.has(PENDING_KV)).toBe(false);
 	});
+
+	it("deletes the encryption key of an aborted upload, and no other", async () => {
+		const { create, request, keys } = setup({ pending: basePending(), security: { encrypt: true } });
+		keys.set(`${STORAGE_KEY}/of-the-object-it-replaces`, new ArrayBuffer(32));
+		await create(PART + 100);
+		expect(keys.size).toBe(2);
+		expect((await request("?uploadId=up-1", { method: "DELETE" })).status).toBe(200);
+		expect([...keys.keys()]).toEqual([`${STORAGE_KEY}/of-the-object-it-replaces`]);
+	});
+
+	it("keeps the key when the upload completed just before the abort", async () => {
+		const { create, request, keys, uploads, objects } = setup({ pending: basePending(), security: { encrypt: true } });
+		await create(PART + 100);
+		objects.set(STORAGE_KEY, { bytes: new Uint8Array(1), options: uploads.get("up-1")?.options });
+		await request("?uploadId=up-1", { method: "DELETE" });
+		expect(keys.size).toBe(1);
+	});
 });
 
 describe("multipart pending id", () => {
@@ -303,10 +323,12 @@ describe("multipart request validation", () => {
 	});
 
 	it("aborts its own R2 upload when a concurrent create won the pending", async () => {
-		const { create, uploads } = setup({ pending: basePending(), concurrentUploadId: "up-winner" });
+		const concurrent = { pending: basePending(), concurrentUploadId: "up-winner", security: { encrypt: true } };
+		const { create, uploads, keys } = setup(concurrent);
 		const res = await create(PART + 100);
 		expect(await res.json()).toMatchObject({ uploadId: "up-winner" });
 		expect(uploads.get("up-1")?.isAborted).toBe(true);
+		expect(keys.size).toBe(0);
 	});
 });
 

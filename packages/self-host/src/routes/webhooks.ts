@@ -105,7 +105,7 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 	}
 
 	// Job status (queued → running → completed | failed) for `GET /v1/transcode/:jobId`.
-	await applyStatusEvent(context.env.MEDIA_KV, body, job);
+	const occurredAt = await applyStatusEvent(context.env.MEDIA_KV, body, job);
 
 	const webhookData = await getWebhookData(context.env.MEDIA_KV, body.videoId);
 
@@ -122,7 +122,7 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 		signingTarget: await signingTargetFor(context, jobTarget),
 	});
 	// Also to the media webhook, when it opted in to the event's type.
-	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id });
+	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id, occurredAt });
 
 	await tellRunner(true);
 	return context.json({ received: true });

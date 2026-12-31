@@ -89,12 +89,24 @@ export function checkSinglePutContent(
 type ActiveMultipart = ResolvedPending & { multipart: MultipartPending };
 
 // Drops everything the upload left: the R2 session (and its parts), the pending, and the encryption key of its object.
-async function discardMultipart(context: UploadContext, active: ActiveMultipart): Promise<void> {
+export async function discardMultipart(context: UploadContext, active: ActiveMultipart): Promise<void> {
 	const { pending, multipart, kvKey } = active;
 	await context.env.MEDIA_BUCKET.resumeMultipartUpload(pending.storageKey, multipart.uploadId).abort();
 	await context.env.MEDIA_KV.delete(kvKey);
-	const meta = decodeEncryptionMeta(multipart.enc);
-	if (meta && context.env.KEYS_BUCKET) await context.env.KEYS_BUCKET.delete(`${pending.storageKey}/${meta.keyId}`);
+	if (!multipart.enc) return;
+	// A complete may have won the race: its object can't be read without this key.
+	const object = await context.env.MEDIA_BUCKET.head(pending.storageKey);
+	if (object?.customMetadata?.enc !== multipart.enc) await deleteUploadKey(context, pending.storageKey, multipart.enc);
+}
+
+/** Deletes the encryption key of an upload that left no object. */
+export async function deleteUploadKey(
+	context: UploadContext,
+	storageKey: string,
+	enc: string | undefined,
+): Promise<void> {
+	const meta = decodeEncryptionMeta(enc);
+	if (meta) await context.env.KEYS_BUCKET?.delete(`${storageKey}/${meta.keyId}`);
 }
 
 /**
