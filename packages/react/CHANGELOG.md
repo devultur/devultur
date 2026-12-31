@@ -1,5 +1,13 @@
 # @devultur/react
 
+## 1.17.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.17.2
+  - @devultur/primitives@1.17.2
+
 ## 1.17.1
 
 ### Patch Changes

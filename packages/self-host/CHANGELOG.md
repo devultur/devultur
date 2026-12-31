@@ -1,5 +1,16 @@
 # @devultur/self-host
 
+## 1.17.2
+
+### Patch Changes
+
+- [#156](https://github.com/devultur/devultur/pull/156) [`d7237d4`](https://github.com/devultur/devultur/commit/d7237d4ddc8e86d889fbffa27ff04529fb67af31) Thanks [@demarchenac](https://github.com/demarchenac)! - A download link gets its use back when the Worker fails to read the file, so a single-use link still works when its reader tries again.
+
+- [#157](https://github.com/devultur/devultur/pull/157) [`f4e1936`](https://github.com/devultur/devultur/commit/f4e19366eeeae343da76a242193099685e177dee) Thanks [@demarchenac](https://github.com/demarchenac)! - A webhook event of a transcode keeps the same `id` when the runner reports it again, so an app that ignores repeated ids handles the end of a job once. Events of a request that `WEBHOOK_QUEUE` refuses are tried again and, if it's still down, up to 10 are delivered directly and the rest are recorded as dropped. `sendMediaEvents` takes `plugins` to do the same.
+
+- Updated dependencies []:
+  - @devultur/core@1.17.2
+
 ## 1.17.1
 
 ### Patch Changes
