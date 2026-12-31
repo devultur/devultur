@@ -336,7 +336,7 @@ captions.post("/", async (context) => {
 		});
 
 		const completed: MediaEvent = { event: "captions.complete", videoId, locales: completedLocales };
-		await forwardToClientWebhook(completed, webhookData, signingTarget);
+		await forwardToClientWebhook(completed, webhookData, { signingTarget });
 		await emitProcessingEvent(context, completed);
 
 		return context.json({
@@ -364,7 +364,7 @@ captions.post("/", async (context) => {
 			reason: failure.reason,
 			retriable: failure.retriable,
 		};
-		await forwardToClientWebhook(failed, webhookData, signingTarget);
+		await forwardToClientWebhook(failed, webhookData, { signingTarget });
 		await emitProcessingEvent(context, failed);
 		const conflict = captionConflictResponse(context, err);
 		return conflict ?? context.json({ error: failure.error, code: failure.code }, failure.status);

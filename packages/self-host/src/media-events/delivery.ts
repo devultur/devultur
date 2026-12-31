@@ -175,9 +175,10 @@ export async function logDropped(
 	env: DeliveryEnv,
 	event: WebhookEvent,
 	target: WebhookTarget,
-	report?: DeliveryReporter,
+	{ wasQueueDown = false, report }: { wasQueueDown?: boolean; report?: DeliveryReporter } = {},
 ): Promise<void> {
-	const result: AttemptResult = { ok: false, error: "over the direct-delivery cap: bind WEBHOOK_QUEUE" };
+	const reason = wasQueueDown ? "WEBHOOK_QUEUE refused it" : "bind WEBHOOK_QUEUE";
+	const result: AttemptResult = { ok: false, error: `over the direct-delivery cap: ${reason}` };
 	const entry: LogEntry = { attempts: 0, status: "dropped", result, url: target.url };
 	await logDelivery(env, { event, scope: target.scope }, entry, report);
 }

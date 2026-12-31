@@ -233,7 +233,8 @@ describe("the events of a download link", () => {
 		const queued: unknown[] = [];
 		const worker = workerWith();
 		const link = await createLink(worker);
-		Object.assign(worker.env, { WEBHOOK_QUEUE: { send: async (message: unknown) => void queued.push(message) } });
+		const sendBatch = async (messages: { body: unknown }[]) => void queued.push(...messages.map(({ body }) => body));
+		Object.assign(worker.env, { WEBHOOK_QUEUE: { sendBatch } });
 		Object.defineProperty(worker.env, "MEDIA_WEBHOOK_URL", {
 			get: () => {
 				throw new Error("the database is down");

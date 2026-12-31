@@ -12,6 +12,7 @@ import {
 } from "@devultur/core";
 import type { Context, MiddlewareHandler } from "hono";
 import { inBackground } from "../background";
+import type { WorkerPlugin } from "../plugin";
 import { getPluginHooks } from "../plugin-hooks";
 import { getRequestState, type WebhookConfig } from "../request-state";
 import type { WorkerApp, WorkerEnv } from "../types";
@@ -29,6 +30,7 @@ import {
 	type WebhookTarget,
 	type WebhookTargetResolver,
 	webhookTargetOf,
+	webhookTargetOfScope,
 	withSigningSecrets,
 } from "./target";
 
@@ -41,6 +43,15 @@ const QUEUE_BATCH_LIMIT = 100;
  * Worker invocation has a subrequest limit. The rest are logged as dropped: bind `WEBHOOK_QUEUE` for bulk changes.
  */
 export const MAX_DIRECT_DELIVERIES = 10;
+
+/** Waits between the attempts to hand a batch to the queue: a send that fails is usually fine a moment later. */
+const QUEUE_RETRY_WAITS_MS = [200, 1_000];
+/**
+ * The runtime cancels what runs after a response at 30 s: a queue that hangs can't use it up, or the direct attempt would
+ * never come.
+ */
+const QUEUE_TRY_LIMIT_MS = 3_000;
+const QUEUE_TOTAL_LIMIT_MS = 10_000;
 
 /** Context variable collecting the request's events until the route is done. Internal. */
 export const MEDIA_EVENTS_VARIABLE = "mediaEvents";
@@ -60,17 +71,93 @@ interface DirectBudget {
 	remaining: number;
 }
 
+type DeliveryHook = "resolveWebhookTarget" | "onWebhookDelivery";
+
 interface SendOptions {
 	budget?: DirectBudget;
 	/** Resolve the secrets of a target that has none yet (a per-request webhook that left them out). */
 	resolvers?: readonly WebhookTargetResolver[];
 	/** Gets each record a direct delivery logs (the plugins' `onWebhookDelivery`). */
 	report?: DeliveryReporter;
+	/** Throw what the queue refuses instead of delivering it directly: the caller can send it again. */
+	isRefusalThrown?: boolean;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One try. A queue that took it but answered late gets it twice: the events keep their id. */
+async function trySend(queue: Queue<WebhookMessage>, batch: WebhookMessage[]): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const limit = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error(`no answer in ${QUEUE_TRY_LIMIT_MS} ms`)), QUEUE_TRY_LIMIT_MS);
+	});
+	try {
+		await Promise.race([queue.sendBatch(batch.map((body) => ({ body }))), limit]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** Hands one batch to the queue. Returns why not, when it didn't take it on any try. */
+async function sendBatch(queue: Queue<WebhookMessage>, batch: WebhookMessage[], waits: number[]): Promise<unknown> {
+	for (const waitMs of [...waits, null]) {
+		try {
+			await trySend(queue, batch);
+			return null;
+		} catch (error) {
+			console.error(`[media-webhook] the queue didn't take ${batch.length} events:`, error);
+			if (waitMs === null) return error ?? new Error("the queue refused the events");
+			await wait(waitMs);
+		}
+	}
+	return null;
+}
+
+interface Refused {
+	events: WebhookEvent[];
+	error: unknown;
 }
 
 /**
- * Hands `events` to `target`: queued (by scope) with `WEBHOOK_QUEUE`, otherwise one attempt each, within the budget,
- * signed with the secrets its scope resolves to then when it carries none.
+ * Queues `events` by scope. Returns the ones the queue didn't take: a batch that failed can't cost the others. Once one
+ * was refused, the rest get a single try each while there is time.
+ */
+export async function enqueue(queue: Queue<WebhookMessage>, scope: string, events: WebhookEvent[]): Promise<Refused> {
+	const refused: Refused = { events: [], error: null };
+	const giveUpAt = Date.now() + QUEUE_TOTAL_LIMIT_MS;
+	for (const batch of chunk(events, QUEUE_BATCH_LIMIT)) {
+		const messages = batch.map((event) => ({ event, scope }));
+		const hasTime = refused.events.length === 0 || Date.now() < giveUpAt;
+		const waits = refused.events.length === 0 ? QUEUE_RETRY_WAITS_MS : [];
+		const error = hasTime ? await sendBatch(queue, messages, waits) : refused.error;
+		if (error === null) continue;
+		refused.events.push(...batch);
+		refused.error = error;
+	}
+	return refused;
+}
+
+/**
+ * The target of what goes out directly. What the queue refused is resolved again, as its consumer would: by now the
+ * endpoint may be gone, or have another secret.
+ */
+async function directTarget(env: WorkerEnv, target: WebhookTarget, resolvers: readonly WebhookTargetResolver[]) {
+	if (!env.WEBHOOK_QUEUE || resolvers.length === 0) return withSigningSecrets(env, target, resolvers);
+	try {
+		return await webhookTargetOfScope(env, target.scope, resolvers);
+	} catch (error) {
+		console.error(`[media-webhook] scope ${target.scope} didn't resolve:`, error);
+		return null;
+	}
+}
+
+/** A test goes to any endpoint: it checks the endpoint, whatever event types it takes. */
+const isWantedBy = (target: WebhookTarget) => (event: WebhookEvent) =>
+	isWebhookTestEvent(event) || target.events.includes(event.type);
+
+/**
+ * Hands `events` to `target`: queued (by scope) with `WEBHOOK_QUEUE`. Without one, or for what it didn't take, one
+ * attempt each, within the budget, signed with the secrets its scope resolves to then when it carries none.
  */
 export async function sendToTarget(
 	env: WorkerEnv,
@@ -84,24 +171,21 @@ export async function sendToTarget(
 		console.error(`[media-webhook] not sent to ${target.url}: ${unsafe}`);
 		return;
 	}
-	// A test goes to any endpoint: it checks the endpoint, whatever event types it takes.
-	const wanted = events.filter((event) => isWebhookTestEvent(event) || target.events.includes(event.type));
+	const wanted = events.filter(isWantedBy(target));
 	if (wanted.length === 0) return;
-	const queue = env.WEBHOOK_QUEUE;
-	if (queue) {
-		const messages: WebhookMessage[] = wanted.map((event) => ({ event, scope: target.scope }));
-		for (const batch of chunk(messages, QUEUE_BATCH_LIMIT)) await queue.sendBatch(batch.map((body) => ({ body })));
-		return;
-	}
-	const now = wanted.slice(0, budget.remaining);
+	const refused = env.WEBHOOK_QUEUE ? await enqueue(env.WEBHOOK_QUEUE, target.scope, wanted) : null;
+	if (refused?.events.length === 0) return;
+	if (refused && options.isRefusalThrown) throw refused.error;
+	const signing = await directTarget(env, target, options.resolvers ?? []);
+	// What the endpoint has turned off since then isn't lost: nobody wants it.
+	const direct = refused && signing ? refused.events.filter(isWantedBy(signing)) : (refused?.events ?? wanted);
+	const now = direct.slice(0, budget.remaining);
 	budget.remaining -= now.length;
-	const dropped = wanted.slice(now.length);
+	const dropped = direct.slice(now.length);
 	if (dropped.length > 0) {
-		console.error(
-			`[media-webhook] ${dropped.length} events to ${target.url} dropped: bind WEBHOOK_QUEUE for bulk changes`,
-		);
+		const reason = refused ? "the queue refused them" : "bind WEBHOOK_QUEUE for bulk changes";
+		console.error(`[media-webhook] ${dropped.length} events to ${target.url} dropped: ${reason}`);
 	}
-	const signing = now.length > 0 ? await withSigningSecrets(env, target, options.resolvers ?? []) : target;
 	const unsendable = signing
 		? unsafeUrlReason(signing.url, signing.allowUnsafeUrl)
 		: "no secret resolves for its scope";
@@ -112,7 +196,9 @@ export async function sendToTarget(
 				? deliverOnce(env, event, signing, options.report)
 				: logUndeliverable(env, event, target, unsendable ?? "", options.report),
 		),
-		...dropped.map((event) => logDropped(env, event, target, options.report)),
+		...dropped.map((event) =>
+			logDropped(env, event, target, { wasQueueDown: refused !== null, report: options.report }),
+		),
 	]);
 }
 
@@ -176,6 +262,11 @@ export interface EmitOptions {
 	target?: WebhookTarget | null;
 }
 
+export interface ProcessingEmitOptions extends EmitOptions {
+	/** The event's id, for one that can be reported again: every report of it carries the same. Default: a new one. */
+	id?: string;
+}
+
 /** The webhook a request's events go to: `target` when given (null: none), else the request scope's. */
 export function webhookTargetFor(context: EmitContext, target?: WebhookTarget | null): WebhookTarget | null {
 	return target !== undefined ? target : webhookTargetOf(getRequestState(context).config, context.env);
@@ -220,8 +311,13 @@ export function emitMediaChanged(context: EmitContext, data: MediaChangedData, o
 }
 
 /** A transcode or captions event, in the envelope, for an endpoint that opted in to it. */
-export function emitProcessingEvent(context: EmitContext, event: MediaEvent, options?: EmitOptions): Promise<void> {
-	return emitMediaEvents(context, [createWebhookEvent(event.event, event)], options);
+export function emitProcessingEvent(
+	context: EmitContext,
+	event: MediaEvent,
+	{ id, ...options }: ProcessingEmitOptions = {},
+): Promise<void> {
+	const envelope = createWebhookEvent(event.event, event);
+	return emitMediaEvents(context, [id ? { ...envelope, id } : envelope], options);
 }
 
 /**
@@ -230,13 +326,21 @@ export function emitProcessingEvent(context: EmitContext, event: MediaEvent, opt
  * don't run here, so `webhooks` needs its `secret`: without one, direct delivery logs the events as undeliverable (a
  * queued event still resolves its scope in the consumer). Call your own hooks instead. Without
  * `WEBHOOK_QUEUE`, at most `MAX_DIRECT_DELIVERIES` per call are delivered. Await it, or hand it to `ctx.waitUntil`.
+ *
+ * When the queue refuses them it rejects, so you can send them again. With `plugins` (the ones your consumer has) it
+ * does as a request: one direct attempt, to the endpoint that their `resolveWebhookTarget` gives, told to their
+ * `onWebhookDelivery`.
  */
 export async function sendMediaEvents(
 	env: WorkerEnv,
 	events: WebhookEvent[],
-	options: { webhooks?: WebhookConfig } = {},
+	options: { webhooks?: WebhookConfig; plugins?: readonly Pick<WorkerPlugin, DeliveryHook>[] } = {},
 ): Promise<void> {
 	const target = options.webhooks ? toWebhookTarget(options.webhooks) : webhookTargetOf(undefined, env);
 	if (!target || events.length === 0) return;
-	await sendToTarget(env, target, events);
+	const { plugins } = options;
+	if (!plugins) return sendToTarget(env, target, events, { isRefusalThrown: true });
+	const resolvers = plugins.flatMap(({ resolveWebhookTarget }) => resolveWebhookTarget ?? []);
+	const hooks = plugins.flatMap(({ onWebhookDelivery }) => onWebhookDelivery ?? []);
+	await sendToTarget(env, target, events, { resolvers, report: deliveryReporter(env, hooks) });
 }

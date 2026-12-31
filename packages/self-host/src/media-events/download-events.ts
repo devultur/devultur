@@ -14,7 +14,7 @@ import { type DownloadLinkRecord, linkInfoOf } from "../download-link";
 import { getPluginHooks } from "../plugin-hooks";
 import { addRouteResult } from "../route-result";
 import type { WorkerApp } from "../types";
-import { deliverMediaEvents, webhookTargetFor } from "./emit";
+import { deliverMediaEvents, enqueue, webhookTargetFor } from "./emit";
 import { mediaOfKey } from "./media-key";
 import { type BodyOutcome, settledBody } from "./settled-body";
 import { webhookTargetOfScope } from "./target";
@@ -70,7 +70,10 @@ async function senderOf(context: WorkerContext, scope: string): Promise<EventSen
 		const queue = context.env.WEBHOOK_QUEUE;
 		if (!queue || onMediaEvent.length > 0) throw error;
 		console.error(`[media-webhook] scope ${scope} didn't resolve: its download events wait in the queue`, error);
-		return (event) => queue.send({ event, scope });
+		return async (event) => {
+			const refused = await enqueue(queue, scope, [event]);
+			if (refused.events.length > 0) throw refused.error;
+		};
 	}
 }
 
