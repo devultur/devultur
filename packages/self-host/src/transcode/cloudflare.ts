@@ -49,13 +49,15 @@ export interface ContainerLaunchRequest {
 
 export interface ContainerLaunchResult {
 	alreadyRunning: boolean;
+	/** Of the run that goes on, when it's `alreadyRunning`. */
+	ticket?: string;
 }
 
 /** RPC surface of the DO (what the Worker calls on the stub). */
 export interface TranscodeContainerRpc {
 	launch(request: ContainerLaunchRequest): Promise<ContainerLaunchResult>;
 	cancel(): Promise<void>;
-	ended?(ticket: string): Promise<void>;
+	ended?(ticket: string, event: string): Promise<void>;
 }
 
 /** `TRANSCODE_CONTAINER` binding (DurableObjectNamespace<TranscodeContainer>), typed by what's actually used. */
@@ -127,7 +129,7 @@ export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): Trans
 			const result = await stub.launch({ env: envWithScript(job), instance: resolved.instance });
 			if (result.alreadyRunning) console.warn(`[transcode] cloudflare: ${job.videoId} already running, reusing it`);
 			const jobRef = `${JOB_REF_PREFIX}${job.videoId}`;
-			return { ok: true, jobRef, ...(result.alreadyRunning ? { alreadyRunning: true } : {}) };
+			return { ok: true, jobRef, ...(result.alreadyRunning ? { alreadyRunning: true, ticket: result.ticket } : {}) };
 		} catch (error) {
 			console.error("[transcode] cloudflare: container launch failed:", error);
 			return {
@@ -144,8 +146,8 @@ export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): Trans
 		await stubFor(jobRef.replace(JOB_REF_PREFIX, ""))?.cancel();
 	}
 
-	async function ended(videoId: string, ticket: string): Promise<void> {
-		await stubFor(videoId)?.ended?.(ticket);
+	async function ended(videoId: string, ticket: string, event: string): Promise<void> {
+		await stubFor(videoId)?.ended?.(ticket, event);
 	}
 
 	return { name: "cloudflare", cpus: resolved?.cpus ?? 0, launch, cancel, ended };
@@ -206,6 +208,9 @@ export function isUnreportedCrash(error: unknown): boolean {
 	return exitCode === undefined || exitCode >= 128;
 }
 
+/** The script's own `exit 255`: the Worker may have received its report, but never said that it handled it. */
+export const isReportLost = (error: unknown) => exitCodeOf(error) === 255;
+
 /** The run a Durable Object looks after. It's stored, so there are no secrets in it: the ticket only names the job. */
 export interface ContainerRun {
 	/** What it converts and how: tells a repeated request from a replaced original or another preset. */
@@ -213,8 +218,12 @@ export interface ContainerRun {
 	videoId: string;
 	callbackUrl: string;
 	ticket?: string;
-	/** The Worker knows how it ended: its container only has to exit. */
+	/** The Worker received how it ended: its container only has to exit. */
 	isOver?: boolean;
+	/** It ended well: a crash after that isn't news. */
+	hasCompleted?: boolean;
+	/** A launch was stopping it. */
+	isStopped?: boolean;
 }
 
 export async function containerRunOf(env: Record<string, string>): Promise<ContainerRun> {

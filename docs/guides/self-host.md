@@ -434,8 +434,8 @@ the transcode image. Wrangler builds and pushes the image on `wrangler deploy`.
 
 A video has one container at a time. If you ask for the same transcode while it runs, that run goes on. If you
 uploaded another original or ask for another preset, the new transcode replaces the one in progress, and the old
-one doesn't send its end. If the old container takes more than 10 seconds to stop, or the new one can't start, the
-answer is `503` and the video gets a `transcode.failed`: ask again.
+one doesn't send its end. If the old container takes more than 10 seconds to stop, the answer is `503` and the video
+gets a `transcode.failed` for the old one: ask again. A container that can't start sends `transcode.failed` too.
 
 1. Re-export the container class from your Worker entry:
 

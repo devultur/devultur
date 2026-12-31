@@ -1,14 +1,15 @@
-// Random histories of one video on the `cloudflare` runner: repeated and different requests, crashes, containers that
-// exit late, restarts of the Durable Object at any moment, and an app that asks again from inside its webhook. The
-// object, the callback route and the job status are the real ones; the container and the network are simulated.
+// Random histories of one video on the `cloudflare` runner: repeated and different requests, replaced originals, crashes,
+// containers that take long to exit, restarts of the Durable Object at any moment, KV writes that fail, and an app that
+// asks again from inside its webhook. The object and the routes are the real ones; the container, its script, KV and the
+// network are simulated. Not simulated: KV that answers an old record.
 // TRANSCODE_HISTORIES and TRANSCODE_SEED run more of them, or others.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { WORKER_SECRETS, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
+import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
 import { clientWebhookKvKey } from "../routes/webhooks";
-import { createCloudflareContainerRunner, type TranscodeContainerRpc } from "./cloudflare";
-import { JOB_TICKET_HEADER, originalVersionOf, signJobTicket } from "./job-ticket";
-import { readStatus, writeQueuedStatus } from "./status";
+import type { ContainerLaunchRequest, TranscodeContainerRpc } from "./cloudflare";
+import { JOB_TICKET_HEADER, originalVersionOf, verifyJobTicket } from "./job-ticket";
+import { readStatus } from "./status";
 
 vi.mock("cloudflare:workers", () => ({
 	DurableObject: class {
@@ -26,7 +27,8 @@ const FIRST_SEED = Number(process.env.TRANSCODE_SEED ?? 1);
 const STEPS = 14;
 const VIDEO_ID = "vid1";
 const APP_URL = "https://app.example.com/hooks";
-const CALLBACK_URL = "https://media.example/v1/webhooks/transcode";
+const API_URL = "https://media.example/v1";
+const RAW_KEY = `public/video/${VIDEO_ID}/raw.mp4`;
 const SIGN_SECRET = "delivery";
 
 const never = () => new Promise<never>(() => {});
@@ -76,21 +78,28 @@ interface Boot {
 	died: Promise<never>;
 	die(): void;
 }
-/** `work`: what was asked for. `ends`: the ends that the Worker received, which the app was told of. */
+/** `work`: which original it converts, and to what. */
 interface Started {
 	work: string;
 	ticket: string;
 }
+
+const workOf = (env: Record<string, string>) => `${originalVersionOf(env.JOB_TICKET)}/${env.PRESET}`;
 
 class Video {
 	readonly saved = new Map<string, unknown>();
 	readonly entries = new Map<string, string>([[clientWebhookKvKey(VIDEO_ID), APP_URL]]);
 	readonly inBoot = new AsyncLocalStorage<Boot>();
 	readonly started: Started[] = [];
-	readonly heard: { event: string }[] = [];
+	readonly heard: string[] = [];
+	/** Requests that nobody answered yet. */
+	waiting = 0;
+	version = 1;
 	readonly problems: string[] = [];
-	lastAccepted?: string;
+	/** What the object answered yes to last, and what the app had heard by then. */
+	lastAccepted?: { work: string; heard: number };
 	alarmAt?: number;
+	isAlarmRunning = false;
 	boot!: Boot;
 	/** The process in the container. `kill`: how whoever watches it sees it exit. */
 	process?: { exited: Promise<void>; exit(error?: unknown): void };
@@ -111,6 +120,7 @@ class Video {
 		},
 		put: async (key: string, value: string) => {
 			await this.delay(30);
+			if (key.startsWith("transcode-status:") && this.random() < 0.05) throw new Error("KV PUT failed: 429");
 			this.entries.set(key, value);
 		},
 		delete: async (key: string) => void this.entries.delete(key),
@@ -123,12 +133,18 @@ class Video {
 		await this.delay(300);
 		if (boot?.isDead) return never();
 		if (this.random() < 0.1) throw new Error("connection lost");
-		return this.report(init);
+		return this.request("/webhooks/transcode", init);
 	}
 
-	/** The Worker receives a report. It isn't the Durable Object: it goes on if the object restarts. */
-	private report(init: RequestInit): Promise<Response> {
-		const bucket = { head: async () => null, get: async () => null, list: async () => ({ objects: [] }) };
+	/** The Worker isn't the Durable Object: it goes on if the object restarts. */
+	private request(path: string, init: RequestInit): Promise<Response> {
+		const bucket = {
+			head: async (key: string) => (key.endsWith(RAW_KEY) ? { version: `v${this.version}`, customMetadata: {} } : null),
+			get: async () => null,
+			put: async () => ({}),
+			delete: async () => {},
+			list: async () => ({ objects: [] }),
+		};
 		const env = {
 			...WORKER_SECRETS,
 			DELIVERY_SIGN_SECRET: SIGN_SECRET,
@@ -136,23 +152,28 @@ class Video {
 			MEDIA_BUCKET: bucket,
 			TRANSCODE_CONTAINER: this.namespace,
 		};
-		return this.inBoot.exit(async () => this.app.request(CALLBACK_URL, init, env as never));
+		return this.inBoot.exit(async () => this.app.request(API_URL + path, init, env as never));
 	}
 
-	private async tellApp(event: { event: string }): Promise<Response> {
+	private async tellApp({ event }: { event: string }): Promise<Response> {
+		if (event !== "transcode.complete" && event !== "transcode.failed") return new Response(null, { status: 204 });
 		this.heard.push(event);
-		const isRetry = event.event === "transcode.failed" && this.random() < 0.5 && this.heard.length < 40;
 		// Asks again before it answers: the container of the run that failed still waits for that answer.
-		if (isRetry && this.lastAccepted) await this.ask(this.lastAccepted);
+		if (event === "transcode.failed" && this.random() < 0.5 && this.heard.length < 20) await this.ask("hls-720p");
 		return new Response(null, { status: 204 });
 	}
 
 	private readonly namespace = {
 		idFromName: (name: string) => name as never,
 		get: () => ({
-			launch: (request: never) => this.call((object) => object.launch(structuredClone(request))),
+			launch: async (request: ContainerLaunchRequest) => {
+				const result = await this.call((object) => object.launch(structuredClone(request)));
+				this.lastAccepted = { work: workOf(request.env), heard: this.heard.length };
+				return result;
+			},
 			cancel: () => this.call((object) => object.cancel()),
-			ended: (ticket: string) => this.call((object) => object.ended?.(ticket) ?? Promise.resolve()),
+			ended: (ticket: string, event: string) =>
+				this.call((object) => object.ended?.(ticket, event) ?? Promise.resolve()),
 		}),
 	};
 
@@ -205,7 +226,7 @@ class Video {
 				const { process } = this;
 				if (boot.isDead) return never();
 				if (!process) return;
-				await this.delay(3000);
+				await this.delay(this.random() < 0.15 ? 25_000 : 2000);
 				// Who destroyed it sees its own error; a later object, a clean exit.
 				process.exit(boot.isDead ? undefined : error);
 			},
@@ -214,8 +235,9 @@ class Video {
 		const env = { TRANSCODE_WEBHOOK_SECRET: WORKER_SECRETS.TRANSCODE_WEBHOOK_SECRET };
 		boot.object = new TranscodeContainer({ container, storage } as never, env) as never;
 		this.boot = boot;
-		// An alarm that was running when the object restarted rings again.
-		if (this.alarmAt !== undefined || this.saved.size > 0) this.setAlarm(Date.now() + this.random() * 2000);
+		// An alarm that was running when the object restarted rings again. One that nobody set doesn't.
+		if (this.alarmAt !== undefined || this.isAlarmRunning) this.setAlarm(Date.now() + this.random() * 2000);
+		this.isAlarmRunning = false;
 	}
 
 	private setAlarm(at: number) {
@@ -225,7 +247,13 @@ class Video {
 			() => {
 				if (boot.isDead || this.alarmAt !== at) return;
 				this.alarmAt = undefined;
-				void this.inBoot.run(boot, () => boot.object.alarm()).catch(() => {});
+				this.isAlarmRunning = true;
+				void this.inBoot
+					.run(boot, () => boot.object.alarm())
+					.catch((error) => this.problems.push(`the alarm failed: ${error}`))
+					.finally(() => {
+						if (!boot.isDead) this.isAlarmRunning = false;
+					});
 			},
 			Math.max(0, at - Date.now()),
 		);
@@ -250,48 +278,48 @@ class Video {
 			},
 		};
 		this.process = process;
-		this.started.push({
-			work: `${originalVersionOf(env.JOB_TICKET)}/${atob(env.TRANSCODE_SCRIPT_B64 ?? "")}`,
-			ticket: env.JOB_TICKET ?? "",
-		});
+		this.started.push({ work: workOf(env), ticket: env.JOB_TICKET ?? "" });
 		void this.inBoot.exit(() => this.script(process, env.JOB_TICKET ?? ""));
 	}
 
 	/** What the script does: it reports, insists until the Worker answers, and exits. */
 	private async script(process: NonNullable<Video["process"]>, ticket: string) {
 		const isAlive = () => this.process === process;
-		const send = async (event: string, attempts = 5) => {
-			for (let attempt = 0; attempt < attempts && isAlive(); attempt++) {
+		// It never gets an answer to how it ended: the object has to report it.
+		const isUnheard = this.random() < 0.05;
+		const send = async (event: string) => {
+			for (let attempt = 0; attempt < 5 && isAlive(); attempt++) {
 				await this.delay(200);
-				if (!isAlive()) return;
+				if (!isAlive() || (isUnheard && event !== "transcode.started")) return false;
 				const headers = {
 					"Content-Type": "application/json",
 					Authorization: `Bearer ${WORKER_SECRETS.TRANSCODE_WEBHOOK_SECRET}`,
 					[JOB_TICKET_HEADER]: ticket,
 				};
 				const body = JSON.stringify({ event, videoId: VIDEO_ID, duration: 10, retriable: true });
-				if ((await this.report({ method: "POST", headers, body })).ok) return;
+				if ((await this.request("/webhooks/transcode", { method: "POST", headers, body })).ok) return true;
 			}
+			return false;
 		};
 		await send("transcode.started");
 		await this.delay(20_000);
-		const hasFailed = this.random() < 0.25;
-		await send(hasFailed ? "transcode.failed" : "transcode.complete");
+		const hasCompleted = this.random() < 0.75 && (await send("transcode.complete"));
+		const exitCode = hasCompleted ? 0 : (await send("transcode.failed")) ? 1 : 255;
 		await this.delay(500);
-		if (isAlive()) process.exit(hasFailed ? { exitCode: 1 } : undefined);
+		if (isAlive()) process.exit(exitCode ? { exitCode } : undefined);
 	}
 
-	/** `POST /v1/transcode`, without what doesn't matter here. */
-	async ask(work: string) {
-		const [originalVersion, script = ""] = work.split("/");
-		const { ticket, run } = await signJobTicket(SIGN_SECRET, { videoId: VIDEO_ID, originalVersion });
-		const runner = createCloudflareContainerRunner({ TRANSCODE_CONTAINER: this.namespace as never });
-		const env = { INPUT_KEY: "raw.mp4", VIDEO_ID, CALLBACK_URL, JOB_TICKET: ticket };
-		const launch = await runner.launch({ videoId: VIDEO_ID, script, env });
-		if (!launch.ok) return;
-		this.lastAccepted = work;
-		if (!launch.alreadyRunning)
-			await writeQueuedStatus(this.kv, VIDEO_ID, { jobRef: launch.jobRef, runner: runner.name, run });
+	/** The app asks, and asks again if the Worker failed. */
+	async ask(preset: string) {
+		this.waiting++;
+		const init = withWorkerAuth({ method: "POST", body: JSON.stringify({ key: RAW_KEY, preset }) });
+		for (let attempt = 0; attempt < 6; attempt++) {
+			const { status } = await this.request("/transcode", init);
+			if (status !== 200 && status !== 500 && status !== 503) this.problems.push(`the request got a ${status}`);
+			if (status !== 500) break;
+			await sleep(1000);
+		}
+		this.waiting--;
 	}
 }
 
@@ -311,10 +339,10 @@ async function live(seed: number): Promise<string[]> {
 	vi.clearAllTimers();
 	const random = randomOf(seed);
 	const video = new Video(random);
-	const works = ["v1/720p", "v1/1080p", "v2/720p"];
 	for (let step = 0; step < STEPS; step++) {
 		const dice = random();
-		if (dice < 0.5) void video.ask(works[Math.floor(random() * works.length)] ?? "");
+		if (dice < 0.1) video.version++;
+		if (dice < 0.5) void video.ask(random() < 0.6 ? "hls-720p" : "hls-adaptive");
 		else if (dice < 0.6) video.process?.exit({ exitCode: random() < 0.5 ? 137 : undefined });
 		else if (dice < 0.75) video.restart();
 		else if (dice < 0.8) {
@@ -324,20 +352,24 @@ async function live(seed: number): Promise<string[]> {
 		await pass(random() < 0.5 ? random() * 1500 : random() * 12_000);
 	}
 	// Nothing else happens: whatever was in progress has to end.
-	await pass(120_000);
-	const { problems, started, heard } = video;
+	await pass(300_000);
+	const { problems, started, heard, lastAccepted } = video;
 	const last = started.at(-1);
-	if (!last) return problems;
-	const status = await Promise.all([readStatus(video.kv, VIDEO_ID), pass(100)]).then(([record]) => record);
+	if (video.waiting > 0) problems.push(`${video.waiting} requests never got an answer`);
 	if (video.process) problems.push("a container never exited");
-	if (last.work !== video.lastAccepted)
-		problems.push(`converted ${last.work}, and ${video.lastAccepted} was asked for last`);
+	if (!last || !lastAccepted) return problems;
+	const reading = Promise.all([readStatus(video.kv, VIDEO_ID), verifyJobTicket(SIGN_SECRET, last.ticket, VIDEO_ID)]);
+	await pass(100);
+	const [status, run] = await reading;
+	if (last.work !== lastAccepted.work)
+		problems.push(`converted ${last.work}, and ${lastAccepted.work} was asked for last`);
 	if (status?.status !== "completed" && status?.status !== "failed") problems.push(`the video stays ${status?.status}`);
-	if (!heard.some(({ event }) => event !== "transcode.started")) problems.push("the app never heard of an end");
+	if (status?.run?.runId !== run?.runId) problems.push("the status is of another run");
+	if (heard.length === lastAccepted.heard) problems.push("the app never heard how the last request ended");
 	return problems;
 }
 
-it("always converts what was asked for last, one container at a time, and says how it ended", async () => {
+it("converts what was asked for last, one container at a time, answers every request and says how it ended", async () => {
 	for (let seed = FIRST_SEED; seed < FIRST_SEED + HISTORIES; seed++)
 		expect(await live(seed), `history ${seed}`).toEqual([]);
 }, 600_000);

@@ -10,16 +10,30 @@ import {
 	type ContainerRun,
 	containerRunOf,
 	holdAwake,
+	isReportLost,
 	isUnreportedCrash,
 	reportContainerCrash,
 	startTranscodeContainer,
 } from "./cloudflare";
 
 const RUN_KEY = "run";
-/** How long a container may take to exit before the launch that waits for it gives up. */
+/** How long a container that is being stopped may take to exit before the launch that waits for it gives up. */
 const EXIT_TIMEOUT_MS = 10_000;
+/**
+ * How long one whose run ended may take to exit by itself before it's stopped. It waits for the Worker's answer, and that
+ * answer for the app's, which may be the one asking for this launch.
+ */
+const LEAVING_TIMEOUT_MS = 2_000;
 /** How long the container stays on without this object, which a deploy restarts. By default it's stopped right away. */
 const UNATTENDED_MS = 10 * 60_000;
+
+async function within(timeoutMs: number, exited: Promise<void> | null): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<void>((resolve) => {
+		timer = setTimeout(resolve, timeoutMs);
+	});
+	await Promise.race([exited, timeout]).finally(() => clearTimeout(timer));
+}
 
 export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET?: string }> {
 	/** The run in progress, until its container exits and its end is known. */
@@ -30,6 +44,8 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 	private launches: Promise<unknown> = Promise.resolve();
 	/** The run that a launch is stopping: nobody has to hear that it failed. */
 	private replaced?: ContainerRun;
+	/** Of the last launch. In memory only: after a restart, the one in this object's environment is used. */
+	private callbackSecret?: string;
 
 	private get container(): ContainerHandle | undefined {
 		return this.ctx.container as ContainerHandle | undefined;
@@ -44,40 +60,41 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 	private async launchNext(request: ContainerLaunchRequest): Promise<ContainerLaunchResult> {
 		const run = await containerRunOf(request.env);
 		const current = await this.resume();
-		if (!this.container?.running) {
-			await this.start(request, run);
-			return { alreadyRunning: false };
-		}
+		const isOn = this.container?.running;
 		// A container started before runs were stored is kept: there's no telling what it converts.
-		if (!current || (!current.isOver && current.work === run.work)) return { alreadyRunning: true };
-		if (current.isOver) await this.withinExitTimeout(this.watching);
-		else this.replaced = current;
+		if (isOn && (!current || (!current.isOver && current.work === run.work)))
+			return { alreadyRunning: true, ...(current?.ticket ? { ticket: current.ticket } : {}) };
+		if (isOn && current?.isOver) await within(LEAVING_TIMEOUT_MS, this.watching);
 		try {
+			if (current) await this.willStop(current);
 			await this.stop();
 			await this.start(request, run);
 		} catch (error) {
-			await this.giveUp(current, error);
+			if (current) await this.giveUp(current, error);
 			throw error;
 		}
 		return { alreadyRunning: false };
 	}
 
-	/** The new run didn't start, and the one it was going to replace won't report anything. */
+	/**
+	 * The new run didn't start: the one it was going to replace is in charge again, and its end is reported. Nobody waits for
+	 * that here: the app may ask again from the webhook that the report calls, and that request waits for this one.
+	 */
 	private async giveUp(replaced: ContainerRun, error: unknown): Promise<void> {
-		// In charge again until it's reported, in case this object restarts.
-		this.run = replaced;
-		await this.ctx.storage.put(RUN_KEY, replaced);
-		await this.report(replaced, error);
-		replaced.isOver = true;
 		this.replaced = undefined;
-		if (!this.container?.running) await this.forget(replaced);
+		// Still on: it's reported when it exits.
+		if (this.container?.running || replaced.isOver) return;
+		this.run = replaced;
+		await Promise.all([this.ctx.storage.put(RUN_KEY, replaced), this.ctx.storage.setAlarm(Date.now())]);
+		this.watch(replaced, Promise.reject(error));
 	}
 
 	private async start(request: ContainerLaunchRequest, run: ContainerRun): Promise<void> {
-		// Stored before it starts, so a restart of this object can't lose it.
+		// Stored before it starts, and with an alarm, so a restart of this object can't lose it.
 		this.run = run;
+		this.callbackSecret = request.env.CALLBACK_SECRET;
 		try {
-			await this.ctx.storage.put(RUN_KEY, run);
+			await Promise.all([this.ctx.storage.put(RUN_KEY, run), this.ctx.storage.setAlarm(Date.now())]);
 			const { exited } = startTranscodeContainer(this.container, request);
 			if (!exited) throw new Error("The transcode container was already running");
 			this.watch(run, exited);
@@ -90,19 +107,17 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		await this.keepUnattended();
 	}
 
-	private async stop(): Promise<void> {
-		if (!this.container?.running) return;
-		await this.withinExitTimeout(this.container.destroy(new Error("transcode replaced")));
-		if (this.container.running) throw new Error("The earlier transcode of this video didn't stop");
+	/** Stored: after a restart, a container that was stopped exits like one that went well. */
+	private async willStop(run: ContainerRun): Promise<void> {
+		this.replaced = run;
+		if (!this.container?.running || run.isOver) return;
+		await this.ctx.storage.put(RUN_KEY, Object.assign(run, { isStopped: true }));
 	}
 
-	private async withinExitTimeout(exited: Promise<void> | null): Promise<void> {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const timeout = new Promise<void>((resolve) => {
-			timer = setTimeout(resolve, EXIT_TIMEOUT_MS);
-		});
-		await Promise.race([exited, timeout]);
-		clearTimeout(timer);
+	private async stop(): Promise<void> {
+		if (!this.container?.running) return;
+		await within(EXIT_TIMEOUT_MS, this.container.destroy(new Error("transcode replaced")));
+		if (this.container.running) throw new Error("The earlier transcode of this video didn't stop");
 	}
 
 	/** Every instance of this object sets its own. The transcode goes on if it fails. */
@@ -125,24 +140,24 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 			this.watch(saved, Promise.reject(new Error("The container was gone after a restart")));
 			return saved;
 		}
-		// A container that the object before this one stopped exits without an error too.
-		const exited = this.container.monitor().then(() => Promise.reject(new Error("The container exited")));
-		this.watch(saved, exited);
+		const exited = this.container.monitor();
+		this.watch(saved, saved.isStopped ? exited.then(() => Promise.reject(new Error("It was stopped"))) : exited);
 		await this.keepUnattended();
 		return saved;
 	}
 
 	private watch(run: ContainerRun, exited: Promise<void>): void {
 		this.watching = exited
-			.catch((error) => (isUnreportedCrash(error) ? this.report(run, error, { unlessReplaced: true }) : undefined))
+			.catch((error) => (isUnreportedCrash(error) ? this.report(run, error) : undefined))
 			// One that is being replaced is remembered until the new one starts, or until it's reported.
 			.finally(() => (this.replaced === run ? undefined : this.forget(run)));
 	}
 
-	private async report(run: ContainerRun, error: unknown, { unlessReplaced = false } = {}): Promise<void> {
-		if (run.isOver || (unlessReplaced && this.replaced === run)) return;
+	private async report(run: ContainerRun, error: unknown): Promise<void> {
+		if (this.run !== run || this.replaced === run) return;
+		if (run.hasCompleted && !isReportLost(error)) return;
 		console.error("[transcode] cloudflare: container crashed:", error);
-		await reportContainerCrash(run, this.env.TRANSCODE_WEBHOOK_SECRET ?? "", error);
+		await reportContainerCrash(run, this.callbackSecret || this.env.TRANSCODE_WEBHOOK_SECRET || "", error);
 	}
 
 	private async forget(run: ContainerRun): Promise<void> {
@@ -153,10 +168,11 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 	}
 
 	/** The Worker received how the run of this ticket ended. */
-	async ended(ticket: string): Promise<void> {
+	async ended(ticket: string, event?: string): Promise<void> {
 		const run = this.run ?? (await this.ctx.storage.get<ContainerRun>(RUN_KEY));
 		if (run?.ticket !== ticket || (this.run && this.run.ticket !== ticket)) return;
-		const ended = Object.assign(this.run ?? run, { isOver: true });
+		const hasCompleted = event === "transcode.complete";
+		const ended = Object.assign(this.run ?? run, { isOver: true, ...(hasCompleted ? { hasCompleted } : {}) });
 		await this.ctx.storage.put(RUN_KEY, ended);
 	}
 
@@ -165,7 +181,9 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		const container = this.container;
 		if (!container || (!container.running && !this.watching)) return;
 		this.watching ??= container.monitor().catch(() => {});
-		if (await holdAwake(container, this.watching)) await this.ctx.storage.setAlarm(Date.now());
+		const isRunning = await holdAwake(container, this.watching);
+		// It exited, and whoever replaces it, or its report, isn't done: if this object restarts now, someone has to go on.
+		if (isRunning || this.run) await this.ctx.storage.setAlarm(Date.now() + (isRunning ? 0 : 1000));
 	}
 
 	async cancel(): Promise<void> {

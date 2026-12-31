@@ -140,3 +140,17 @@ it("doesn't go back to queued when the run reported before its launch was writte
 	await writeQueuedStatus(kv, VIDEO_ID, { ...job, run });
 	expect(await status()).toBe("failed");
 });
+
+it("records the failure of the last run although KV still answers the record of the one before", async () => {
+	const { kv, status } = await setup();
+	const job = { jobRef: "job-0", runner: "container" };
+	const before = { runId: "run-0", startedAt: LAUNCHED_AT - MINUTE_MS };
+	await writeQueuedStatus(kv, VIDEO_ID, { ...job, run: before });
+	await applyStatusEvent(kv, { event: "transcode.complete" }, { videoId: VIDEO_ID, ...before });
+	const last = { videoId: VIDEO_ID, runId: "run-1", startedAt: LAUNCHED_AT };
+	await applyStatusEvent(kv, { event: "transcode.failed" }, last);
+	expect(await status()).toBe("failed");
+	// And the launch of the one before, written late, changes nothing.
+	await writeQueuedStatus(kv, VIDEO_ID, { ...job, run: before });
+	expect(await status()).toBe("failed");
+});

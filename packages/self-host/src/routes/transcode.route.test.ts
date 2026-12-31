@@ -11,23 +11,28 @@ const RAW_KEY = "public/video/vid1/raw/clip.mp4";
 
 function recordedLaunches(launchError?: Error) {
 	const launches: ContainerLaunchRequest[] = [];
+	let runningTicket: string | undefined;
 	const namespace: TranscodeContainerNamespace = {
 		idFromName: (name) => name as unknown as DurableObjectId,
 		get: () => ({
 			launch: async (request) => {
 				if (launchError) throw launchError;
 				launches.push(request);
-				return { alreadyRunning: false };
+				return runningTicket ? { alreadyRunning: true, ticket: runningTicket } : { alreadyRunning: false };
 			},
 			cancel: async () => {},
 		}),
 	};
-	return { launches, namespace };
+	/** From now on, the container answers that the run of this ticket goes on. */
+	const keepRun = (ticket: string | undefined) => {
+		runningTicket = ticket;
+	};
+	return { launches, namespace, keepRun };
 }
 
 function setup(options: { launchError?: Error } = {}) {
 	const kv = new Map<string, string>();
-	const { launches, namespace } = recordedLaunches(options.launchError);
+	const { launches, namespace, keepRun } = recordedLaunches(options.launchError);
 	const env = {
 		...WORKER_SECRETS,
 		TRANSCODE_RUNNER: "cloudflare",
@@ -52,7 +57,7 @@ function setup(options: { launchError?: Error } = {}) {
 		app.request(`https://media.example${path}`, withWorkerAuth(init), env as never, { waitUntil() {} } as never);
 	const webhook = async (event: Record<string, unknown>) =>
 		send("/v1/webhooks/transcode", await jobReport({ videoId: "vid1", ...event }, env.DELIVERY_SIGN_SECRET));
-	return { send, webhook, launches, kv };
+	return { send, webhook, launches, kv, keepRun };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -187,6 +192,17 @@ describe("transcode through a runner", () => {
 			reason: "unsupported_codec",
 			retriable: false,
 		});
+	});
+
+	it("writes the status of the run that goes on, when the request that launched it couldn't", async () => {
+		const { send, kv, launches, keepRun } = setup();
+		const ask = () => send("/v1/transcode", { method: "POST", body: JSON.stringify({ key: RAW_KEY }) });
+		await ask();
+		const { run } = JSON.parse(kv.get(`${KvPrefix.TRANSCODE_STATUS}:vid1`) ?? "{}");
+		kv.delete(`${KvPrefix.TRANSCODE_STATUS}:vid1`);
+		keepRun(launches[0]?.env.JOB_TICKET);
+		expect((await ask()).status).toBe(200);
+		expect(JSON.parse(kv.get(`${KvPrefix.TRANSCODE_STATUS}:vid1`) ?? "{}")).toMatchObject({ status: "queued", run });
 	});
 
 	it("reports completed with duration and output keys, and a late failure does not override it", async () => {

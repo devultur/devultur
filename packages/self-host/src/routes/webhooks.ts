@@ -1,5 +1,6 @@
 import { type MediaEvent, MediaEventName, signWebhook } from "@devultur/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { inBackground } from "../background";
 import { isTranscodeWebhookAuthorized, KV_JOB_TTL_SECONDS, KvPrefix } from "../helpers";
 import { emitProcessingEvent, signingTargetFor } from "../media-events/emit";
 import { readJobTarget } from "../media-events/job-target";
@@ -24,6 +25,16 @@ import type { WorkerApp } from "../types";
 const webhooks = new Hono<WorkerApp>();
 
 webhooks.post("/transcode", async (context) => {
+	const handled = handleReport(context);
+	// Also when the runner leaves without its answer: a container can be stopped as soon as its run ended.
+	await inBackground(
+		context,
+		handled.catch(() => {}),
+	);
+	return handled;
+});
+
+async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 	// The transcode script sends the shared secret that the Worker injected into its env (see transcode.ts).
 	// Without it anyone with a videoId could POST a fake `transcode.complete`. Fail-closed: with no secret
 	// configured the webhook accepts nothing.
@@ -81,7 +92,7 @@ webhooks.post("/transcode", async (context) => {
 	// Before the app hears of it: it may ask for another transcode right away, while the runner still waits for this answer.
 	if (ticket && TERMINAL_EVENTS.has(body.event)) {
 		await createRunner(context.env)
-			?.ended?.(job.videoId, ticket)
+			?.ended?.(job.videoId, ticket, body.event)
 			.catch((error) => console.error("[transcode] the runner didn't hear that its run ended:", error));
 	}
 
@@ -111,7 +122,7 @@ webhooks.post("/transcode", async (context) => {
 	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id });
 
 	return context.json({ received: true });
-});
+}
 
 const TERMINAL_EVENTS = new Set<unknown>([MediaEventName.TRANSCODE_COMPLETE, MediaEventName.TRANSCODE_FAILED]);
 

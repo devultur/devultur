@@ -118,28 +118,29 @@ describe("TranscodeContainer", () => {
 	it("schedules the keep-awake alarm when it starts a container, not when one is already running", async () => {
 		const { object, storage } = fakeObject();
 		await object.launch({ env: {}, instance: "standard-4" });
-		expect(storage.setAlarm).toHaveBeenCalledTimes(1);
+		expect(storage.setAlarm).toHaveBeenCalled();
+		storage.setAlarm.mockClear();
 		await expect(object.launch({ env: {}, instance: "standard-4" })).resolves.toEqual({ alreadyRunning: true });
-		expect(storage.setAlarm).toHaveBeenCalledTimes(1);
+		expect(storage.setAlarm).not.toHaveBeenCalled();
 	});
 
 	it("re-arms the alarm every slice while the encode runs and stops once the container exits", async () => {
 		const { object, storage, stop } = fakeObject();
 		await object.launch({ env: {}, instance: "standard-4" });
+		storage.setAlarm.mockClear();
 
 		for (let slice = 0; slice < 3; slice++) {
 			const alarm = object.alarm();
 			await vi.advanceTimersByTimeAsync(KEEP_AWAKE_SLICE_MS);
 			await alarm;
 		}
-		expect(storage.setAlarm).toHaveBeenCalledTimes(4);
+		expect(storage.setAlarm).toHaveBeenCalledTimes(3);
 
 		const lastAlarm = object.alarm();
 		await stop();
 		await lastAlarm;
-		expect(storage.setAlarm).toHaveBeenCalledTimes(4);
 		await object.alarm();
-		expect(storage.setAlarm).toHaveBeenCalledTimes(4);
+		expect(storage.setAlarm).toHaveBeenCalledTimes(3);
 	});
 
 	it("still holds the object awake after a restart lost the exit it was watching", async () => {
@@ -163,11 +164,30 @@ describe("TranscodeContainer", () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
+	it("takes launches one at a time: the last one stays, and no two containers run at once", async () => {
+		const { object, container } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.destroy.mockImplementation(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			container.running = false;
+		});
+		const launched = Promise.all([object.launch(launchOf("1080p")), object.launch(launchOf("4k"))]);
+		await vi.waitFor(() => expect(container.destroy).toHaveBeenCalledTimes(1));
+		await vi.advanceTimersByTimeAsync(100);
+		await vi.waitFor(() => expect(container.destroy).toHaveBeenCalledTimes(2));
+		await vi.advanceTimersByTimeAsync(100);
+		await expect(launched).resolves.toEqual([{ alreadyRunning: false }, { alreadyRunning: false }]);
+		expect(container.start.mock.calls.map(([{ env }]) => env.TRANSCODE_SCRIPT_B64)).toEqual(["720p", "1080p", "4k"]);
+	});
+
 	it("tells another original of the same video apart by its version, not by the rest of the ticket", async () => {
 		const ticketOf = (raw: string, jti: string) => `h.${btoa(JSON.stringify({ raw, jti }))}.s`;
 		const { object, container } = fakeObject();
 		await object.launch(launchOf("720p", ticketOf("v1", "a")));
-		await expect(object.launch(launchOf("720p", ticketOf("v1", "b")))).resolves.toEqual({ alreadyRunning: true });
+		await expect(object.launch(launchOf("720p", ticketOf("v1", "b")))).resolves.toEqual({
+			alreadyRunning: true,
+			ticket: ticketOf("v1", "a"),
+		});
 		await expect(object.launch(launchOf("720p", ticketOf("v2", "c")))).resolves.toEqual({ alreadyRunning: false });
 		expect(container.start).toHaveBeenCalledTimes(2);
 	});
@@ -230,19 +250,82 @@ describe("TranscodeContainer", () => {
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
+	it("doesn't make the next request wait for the app to answer the report of the old run", async () => {
+		const { object, container } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.start.mockImplementationOnce(() => {
+			throw new Error("no capacity");
+		});
+		vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+		await expect(object.launch(launchOf("1080p"))).rejects.toThrow("no capacity");
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+		await expect(object.launch(launchOf("1080p"))).resolves.toEqual({ alreadyRunning: false });
+	});
+
+	it("keeps an alarm while a run whose container is gone is being replaced", async () => {
+		const { object, container, storage, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.destroy.mockImplementationOnce(() => new Promise(() => {}));
+		void object.launch(launchOf("1080p")).catch(() => {});
+		await vi.waitFor(() => expect(container.destroy).toHaveBeenCalled());
+		const alarm = object.alarm();
+		storage.setAlarm.mockClear();
+		await stop(crash(137));
+		await alarm;
+		expect(storage.setAlarm).toHaveBeenCalledTimes(1);
+	});
+
 	it("starts the same request again when the run in progress already ended, once its container exits", async () => {
 		const { object, container, stop } = fakeObject();
 		await object.launch(launchOf("720p", "first"));
-		await object.ended("another");
-		await expect(object.launch(launchOf("720p"))).resolves.toEqual({ alreadyRunning: true });
-		await object.ended("first");
-		const launched = object.launch(launchOf("720p", "second"));
+		await object.ended("another", "transcode.failed");
+		await expect(object.launch(launchOf("720p"))).resolves.toEqual({ alreadyRunning: true, ticket: "first" });
+		await object.ended("first", "transcode.failed");
+		let isLaunched = false;
+		const launched = object.launch(launchOf("720p", "second")).finally(() => {
+			isLaunched = true;
+		});
+		// What the launch does before it waits takes real time.
+		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
 		await vi.advanceTimersByTimeAsync(1000);
+		expect(isLaunched).toBe(false);
 		await stop(crash(1));
 		await expect(launched).resolves.toEqual({ alreadyRunning: false });
 		expect(container.start).toHaveBeenCalledTimes(2);
 		expect(container.destroy).not.toHaveBeenCalled();
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("stops a container that waits for the answer of the app that is asking", async () => {
+		const { object, container } = fakeObject();
+		await object.launch(launchOf("720p", "first"));
+		await object.ended("first", "transcode.failed");
+		const launched = object.launch(launchOf("720p", "second"));
+		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+		await vi.advanceTimersByTimeAsync(2000);
+		await expect(launched).resolves.toEqual({ alreadyRunning: false });
+		expect(container.destroy).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["transcode.failed", 1, 0],
+		["transcode.failed", 255, 1],
+		["transcode.complete", 137, 0],
+		["transcode.complete", 255, 1],
+	])("after %s reached the Worker, an exit %i is reported %i times", async (event, exitCode, times) => {
+		const { object, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		await object.ended("720p", event);
+		await stop(crash(exitCode));
+		expect(fetch).toHaveBeenCalledTimes(times);
+	});
+
+	it("reports with the secret of the launch, which the callback checks", async () => {
+		const { object, stop } = fakeObject();
+		const { instance, env } = launchOf("720p");
+		await object.launch({ instance, env: { ...env, CALLBACK_SECRET: "launch" } });
+		await stop(crash(137));
+		expect(reports()[0]?.headers.Authorization).toBe("Bearer launch");
 	});
 
 	it("reports a crash the script couldn't, with nothing of the runtime's error in it", async () => {
@@ -287,27 +370,44 @@ describe("TranscodeContainer", () => {
 	});
 
 	it.each([
-		"is gone",
-		"crashes later",
-		"had been stopped",
-	])("after a restart, reports the run of a container that %s", async (what) => {
+		["is gone", 1],
+		["crashes later", 1],
+		["had been stopped", 1],
+		["ends well", 0],
+	])("after a restart, a container that %s is reported %i times", async (what, times) => {
 		const { object, boot, container } = fakeObject();
 		await object.launch(launchOf("720p"));
-		container.monitor.mockReturnValueOnce(what === "crashes later" ? Promise.reject(crash(137)) : Promise.resolve());
+		if (what === "had been stopped") {
+			container.destroy.mockImplementationOnce(() => new Promise(() => {}));
+			void object.launch(launchOf("1080p")).catch(() => {});
+			await vi.waitFor(() => expect(container.destroy).toHaveBeenCalled());
+		}
+		// Whoever watches it now sees a container that was stopped exit without an error.
+		container.monitor.mockImplementationOnce(async () => {
+			container.running = false;
+			if (what === "crashes later") throw crash(137);
+		});
 		if (what === "is gone") container.running = false;
-		// The object before is gone: only the new one may report.
-		vi.mocked(fetch).mockClear();
 		await boot().alarm();
-		expect(fetch).toHaveBeenCalledTimes(1);
+		expect(fetch).toHaveBeenCalledTimes(times);
 	});
 
-	it("after a restart, says nothing of a run that the Worker knows ended", async () => {
+	it("after a restart, says nothing of a run that the Worker knows completed", async () => {
 		const { object, boot, container } = fakeObject();
 		await object.launch(launchOf("720p"));
-		await boot().ended("720p");
+		await boot().ended("720p", "transcode.complete");
 		container.running = false;
 		await boot().alarm();
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("after a restart, reports again a failure that may not have reached the app", async () => {
+		const { object, boot, container } = fakeObject();
+		await object.launch(launchOf("720p"));
+		await boot().ended("720p", "transcode.failed");
+		container.running = false;
+		await boot().alarm();
+		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
 	it("stores no secret", async () => {

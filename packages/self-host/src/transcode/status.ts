@@ -64,8 +64,8 @@ export async function writeQueuedStatus(
 	job: { jobRef: string; runner: string; run: Run },
 ): Promise<void> {
 	const current = await readStatus(kv, videoId);
-	// The run was faster than this write: it already reported something.
-	if (current?.run?.runId === job.run.runId) return;
+	// The run was faster than this write and already reported something, or a later one was.
+	if (current?.run && (current.run.runId === job.run.runId || current.run.startedAt > job.run.startedAt)) return;
 	const completedRun = current?.completedRun;
 	const record: TranscodeStatusRecord = {
 		status: TranscodeStatus.QUEUED,
@@ -104,8 +104,12 @@ export async function applyStatusEvent(
 	const current = await readStatus(kv, videoId);
 	if (!current) return;
 	// A late `failed` (e.g. the container-crash notice) doesn't clobber a `completed`. Another `completed` does: it's
-	// from a later transcode of the same video, and its duration is the one that counts.
-	if (current.status === TranscodeStatus.COMPLETED && change.status !== TranscodeStatus.COMPLETED) return;
+	// from a later transcode of the same video, and its duration is the one that counts. So does whatever a later run says:
+	// KV may still answer the record of the one before.
+	const recorded = current.run ?? current.completedRun;
+	const isLaterRun = recorded !== undefined && startedAt > recorded.startedAt;
+	if (!isLaterRun && current.status === TranscodeStatus.COMPLETED && change.status !== TranscodeStatus.COMPLETED)
+		return;
 
 	const isLastCompleted =
 		change.status === TranscodeStatus.COMPLETED && startedAt >= (current.completedRun?.startedAt ?? 0);
