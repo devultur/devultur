@@ -351,6 +351,20 @@ describe("single-use download links", () => {
 		expect(statuses).toEqual([200, 410]);
 	});
 
+	it("gives the use back when the Worker fails to read the file", async () => {
+		const worker = exportsWorker();
+		const { key } = await uploadAsset(worker, { path: "exports/once.zip" });
+		const path = new URL((await linkFor(worker, { key })).link.url).pathname;
+		const { get } = worker.env.MEDIA_BUCKET;
+		worker.env.MEDIA_BUCKET.get = async () => {
+			throw new Error("R2 is down");
+		};
+		expect((await worker.send(path)).status).toBe(500);
+		worker.env.MEDIA_BUCKET.get = get;
+		expect((await worker.send(path)).status).toBe(200);
+		expect((await worker.send(path)).status).toBe(410);
+	});
+
 	it("honors Range on the redeeming response, and HEAD does not consume", async () => {
 		const worker = exportsWorker();
 		const { key } = await uploadAsset(worker, { path: "exports/range.zip" });
