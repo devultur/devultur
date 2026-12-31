@@ -6,7 +6,6 @@ import { lockedFixture } from "../object-lock/worker-fixture";
 import type { WebhookConfig } from "../request-state";
 import { clientWebhookKvKey } from "../routes/webhooks";
 import { JOB_TICKET_HEADER, signJobTicket } from "../transcode/job-ticket";
-import { writeQueuedStatus } from "../transcode/status";
 import type { WorkerEnv } from "../types";
 import type { DeliveryRecord, WebhookMessage } from "./delivery";
 import { sendMediaEvents } from "./emit";
@@ -90,30 +89,35 @@ describe("a report the runner sends again", () => {
 		expect(ids[2]).not.toBe(ids[0]);
 	});
 
-	it("keeps the time of the first report, also when the video is being transcoded again by then", async () => {
+	it.each([
+		["the video is being transcoded again", ["transcode.started"]],
+		["another run ended", ["transcode.failed"]],
+	])("keeps the time of the first report when, by then, %s", async (_name, meanwhile) => {
 		const fixture = fixtureWithWebhook();
-		const launch = async () => {
-			const { ticket, run } = await signJobTicket(fixture.env.DELIVERY_SIGN_SECRET, { videoId: "vid4" });
-			await writeQueuedStatus(fixture.env.MEDIA_KV as unknown as KVNamespace, "vid4", {
-				jobRef: "cf-vid4",
-				runner: "cloudflare",
-				run,
-			});
-			return ticket;
-		};
-		const first = await launch();
+		const first = await jobTicket(fixture);
 		await report(fixture, first, complete);
 		vi.advanceTimersByTime(5000);
-		const second = await launch();
-		await report(fixture, second, { event: "transcode.started", videoId: "vid4", totalSegments: 8, duration: 6 });
+		const second = await jobTicket(fixture);
+		for (const event of meanwhile) await report(fixture, second, { event, videoId: "vid4" });
 		vi.advanceTimersByTime(5000);
 		await report(fixture, first, complete);
 		await report(fixture, second, complete);
 
-		const [ended, started, repeated, endedAgain] = received;
+		const [ended, between, repeated, endedAgain] = received;
 		expect(repeated).toEqual(ended);
-		expect(isNewerEvent(repeated, started)).toBe(false);
-		expect(isNewerEvent(endedAgain, started)).toBe(true);
+		expect(isNewerEvent(repeated, between)).toBe(false);
+		expect(isNewerEvent(endedAgain, between)).toBe(true);
+	});
+
+	it("reaches the app when KV can't store its time", async () => {
+		const fixture = fixtureWithWebhook();
+		const { get } = fixture.env.MEDIA_KV;
+		fixture.env.MEDIA_KV.get = async (key, type) => {
+			if (key.startsWith("transcode-end:")) throw new Error("KV is down");
+			return get(key, type);
+		};
+		expect((await report(fixture, await jobTicket(fixture), complete)).status).toBe(200);
+		expect(received).toHaveLength(1);
 	});
 
 	it("doesn't make two different reports of a run the same event", async () => {

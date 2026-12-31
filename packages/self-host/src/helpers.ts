@@ -259,6 +259,7 @@ export const KvPrefix = {
 	TRANSCODE_JOB: "transcode",
 	TRANSCODE_META: "transcode-meta",
 	TRANSCODE_STATUS: "transcode-status",
+	TRANSCODE_END: "transcode-end",
 	// What to do with the raw once the transcode finishes successfully (by videoId: the webhook doesn't carry the job). See
 	// transcode/raw-retention.ts.
 	TRANSCODE_RAW: "transcode-raw",

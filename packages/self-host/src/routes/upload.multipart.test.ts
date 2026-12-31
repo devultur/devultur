@@ -332,6 +332,20 @@ describe("multipart request validation", () => {
 	});
 });
 
+describe("encryption keys of concurrent creates", () => {
+	it("keeps the key when its own session completed before it saw that another create won", async () => {
+		const concurrent = { pending: basePending(), concurrentUploadId: "up-winner", security: { encrypt: true } };
+		const { create, uploads, keys, kv, objects } = setup(concurrent);
+		const set = kv.set.bind(kv);
+		kv.set = (key, value) => {
+			objects.set(STORAGE_KEY, { bytes: new Uint8Array(1), options: uploads.get("up-1")?.options });
+			return set(key, value);
+		};
+		await create(PART + 100);
+		expect(keys.size).toBe(1);
+	});
+});
+
 describe("multipart plan validation", () => {
 	const multipart = { uploadId: "u", size: 250, partSize: 100 };
 

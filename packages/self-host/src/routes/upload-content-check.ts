@@ -92,21 +92,23 @@ type ActiveMultipart = ResolvedPending & { multipart: MultipartPending };
 export async function discardMultipart(context: UploadContext, active: ActiveMultipart): Promise<void> {
 	const { pending, multipart, kvKey } = active;
 	await context.env.MEDIA_BUCKET.resumeMultipartUpload(pending.storageKey, multipart.uploadId).abort();
+	await deleteUploadKey(context, pending.storageKey, multipart.enc);
 	await context.env.MEDIA_KV.delete(kvKey);
-	if (!multipart.enc) return;
-	// A complete may have won the race: its object can't be read without this key.
-	const object = await context.env.MEDIA_BUCKET.head(pending.storageKey);
-	if (object?.customMetadata?.enc !== multipart.enc) await deleteUploadKey(context, pending.storageKey, multipart.enc);
 }
 
-/** Deletes the encryption key of an upload that left no object. */
+/**
+ * Deletes the encryption key of an upload that was just aborted. An abort of a completed upload succeeds too: if the
+ * stored object is this upload's, it can't be read without the key, and the key stays.
+ */
 export async function deleteUploadKey(
 	context: UploadContext,
 	storageKey: string,
 	enc: string | undefined,
 ): Promise<void> {
 	const meta = decodeEncryptionMeta(enc);
-	if (meta) await context.env.KEYS_BUCKET?.delete(`${storageKey}/${meta.keyId}`);
+	if (!meta) return;
+	const object = await context.env.MEDIA_BUCKET.head(storageKey);
+	if (object?.customMetadata?.enc !== enc) await context.env.KEYS_BUCKET?.delete(`${storageKey}/${meta.keyId}`);
 }
 
 /**

@@ -19,14 +19,12 @@ export interface TranscodeStatusRecord {
 	retriable?: boolean;
 	/** The run launched last among the ones that completed. A relaunch keeps it. */
 	completedRun?: Run;
-	/** The last end a run reported, and when: the runner repeats the report when it gets no answer. A relaunch keeps it. */
-	lastEnd?: { runId: string; status: TranscodeStatus; at: number };
 	/** The run this status is of: the one launched last. Missing in a record written before the field existed. */
 	run?: Run;
 	updatedAt: number;
 }
 
-type StatusChange = Omit<TranscodeStatusRecord, "jobRef" | "runner" | "completedRun" | "lastEnd" | "run" | "updatedAt">;
+type StatusChange = Omit<TranscodeStatusRecord, "jobRef" | "runner" | "completedRun" | "run" | "updatedAt">;
 
 const statusKey = (videoId: string) => `${KvPrefix.TRANSCODE_STATUS}:${videoId}`;
 
@@ -68,12 +66,11 @@ export async function writeQueuedStatus(
 	const current = await readStatus(kv, videoId);
 	// The run was faster than this write and already reported something, or a later one was.
 	if (current?.run && (current.run.runId === job.run.runId || current.run.startedAt > job.run.startedAt)) return;
-	const { completedRun, lastEnd } = current ?? {};
+	const completedRun = current?.completedRun;
 	const record: TranscodeStatusRecord = {
 		status: TranscodeStatus.QUEUED,
 		...job,
 		...(completedRun ? { completedRun } : {}),
-		...(lastEnd ? { lastEnd } : {}),
 		updatedAt: Date.now(),
 	};
 	await kv.put(statusKey(videoId), JSON.stringify(record), { expirationTtl: KV_JOB_TTL_SECONDS });
@@ -95,31 +92,24 @@ export async function isLateFailure(
 	return job.runId === completedRun.runId || job.startedAt < completedRun.startedAt;
 }
 
-/**
- * Applies a webhook's transition, keeping the job. No-op without a prior record (stale job). For an end, returns when the
- * run first reported it: a repeated report is the same event, and must not look newer than what came after the first.
- */
+/** Applies a webhook's transition, keeping the job. No-op without a prior record (stale job). */
 export async function applyStatusEvent(
 	kv: KVNamespace,
 	event: Record<string, unknown>,
 	{ videoId, runId, startedAt }: TranscodeJob,
-): Promise<Date | undefined> {
+): Promise<void> {
 	const change = statusChangeFor(event);
 	if (!change) return;
 
 	const current = await readStatus(kv, videoId);
 	if (!current) return;
-	const isEnd = change.status === TranscodeStatus.COMPLETED || change.status === TranscodeStatus.FAILED;
-	const isRepeated = current.lastEnd?.runId === runId && current.lastEnd.status === change.status;
-	const lastEnd = isEnd && !isRepeated ? { runId, status: change.status, at: Date.now() } : current.lastEnd;
-	const endedAt = isEnd && lastEnd ? new Date(lastEnd.at) : undefined;
 	// A late `failed` (e.g. the container-crash notice) doesn't clobber a `completed`. Another `completed` does: it's
 	// from a later transcode of the same video, and its duration is the one that counts. So does whatever a later run says:
 	// KV may still answer the record of the one before.
 	const recorded = current.run ?? current.completedRun;
 	const isLaterRun = recorded !== undefined && startedAt > recorded.startedAt;
 	if (!isLaterRun && current.status === TranscodeStatus.COMPLETED && change.status !== TranscodeStatus.COMPLETED)
-		return endedAt;
+		return;
 
 	const isLastCompleted =
 		change.status === TranscodeStatus.COMPLETED && startedAt >= (current.completedRun?.startedAt ?? 0);
@@ -127,14 +117,30 @@ export async function applyStatusEvent(
 	// Of a run launched before the current one, only that it completed is news. By launch time and not by id: KV may still
 	// return the record of the run before, and the current one's end must count.
 	const isEarlierRun = startedAt < (current.run?.startedAt ?? 0);
-	if (isEarlierRun && !isLastCompleted) return endedAt;
+	if (isEarlierRun && !isLastCompleted) return;
 	const { jobRef, runner } = current;
 	const record: TranscodeStatusRecord = {
 		...(isEarlierRun ? current : { jobRef, ...(runner ? { runner } : {}), ...change, run: { runId, startedAt } }),
 		...(completedRun ? { completedRun } : {}),
-		...(lastEnd ? { lastEnd } : {}),
 		updatedAt: Date.now(),
 	};
 	await kv.put(statusKey(videoId), JSON.stringify(record), { expirationTtl: KV_JOB_TTL_SECONDS });
-	return endedAt;
+}
+
+/**
+ * When a run first reported this end. The runner repeats the report when it gets no answer: it's the same event, and must
+ * not look newer than what came after the first one. One record for each end: the video's status may be of another run.
+ */
+export async function firstReportedAt(kv: KVNamespace, runId: string, event: string): Promise<Date> {
+	const key = `${KvPrefix.TRANSCODE_END}:${runId}:${event}`;
+	const now = Date.now();
+	try {
+		const saved = Number(await kv.get(key));
+		if (saved) return new Date(saved);
+		await kv.put(key, String(now), { expirationTtl: KV_JOB_TTL_SECONDS });
+	} catch (error) {
+		// The app hears of the end anyway.
+		console.error("[transcode] the time of an end wasn't stored:", error);
+	}
+	return new Date(now);
 }
