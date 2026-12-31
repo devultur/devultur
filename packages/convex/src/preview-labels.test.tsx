@@ -120,7 +120,7 @@ describe("Preview labels", () => {
 			},
 		);
 		await new Promise((resolve) => setTimeout(resolve, 20));
-		scrollIntoView();
+		await scrollIntoView();
 
 		expect(await screen.findByRole("img", { name: "Vista de factura.pdf" })).toBeTruthy();
 	});

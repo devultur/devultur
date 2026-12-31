@@ -63,7 +63,7 @@ describe("the page a PDF opens at", () => {
 		expect(fake.renderTasks).toHaveLength(0);
 		expect(page(container, 1).style.height).toBe("800px");
 
-		observer.scrollIntoView();
+		await observer.scrollIntoView();
 		await screen.findByText("Text of page 4");
 		expect(scrolledTo).toHaveLength(1);
 	});

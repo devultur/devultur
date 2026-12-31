@@ -244,7 +244,7 @@ describe("<PdfThumbnail>", () => {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(fetchMock).not.toHaveBeenCalled();
 
-		scrollIntoView();
+		await scrollIntoView();
 
 		const thumbnail = await screen.findByRole("img", { name: "invoice.pdf" });
 		await waitFor(() => expect(fake.renderTasks).toHaveLength(1));

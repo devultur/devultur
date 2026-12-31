@@ -312,7 +312,7 @@ describe("previews when the token can't be issued", () => {
 			</DevulturProvider>,
 		);
 		await waitFor(() => expect(latest?.tokenStatus).toBe("error"));
-		scrollIntoView();
+		await scrollIntoView();
 
 		expect(await screen.findByText("PDF icon")).toBeTruthy();
 		expect(fetchMock).not.toHaveBeenCalled();

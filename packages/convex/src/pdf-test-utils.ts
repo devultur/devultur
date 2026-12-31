@@ -1,6 +1,6 @@
 // Test doubles shared by the pdf.js preview tests. Not an entry point: never bundled.
-import { act } from "@testing-library/react";
-import { type Mock, vi } from "vitest";
+import { act, waitFor } from "@testing-library/react";
+import { expect, type Mock, vi } from "vitest";
 import type { PdfjsModule, PdfRenderTask } from "./pdf-render";
 
 export interface FakePdfjsOptions {
@@ -70,12 +70,15 @@ export function stubIntersectionObserver() {
 		}
 	}
 	vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
-	const scrollIntoView = () =>
+	/** Everything observed comes into view. Waits for it to be observed: an effect does it, maybe after the page is there. */
+	const scrollIntoView = async () => {
+		await waitFor(() => expect(observers.some(({ elements }) => elements.length > 0)).toBe(true));
 		act(() => {
 			for (const { callback, elements } of observers) {
 				const entries = elements.map((target) => ({ target, isIntersecting: true }));
 				if (entries.length) callback(entries as never, {} as never);
 			}
 		});
+	};
 	return { scrollIntoView };
 }
