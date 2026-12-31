@@ -48,7 +48,8 @@ export interface LaunchFailure {
 	detail: string;
 }
 
-export type LaunchResult = { ok: true; jobRef: string } | LaunchFailure;
+/** `alreadyRunning`: a run of the same work was in progress, and it's the one that goes on. */
+export type LaunchResult = { ok: true; jobRef: string; alreadyRunning?: boolean; ticket?: string } | LaunchFailure;
 
 /** Runner without its config (missing env/binding). The detail names the variables: logs-only. */
 export function notConfigured(detail: string): LaunchFailure {
@@ -72,6 +73,8 @@ export interface TranscodeRunner {
 	readonly cpus: number;
 	launch(job: TranscodeJob): Promise<LaunchResult>;
 	cancel?(jobRef: string): Promise<void>;
+	/** The Worker received how the run of this ticket ended and, once `isHandled`, told the app. */
+	ended?(videoId: string, ticket: string, isHandled: boolean): Promise<void>;
 }
 
 /** Job env with the script included as `TRANSCODE_SCRIPT_B64` (for runners that read it from env). */

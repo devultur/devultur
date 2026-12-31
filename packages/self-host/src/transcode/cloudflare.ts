@@ -2,12 +2,13 @@
 // the same image (`infra/transcode/Dockerfile`) with `ctx.container.start()` and the `durable_object`
 // scheduling policy (image and instance chosen at runtime). Same deployment and same account as the Worker.
 // The DO class lives in container.ts (it imports `cloudflare:workers`); the testable bits live here.
-import { JOB_TICKET_HEADER } from "./job-ticket";
+import { JOB_TICKET_HEADER, originalVersionOf } from "./job-ticket";
 import {
 	envWithScript,
 	type LaunchResult,
 	notConfigured,
 	RUN_SCRIPT_COMMAND,
+	SCRIPT_ENV_VAR,
 	type TranscodeJob,
 	TranscodeLaunchErrorCode,
 	type TranscodeRunner,
@@ -48,12 +49,15 @@ export interface ContainerLaunchRequest {
 
 export interface ContainerLaunchResult {
 	alreadyRunning: boolean;
+	/** Of the run that goes on, when it's `alreadyRunning`. */
+	ticket?: string;
 }
 
 /** RPC surface of the DO (what the Worker calls on the stub). */
 export interface TranscodeContainerRpc {
 	launch(request: ContainerLaunchRequest): Promise<ContainerLaunchResult>;
 	cancel(): Promise<void>;
+	ended?(ticket: string, isHandled: boolean): Promise<void>;
 }
 
 /** `TRANSCODE_CONTAINER` binding (DurableObjectNamespace<TranscodeContainer>), typed by what's actually used. */
@@ -106,7 +110,7 @@ export function resolveInstance(
 	return custom ? { instance: custom, cpus: custom.vcpu } : null;
 }
 
-/** One DO per video: relaunching the same video while it's running doesn't start a second container. */
+/** One DO per video, with one container: the same request keeps the run in progress, and a different one replaces it. */
 export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): TranscodeRunner {
 	const resolved = resolveInstance(env.CF_TRANSCODE_INSTANCE);
 	const namespace = env.TRANSCODE_CONTAINER;
@@ -124,7 +128,8 @@ export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): Trans
 		try {
 			const result = await stub.launch({ env: envWithScript(job), instance: resolved.instance });
 			if (result.alreadyRunning) console.warn(`[transcode] cloudflare: ${job.videoId} already running, reusing it`);
-			return { ok: true, jobRef: `${JOB_REF_PREFIX}${job.videoId}` };
+			const jobRef = `${JOB_REF_PREFIX}${job.videoId}`;
+			return { ok: true, jobRef, ...(result.alreadyRunning ? { alreadyRunning: true, ticket: result.ticket } : {}) };
 		} catch (error) {
 			console.error("[transcode] cloudflare: container launch failed:", error);
 			return {
@@ -141,7 +146,12 @@ export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): Trans
 		await stubFor(jobRef.replace(JOB_REF_PREFIX, ""))?.cancel();
 	}
 
-	return { name: "cloudflare", cpus: resolved?.cpus ?? 0, launch, cancel };
+	async function ended(videoId: string, ticket: string, isHandled: boolean): Promise<void> {
+		const tell = async () => stubFor(videoId)?.ended?.(ticket, isHandled);
+		await tell().catch(tell);
+	}
+
+	return { name: "cloudflare", cpus: resolved?.cpus ?? 0, launch, cancel, ended };
 }
 
 // --- Durable Object side (used by container.ts) ---
@@ -159,6 +169,7 @@ export interface ContainerHandle {
 	}): void;
 	monitor(): Promise<void>;
 	destroy(error?: unknown): Promise<void>;
+	setInactivityTimeout?(durationMs: number | bigint): Promise<void>;
 }
 
 /** Starts the container if it isn't already running. Returns the exit promise (`monitor()`) to watch it. */
@@ -198,38 +209,64 @@ export function isUnreportedCrash(error: unknown): boolean {
 	return exitCode === undefined || exitCode >= 128;
 }
 
-/** Emits `transcode.failed` to the Worker's webhook with the same CALLBACK_* values the script uses. */
-export async function reportContainerCrash(env: Record<string, string>, error: unknown): Promise<void> {
-	if (!env.CALLBACK_URL || !env.VIDEO_ID) return;
+/** The run a Durable Object looks after. It's stored, so there are no secrets in it: the ticket only names the job. */
+export interface ContainerRun {
+	/** What it converts and how: tells a repeated request from a replaced original or another preset. */
+	work: string;
+	videoId: string;
+	callbackUrl: string;
+	ticket?: string;
+	/** The Worker received how it ended: its container only has to exit. */
+	isOver?: boolean;
+	/** The Worker told the app how it ended. Until then, its report may be lost. */
+	isHandled?: boolean;
+	/** How many times the run that was going to replace it didn't start, and it was reported for that. */
+	givenUp?: number;
+	/** A launch was stopping it. */
+	isStopped?: boolean;
+}
+
+export async function containerRunOf(env: Record<string, string>): Promise<ContainerRun> {
+	const { JOB_TICKET: ticket, INPUT_KEY, RESOURCE_SECURITY, VIDEO_ID = "", CALLBACK_URL = "" } = env;
+	const parts = [originalVersionOf(ticket), INPUT_KEY, env[SCRIPT_ENV_VAR], RESOURCE_SECURITY];
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
+	const work = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return { work, videoId: VIDEO_ID, callbackUrl: CALLBACK_URL, ...(ticket ? { ticket } : {}) };
+}
+
+export const REPORT_ATTEMPTS = 4;
+const REPORT_RETRY_MS = 1000;
+
+/** Emits `transcode.failed` to the Worker's webhook, as the script does. It's the last word on the job, so it insists. */
+export async function reportContainerCrash(
+	run: ContainerRun,
+	secret: string,
+	error: unknown,
+	isNews = () => true,
+): Promise<void> {
+	if (!run.callbackUrl || !run.videoId) return;
 	const exitCode = exitCodeOf(error);
-	await fetch(env.CALLBACK_URL, {
+	const init = {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
-			Authorization: `Bearer ${env.CALLBACK_SECRET ?? ""}`,
-			...(env.JOB_TICKET ? { [JOB_TICKET_HEADER]: env.JOB_TICKET } : {}),
+			Authorization: `Bearer ${secret}`,
+			...(run.ticket ? { [JOB_TICKET_HEADER]: run.ticket } : {}),
 		},
 		body: JSON.stringify({
 			event: "transcode.failed",
-			videoId: env.VIDEO_ID,
-			// The runtime text doesn't travel: this event gets forwarded to the client's webhook. It was already logged in watchContainer.
+			videoId: run.videoId,
+			// The runtime text doesn't travel: this event gets forwarded to the client's webhook. It was already logged.
 			error: `transcode container stopped (${exitCode === undefined ? "unexpectedly" : `exit ${exitCode}`})`,
 			reason: "internal",
 			retriable: true,
 		}),
-	});
-}
-
-/** Waits for the container to exit and reports the crashes the script didn't manage to report. */
-export async function watchContainer(exited: Promise<void>, env: Record<string, string>): Promise<void> {
-	try {
-		await exited;
-	} catch (error) {
-		if (!isUnreportedCrash(error)) return;
-		console.error("[transcode] cloudflare: container crashed:", error);
-		await reportContainerCrash(env, error).catch((reportError) =>
-			console.error("[transcode] cloudflare: crash report failed:", reportError),
-		);
+	};
+	for (let attempt = 1; attempt <= REPORT_ATTEMPTS && isNews(); attempt++) {
+		const response = await fetch(run.callbackUrl, init).catch(() => undefined);
+		if (response?.ok) return;
+		console.error("[transcode] cloudflare: crash report failed:", response?.status ?? "unreachable", attempt);
+		if (attempt < REPORT_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, REPORT_RETRY_MS * attempt));
 	}
 }
 

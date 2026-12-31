@@ -7,7 +7,6 @@ import {
 	resolveInstance,
 	startTranscodeContainer,
 	type TranscodeContainerNamespace,
-	watchContainer,
 } from "./cloudflare";
 import { createHttpRunner, type HttpRunnerJobRequest } from "./http";
 import { parseRunnerName, RUN_SCRIPT_COMMAND, SCRIPT_ENV_VAR, type TranscodeJob } from "./runner";
@@ -238,37 +237,5 @@ describe("TranscodeContainer (Durable Object side)", () => {
 		expect(isUnreportedCrash(Object.assign(new Error("exit"), { exitCode: 137 }))).toBe(true);
 		expect(isUnreportedCrash(new Error("stopped"))).toBe(true);
 		expect(isUnreportedCrash(Object.assign(new Error("exit"), { exitCode: 1 }))).toBe(false);
-	});
-
-	it("emits transcode.failed to the worker webhook after an unreported crash", async () => {
-		vi.spyOn(console, "error").mockImplementation(() => {});
-		const fetchMock = vi.fn(async () => new Response("ok"));
-		vi.stubGlobal("fetch", fetchMock);
-		const env = { CALLBACK_URL: "https://w/cb", CALLBACK_SECRET: "cb", VIDEO_ID: "vid1" };
-		await watchContainer(Promise.reject(Object.assign(new Error("killed"), { exitCode: 137 })), env);
-		expect(fetchMock).toHaveBeenCalledTimes(1);
-		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-		expect(url).toBe("https://w/cb");
-		expect(init.headers).toMatchObject({ Authorization: "Bearer cb" });
-		expect(JSON.parse(String(init.body))).toMatchObject({
-			event: "transcode.failed",
-			videoId: "vid1",
-			retriable: true,
-		});
-
-		await watchContainer(Promise.reject(Object.assign(new Error("exit"), { exitCode: 1 })), env);
-		await watchContainer(Promise.resolve(), env);
-		expect(fetchMock).toHaveBeenCalledTimes(1);
-	});
-
-	it("keeps the runtime's error text out of the forwarded crash event", async () => {
-		vi.spyOn(console, "error").mockImplementation(() => {});
-		const fetchMock = vi.fn(async () => new Response("ok"));
-		vi.stubGlobal("fetch", fetchMock);
-		const env = { CALLBACK_URL: "https://w/cb", CALLBACK_SECRET: "cb", VIDEO_ID: "vid1" };
-		await watchContainer(Promise.reject(new Error("internal host 10.0.0.7 evicted account abc")), env);
-		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-		expect(String(init.body)).not.toContain("10.0.0.7");
-		expect(JSON.parse(String(init.body))).toMatchObject({ error: "transcode container stopped (unexpectedly)" });
 	});
 });

@@ -29,7 +29,7 @@ import { assertRetranscodable } from "../object-lock/overwrite";
 import { cappedExpiry, decideCredential, withPluginClaims } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
 import { audienceClaim, scopeClaim } from "../token-claims";
-import { signJobTicket } from "../transcode/job-ticket";
+import { signJobTicket, verifyJobTicket } from "../transcode/job-ticket";
 import { saveOutputBaseUrl } from "../transcode/outputs-report";
 import { planTranscode } from "../transcode/plan";
 import { hasPriorTranscodeOutputs, ORIGINAL_NOT_RETAINED, rememberRawDisposal } from "../transcode/raw-retention";
@@ -202,7 +202,7 @@ transcode.post("/", async (context) => {
 
 	// Echoed by the runner on every callback: which job, whose request, where its video is, which upload of the original it
 	// reads and which webhook gets its events, with nothing stored.
-	const { ticket: jobTicket } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
+	const { ticket: jobTicket, run } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
 		videoId,
 		...(scope.context ? { context: scope.context } : {}),
 		location: { root: scope.storagePrefix, folder: video.folder },
@@ -252,6 +252,10 @@ transcode.post("/", async (context) => {
 		return context.json({ error: launch.error, code: launch.code }, launch.status);
 	}
 	const jobId = launch.jobRef;
+	// The run in progress goes on with its own status, which may be missing if the request that launched it didn't get to its end.
+	const going = launch.alreadyRunning
+		? await verifyJobTicket(context.env.DELIVERY_SIGN_SECRET, launch.ticket, videoId)
+		: run;
 
 	await Promise.all([
 		context.env.MEDIA_KV.put(
@@ -259,7 +263,13 @@ transcode.post("/", async (context) => {
 			JSON.stringify({ videoId, inputKey: body.key, outputPrefix, thumbnailKey, preset, runner: runner.name }),
 			{ expirationTtl: KV_JOB_TTL_SECONDS },
 		),
-		writeQueuedStatus(context.env.MEDIA_KV, videoId, { jobRef: jobId, runner: runner.name }),
+		going
+			? writeQueuedStatus(context.env.MEDIA_KV, videoId, {
+					jobRef: jobId,
+					runner: runner.name,
+					run: { runId: going.runId, startedAt: going.startedAt },
+				})
+			: undefined,
 		// Webhook URLs from `outputBaseUrl` (or the request's origin), fixed when the job is queued.
 		saveOutputBaseUrl(context.env.MEDIA_KV, videoId, transcodeConfig?.outputBaseUrl ?? workerBaseUrl),
 		rememberRawDisposal(context.env.MEDIA_KV, videoId, {

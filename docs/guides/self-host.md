@@ -432,6 +432,11 @@ Each callback also carries the ticket the Worker signed for that job, from the `
 Each video gets its own Durable Object, and that Durable Object starts one container with
 the transcode image. Wrangler builds and pushes the image on `wrangler deploy`.
 
+A video has one container at a time. If you ask for the same transcode while it runs, that run goes on. If you
+uploaded another original or ask for another preset, the new transcode replaces the one in progress, and the old
+one doesn't send its end. If the old container takes more than 10 seconds to stop, the answer is `503` and the video
+gets a `transcode.failed` for the old one: ask again. A container that can't start sends `transcode.failed` too.
+
 1. Re-export the container class from your Worker entry:
 
    ```typescript
@@ -484,7 +489,7 @@ limits (1/16 to 4 vCPU, 256 MiB to 12 GiB, 2 to 20 GB of disk).
 > The instance disk has to hold the raw upload plus every rendition. On `standard-4` that's
 > 20 GB, so a very long 4K source may not fit. If a container dies without running the
 > script's failure trap (out of memory, host restart), its Durable Object reports
-> `transcode.failed` for it.
+> `transcode.failed` for it, also when a deploy restarted that object in the meantime.
 
 ### Fly Machines
 
@@ -522,7 +527,8 @@ The Worker POSTs each job to `TRANSCODE_RUNNER_URL` with `Authorization: Bearer 
 ```
 
 Your runner runs `command` with `env` in the transcode image and answers `2xx`, optionally
-with `{ "jobId": "…" }`. The Worker retries 429/5xx responses with backoff. The reference
+with `{ "jobId": "…" }`. Run every job you're sent, also when it's for a video you're already converting: the status
+of a video is the one of its last job. The Worker retries 429/5xx responses with backoff. The reference
 runner `infra/transcode/http-runner/server.ts` (Node 22.18+, no dependencies) queues jobs
 and runs each one with `docker run`:
 
