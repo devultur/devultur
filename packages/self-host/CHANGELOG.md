@@ -1,5 +1,25 @@
 # @devultur/self-host
 
+## 1.17.3
+
+### Patch Changes
+
+- [#162](https://github.com/devultur/devultur/pull/162) [`7abe874`](https://github.com/devultur/devultur/commit/7abe87417dd924698917140358ed92994bf4e62f) Thanks [@demarchenac](https://github.com/demarchenac)! - - A transcode's end that the runner reports again keeps the `occurredAt` of its first report, so it no longer looks newer than a transcode started in the meantime.
+
+  - Aborting an encrypted multipart upload also deletes its encryption key. If the upload completed at the same moment, the key stays, because the file needs it.
+
+- [#161](https://github.com/devultur/devultur/pull/161) [`9f3b667`](https://github.com/devultur/devultur/commit/9f3b667949b0a1482498e854c96ad9d04b4783c3) Thanks [@demarchenac](https://github.com/demarchenac)! - Convert a replaced video while its earlier transcode is still running (Cloudflare Containers).
+
+  - Another original with the same id, or another preset, now replaces the transcode in progress. Before, `POST /v1/transcode` answered 200 and the new request was dropped. The same request still keeps the run in progress.
+  - A transcode asked for from the webhook of a failed one starts, instead of being taken for the one that is ending.
+  - A container that crashes after its Durable Object restarted is reported as `transcode.failed`. Before, the video stayed in progress.
+  - The end of an earlier run no longer changes the status of the job launched after it.
+
+  A Worker that wraps the `TRANSCODE_CONTAINER` binding should pass the new `ended` method on. Without it, a transcode asked for from the webhook of a failed one is still taken for the one that is ending.
+
+- Updated dependencies []:
+  - @devultur/core@1.17.3
+
 ## 1.17.2
 
 ### Patch Changes
