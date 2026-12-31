@@ -54,6 +54,8 @@ export const DownloadLinkPath = {
 	REDEEM: "/redeem",
 	/** Reads the link without consuming a use (same 404/410 as redemption): the `beforeLinkRedeem` hook decides first. */
 	PEEK: "/peek",
+	/** Gives back the use that `REDEEM` consumed for a file that the Worker then failed to read. */
+	REFUND: "/refund",
 } as const;
 
 /** Query of `REDEEM` and `PEEK` from a Worker that takes `report` out of a refusal. */
@@ -101,6 +103,7 @@ export class DownloadLink {
 		if (pathname === DownloadLinkPath.CREATE) return this.state.blockConcurrencyWhile(() => this.create(request));
 		if (pathname === DownloadLinkPath.REDEEM) return this.state.blockConcurrencyWhile(() => this.redeem(canReport));
 		if (pathname === DownloadLinkPath.PEEK) return this.state.blockConcurrencyWhile(() => this.peek(canReport));
+		if (pathname === DownloadLinkPath.REFUND) return this.state.blockConcurrencyWhile(() => this.refund());
 		return new Response(null, { status: 404 });
 	}
 
@@ -143,6 +146,12 @@ export class DownloadLink {
 		const consumed = { ...record, uses: record.uses + 1 };
 		await this.storage.put(RECORD_KEY, consumed);
 		return Response.json(consumed);
+	}
+
+	private async refund(): Promise<Response> {
+		const record = await this.storage.get<DownloadLinkRecord>(RECORD_KEY);
+		if (record && record.uses > 0) await this.storage.put(RECORD_KEY, { ...record, uses: record.uses - 1 });
+		return new Response(null, { status: 204 });
 	}
 
 	async alarm(): Promise<void> {

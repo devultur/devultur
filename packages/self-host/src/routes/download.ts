@@ -2,7 +2,7 @@
 // `DownloadLink` and returns `/v1/download/{id}`: the id is opaque (128 bits) and is NOT the credential. `GET /v1/download/{id}`
 // carries no credential: it consumes a use in the DO and streams the file in THAT same response (with `Range`). A "use" =
 // a redemption = a request: with `maxUses: 1` a download manager can't resume (it requests another link or uses
-// `maxUses` > 1). There's no redirect to a signed URL: nothing reusable leaves the worker. With the `beforeLinkRedeem`
+// `maxUses` > 1). If the Worker fails to serve it, the use is given back. There's no redirect to a signed URL: nothing reusable leaves the worker. With the `beforeLinkRedeem`
 // hook (e.g. a delivery limit), the link is read without consuming it and the hook decides before redeeming.
 import { contentDispositionAttachment, DownloadGrantLimits, relativeMediaPath, TokenScope } from "@devultur/core";
 import { type Context, Hono } from "hono";
@@ -15,7 +15,12 @@ import {
 } from "../download-link";
 import { randomBase64Url } from "../grant-credential";
 import { contentDispositionInline, storageKey } from "../helpers";
-import { downloadWebhookScope, reportDownload, reportRejection } from "../media-events/download-events";
+import {
+	downloadWebhookScope,
+	type ReportedLink,
+	reportDownload,
+	reportRejection,
+} from "../media-events/download-events";
 import { cappedExpiry, decideCredential, gateLinkRedemption, getPluginHooks } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
 import { addRouteResult } from "../route-result";
@@ -177,8 +182,25 @@ download.get("/:linkId", async (context) => {
 	const redeemed = await callLink(stub, DownloadLinkPath.REDEEM);
 	if (!redeemed.ok) return relayLinkFailure(context, linkId, redeemed);
 	const record = (await redeemed.json()) as DownloadLinkRecord;
-	const link = { id: linkId, record };
+	try {
+		const response = await serveLink(context, { id: linkId, record });
+		if (response.status >= 500) await refundUse(stub);
+		return response;
+	} catch (error) {
+		await refundUse(stub);
+		throw error;
+	}
+});
 
+/** The storage or the Worker failed, not the reader: a single-use link has to work when they try again. */
+async function refundUse(stub: DurableObjectStub): Promise<void> {
+	await callLink(stub, DownloadLinkPath.REFUND).catch((error: unknown) => {
+		console.error("[download] the use of a link that failed wasn't given back:", error);
+	});
+}
+
+async function serveLink(context: WorkerContext, link: ReportedLink): Promise<Response> {
+	const { record } = link;
 	const object = await context.env.MEDIA_BUCKET.get(record.storageKey);
 	// The link exists; its file doesn't anymore (deleted, by its owner or a download grant).
 	if (!object) {
@@ -205,6 +227,6 @@ download.get("/:linkId", async (context) => {
 		range: context.req.header("Range"),
 	});
 	return reportDownload(context, link, { response, size: object.size, isFromR2: kind !== "other" });
-});
+}
 
 export { download };
