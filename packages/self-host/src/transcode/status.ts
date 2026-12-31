@@ -126,3 +126,21 @@ export async function applyStatusEvent(
 	};
 	await kv.put(statusKey(videoId), JSON.stringify(record), { expirationTtl: KV_JOB_TTL_SECONDS });
 }
+
+/**
+ * When a run first reported this end. The runner repeats the report when it gets no answer: it's the same event, and must
+ * not look newer than what came after the first one. One record for each end: the video's status may be of another run.
+ */
+export async function firstReportedAt(kv: KVNamespace, runId: string, event: string): Promise<Date> {
+	const key = `${KvPrefix.TRANSCODE_END}:${runId}:${event}`;
+	const now = Date.now();
+	try {
+		const saved = Number(await kv.get(key));
+		if (saved) return new Date(saved);
+		await kv.put(key, String(now), { expirationTtl: KV_JOB_TTL_SECONDS });
+	} catch (error) {
+		// The app hears of the end anyway.
+		console.error("[transcode] the time of an end wasn't stored:", error);
+	}
+	return new Date(now);
+}

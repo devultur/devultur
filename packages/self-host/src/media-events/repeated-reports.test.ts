@@ -1,6 +1,6 @@
 // The runner sends its report again when it gets no answer, and a queue can refuse a message: the app still hears about
 // the end of a job, and can tell a repeated event by its id.
-import { createWebhookEvent, type WebhookEvent } from "@devultur/core";
+import { createWebhookEvent, isNewerEvent, type WebhookEvent } from "@devultur/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lockedFixture } from "../object-lock/worker-fixture";
 import type { WebhookConfig } from "../request-state";
@@ -87,6 +87,37 @@ describe("a report the runner sends again", () => {
 		expect(ids[0]).toMatch(/^evt_[0-9a-f]{32}$/);
 		expect(ids[1]).toBe(ids[0]);
 		expect(ids[2]).not.toBe(ids[0]);
+	});
+
+	it.each([
+		["the video is being transcoded again", ["transcode.started"]],
+		["another run ended", ["transcode.failed"]],
+	])("keeps the time of the first report when, by then, %s", async (_name, meanwhile) => {
+		const fixture = fixtureWithWebhook();
+		const first = await jobTicket(fixture);
+		await report(fixture, first, complete);
+		vi.advanceTimersByTime(5000);
+		const second = await jobTicket(fixture);
+		for (const event of meanwhile) await report(fixture, second, { event, videoId: "vid4" });
+		vi.advanceTimersByTime(5000);
+		await report(fixture, first, complete);
+		await report(fixture, second, complete);
+
+		const [ended, between, repeated, endedAgain] = received;
+		expect(repeated).toEqual(ended);
+		expect(isNewerEvent(repeated, between)).toBe(false);
+		expect(isNewerEvent(endedAgain, between)).toBe(true);
+	});
+
+	it("reaches the app when KV can't store its time", async () => {
+		const fixture = fixtureWithWebhook();
+		const { get } = fixture.env.MEDIA_KV;
+		fixture.env.MEDIA_KV.get = async (key, type) => {
+			if (key.startsWith("transcode-end:")) throw new Error("KV is down");
+			return get(key, type);
+		};
+		expect((await report(fixture, await jobTicket(fixture), complete)).status).toBe(200);
+		expect(received).toHaveLength(1);
 	});
 
 	it("doesn't make two different reports of a run the same event", async () => {

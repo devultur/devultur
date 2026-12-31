@@ -265,6 +265,8 @@ export interface EmitOptions {
 export interface ProcessingEmitOptions extends EmitOptions {
 	/** The event's id, for one that can be reported again: every report of it carries the same. Default: a new one. */
 	id?: string;
+	/** When it happened. Default: now. */
+	occurredAt?: Date;
 }
 
 /** The webhook a request's events go to: `target` when given (null: none), else the request scope's. */
@@ -314,9 +316,9 @@ export function emitMediaChanged(context: EmitContext, data: MediaChangedData, o
 export function emitProcessingEvent(
 	context: EmitContext,
 	event: MediaEvent,
-	{ id, ...options }: ProcessingEmitOptions = {},
+	{ id, occurredAt, ...options }: ProcessingEmitOptions = {},
 ): Promise<void> {
-	const envelope = createWebhookEvent(event.event, event);
+	const envelope = createWebhookEvent(event.event, event, occurredAt);
 	return emitMediaEvents(context, [id ? { ...envelope, id } : envelope], options);
 }
 

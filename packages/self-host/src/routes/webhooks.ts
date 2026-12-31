@@ -19,7 +19,7 @@ import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
 import { createRunner } from "../transcode/runners";
-import { applyStatusEvent, isLateFailure } from "../transcode/status";
+import { applyStatusEvent, firstReportedAt, isLateFailure } from "../transcode/status";
 import type { WorkerApp } from "../types";
 
 const webhooks = new Hono<WorkerApp>();
@@ -116,13 +116,15 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 	const clientEvent = withClientStoryboard(withoutOperatorFields(withOutputUrls(body, outputBaseUrl)));
 
 	const id = await reportEventId(job.runId, body);
+	const isEnd = TERMINAL_EVENTS.has(body.event);
+	const occurredAt = isEnd ? await firstReportedAt(context.env.MEDIA_KV, job.runId, body.event) : undefined;
 	await forwardToClientWebhook(clientEvent, webhookData, {
 		// Another message than the media webhook's envelope: both can go to the same URL.
 		id: id.replace(/^evt_/, "msg_"),
 		signingTarget: await signingTargetFor(context, jobTarget),
 	});
 	// Also to the media webhook, when it opted in to the event's type.
-	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id });
+	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id, occurredAt });
 
 	await tellRunner(true);
 	return context.json({ received: true });

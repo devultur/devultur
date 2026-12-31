@@ -33,6 +33,8 @@ import type { MultipartPending, UploadPending, WorkerApp } from "../types";
 import { derivedAssetPending } from "./derived-upload";
 import {
 	checkFirstPart,
+	deleteUploadKey,
+	discardMultipart,
 	MULTIPART_PENDING_TTL_SECONDS,
 	recordFirstPart,
 	shouldSniffUpload,
@@ -182,6 +184,7 @@ async function handleMultipartCreate(context: UploadContext, key: string, target
 	const winner = await readMultipartAt(context, kvKey);
 	if (winner && winner.uploadId !== multipart.uploadId) {
 		await multipartUpload.abort();
+		await deleteUploadKey(context, pending.storageKey, enc);
 		return context.json({ uploadId: winner.uploadId, partSize: winner.partSize, partCount });
 	}
 	return context.json({ uploadId: multipart.uploadId, partSize, partCount });
@@ -289,7 +292,6 @@ export async function handleMultipartAbort(context: UploadContext): Promise<Resp
 	const key = context.req.param("key") ?? "";
 	const active = await readActiveMultipart(context, key, context.req.query(MULTIPART_QUERY.UPLOAD_ID));
 	if (!active) return uploadNotFound(context);
-	await context.env.MEDIA_BUCKET.resumeMultipartUpload(active.pending.storageKey, active.multipart.uploadId).abort();
-	await context.env.MEDIA_KV.delete(active.kvKey);
+	await discardMultipart(context, active);
 	return context.json({ aborted: true });
 }
