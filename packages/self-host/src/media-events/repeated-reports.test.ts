@@ -3,9 +3,11 @@
 import { createWebhookEvent, type WebhookEvent } from "@devultur/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lockedFixture } from "../object-lock/worker-fixture";
+import type { WebhookConfig } from "../request-state";
+import { clientWebhookKvKey } from "../routes/webhooks";
 import { JOB_TICKET_HEADER, signJobTicket } from "../transcode/job-ticket";
 import type { WorkerEnv } from "../types";
-import type { WebhookMessage } from "./delivery";
+import type { DeliveryRecord, WebhookMessage } from "./delivery";
 import { sendMediaEvents } from "./emit";
 
 const WEBHOOK_URL = "https://hooks.example.com/media";
@@ -23,13 +25,19 @@ const webhooks = {
 const complete = { event: "transcode.complete", videoId: "vid4", duration: 6 };
 
 let received: WebhookEvent[];
+let messageIds: string[];
+let destinations: string[];
 
 beforeEach(() => {
 	vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 200 });
 	received = [];
+	messageIds = [];
+	destinations = [];
 	vi.spyOn(console, "log").mockImplementation(() => {});
 	vi.spyOn(console, "error").mockImplementation(() => {});
-	vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+	vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+		destinations.push(url);
+		messageIds.push((init.headers as Record<string, string>)["webhook-id"]);
 		received.push(JSON.parse(String(init.body)));
 		return new Response(null, { status: 204 });
 	});
@@ -96,6 +104,20 @@ describe("a report the runner sends again", () => {
 		expect(new Set(received.map(({ id }) => id)).size).toBe(5);
 	});
 
+	it("keeps its id on its callbackUrl too, apart from the envelope's: both can go to the same place", async () => {
+		const fixture = fixtureWithWebhook();
+		fixture.kv.set(clientWebhookKvKey("vid4"), JSON.stringify({ url: "https://app.example.com/hook", credential: "" }));
+		const ticket = await jobTicket(fixture);
+
+		await report(fixture, ticket, complete);
+		await report(fixture, ticket, complete);
+
+		const [callback, envelope, callbackAgain, envelopeAgain] = messageIds;
+		expect(callback).toMatch(/^msg_/);
+		expect(envelope).toMatch(/^evt_/);
+		expect([callbackAgain, envelopeAgain]).toEqual([callback, envelope]);
+	});
+
 	it("reaches the app when the queue is down", async () => {
 		const fixture = fixtureWithWebhook();
 		const queue = queueRefusing(() => true);
@@ -117,8 +139,21 @@ describe("a queue that refuses a batch", () => {
 		});
 	const env = (queue: ReturnType<typeof queueRefusing>) =>
 		({ MEDIA_KV: { put: async () => {} }, WEBHOOK_QUEUE: queue.binding }) as unknown as WorkerEnv;
-	const send = (queue: ReturnType<typeof queueRefusing>, events: WebhookEvent[]) =>
-		sendMediaEvents(env(queue), events, { webhooks: { ...webhooks, events: [...webhooks.events], scope: "own" } });
+	const own = { ...webhooks, events: [...webhooks.events], scope: "own" };
+	/** With the plugins of the consumer, as a request: they resolve the scope again and hear about each delivery. */
+	async function send(
+		queue: ReturnType<typeof queueRefusing>,
+		events: WebhookEvent[],
+		now: WebhookConfig | null = own,
+	) {
+		const records: DeliveryRecord[] = [];
+		const plugin = {
+			resolveWebhookTarget: () => now,
+			onWebhookDelivery: (_env: WorkerEnv, { record }: { record: DeliveryRecord }) => void records.push(record),
+		};
+		await sendMediaEvents(env(queue), events, { webhooks: own, plugins: [plugin] });
+		return records;
+	}
 
 	it("gets it again, and nothing goes out twice", async () => {
 		const queue = queueRefusing((attempt) => attempt < 2);
@@ -144,5 +179,42 @@ describe("a queue that refuses a batch", () => {
 				.map(({ id }) => id)
 				.sort(),
 		);
+	});
+
+	it("goes where the endpoint is now, and to nobody once it's gone or took the type off", async () => {
+		const down = () => queueRefusing(() => true);
+		await send(down(), deletions(1), { ...own, url: "https://moved.example.com/media" });
+		expect(destinations).toEqual(["https://moved.example.com/media"]);
+
+		expect(await send(down(), deletions(1), null)).toMatchObject([{ status: "undeliverable" }]);
+		expect(await send(down(), deletions(1), { ...own, events: ["media.changed"] })).toEqual([]);
+		expect(destinations).toHaveLength(1);
+	});
+
+	it("records what doesn't fit in the direct attempts", async () => {
+		const records = await send(
+			queueRefusing(() => true),
+			deletions(12),
+		);
+		expect(records.filter(({ status }) => status === "delivered")).toHaveLength(10);
+		const dropped = records.filter(({ status }) => status === "dropped");
+		expect(dropped).toHaveLength(2);
+		expect(dropped[0].error).toContain("refused");
+	});
+
+	it("is told to a caller that can send it again", async () => {
+		const queue = queueRefusing(() => true);
+		await expect(sendMediaEvents(env(queue), deletions(1), { webhooks: own })).rejects.toThrow("queue down");
+		expect(received).toEqual([]);
+	});
+
+	it("doesn't use up the time of the direct attempts when it hangs", async () => {
+		vi.useFakeTimers();
+		const binding = { sendBatch: () => new Promise<never>(() => {}) } as unknown as WorkerEnv["WEBHOOK_QUEUE"];
+		const sending = send({ ...queueRefusing(() => true), binding }, deletions(1_000));
+		// The runtime cancels it at 30 s.
+		await vi.advanceTimersByTimeAsync(12_000);
+		expect(received).toHaveLength(10);
+		await sending;
 	});
 });

@@ -95,7 +95,8 @@ webhooks.post("/transcode", async (context) => {
 
 	const id = await reportEventId(job.runId, body);
 	await forwardToClientWebhook(clientEvent, webhookData, {
-		id,
+		// Another message than the media webhook's envelope: both can go to the same URL.
+		id: id.replace(/^evt_/, "msg_"),
 		signingTarget: await signingTargetFor(context, jobTarget),
 	});
 	// Also to the media webhook, when it opted in to the event's type.
