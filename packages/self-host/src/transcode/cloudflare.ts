@@ -220,8 +220,8 @@ export interface ContainerRun {
 	isOver?: boolean;
 	/** The Worker told the app how it ended. Until then, its report may be lost. */
 	isHandled?: boolean;
-	/** The run that was going to replace it didn't start, and it was reported for that. */
-	isGivenUp?: boolean;
+	/** How many times the run that was going to replace it didn't start, and it was reported for that. */
+	givenUp?: number;
 	/** A launch was stopping it. */
 	isStopped?: boolean;
 }
@@ -234,7 +234,7 @@ export async function containerRunOf(env: Record<string, string>): Promise<Conta
 	return { work, videoId: VIDEO_ID, callbackUrl: CALLBACK_URL, ...(ticket ? { ticket } : {}) };
 }
 
-const REPORT_ATTEMPTS = 4;
+export const REPORT_ATTEMPTS = 4;
 const REPORT_RETRY_MS = 1000;
 
 /** Emits `transcode.failed` to the Worker's webhook, as the script does. It's the last word on the job, so it insists. */

@@ -84,7 +84,9 @@ interface Started {
 	ticket: string;
 }
 
-const secondOf = (ticket: string) => JSON.parse(atob(ticket.split(".")[1] ?? "")).iat;
+const claimsOf = (ticket: string) =>
+	JSON.parse(atob((ticket.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/")));
+const secondOf = (ticket: string): number => claimsOf(ticket).iat;
 const workOf = (env: Record<string, string>) => `${originalVersionOf(env.JOB_TICKET)}/${env.PRESET}`;
 
 class Video {
@@ -115,12 +117,14 @@ class Video {
 
 	delay = (max: number) => sleep(this.random() * max);
 
-	/** Whether something fails now. Never more than twice in a row: a crash is reported four times, not for ever. */
-	private isFault(chance: number) {
-		this.faults = this.faults < 2 && this.random() < chance ? this.faults + 1 : 0;
-		return this.faults > 0;
+	/** Whether something fails now. At most three times for each run: a crash is reported four times, not for ever. */
+	private isFault(chance: number, runId: string) {
+		const faults = this.faults.get(runId) ?? 0;
+		if (faults === 3 || this.random() >= chance) return false;
+		this.faults.set(runId, faults + 1);
+		return true;
 	}
-	private faults = 0;
+	private readonly faults = new Map<string, number>();
 
 	readonly kv = {
 		get: async (key: string, type?: string) => {
@@ -130,7 +134,8 @@ class Video {
 		},
 		put: async (key: string, value: string) => {
 			await this.delay(30);
-			if (key.startsWith("transcode-status:") && this.isFault(0.05)) throw new Error("KV PUT failed: 429");
+			if (key.startsWith("transcode-status:") && this.isFault(0.05, JSON.parse(value).run?.runId))
+				throw new Error("KV PUT failed: 429");
 			this.entries.set(key, value);
 		},
 		delete: async (key: string) => void this.entries.delete(key),
@@ -143,7 +148,8 @@ class Video {
 		this.checkReport(new Headers(init.headers).get(JOB_TICKET_HEADER));
 		await this.delay(300);
 		if (boot?.isDead) return never();
-		if (this.isFault(0.1)) throw new Error("connection lost");
+		if (this.isFault(0.1, claimsOf(new Headers(init.headers).get(JOB_TICKET_HEADER) ?? "").jti))
+			throw new Error("connection lost");
 		return this.request("/webhooks/transcode", init);
 	}
 
@@ -185,7 +191,12 @@ class Video {
 		get: () => ({
 			launch: async (request: ContainerLaunchRequest) => {
 				const result = await this.call((object) => object.launch(structuredClone(request)));
-				this.lastAccepted = { work: workOf(request.env), heard: this.heard.length };
+				const work = workOf(request.env);
+				const goingOn = this.started.find(({ ticket }) => ticket === result.ticket);
+				// One that was signed before the run in progress is served by it: that one was asked for last.
+				const isOlder = goingOn && secondOf(request.env.JOB_TICKET ?? "") < secondOf(goingOn.ticket);
+				if (goingOn && goingOn.work !== work && !isOlder) this.problems.push("a request was dropped");
+				this.lastAccepted = { work: goingOn?.work ?? work, heard: this.heard.length };
 				return result;
 			},
 			cancel: () => this.call((object) => object.cancel()),

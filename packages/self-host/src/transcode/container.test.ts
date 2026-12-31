@@ -318,6 +318,9 @@ describe("TranscodeContainer", () => {
 		await object.launch(launchOf("720p"));
 		await object.ended("720p", what === "handled");
 		await stop(crash(exitCode));
+		// Not yet: the Worker may be telling the app right now.
+		expect(fetch).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(10_000);
 		expect(fetch).toHaveBeenCalledTimes(times);
 	});
 
@@ -407,7 +410,9 @@ describe("TranscodeContainer", () => {
 		await object.launch(launchOf("720p"));
 		await boot().ended("720p", false);
 		container.running = false;
-		await boot().alarm();
+		const alarm = boot().alarm();
+		await vi.advanceTimersByTimeAsync(10_000);
+		await alarm;
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
@@ -483,6 +488,7 @@ describe("TranscodeContainer", () => {
 			await object.ended("720p", false);
 			// The app asks again from its webhook, always.
 			await object.launch(launchOf("720p", "again")).catch(() => {});
+			await object.ended("720p", true);
 			return new Response("ok");
 		});
 		await stop(crash(137));
@@ -497,6 +503,74 @@ describe("TranscodeContainer", () => {
 			await containerRunOf({});
 		}
 		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(saved.size).toBe(0);
+	});
+
+	it("doesn't report for ever when nobody says that the end was handled, and the app always asks again", async () => {
+		const { object, container, saved, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.start.mockImplementation(() => {
+			throw new Error("invalid instance");
+		});
+		// A Worker that wraps the binding without `ended`.
+		vi.mocked(fetch).mockImplementation(async () => {
+			await object.launch(launchOf("720p", "again")).catch(() => {});
+			return new Response("ok");
+		});
+		await stop(crash(137));
+		for (let second = 0; second < 30; second++) {
+			await vi.advanceTimersByTimeAsync(1000);
+			await containerRunOf({});
+		}
+		expect(fetch).toHaveBeenCalledTimes(5);
+		expect(saved.size).toBe(0);
+	});
+
+	it("goes on with the end of the old run when its report is refused and the next requests can't start either", async () => {
+		const { object, container } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.start.mockImplementation(() => {
+			throw new Error("no image");
+		});
+		vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 500 }));
+		await expect(object.launch(launchOf("1080p"))).rejects.toThrow("no image");
+		await expect(object.launch(launchOf("4k"))).rejects.toThrow("no image");
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(reports().map(({ headers }) => headers["X-Devultur-Job"])).toEqual(["720p", "720p"]);
+	});
+
+	it("keeps the run in progress when an older request gets here after it", async () => {
+		const ticketOf = (iat: number) => `h.${btoa(JSON.stringify({ iat }))}.s`;
+		const { object, container } = fakeObject();
+		await object.launch(launchOf("1080p", ticketOf(28)));
+		await expect(object.launch(launchOf("720p", ticketOf(27)))).resolves.toEqual({
+			alreadyRunning: true,
+			ticket: ticketOf(28),
+		});
+		await expect(object.launch(launchOf("720p", ticketOf(28)))).resolves.toEqual({ alreadyRunning: false });
+		expect(container.start).toHaveBeenCalledTimes(2);
+	});
+
+	it("starts the same request again after a restart too, when the run in progress already ended", async () => {
+		const { object, boot, container } = fakeObject();
+		await object.launch(launchOf("720p", "first"));
+		await object.ended("first", false);
+		const launched = boot().launch(launchOf("720p", "second"));
+		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+		await vi.advanceTimersByTimeAsync(2000);
+		await expect(launched).resolves.toEqual({ alreadyRunning: false });
+		expect(container.start).toHaveBeenCalledTimes(2);
+	});
+
+	it("says nothing of a crash while the Worker tells the app how that run ended", async () => {
+		const { object, saved, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		await object.ended("720p", false);
+		await stop(crash(137));
+		await vi.advanceTimersByTimeAsync(3000);
+		await object.ended("720p", true);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(fetch).not.toHaveBeenCalled();
 		expect(saved.size).toBe(0);
 	});
 

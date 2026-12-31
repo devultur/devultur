@@ -11,9 +11,11 @@ import {
 	containerRunOf,
 	holdAwake,
 	isUnreportedCrash,
+	REPORT_ATTEMPTS,
 	reportContainerCrash,
 	startTranscodeContainer,
 } from "./cloudflare";
+import { isOlderTicket } from "./job-ticket";
 
 const RUN_KEY = "run";
 /** How long a container that is being stopped may take to exit before the launch that waits for it gives up. */
@@ -25,6 +27,8 @@ const EXIT_TIMEOUT_MS = 10_000;
 const LEAVING_TIMEOUT_MS = 2_000;
 /** How long the container stays on without this object, which a deploy restarts. By default it's stopped right away. */
 const UNATTENDED_MS = 10 * 60_000;
+/** How long the Worker may take to tell the app of an end it received, before a crash after it is reported. */
+const HANDLING_MS = 10_000;
 
 async function within(timeoutMs: number, exited: Promise<void> | null): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,8 +64,10 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		const run = await containerRunOf(request.env);
 		const current = await this.resume();
 		const isOn = this.container?.running;
+		// Two requests can get here in the other order: the one asked for last goes on.
+		const isServed = current && (current.work === run.work || isOlderTicket(run.ticket, current.ticket));
 		// A container started before runs were stored is kept: there's no telling what it converts.
-		if (isOn && (!current || (!current.isOver && !current.isStopped && current.work === run.work)))
+		if (isOn && (!current || (!current.isOver && !current.isStopped && isServed)))
 			return { alreadyRunning: true, ...(current?.ticket ? { ticket: current.ticket } : {}) };
 		if (isOn && current?.isOver) await within(LEAVING_TIMEOUT_MS, this.watching);
 		try {
@@ -83,9 +89,10 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		this.replaced = undefined;
 		// Still on: it's reported when it exits.
 		if (this.container?.running) return;
-		// Only once: the app may ask again from that report's webhook, and start nothing again.
-		if (replaced.isGivenUp) return this.forget(replaced);
-		this.run = Object.assign(replaced, { isGivenUp: true });
+		// Not for ever: the app may ask again from that report's webhook, and start nothing again.
+		const givenUp = (replaced.givenUp ?? 0) + 1;
+		if (givenUp > REPORT_ATTEMPTS) return this.forget(replaced);
+		this.run = Object.assign(replaced, { givenUp });
 		await Promise.all([this.ctx.storage.put(RUN_KEY, replaced), this.ctx.storage.setAlarm(Date.now())]);
 		this.watch(replaced, Promise.reject(error));
 	}
@@ -111,7 +118,7 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 	/** Stored: after a restart, a container that was stopped exits like one that went well. */
 	private async willStop(run: ContainerRun): Promise<void> {
 		this.replaced = run;
-		if (!this.container?.running || run.isOver) return;
+		if (!this.container?.running || run.isHandled) return;
 		await this.ctx.storage.put(RUN_KEY, Object.assign(run, { isStopped: true }));
 	}
 
@@ -162,6 +169,7 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		const isNews = () => isInCharge() && !run.isHandled;
 		if (saved?.ticket !== run.ticket || !isNews()) return;
 		console.error("[transcode] cloudflare: container crashed:", error);
+		if (run.isOver) await new Promise((resolve) => setTimeout(resolve, HANDLING_MS));
 		await reportContainerCrash(run, this.callbackSecret || this.env.TRANSCODE_WEBHOOK_SECRET || "", error, isNews);
 	}
 

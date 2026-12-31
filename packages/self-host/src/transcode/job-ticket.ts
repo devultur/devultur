@@ -128,15 +128,25 @@ export async function verifyJobOriginalVersion(
 }
 
 /**
- * The version of the original a ticket names, without checking its signature: only for a ticket this Worker just signed,
- * where the signing key isn't at hand (the container's Durable Object).
+ * What a ticket says, without checking its signature: only for a ticket this Worker just signed, where the signing key
+ * isn't at hand (the container's Durable Object).
  */
-export function originalVersionOf(ticket: string | undefined): string | undefined {
+function unverifiedClaims(ticket: string | undefined): { raw?: unknown; iat?: unknown } {
 	try {
 		const payload = ticket?.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/") ?? "";
-		const { raw } = JSON.parse(atob(payload)) as { raw?: unknown };
-		return typeof raw === "string" ? raw : undefined;
+		return JSON.parse(atob(payload)) ?? {};
 	} catch {
-		return undefined;
+		return {};
 	}
+}
+
+/** The version of the original a ticket names. */
+export function originalVersionOf(ticket: string | undefined): string | undefined {
+	const { raw } = unverifiedClaims(ticket);
+	return typeof raw === "string" ? raw : undefined;
+}
+
+/** Whether `ticket` was signed in an earlier second than `other`: its request is the older one. */
+export function isOlderTicket(ticket: string | undefined, other: string | undefined): boolean {
+	return Number(unverifiedClaims(ticket).iat) < Number(unverifiedClaims(other).iat);
 }
