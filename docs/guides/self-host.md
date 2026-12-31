@@ -527,7 +527,8 @@ The Worker POSTs each job to `TRANSCODE_RUNNER_URL` with `Authorization: Bearer 
 ```
 
 Your runner runs `command` with `env` in the transcode image and answers `2xx`, optionally
-with `{ "jobId": "…" }`. The Worker retries 429/5xx responses with backoff. The reference
+with `{ "jobId": "…" }`. Run every job you're sent, also when it's for a video you're already converting: the status
+of a video is the one of its last job. The Worker retries 429/5xx responses with backoff. The reference
 runner `infra/transcode/http-runner/server.ts` (Node 22.18+, no dependencies) queues jobs
 and runs each one with `docker run`:
 

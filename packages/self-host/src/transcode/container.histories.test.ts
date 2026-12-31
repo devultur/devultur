@@ -84,6 +84,7 @@ interface Started {
 	ticket: string;
 }
 
+const secondOf = (ticket: string) => JSON.parse(atob(ticket.split(".")[1] ?? "")).iat;
 const workOf = (env: Record<string, string>) => `${originalVersionOf(env.JOB_TICKET)}/${env.PRESET}`;
 
 class Video {
@@ -92,6 +93,8 @@ class Video {
 	readonly inBoot = new AsyncLocalStorage<Boot>();
 	readonly started: Started[] = [];
 	readonly heard: string[] = [];
+	/** Tickets of the runs whose completion the Worker took. */
+	readonly completed = new Set<string>();
 	/** Requests that nobody answered yet. */
 	waiting = 0;
 	version = 1;
@@ -112,6 +115,13 @@ class Video {
 
 	delay = (max: number) => sleep(this.random() * max);
 
+	/** Whether something fails now. Never more than twice in a row: a crash is reported four times, not for ever. */
+	private isFault(chance: number) {
+		this.faults = this.faults < 2 && this.random() < chance ? this.faults + 1 : 0;
+		return this.faults > 0;
+	}
+	private faults = 0;
+
 	readonly kv = {
 		get: async (key: string, type?: string) => {
 			await this.delay(30);
@@ -120,7 +130,7 @@ class Video {
 		},
 		put: async (key: string, value: string) => {
 			await this.delay(30);
-			if (key.startsWith("transcode-status:") && this.random() < 0.05) throw new Error("KV PUT failed: 429");
+			if (key.startsWith("transcode-status:") && this.isFault(0.05)) throw new Error("KV PUT failed: 429");
 			this.entries.set(key, value);
 		},
 		delete: async (key: string) => void this.entries.delete(key),
@@ -130,10 +140,17 @@ class Video {
 		if (url === APP_URL) return this.tellApp(JSON.parse(String(init.body)));
 		const boot = this.inBoot.getStore();
 		if (boot?.isDead) return never();
+		this.checkReport(new Headers(init.headers).get(JOB_TICKET_HEADER));
 		await this.delay(300);
 		if (boot?.isDead) return never();
-		if (this.random() < 0.1) throw new Error("connection lost");
+		if (this.isFault(0.1)) throw new Error("connection lost");
 		return this.request("/webhooks/transcode", init);
+	}
+
+	/** The object only reports the run in charge, and never one that ended well. */
+	private checkReport(ticket: string | null) {
+		if (this.started.at(-1)?.ticket !== ticket) this.problems.push("reported a run that was replaced");
+		if (ticket && this.completed.has(ticket)) this.problems.push("reported a run that had completed");
 	}
 
 	/** The Worker isn't the Durable Object: it goes on if the object restarts. */
@@ -172,8 +189,8 @@ class Video {
 				return result;
 			},
 			cancel: () => this.call((object) => object.cancel()),
-			ended: (ticket: string, event: string) =>
-				this.call((object) => object.ended?.(ticket, event) ?? Promise.resolve()),
+			ended: (ticket: string, isHandled: boolean) =>
+				this.call((object) => object.ended?.(ticket, isHandled) ?? Promise.resolve()),
 		}),
 	};
 
@@ -261,7 +278,7 @@ class Video {
 
 	private start(env: Record<string, string>) {
 		if (this.process) this.problems.push("two containers at once");
-		if (this.random() < 0.05) throw new Error("no capacity");
+		if (this.random() < 0.05) throw new Error("invalid instance");
 		let resolve = () => {};
 		let reject = (_error: unknown) => {};
 		const exited = new Promise<void>((done, fail) => {
@@ -297,7 +314,10 @@ class Video {
 					[JOB_TICKET_HEADER]: ticket,
 				};
 				const body = JSON.stringify({ event, videoId: VIDEO_ID, duration: 10, retriable: true });
-				if ((await this.request("/webhooks/transcode", { method: "POST", headers, body })).ok) return true;
+				if ((await this.request("/webhooks/transcode", { method: "POST", headers, body })).ok) {
+					if (event === "transcode.complete") this.completed.add(ticket);
+					return true;
+				}
 			}
 			return false;
 		};
@@ -364,7 +384,9 @@ async function live(seed: number): Promise<string[]> {
 	if (last.work !== lastAccepted.work)
 		problems.push(`converted ${last.work}, and ${lastAccepted.work} was asked for last`);
 	if (status?.status !== "completed" && status?.status !== "failed") problems.push(`the video stays ${status?.status}`);
-	if (status?.run?.runId !== run?.runId) problems.push("the status is of another run");
+	// The ticket has the launch's time in seconds: two launches in the same one can't be told apart.
+	const isAmbiguous = started.filter(({ ticket }) => secondOf(ticket) === secondOf(last.ticket)).length > 1;
+	if (!isAmbiguous && status?.run?.runId !== run?.runId) problems.push("the status is of another run");
 	if (heard.length === lastAccepted.heard) problems.push("the app never heard how the last request ended");
 	return problems;
 }

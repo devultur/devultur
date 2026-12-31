@@ -10,7 +10,6 @@ import {
 	type ContainerRun,
 	containerRunOf,
 	holdAwake,
-	isReportLost,
 	isUnreportedCrash,
 	reportContainerCrash,
 	startTranscodeContainer,
@@ -62,7 +61,7 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		const current = await this.resume();
 		const isOn = this.container?.running;
 		// A container started before runs were stored is kept: there's no telling what it converts.
-		if (isOn && (!current || (!current.isOver && current.work === run.work)))
+		if (isOn && (!current || (!current.isOver && !current.isStopped && current.work === run.work)))
 			return { alreadyRunning: true, ...(current?.ticket ? { ticket: current.ticket } : {}) };
 		if (isOn && current?.isOver) await within(LEAVING_TIMEOUT_MS, this.watching);
 		try {
@@ -83,8 +82,10 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 	private async giveUp(replaced: ContainerRun, error: unknown): Promise<void> {
 		this.replaced = undefined;
 		// Still on: it's reported when it exits.
-		if (this.container?.running || replaced.isOver) return;
-		this.run = replaced;
+		if (this.container?.running) return;
+		// Only once: the app may ask again from that report's webhook, and start nothing again.
+		if (replaced.isGivenUp) return this.forget(replaced);
+		this.run = Object.assign(replaced, { isGivenUp: true });
 		await Promise.all([this.ctx.storage.put(RUN_KEY, replaced), this.ctx.storage.setAlarm(Date.now())]);
 		this.watch(replaced, Promise.reject(error));
 	}
@@ -104,7 +105,7 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		}
 		// The alarm loop keeps this object (and so the container) alive until the container exits.
 		await this.ctx.storage.setAlarm(Date.now());
-		await this.keepUnattended();
+		void this.keepUnattended();
 	}
 
 	/** Stored: after a restart, a container that was stopped exits like one that went well. */
@@ -142,22 +143,26 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		}
 		const exited = this.container.monitor();
 		this.watch(saved, saved.isStopped ? exited.then(() => Promise.reject(new Error("It was stopped"))) : exited);
-		await this.keepUnattended();
+		void this.keepUnattended();
 		return saved;
 	}
 
 	private watch(run: ContainerRun, exited: Promise<void>): void {
-		this.watching = exited
-			.catch((error) => (isUnreportedCrash(error) ? this.report(run, error) : undefined))
-			// One that is being replaced is remembered until the new one starts, or until it's reported.
-			.finally(() => (this.replaced === run ? undefined : this.forget(run)));
+		// Not once another run took over, nor while a launch tries to: until then, or until it's reported, it's remembered.
+		const isInCharge = () => this.watching === watching && this.replaced !== run;
+		const watching: Promise<void> = exited
+			.catch((error) => (isUnreportedCrash(error) ? this.report(run, error, isInCharge) : undefined))
+			.finally(() => (isInCharge() ? this.forget(run) : undefined));
+		this.watching = watching;
 	}
 
-	private async report(run: ContainerRun, error: unknown): Promise<void> {
-		if (this.run !== run || this.replaced === run) return;
-		if (run.hasCompleted && !isReportLost(error)) return;
+	private async report(run: ContainerRun, error: unknown, isInCharge: () => boolean): Promise<void> {
+		// An instance that another one took over loses its storage: that one reports.
+		const saved = await this.ctx.storage.get<ContainerRun>(RUN_KEY);
+		const isNews = () => isInCharge() && !run.isHandled;
+		if (saved?.ticket !== run.ticket || !isNews()) return;
 		console.error("[transcode] cloudflare: container crashed:", error);
-		await reportContainerCrash(run, this.callbackSecret || this.env.TRANSCODE_WEBHOOK_SECRET || "", error);
+		await reportContainerCrash(run, this.callbackSecret || this.env.TRANSCODE_WEBHOOK_SECRET || "", error, isNews);
 	}
 
 	private async forget(run: ContainerRun): Promise<void> {
@@ -167,12 +172,11 @@ export class TranscodeContainer extends DurableObject<{ TRANSCODE_WEBHOOK_SECRET
 		await this.ctx.storage.delete(RUN_KEY);
 	}
 
-	/** The Worker received how the run of this ticket ended. */
-	async ended(ticket: string, event?: string): Promise<void> {
+	/** The Worker received how the run of this ticket ended and, once `isHandled`, told the app. */
+	async ended(ticket: string, isHandled = false): Promise<void> {
 		const run = this.run ?? (await this.ctx.storage.get<ContainerRun>(RUN_KEY));
 		if (run?.ticket !== ticket || (this.run && this.run.ticket !== ticket)) return;
-		const hasCompleted = event === "transcode.complete";
-		const ended = Object.assign(this.run ?? run, { isOver: true, ...(hasCompleted ? { hasCompleted } : {}) });
+		const ended = Object.assign(this.run ?? run, { isOver: true, ...(isHandled ? { isHandled } : {}) });
 		await this.ctx.storage.put(RUN_KEY, ended);
 	}
 

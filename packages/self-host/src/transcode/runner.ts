@@ -73,8 +73,8 @@ export interface TranscodeRunner {
 	readonly cpus: number;
 	launch(job: TranscodeJob): Promise<LaunchResult>;
 	cancel?(jobRef: string): Promise<void>;
-	/** The Worker received how the run of this ticket ended. */
-	ended?(videoId: string, ticket: string, event: string): Promise<void>;
+	/** The Worker received how the run of this ticket ended and, once `isHandled`, told the app. */
+	ended?(videoId: string, ticket: string, isHandled: boolean): Promise<void>;
 }
 
 /** Job env with the script included as `TRANSCODE_SCRIPT_B64` (for runners that read it from env). */

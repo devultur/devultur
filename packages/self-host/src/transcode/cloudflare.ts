@@ -57,7 +57,7 @@ export interface ContainerLaunchResult {
 export interface TranscodeContainerRpc {
 	launch(request: ContainerLaunchRequest): Promise<ContainerLaunchResult>;
 	cancel(): Promise<void>;
-	ended?(ticket: string, event: string): Promise<void>;
+	ended?(ticket: string, isHandled: boolean): Promise<void>;
 }
 
 /** `TRANSCODE_CONTAINER` binding (DurableObjectNamespace<TranscodeContainer>), typed by what's actually used. */
@@ -146,8 +146,9 @@ export function createCloudflareContainerRunner(env: CloudflareRunnerEnv): Trans
 		await stubFor(jobRef.replace(JOB_REF_PREFIX, ""))?.cancel();
 	}
 
-	async function ended(videoId: string, ticket: string, event: string): Promise<void> {
-		await stubFor(videoId)?.ended?.(ticket, event);
+	async function ended(videoId: string, ticket: string, isHandled: boolean): Promise<void> {
+		const tell = async () => stubFor(videoId)?.ended?.(ticket, isHandled);
+		await tell().catch(tell);
 	}
 
 	return { name: "cloudflare", cpus: resolved?.cpus ?? 0, launch, cancel, ended };
@@ -208,9 +209,6 @@ export function isUnreportedCrash(error: unknown): boolean {
 	return exitCode === undefined || exitCode >= 128;
 }
 
-/** The script's own `exit 255`: the Worker may have received its report, but never said that it handled it. */
-export const isReportLost = (error: unknown) => exitCodeOf(error) === 255;
-
 /** The run a Durable Object looks after. It's stored, so there are no secrets in it: the ticket only names the job. */
 export interface ContainerRun {
 	/** What it converts and how: tells a repeated request from a replaced original or another preset. */
@@ -220,8 +218,10 @@ export interface ContainerRun {
 	ticket?: string;
 	/** The Worker received how it ended: its container only has to exit. */
 	isOver?: boolean;
-	/** It ended well: a crash after that isn't news. */
-	hasCompleted?: boolean;
+	/** The Worker told the app how it ended. Until then, its report may be lost. */
+	isHandled?: boolean;
+	/** The run that was going to replace it didn't start, and it was reported for that. */
+	isGivenUp?: boolean;
 	/** A launch was stopping it. */
 	isStopped?: boolean;
 }
@@ -238,7 +238,12 @@ const REPORT_ATTEMPTS = 4;
 const REPORT_RETRY_MS = 1000;
 
 /** Emits `transcode.failed` to the Worker's webhook, as the script does. It's the last word on the job, so it insists. */
-export async function reportContainerCrash(run: ContainerRun, secret: string, error: unknown): Promise<void> {
+export async function reportContainerCrash(
+	run: ContainerRun,
+	secret: string,
+	error: unknown,
+	isNews = () => true,
+): Promise<void> {
 	if (!run.callbackUrl || !run.videoId) return;
 	const exitCode = exitCodeOf(error);
 	const init = {
@@ -257,7 +262,7 @@ export async function reportContainerCrash(run: ContainerRun, secret: string, er
 			retriable: true,
 		}),
 	};
-	for (let attempt = 1; attempt <= REPORT_ATTEMPTS; attempt++) {
+	for (let attempt = 1; attempt <= REPORT_ATTEMPTS && isNews(); attempt++) {
 		const response = await fetch(run.callbackUrl, init).catch(() => undefined);
 		if (response?.ok) return;
 		console.error("[transcode] cloudflare: crash report failed:", response?.status ?? "unreachable", attempt);

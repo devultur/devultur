@@ -1,6 +1,6 @@
 // The Durable Object's alarm loop keeps it, and so its container, alive for the whole job (cloudflare.ts holdAwake).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holdAwake, KEEP_AWAKE_SLICE_MS } from "./cloudflare";
+import { containerRunOf, holdAwake, KEEP_AWAKE_SLICE_MS } from "./cloudflare";
 
 vi.mock("cloudflare:workers", () => ({
 	DurableObject: class {
@@ -278,9 +278,9 @@ describe("TranscodeContainer", () => {
 	it("starts the same request again when the run in progress already ended, once its container exits", async () => {
 		const { object, container, stop } = fakeObject();
 		await object.launch(launchOf("720p", "first"));
-		await object.ended("another", "transcode.failed");
+		await object.ended("another", false);
 		await expect(object.launch(launchOf("720p"))).resolves.toEqual({ alreadyRunning: true, ticket: "first" });
-		await object.ended("first", "transcode.failed");
+		await object.ended("first", false);
 		let isLaunched = false;
 		const launched = object.launch(launchOf("720p", "second")).finally(() => {
 			isLaunched = true;
@@ -299,7 +299,7 @@ describe("TranscodeContainer", () => {
 	it("stops a container that waits for the answer of the app that is asking", async () => {
 		const { object, container } = fakeObject();
 		await object.launch(launchOf("720p", "first"));
-		await object.ended("first", "transcode.failed");
+		await object.ended("first", false);
 		const launched = object.launch(launchOf("720p", "second"));
 		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
 		await vi.advanceTimersByTimeAsync(2000);
@@ -308,14 +308,15 @@ describe("TranscodeContainer", () => {
 	});
 
 	it.each([
-		["transcode.failed", 1, 0],
-		["transcode.failed", 255, 1],
-		["transcode.complete", 137, 0],
-		["transcode.complete", 255, 1],
-	])("after %s reached the Worker, an exit %i is reported %i times", async (event, exitCode, times) => {
+		["received", 1, 0],
+		["received", 137, 1],
+		["received", 255, 1],
+		["handled", 137, 0],
+		["handled", 255, 0],
+	])("once the Worker %s its end, an exit %i is reported %i times", async (what, exitCode, times) => {
 		const { object, stop } = fakeObject();
 		await object.launch(launchOf("720p"));
-		await object.ended("720p", event);
+		await object.ended("720p", what === "handled");
 		await stop(crash(exitCode));
 		expect(fetch).toHaveBeenCalledTimes(times);
 	});
@@ -392,10 +393,10 @@ describe("TranscodeContainer", () => {
 		expect(fetch).toHaveBeenCalledTimes(times);
 	});
 
-	it("after a restart, says nothing of a run that the Worker knows completed", async () => {
+	it("after a restart, says nothing of a run whose end the Worker handled", async () => {
 		const { object, boot, container } = fakeObject();
 		await object.launch(launchOf("720p"));
-		await boot().ended("720p", "transcode.complete");
+		await boot().ended("720p", true);
 		container.running = false;
 		await boot().alarm();
 		expect(fetch).not.toHaveBeenCalled();
@@ -404,7 +405,7 @@ describe("TranscodeContainer", () => {
 	it("after a restart, reports again a failure that may not have reached the app", async () => {
 		const { object, boot, container } = fakeObject();
 		await object.launch(launchOf("720p"));
-		await boot().ended("720p", "transcode.failed");
+		await boot().ended("720p", false);
 		container.running = false;
 		await boot().alarm();
 		expect(fetch).toHaveBeenCalledTimes(1);
@@ -422,5 +423,116 @@ describe("TranscodeContainer", () => {
 		expect(container.setInactivityTimeout).toHaveBeenCalledExactlyOnceWith(600_000);
 		void boot().alarm();
 		await vi.waitFor(() => expect(container.setInactivityTimeout).toHaveBeenCalledTimes(2));
+	});
+
+	it("answers 503 to a replacement while the old container is still on, and starts the next request", async () => {
+		const { object, container, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.destroy.mockImplementation(() => new Promise(() => {}));
+		const refused = expect(object.launch(launchOf("1080p"))).rejects.toThrow("didn't stop");
+		await vi.waitFor(() => expect(container.destroy).toHaveBeenCalledTimes(1));
+		await vi.advanceTimersByTimeAsync(10_000);
+		await refused;
+		// Also the request it had been converting: that run is on its way out.
+		const again = object.launch(launchOf("720p", "again"));
+		await vi.waitFor(() => expect(container.destroy).toHaveBeenCalledTimes(2));
+		container.destroy.mockResolvedValue(undefined);
+		await stop(crash(137));
+		await vi.advanceTimersByTimeAsync(10_000);
+		await expect(again).resolves.toEqual({ alreadyRunning: false });
+	});
+
+	it("says nothing more of a run that had reported its failure, when the next one can't start", async () => {
+		const { object, container, saved } = fakeObject();
+		await object.launch(launchOf("720p", "first"));
+		await object.ended("first", true);
+		container.start.mockImplementationOnce(() => {
+			throw new Error("no capacity");
+		});
+		const refused = expect(object.launch(launchOf("720p", "second"))).rejects.toThrow("no capacity");
+		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+		await vi.advanceTimersByTimeAsync(2000);
+		await refused;
+		expect(fetch).not.toHaveBeenCalled();
+		expect(saved.size).toBe(0);
+	});
+
+	it("forgets a run that had ended when stopping its container fails, so that no alarm goes on for it", async () => {
+		const { object, container, saved, stop } = fakeObject();
+		await object.launch(launchOf("720p", "first"));
+		await object.ended("first", true);
+		container.destroy.mockImplementationOnce(async () => {
+			await stop();
+			throw new Error("not running");
+		});
+		const refused = expect(object.launch(launchOf("720p", "second"))).rejects.toThrow("not running");
+		await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+		await vi.advanceTimersByTimeAsync(2000);
+		await refused;
+		expect(saved.size).toBe(0);
+	});
+
+	it("goes on with a report that the Worker refused when the next run can't start, but not for ever", async () => {
+		const { object, container, saved, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		container.start.mockImplementation(() => {
+			throw new Error("invalid instance");
+		});
+		vi.mocked(fetch).mockImplementationOnce(async () => new Response(null, { status: 500 }));
+		vi.mocked(fetch).mockImplementation(async () => {
+			await object.ended("720p", false);
+			// The app asks again from its webhook, always.
+			await object.launch(launchOf("720p", "again")).catch(() => {});
+			return new Response("ok");
+		});
+		await stop(crash(137));
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		await expect(object.launch(launchOf("720p", "next"))).rejects.toThrow("invalid instance");
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+		// The first report, cut short, doesn't forget the run that the second one is still telling.
+		expect(saved.size).toBe(1);
+		for (let second = 0; second < 20; second++) {
+			await vi.advanceTimersByTimeAsync(1000);
+			// A launch computes a real digest, which takes real time.
+			await containerRunOf({});
+		}
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(saved.size).toBe(0);
+	});
+
+	it("stops insisting on a crash once another run took over", async () => {
+		const { object, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 503 }));
+		await stop(crash(137));
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		await object.launch(launchOf("1080p"));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves the report to the instance that took over: an evicted one loses its storage", async () => {
+		const { object, storage, stop } = fakeObject();
+		await object.launch(launchOf("720p"));
+		storage.get = async () => {
+			throw new Error("This Durable Object was replaced");
+		};
+		const alarm = expect(object.alarm()).rejects.toThrow("replaced");
+		await stop(crash());
+		await alarm;
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("doesn't wait for the inactivity timeout to be set", async () => {
+		const { object, container } = fakeObject();
+		container.setInactivityTimeout.mockImplementation(() => new Promise(() => {}));
+		await expect(object.launch(launchOf("720p"))).resolves.toEqual({ alreadyRunning: false });
+	});
+
+	it("takes another key of the original, or another security of the resource, for another work", async () => {
+		const { env } = launchOf("720p");
+		const workOf = async (more: Record<string, string>) => (await containerRunOf({ ...env, ...more })).work;
+		const other = [{ INPUT_KEY: "public/video/vid1/raw.mp4" }, { RESOURCE_SECURITY: '{"encrypt":true}' }];
+		expect(new Set(await Promise.all([{}, ...other].map(workOf))).size).toBe(3);
 	});
 });

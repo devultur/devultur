@@ -8,3 +8,5 @@ Convert a replaced video while its earlier transcode is still running (Cloudflar
 - A transcode asked for from the webhook of a failed one starts, instead of being taken for the one that is ending.
 - A container that crashes after its Durable Object restarted is reported as `transcode.failed`. Before, the video stayed in progress.
 - The end of an earlier run no longer changes the status of the job launched after it.
+
+A Worker that wraps the `TRANSCODE_CONTAINER` binding should pass the new `ended` method on. Without it, a transcode asked for from the webhook of a failed one is still taken for the one that is ending.

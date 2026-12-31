@@ -89,15 +89,18 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 		if (metrics) logEncodeMetrics(body.videoId, metrics);
 	}
 
-	// Before the app hears of it: it may ask for another transcode right away, while the runner still waits for this answer.
-	if (ticket && TERMINAL_EVENTS.has(body.event)) {
+	const tellRunner = async (isHandled: boolean) => {
+		if (!ticket || !TERMINAL_EVENTS.has(body.event)) return;
 		await createRunner(context.env)
-			?.ended?.(job.videoId, ticket, body.event)
+			?.ended?.(job.videoId, ticket, isHandled)
 			.catch((error) => console.error("[transcode] the runner didn't hear that its run ended:", error));
-	}
+	};
+	// Before the app hears of it: it may ask for another transcode right away, while the runner still waits for this answer.
+	await tellRunner(false);
 
 	if (await isLateFailure(context.env.MEDIA_KV, body, job)) {
 		console.warn(`[transcode] ignored a failure of ${body.videoId}: that run, or a later one, had completed`);
+		await tellRunner(true);
 		return context.json({ received: true });
 	}
 
@@ -121,6 +124,7 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 	// Also to the media webhook, when it opted in to the event's type.
 	if (isMediaEvent(clientEvent)) await emitProcessingEvent(context, clientEvent, { ...eventTarget, id });
 
+	await tellRunner(true);
 	return context.json({ received: true });
 }
 
