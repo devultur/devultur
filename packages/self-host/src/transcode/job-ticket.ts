@@ -42,7 +42,7 @@ export async function signJobTicket(
 	secret: string,
 	job: JobTicketDetails,
 	nowMs = Date.now(),
-): Promise<{ ticket: string; runId: string }> {
+): Promise<{ ticket: string; run: Pick<TranscodeJob, "runId" | "startedAt"> }> {
 	const runId = generateId();
 	const issuedAt = Math.floor(nowMs / 1000);
 	const ticket = await signViewerToken(
@@ -60,7 +60,7 @@ export async function signJobTicket(
 		},
 		ticketKey(secret),
 	);
-	return { ticket, runId };
+	return { ticket, run: { runId, startedAt: issuedAt * 1000 } };
 }
 
 /** The claims of a ticket for `videoId`, or null when it is missing, forged, expired or for another video. */
@@ -125,4 +125,18 @@ export async function verifyJobOriginalVersion(
 ): Promise<string | undefined> {
 	const claims = await verifiedClaims(secret, ticket, videoId);
 	return typeof claims?.raw === "string" ? claims.raw : undefined;
+}
+
+/**
+ * The version of the original a ticket names, without checking its signature: only for a ticket this Worker just signed,
+ * where the signing key isn't at hand (the container's Durable Object).
+ */
+export function originalVersionOf(ticket: string | undefined): string | undefined {
+	try {
+		const payload = ticket?.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/") ?? "";
+		const { raw } = JSON.parse(atob(payload)) as { raw?: unknown };
+		return typeof raw === "string" ? raw : undefined;
+	} catch {
+		return undefined;
+	}
 }

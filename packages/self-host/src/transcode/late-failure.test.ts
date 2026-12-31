@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WORKER_SECRETS, withWorkerAuth, workerWithMiddleware } from "../plugins/worker-secret-auth-test-env";
 import { clientWebhookKvKey } from "../routes/webhooks";
 import { JOB_TICKET_HEADER, signJobTicket } from "./job-ticket";
-import { readStatus, writeQueuedStatus } from "./status";
+import { applyStatusEvent, readStatus, writeQueuedStatus } from "./status";
 
 const SIGN_SECRET = "delivery";
 const VIDEO_ID = "vid1";
@@ -44,8 +44,8 @@ async function setup() {
 
 	/** A launch now, and what its runner reports later. */
 	async function launch() {
-		await writeQueuedStatus(kv, VIDEO_ID, { jobRef: crypto.randomUUID(), runner: "container" });
-		const { ticket } = await signJobTicket(SIGN_SECRET, { videoId: VIDEO_ID });
+		const { ticket, run } = await signJobTicket(SIGN_SECRET, { videoId: VIDEO_ID });
+		await writeQueuedStatus(kv, VIDEO_ID, { jobRef: crypto.randomUUID(), runner: "container", run });
 		return async (event: string) => {
 			const init = withWorkerAuth({
 				method: "POST",
@@ -56,7 +56,7 @@ async function setup() {
 			expect(response.status).toBe(200);
 		};
 	}
-	return { launch, status: async () => (await readStatus(kv, VIDEO_ID))?.status };
+	return { kv, launch, status: async () => (await readStatus(kv, VIDEO_ID))?.status };
 }
 
 it("doesn't pass on the crash notice of a run that had already completed", async () => {
@@ -115,4 +115,28 @@ it("tells two runs of the same second apart", async () => {
 	await second("transcode.failed");
 
 	expect(forwarded).toEqual(["transcode.complete", "transcode.failed"]);
+});
+
+it("keeps the status of the run launched last when an earlier one reports", async () => {
+	const { launch, status } = await setup();
+	const first = await launch();
+	vi.advanceTimersByTime(MINUTE_MS);
+	const second = await launch();
+	await second("transcode.started");
+	await first("transcode.failed");
+	expect(await status()).toBe("running");
+	await first("transcode.complete");
+	expect(await status()).toBe("running");
+	await second("transcode.complete");
+	expect(await status()).toBe("completed");
+});
+
+it("doesn't go back to queued when the run reported before its launch was written", async () => {
+	const { kv, status } = await setup();
+	const run = { runId: "run-1", startedAt: LAUNCHED_AT };
+	const job = { jobRef: "job-0", runner: "container" };
+	await writeQueuedStatus(kv, VIDEO_ID, { ...job, run: { runId: "run-0", startedAt: LAUNCHED_AT - MINUTE_MS } });
+	await applyStatusEvent(kv, { event: "transcode.failed" }, { videoId: VIDEO_ID, ...run });
+	await writeQueuedStatus(kv, VIDEO_ID, { ...job, run });
+	expect(await status()).toBe("failed");
 });

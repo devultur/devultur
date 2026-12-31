@@ -17,6 +17,7 @@ import {
 import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../transcode/metrics";
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
+import { createRunner } from "../transcode/runners";
 import { applyStatusEvent, isLateFailure } from "../transcode/status";
 import type { WorkerApp } from "../types";
 
@@ -75,6 +76,13 @@ webhooks.post("/transcode", async (context) => {
 		);
 		const metrics = parseEncodeMetrics(body);
 		if (metrics) logEncodeMetrics(body.videoId, metrics);
+	}
+
+	// Before the app hears of it: it may ask for another transcode right away, while the runner still waits for this answer.
+	if (ticket && TERMINAL_EVENTS.has(body.event)) {
+		await createRunner(context.env)
+			?.ended?.(job.videoId, ticket)
+			.catch((error) => console.error("[transcode] the runner didn't hear that its run ended:", error));
 	}
 
 	if (await isLateFailure(context.env.MEDIA_KV, body, job)) {

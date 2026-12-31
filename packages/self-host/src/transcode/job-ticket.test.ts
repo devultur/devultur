@@ -15,15 +15,16 @@ describe("job ticket", () => {
 	it("round-trips the video, a run id per launch, the launch time and the plugin context", async () => {
 		const launchSecondMs = Math.floor(Date.now() / 1000) * 1000;
 		const nowMs = launchSecondMs + 500;
-		const { ticket, runId } = await signJobTicket(SECRET, { videoId: "vid1", context: { owner: "a" } }, nowMs);
+		const { ticket, run } = await signJobTicket(SECRET, { videoId: "vid1", context: { owner: "a" } }, nowMs);
 		expect(await verifyJobTicket(SECRET, ticket, "vid1")).toEqual({
-			runId,
+			runId: run.runId,
 			videoId: "vid1",
 			startedAt: launchSecondMs,
 			context: { owner: "a" },
 		});
 		const again = await signJobTicket(SECRET, { videoId: "vid1" }, nowMs);
-		expect(again.runId).not.toBe(runId);
+		expect(again.run.runId).not.toBe(run.runId);
+		expect(run.startedAt).toBe(launchSecondMs);
 	});
 
 	it.each(["año 1", "視頻"])("is good for a video with any letter in its id: %s", async (videoId) => {

@@ -202,7 +202,7 @@ transcode.post("/", async (context) => {
 
 	// Echoed by the runner on every callback: which job, whose request, where its video is, which upload of the original it
 	// reads and which webhook gets its events, with nothing stored.
-	const { ticket: jobTicket } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
+	const { ticket: jobTicket, run } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
 		videoId,
 		...(scope.context ? { context: scope.context } : {}),
 		location: { root: scope.storagePrefix, folder: video.folder },
@@ -259,7 +259,10 @@ transcode.post("/", async (context) => {
 			JSON.stringify({ videoId, inputKey: body.key, outputPrefix, thumbnailKey, preset, runner: runner.name }),
 			{ expirationTtl: KV_JOB_TTL_SECONDS },
 		),
-		writeQueuedStatus(context.env.MEDIA_KV, videoId, { jobRef: jobId, runner: runner.name }),
+		// The run in progress goes on with its own status.
+		launch.alreadyRunning
+			? undefined
+			: writeQueuedStatus(context.env.MEDIA_KV, videoId, { jobRef: jobId, runner: runner.name, run }),
 		// Webhook URLs from `outputBaseUrl` (or the request's origin), fixed when the job is queued.
 		saveOutputBaseUrl(context.env.MEDIA_KV, videoId, transcodeConfig?.outputBaseUrl ?? workerBaseUrl),
 		rememberRawDisposal(context.env.MEDIA_KV, videoId, {

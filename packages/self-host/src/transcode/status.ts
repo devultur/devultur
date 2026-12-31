@@ -5,7 +5,7 @@ import { TranscodeStatus } from "@devultur/core";
 import { KV_JOB_TTL_SECONDS, KvPrefix } from "../helpers";
 import type { TranscodeJob } from "../route-result";
 
-type CompletedRun = Pick<TranscodeJob, "runId" | "startedAt">;
+type Run = Pick<TranscodeJob, "runId" | "startedAt">;
 
 export interface TranscodeStatusRecord {
 	status: TranscodeStatus;
@@ -18,11 +18,13 @@ export interface TranscodeStatusRecord {
 	reason?: string;
 	retriable?: boolean;
 	/** The run launched last among the ones that completed. A relaunch keeps it. */
-	completedRun?: CompletedRun;
+	completedRun?: Run;
+	/** The run this status is of: the one launched last. Missing in a record written before the field existed. */
+	run?: Run;
 	updatedAt: number;
 }
 
-type StatusChange = Omit<TranscodeStatusRecord, "jobRef" | "runner" | "completedRun" | "updatedAt">;
+type StatusChange = Omit<TranscodeStatusRecord, "jobRef" | "runner" | "completedRun" | "run" | "updatedAt">;
 
 const statusKey = (videoId: string) => `${KvPrefix.TRANSCODE_STATUS}:${videoId}`;
 
@@ -55,13 +57,16 @@ export async function readStatus(kv: KVNamespace, videoId: string): Promise<Tran
 	return kv.get<TranscodeStatusRecord>(statusKey(videoId), "json");
 }
 
-/** On launch: `queued` tied to this job. */
+/** On launch: `queued` tied to this job and run. */
 export async function writeQueuedStatus(
 	kv: KVNamespace,
 	videoId: string,
-	job: { jobRef: string; runner: string },
+	job: { jobRef: string; runner: string; run: Run },
 ): Promise<void> {
-	const completedRun = (await readStatus(kv, videoId))?.completedRun;
+	const current = await readStatus(kv, videoId);
+	// The run was faster than this write: it already reported something.
+	if (current?.run?.runId === job.run.runId) return;
+	const completedRun = current?.completedRun;
 	const record: TranscodeStatusRecord = {
 		status: TranscodeStatus.QUEUED,
 		...job,
@@ -105,10 +110,13 @@ export async function applyStatusEvent(
 	const isLastCompleted =
 		change.status === TranscodeStatus.COMPLETED && startedAt >= (current.completedRun?.startedAt ?? 0);
 	const completedRun = isLastCompleted ? { runId, startedAt } : current.completedRun;
+	// Of a run launched before the current one, only that it completed is news. By launch time and not by id: KV may still
+	// return the record of the run before, and the current one's end must count.
+	const isEarlierRun = startedAt < (current.run?.startedAt ?? 0);
+	if (isEarlierRun && !isLastCompleted) return;
+	const { jobRef, runner } = current;
 	const record: TranscodeStatusRecord = {
-		jobRef: current.jobRef,
-		...(current.runner ? { runner: current.runner } : {}),
-		...change,
+		...(isEarlierRun ? current : { jobRef, ...(runner ? { runner } : {}), ...change, run: { runId, startedAt } }),
 		...(completedRun ? { completedRun } : {}),
 		updatedAt: Date.now(),
 	};
