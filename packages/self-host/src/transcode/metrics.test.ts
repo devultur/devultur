@@ -65,4 +65,9 @@ describe("withoutOperatorFields", () => {
 			thumbnailKey: complete.thumbnailKey,
 		});
 	});
+
+	it("strips the size of the source: the handlers already out there refuse an event with a field they don't know", () => {
+		const started = { event: "transcode.started", videoId: "vid1", totalSegments: 3, duration: 6 };
+		expect(withoutOperatorFields({ ...started, width: 1920, height: 1080 })).toEqual(started);
+	});
 });

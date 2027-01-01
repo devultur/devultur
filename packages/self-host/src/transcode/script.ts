@@ -10,7 +10,7 @@ import { eventFunctions, SEND_TERMINAL } from "./event-script";
 import { INPUT_ARGS, inputScript } from "./input-script";
 import { encodeParamsJson, perTitleScript } from "./per-title";
 import { legacyPlan, type TranscodePlan } from "./plan";
-import { planSetupScript } from "./plan-script";
+import { planSetupScript, sourceSizeScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
@@ -139,8 +139,9 @@ export function buildScript(options: BuildScriptOptions): string {
 		// From here on a failure is about the file itself, not about getting it.
 		"STAGE=reading",
 		...durationScript(plan),
+		sourceSizeScript(),
 		`TOTAL_SEGMENTS=$(awk -v d="$DURATION" 'BEGIN { print int(d / ${SEGMENT_SECONDS}) + 1 }')`,
-		`send_state "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION}"`,
+		`send_state "{\\"event\\":\\"transcode.started\\",\\"videoId\\":\\"${options.videoId}\\",\\"totalSegments\\":$TOTAL_SEGMENTS,\\"duration\\":$DURATION$SOURCE_SIZE}"`,
 
 		// Complexity probe (per-title encode) BEFORE setup: the ffmpeg args read its `PT_*` values.
 		"STAGE=probing",

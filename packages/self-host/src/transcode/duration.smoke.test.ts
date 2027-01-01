@@ -134,6 +134,16 @@ describe.skipIf(!isEnabled)("the length of a source whose header is missing or w
 		expect(terminal[0]?.duration).toBeCloseTo(seconds, 0);
 	}, 60_000);
 
+	it.each([
+		{ rotation: 0, size: { width: 320, height: 180 } },
+		{ rotation: 90, size: { width: 180, height: 320 } },
+	])("the size of a source turned $rotation° is the one it's shown with", async ({ rotation, size }) => {
+		const turned = `${workdir}/turned-${rotation}.mp4`;
+		run(["-display_rotation", `${rotation}`, "-i", `${workdir}/clip.mp4`, "-c", "copy", turned]);
+		const { events } = await runJob({ source: readFileSync(turned), hasRealTools: true });
+		expect(events.find(({ event }) => event === "transcode.started")).toMatchObject(size);
+	}, 60_000);
+
 	it("a song isn't a video, although it has a cover image", async () => {
 		const { terminal } = await runJob({ source: withCover("0:a", 1), hasRealTools: true });
 		expect(terminal).toMatchObject([{ event: "transcode.failed", retriable: false }]);

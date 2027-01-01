@@ -239,7 +239,8 @@ own store, or to alert. See [Delivery log](webhooks.md#delivery-log).
   says `by: "bearer"` or `"owner"`), `grantDeletedKey` (a grant deleted its file), `originalDeleted` (`transcode.complete` deleted the original),
   `originalRetained` (it kept a locked original instead) and
   `transcodeJob` (the job a runner callback belongs to, with its plugin `context`). A runner reports its start, its
-  progress and its end, and every report has it: read `event` in the body to know which one it is.
+  progress and its end, and every report has it: read `event` in the body to know which one it is. The start says how long the
+  source is (`duration`) and how big, as it's shown (`width` and `height`, which the app's webhook doesn't get).
 - `getPendingUpload(context)`, before the route, returns the upload an upload URL points to: its key, storage key,
   content type and plugin `context`. `cancelPendingUpload(context, uploadUrl)` makes an upload URL stop working, for
   a plugin that rejects an upload after `POST /v1/upload` created it.

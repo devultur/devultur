@@ -45,6 +45,7 @@ const FAKE_TOOLS = [
   case "$*" in
     *format=duration*mp4/*) echo "\${FAKE_MP4-N/A}" ;;
     *format=duration*) echo "\${FAKE_HEADER-10}" ;;
+    *rotation*) printf 'width=1280\\nheight=720\\n' ;;
     *width,height*) echo 1280,720 ;;
     *stream=index*) echo 1 ;;
   esac
@@ -61,6 +62,8 @@ export interface RunnerEvent {
 	event: string;
 	phase?: string;
 	duration?: number;
+	width?: number;
+	height?: number;
 	error?: string;
 	reason?: string;
 	retriable?: boolean;
