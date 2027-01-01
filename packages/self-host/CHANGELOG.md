@@ -1,5 +1,16 @@
 # @devultur/self-host
 
+## 1.18.0
+
+### Minor Changes
+
+- [#167](https://github.com/devultur/devultur/pull/167) [`a07428d`](https://github.com/devultur/devultur/commit/a07428dffdb0821aca90e6c72d09f3f922e16e52) Thanks [@demarchenac](https://github.com/demarchenac)! - The runner tells the Worker how big the source is when a transcode starts (`width` and `height`, as the video is shown), so a plugin knows which renditions will come out. The app's webhook doesn't receive it.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.18.0
+
 ## 1.17.3
 
 ### Patch Changes
