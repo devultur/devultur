@@ -26,10 +26,10 @@ export interface EncodeParam {
 	maxrateKbps: number;
 }
 
-// Fields of the runner's event that aren't the app's: the operator's measurement, and the poster keys the Worker turns
+// Fields of the runner's event that aren't the app's: the operator's measurement, the size of the source, and the poster keys the Worker turns
 // into `posterUrls`. The app's handler can validate strictly (reject unknown fields). `storyboardKey` has its own rule
 // (outputs-report.ts → withClientStoryboard).
-const OPERATOR_EVENT_FIELDS = ["encode", "posterKey", "posterFormats"] as const;
+const OPERATOR_EVENT_FIELDS = ["encode", "width", "height", "posterKey", "posterFormats"] as const;
 
 const isNonNegativeNumber = (value: unknown): value is number =>
 	typeof value === "number" && Number.isFinite(value) && value >= 0;

@@ -1,6 +1,5 @@
 ---
-"@devultur/core": minor
 "@devultur/self-host": minor
 ---
 
-`transcode.started` says the `width` and `height` of the source, so an app knows what a transcode will produce before it ends.
+The runner tells the Worker how big the source is when a transcode starts (`width` and `height`, as the video is shown), so a plugin knows which renditions will come out. The app's webhook doesn't receive it.

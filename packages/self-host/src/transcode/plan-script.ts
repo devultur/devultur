@@ -42,10 +42,22 @@ const FRAME_DIMS = (file: string) =>
 
 /**
  * Shell that leaves in `SOURCE_SIZE` the source's `,"width":W,"height":H`, to close a JSON with it, or nothing if ffprobe doesn't
- * say it. It doesn't stop the job: the setup below reads the size again, and it does.
+ * say it. As it is shown, which is how ffmpeg crops it: a vertical video from a phone is often stored lying down. It doesn't stop
+ * the job: the setup below reads the size again, and it does.
  */
 export const sourceSizeScript = () =>
-	`SOURCE_SIZE=$(${FRAME_DIMS(INPUT_ARGS)} 2>/dev/null | head -1 | awk -F, '$1 + 0 > 0 && $2 + 0 > 0 { printf ",\\"width\\":%d,\\"height\\":%d", $1, $2 }')`;
+	`SOURCE_SIZE=$(ffprobe -v error -select_streams V:0 -show_entries stream=width,height:stream_side_data=rotation -of default=nw=1 ${INPUT_ARGS} 2>/dev/null | awk -F= '${SOURCE_SIZE_AWK}')`;
+
+const SOURCE_SIZE_AWK = [
+	"/^width=/ { width = $2 + 0 }",
+	"/^height=/ { height = $2 + 0 }",
+	"/^rotation=/ { rotation = $2 + 0 }",
+	"END {",
+	"if (width <= 0 || height <= 0) exit",
+	"if (rotation % 180 != 0) { stored = width; width = height; height = stored }",
+	'printf ",\\"width\\":%d,\\"height\\":%d", width, height',
+	"}",
+].join("\n");
 
 // Short side of the frame: no crop = the source's; with a crop = that of a cropped frame (ffmpeg auto-rotates
 // the frame, so a vertical phone video is measured in its real orientation).

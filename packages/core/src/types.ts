@@ -218,18 +218,7 @@ export type FailureReason = "invalid_input" | "unsupported_codec" | "timeout" | 
 export type ProcessingPhase = "downloading" | "encoding" | "uploading" | "captioning";
 
 export type MediaEvent =
-	| {
-			event: "transcode.started";
-			videoId: string;
-			totalSegments: number;
-			duration: number;
-			/**
-			 * The source's frame as it is stored, before any rotation: a vertical video from a phone can say 1920×1080. Missing when
-			 * the runner couldn't tell, and from a Worker before 1.18.
-			 */
-			width?: number;
-			height?: number;
-	  }
+	| { event: "transcode.started"; videoId: string; totalSegments: number; duration: number }
 	| {
 			event: "transcode.progress";
 			videoId: string;

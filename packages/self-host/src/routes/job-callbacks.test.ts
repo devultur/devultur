@@ -76,9 +76,11 @@ describe("a transcode job's callback", () => {
 		const fixture = lockedFixture({ plugins: [launcherScopes] });
 		const started = { event: "transcode.started", videoId: "vid4", totalSegments: 3, duration: 6 };
 
-		await sendCallback(fixture, { credential: "", event: started, ticketScope: "launcher" });
+		const event = { ...started, width: 1920, height: 1080 };
+		await sendCallback(fixture, { credential: "", event, ticketScope: "launcher" });
 
-		expect(JSON.parse(callbacks[0]?.body ?? "")).toMatchObject(started);
+		// The size of the source is for the Worker.
+		expect(JSON.parse(callbacks[0]?.body ?? "")).toEqual(started);
 		expect(await isSignedWith(callbacks[0], SECRET)).toBe(true);
 	});
 
