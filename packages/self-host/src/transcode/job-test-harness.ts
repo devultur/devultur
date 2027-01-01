@@ -61,6 +61,8 @@ export interface RunnerEvent {
 	event: string;
 	phase?: string;
 	duration?: number;
+	width?: number;
+	height?: number;
 	error?: string;
 	reason?: string;
 	retriable?: boolean;

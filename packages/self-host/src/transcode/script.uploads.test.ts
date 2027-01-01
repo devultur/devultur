@@ -14,6 +14,27 @@ const failedWith = (reason: string, retriable: boolean) => [
 
 vi.setConfig({ testTimeout: 60_000 });
 
+describe.concurrent("the start of a job says how big the source is", () => {
+	const startedWith = async (size: string) => {
+		const tools = `ffprobe() { case "$*" in *width,height*/input*) ${size} ;; *width,height*) echo 1280,720 ;; *stream=index*) echo 1 ;; *) echo 10 ;; esac; }`;
+		const { events } = await runJob({ tools });
+		const { width, height, duration } = events.find(({ event }) => event === "transcode.started") ?? {};
+		return { width, height, duration };
+	};
+
+	it("as it's stored", async () => {
+		expect(await startedWith("echo 1920,1080")).toEqual({ width: 1920, height: 1080, duration: 10 });
+	});
+
+	it.each([
+		["ffprobe fails", "return 1"],
+		["there is no size", "echo N/A"],
+		["it isn't a size", "echo 0,1080"],
+	])("or leaves it out when %s", async (_name, size) => {
+		expect(await startedWith(size)).toEqual({ width: undefined, height: undefined, duration: 10 });
+	});
+});
+
 describe.concurrent("a job reports itself complete", () => {
 	it("when the worker took every output", async () => {
 		const { exitCode, uploaded, terminal } = await runJob();

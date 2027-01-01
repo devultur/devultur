@@ -40,6 +40,13 @@ function shortSideScript(prefix: string, dimsCommand: string): string[] {
 const FRAME_DIMS = (file: string) =>
 	`ffprobe -v error -select_streams V:0 -show_entries stream=width,height -of csv=p=0 ${file}`;
 
+/**
+ * Shell that leaves in `SOURCE_SIZE` the source's `,"width":W,"height":H`, to close a JSON with it, or nothing if ffprobe doesn't
+ * say it. It doesn't stop the job: the setup below reads the size again, and it does.
+ */
+export const sourceSizeScript = () =>
+	`SOURCE_SIZE=$(${FRAME_DIMS(INPUT_ARGS)} 2>/dev/null | head -1 | awk -F, '$1 + 0 > 0 && $2 + 0 > 0 { printf ",\\"width\\":%d,\\"height\\":%d", $1, $2 }')`;
+
 // Short side of the frame: no crop = the source's; with a crop = that of a cropped frame (ffmpeg auto-rotates
 // the frame, so a vertical phone video is measured in its real orientation).
 function variantShortSide(variant: PlannedVariant): string[] {
