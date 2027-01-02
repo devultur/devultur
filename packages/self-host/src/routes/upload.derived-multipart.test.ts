@@ -1,6 +1,6 @@
 import { MULTIPART_PART_SIZE_BYTES, type SecurityPolicy } from "@devultur/core";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { updateRequestState } from "../request-state";
 import type { WorkerApp } from "../types";
 import { isDerivedAssetKey } from "./derived-upload";
@@ -16,7 +16,8 @@ function setup(security?: SecurityPolicy) {
 	const parts = new Map<number, Uint8Array>();
 	const created: Array<{ key: string; options: R2MultipartOptions | undefined }> = [];
 	const objects = new Map<string, Uint8Array>();
-	const resume = (key: string) => ({
+	const aborted: string[] = [];
+	const resume = (key: string, uploadId?: string) => ({
 		uploadPart: async (partNumber: number, value: ArrayBuffer | Uint8Array) => {
 			parts.set(partNumber, new Uint8Array(value instanceof Uint8Array ? value : new Uint8Array(value)));
 			return { partNumber, etag: `etag-${partNumber}` };
@@ -27,7 +28,7 @@ function setup(security?: SecurityPolicy) {
 			objects.set(key, bytes);
 			return { size: bytes.length };
 		},
-		abort: async () => {},
+		abort: async () => void aborted.push(uploadId ?? "up-1"),
 	});
 	const env = {
 		MEDIA_KV: {
@@ -41,7 +42,8 @@ function setup(security?: SecurityPolicy) {
 			list: async () => ({ objects: [], truncated: false }),
 			createMultipartUpload: async (key: string, options?: R2MultipartOptions) => {
 				created.push({ key, options });
-				return { uploadId: "up-1", key, ...resume(key) };
+				const uploadId = `up-${created.length}`;
+				return { uploadId, key, ...resume(key, uploadId) };
 			},
 			resumeMultipartUpload: resume,
 		},
@@ -59,15 +61,15 @@ function setup(security?: SecurityPolicy) {
 		await next();
 	});
 	app.route("/v1/upload", upload);
-	const create = (key: string, headers: Record<string, string> = { Authorization: "Bearer svc" }) =>
+	const create = (key: string, headers: Record<string, string> = { Authorization: "Bearer svc" }, size = PART + 5) =>
 		app.request(
 			`http://worker/v1/upload/${key}?multipart=create`,
-			{ method: "POST", headers, body: JSON.stringify({ size: PART + 5, contentType: "video/mp4" }) },
+			{ method: "POST", headers, body: JSON.stringify({ size, contentType: "video/mp4" }) },
 			env,
 		);
 	const send = (query: string, init: RequestInit, headers: Record<string, string> = { Authorization: "Bearer svc" }) =>
 		app.request(`http://worker/v1/upload/${MP4_KEY}${query}`, { ...init, headers }, env);
-	return { create, send, created, kv, objects, app, env };
+	return { create, send, created, aborted, kv, objects, app, env };
 }
 
 describe("derived asset multipart", () => {
@@ -130,6 +132,121 @@ describe("derived asset multipart", () => {
 		);
 		const anonymous = await send("?uploadId=up-1&partNumber=2", { method: "PUT", body: new Uint8Array(5) }, {});
 		expect([otherCaller.status, anonymous.status]).toEqual([404, 404]);
+	});
+
+	it("a retry of the create goes on with the same session", async () => {
+		const { create, created } = setup();
+		await create(MP4_KEY);
+		expect(await (await create(MP4_KEY)).json()).toMatchObject({ uploadId: "up-1" });
+		expect(created).toHaveLength(1);
+	});
+
+	it.each([
+		["another size", "Bearer svc", PART * 2],
+		["another credential", "Bearer other-job", PART + 5],
+	])("a session that a dead job left isn't the one of a job with %s", async (_what, Authorization, size) => {
+		const { create, send, created, aborted } = setup();
+		await create(MP4_KEY);
+		expect(await (await create(MP4_KEY, { Authorization }, size)).json()).toMatchObject({ uploadId: "up-2" });
+		expect(aborted).toEqual(["up-1"]);
+		expect(created).toHaveLength(2);
+		const body = new Uint8Array(size - PART);
+		const part = await send("?uploadId=up-2&partNumber=2", { method: "PUT", body }, { Authorization });
+		expect(part.status).toBe(200);
+		const stale = await send("?uploadId=up-1&partNumber=2", { method: "PUT", body }, { Authorization });
+		expect(stale.status).toBe(404);
+	});
+
+	it("writes the session's key in KV once: Cloudflare takes one write a second for each", async () => {
+		const { create, env } = setup();
+		await create(MP4_KEY);
+		const kv = env.MEDIA_KV;
+		const put = vi.spyOn(kv, "put");
+		const remove = vi.spyOn(kv, "delete");
+		await create(MP4_KEY, undefined, PART * 2);
+		expect(put).toHaveBeenCalledOnce();
+		expect(remove).not.toHaveBeenCalled();
+	});
+
+	it("doesn't bring back the session it replaced when KV still reads it", async () => {
+		const { create, kv, env, aborted } = setup();
+		await create(MP4_KEY);
+		const sessionKey = `upload-pending:prefix-a/${MP4_KEY}`;
+		const earlier = kv.get(sessionKey);
+		vi.spyOn(env.MEDIA_KV, "get").mockImplementation((async () => earlier) as never);
+		expect(await (await create(MP4_KEY, undefined, PART * 2)).json()).toMatchObject({ uploadId: "up-2" });
+		expect(aborted).toEqual(["up-1"]);
+		expect(JSON.parse(kv.get(sessionKey) ?? "{}")).toMatchObject({ multipart: { uploadId: "up-2" } });
+	});
+
+	it("keeps the session in progress when a create isn't valid", async () => {
+		const { create, kv, aborted } = setup();
+		await create(MP4_KEY);
+		expect((await create(MP4_KEY, undefined, -1)).status).toBe(400);
+		expect(aborted).toEqual([]);
+		expect(kv.get(`upload-pending:prefix-a/${MP4_KEY}`)).toContain("up-1");
+	});
+
+	it("a small output doesn't take the security and expiration of a session that was left", async () => {
+		const { create, send, kv, env } = setup();
+		await create(MP4_KEY);
+		const sessionKey = `upload-pending:prefix-a/${MP4_KEY}`;
+		const session = JSON.parse(kv.get(sessionKey) ?? "{}");
+		kv.set(sessionKey, JSON.stringify({ ...session, security: { encrypt: false }, expiresAt: 1 }));
+		const put = vi.fn(async () => ({ etag: "e" }));
+		Object.assign(env.MEDIA_BUCKET, { put });
+		const body = new Uint8Array(5);
+		const Authorization = "Bearer svc";
+		const sent = await send("", { method: "PUT", body }, { Authorization, "Content-Type": "video/mp4" });
+		expect(sent.status).toBe(200);
+		const [, , options] = put.mock.calls[0] as unknown as [string, unknown, R2PutOptions];
+		expect(options.customMetadata).not.toHaveProperty("security");
+		expect(options.customMetadata).not.toHaveProperty("expiresAt");
+		// Nor does another job find it later.
+		expect(kv.has(sessionKey)).toBe(false);
+	});
+
+	it("a session from before encryption was turned on isn't the one of an encrypted output", async () => {
+		const { create, created, aborted } = setup();
+		await create(MP4_KEY);
+		const headers = { Authorization: "Bearer svc", "X-Devultur-Resource-Security": JSON.stringify({ encrypt: true }) };
+		expect(await (await create(MP4_KEY, headers)).json()).toMatchObject({ uploadId: "up-2" });
+		expect(created[1]?.options?.customMetadata?.enc).toBeTruthy();
+		expect(aborted).toEqual(["up-1"]);
+	});
+
+	it.each([
+		["deletes", async () => {}, 1],
+		["keeps", async () => Promise.reject(new Error("R2 failed")), 0],
+	])("%s the key of the session it replaced, depending on whether its upload was aborted", async (_what, abort, times) => {
+		const { create, env } = setup({ encrypt: true });
+		await create(MP4_KEY);
+		const remove = vi.fn(async () => {});
+		Object.assign(env.KEYS_BUCKET as R2Bucket, { delete: remove });
+		Object.assign(env.MEDIA_BUCKET, { resumeMultipartUpload: () => ({ abort }) });
+		await create(MP4_KEY, undefined, PART * 2);
+		expect(remove).toHaveBeenCalledTimes(times);
+	});
+
+	it("doesn't go on with the session of another credential that got there at the same time", async () => {
+		const { create, kv, env } = setup();
+		const sessionKey = `upload-pending:prefix-a/${MP4_KEY}`;
+		await create(MP4_KEY, { Authorization: "Bearer other-job" });
+		const other = kv.get(sessionKey);
+		kv.delete(sessionKey);
+		// Nothing when it asks, and the other job's once it has stored its own.
+		const reads = [null, other];
+		vi.spyOn(env.MEDIA_KV, "get").mockImplementation((async () => reads.shift() ?? other) as never);
+		expect(await (await create(MP4_KEY)).json()).toMatchObject({ uploadId: "up-2" });
+	});
+
+	it("starts a new session although R2 had already dropped the one that was left", async () => {
+		const { create, env } = setup();
+		await create(MP4_KEY);
+		Object.assign(env.MEDIA_BUCKET, {
+			resumeMultipartUpload: () => ({ abort: async () => Promise.reject(new Error("no such upload")) }),
+		});
+		expect(await (await create(MP4_KEY, undefined, PART * 2)).json()).toMatchObject({ uploadId: "up-2" });
 	});
 
 	it("a private MP4 with encrypt on ends up encrypted (L4) just like a client's large upload", async () => {

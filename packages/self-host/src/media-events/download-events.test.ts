@@ -117,6 +117,7 @@ describe("the events of a download link", () => {
 		const link = await createLink(worker, { maxUses: 2 });
 
 		await (await link.open({ headers: { Range: "bytes=0-99" } })).arrayBuffer();
+		await worker.settle();
 		await (await link.open({ headers: { Range: "bytes=100-" } })).arrayBuffer();
 		await worker.settle();
 
@@ -201,6 +202,8 @@ describe("the events of a download link", () => {
 		const whole = await link.open();
 		expect(whole.headers.get("Content-Length")).toBe(String(SIZE));
 		expect(new Uint8Array(await whole.arrayBuffer())).toEqual(plaintext);
+		// Two webhooks on their way at once may get there in any order.
+		await worker.settle();
 		expect(await (await link.open({ headers: { Range: "bytes=10-19" } })).arrayBuffer()).toHaveProperty(
 			"byteLength",
 			10,

@@ -22,10 +22,18 @@ import {
 	multipartPartCount,
 	multipartPartRange,
 	resolveSecurity,
+	sha256Hex,
 	UploadRequestKind,
 } from "@devultur/core";
 import type { Context } from "hono";
-import { contentDispositionInline, createObjectEncryption, loadStorageKey, shouldEncryptAtRest } from "../helpers";
+import {
+	contentDispositionInline,
+	createObjectEncryption,
+	loadStorageKey,
+	parseSecurityHeader,
+	RESOURCE_SECURITY_HEADER,
+	shouldEncryptAtRest,
+} from "../helpers";
 import { encryptionKeyMissing, hasEncryptionKey, isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
 import { afterUploadWrite, prepareUploadWrite } from "../object-lock/upload-write";
 import { getRequestState } from "../request-state";
@@ -105,7 +113,46 @@ export function normalizeCompletedParts(multipart: MultipartPending, parts: unkn
 	return isComplete ? sorted.map((part) => ({ partNumber: part.partNumber, etag: part.etag })) : null;
 }
 
-async function handleMultipartCreate(context: UploadContext, key: string, target: ResolvedPending): Promise<Response> {
+const ownerOf = (context: UploadContext) =>
+	sha256Hex(new TextEncoder().encode(context.req.header("Authorization") ?? ""));
+
+/**
+ * A transcode output's session lives under its key for a day, so a job that died leaves it to the next one of that video. Its
+ * parts measure what the earlier file did, and its metadata is the earlier upload's: it only goes on for the same credential
+ * and size, which is also what the retry of a create sends. With a credential shared by every job, that may be another job.
+ */
+async function isLeftByAnotherJob(
+	context: UploadContext,
+	key: string,
+	{ multipart, isDerived }: UploadPending,
+): Promise<boolean> {
+	if (!isDerived || !multipart) return false;
+	const policy = resolveSecurity(
+		parseSecurityHeader(context.req.header(RESOURCE_SECURITY_HEADER)),
+		getRequestState(context).config?.security,
+	);
+	if (Boolean(multipart.enc) !== shouldEncryptAtRest(policy, key)) return true;
+	const body = (await context.req.json().catch(() => null)) as { size?: unknown } | null;
+	return multipart.size !== Number(body?.size) || multipart.owner !== (await ownerOf(context));
+}
+
+/** After the new session took its place in KV: nobody can go on with it. R2 may have dropped that upload already. */
+async function closeLeftSession(context: UploadContext, { storageKey, multipart }: UploadPending): Promise<void> {
+	if (!multipart) return;
+	const upload = context.env.MEDIA_BUCKET.resumeMultipartUpload(storageKey, multipart.uploadId);
+	// Its key only goes once the upload can't be completed anymore.
+	await upload
+		.abort()
+		.then(() => deleteUploadKey(context, storageKey, multipart.enc))
+		.catch((error) => console.warn(`[upload] an earlier session of ${storageKey} didn't close:`, error));
+}
+
+async function handleMultipartCreate(
+	context: UploadContext,
+	key: string,
+	target: ResolvedPending,
+	left?: UploadPending,
+): Promise<Response> {
 	const { pending, kvKey } = target;
 	const body = (await context.req.json().catch(() => null)) as { size?: unknown; sha256?: unknown } | null;
 	const size = Number(body?.size);
@@ -171,6 +218,7 @@ async function handleMultipartCreate(context: UploadContext, key: string, target
 		uploadId: multipartUpload.uploadId,
 		size,
 		partSize,
+		...(pending.isDerived ? { owner: await ownerOf(context) } : {}),
 		...(enc ? { enc } : {}),
 		...(declaredSha256 ? { sha256: declaredSha256 } : {}),
 		// The type is fixed now, before any byte: part 1 is checked against it when it arrives.
@@ -179,10 +227,13 @@ async function handleMultipartCreate(context: UploadContext, key: string, target
 	await context.env.MEDIA_KV.put(kvKey, JSON.stringify({ ...pending, multipart }), {
 		expirationTtl: MULTIPART_PENDING_TTL_SECONDS,
 	});
+	if (left) await closeLeftSession(context, left);
 	// Two concurrent creates: the session that landed in the pending wins; the other gets aborted in R2 instead of
 	// being left orphaned. (KV isn't atomic: whatever slips through gets cleaned up by the bucket's lifecycle rule, see the runbook.)
 	const winner = await readMultipartAt(context, kvKey);
-	if (winner && winner.uploadId !== multipart.uploadId) {
+	// A location that still reads the session just replaced doesn't bring it back.
+	const isSameFile = winner?.owner === multipart.owner && winner?.size === multipart.size;
+	if (winner && isSameFile && winner.uploadId !== multipart.uploadId) {
 		await multipartUpload.abort();
 		await deleteUploadKey(context, pending.storageKey, enc);
 		return context.json({ uploadId: winner.uploadId, partSize: winner.partSize, partCount });
@@ -278,12 +329,14 @@ export async function handleMultipartPost(context: UploadContext): Promise<Respo
 
 	const resolved = await lookupUploadPending(context, key);
 	if (resolved === null) return uploadNotFound(context);
-	if (resolved) return handleMultipartCreate(context, key, resolved);
+	if (resolved && !(await isLeftByAnotherJob(context, key, resolved.pending))) {
+		return handleMultipartCreate(context, key, resolved);
+	}
 	// A transcode-derived asset (a large MP4) has no pending: the create builds one for its fixed key.
 	const derived = await derivedAssetPending(context, key);
 	const derivedKvKey = derivedSessionKvKey(context, key);
 	if (!derived || !derivedKvKey) return uploadNotFound(context);
-	return handleMultipartCreate(context, key, { pending: derived, kvKey: derivedKvKey });
+	return handleMultipartCreate(context, key, { pending: derived, kvKey: derivedKvKey }, resolved?.pending);
 }
 
 /** `DELETE /v1/upload/<key>?uploadId=…`: aborts the multipart and releases the pending. */

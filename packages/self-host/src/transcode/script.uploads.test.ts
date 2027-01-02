@@ -62,6 +62,36 @@ describe.concurrent("a job reports itself complete", () => {
 	});
 
 	it.each([
+		false,
+		true,
+	])("one rendition after another, each playlist after its segments (encrypted: %s)", async (encrypt) => {
+		// ffmpeg is done by the first look: its segments go up with the rest.
+		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }", encrypt });
+		expect(terminal).toEqual(COMPLETE);
+		// A video that was there before may have the same segments with another key, or another length: what comes after the
+		// master can fail without leaving it unplayable.
+		expect([...uploaded.keys()]).toEqual([
+			"hls/360p_000.ts",
+			"hls/360p.m3u8",
+			"hls/720p_000.ts",
+			"hls/720p.m3u8",
+			"hls/playlist.m3u8",
+			"mp4/main-720p.mp4",
+			"thumbnails/poster.jpg",
+			"thumbnails/thumbnail.jpg",
+			"storyboard/sprite-0.jpg",
+			"storyboard/storyboard.vtt",
+		]);
+	});
+
+	it("never with a playlist when it refused one of its segments", async () => {
+		const statusOf = ({ path }: WorkerRequest) => (isOutput(path, "hls/720p_000.ts") ? 403 : 200);
+		const { terminal, uploaded } = await runJob({ tools: "kill() { return 1; }", statusOf });
+		expect(terminal).toEqual(failedWith("internal", true));
+		expect([...uploaded.keys()]).toEqual(["hls/360p_000.ts", "hls/360p.m3u8"]);
+	});
+
+	it.each([
 		"hls/playlist.m3u8",
 		"mp4/",
 		"storyboard/",

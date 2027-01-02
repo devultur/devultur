@@ -214,7 +214,10 @@ async function putUpload(context: Context<WorkerApp, "/:key{.+}">): Promise<Resp
 	if (kind === UploadRequestKind.INVALID) return invalidMultipartRequest(context);
 	if (kind === UploadRequestKind.MULTIPART_PART) return handleMultipartPart(context);
 	const key = context.req.param("key");
-	const resolved = await lookupUploadPending(context, key);
+	const found = await lookupUploadPending(context, key);
+	// The multipart session of a transcode output isn't this upload's: a job that died may have left it, with another
+	// security.
+	const resolved = found?.pending.isDerived ? undefined : found;
 	// A pending id that does not resolve is a 404, credential or not. Without a credential the URL is only a
 	// capability: it needs the pending of an authenticated POST.
 	if (resolved === null || (!resolved && !isAuthenticated(context))) return uploadNotFound(context);
@@ -339,7 +342,7 @@ async function putUpload(context: Context<WorkerApp, "/:key{.+}">): Promise<Resp
 	});
 
 	if (written === null) return failedWrite(context, key, pending, customMetadata.enc);
-	if (resolved) await context.env.MEDIA_KV.delete(resolved.kvKey);
+	if (found) await context.env.MEDIA_KV.delete(found.kvKey);
 	await afterUploadWrite(context, key, pending, write, { enc: customMetadata.enc, etag: written.etag });
 
 	return context.json({

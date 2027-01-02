@@ -292,6 +292,8 @@ export interface MultipartPending {
 	/** Declared total size: each part must measure exactly its share → the total can't exceed it. */
 	size: number;
 	partSize: number;
+	/** Hash of the credential that opened the session of a transcode output: another credential can't go on with it. */
+	owner?: string;
 	/** Encryption envelope (`enc`) if the object is encrypted: each part is encrypted with its offset's counter. */
 	enc?: string;
 	/** sha256 of the whole file declared at create: each part must carry its own (`x-devultur-sha256`). */
