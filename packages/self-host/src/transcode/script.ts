@@ -195,19 +195,16 @@ export function buildScript(options: BuildScriptOptions): string {
 		// Counts the files to upload from hls/ (.ts segments + media playlists + master) and mp4/. Poster and
 		// thumbnail upload separately to their own path. CURRENT and TOTAL line up with any plan.
 		"TOTAL=$(ls /tmp/output/* /tmp/mp4/* 2>/dev/null | wc -l)",
-		"for f in /tmp/output/*; do",
-		// Empty folder (MP4-only preset): the glob stays literal.
-		'  [ -e "$f" ] || continue',
-		'  FILENAME=$(basename "$f")',
-		'  CT="application/octet-stream"',
-		'  case "$FILENAME" in',
-		'    *.m3u8) CT="application/vnd.apple.mpegurl" ;;',
-		'    *.ts) CT="video/mp2t" ;;',
-		"  esac",
-		'  echo "[transcode] uploading $FILENAME ($(du -h "$f" | cut -f1))"',
-		`  ${putOutput("$f", `${options.outputPrefix}$FILENAME`, "$CT")}`,
+		"upload_hls() {",
+		'  FILENAME=$(basename "$1")',
+		'  echo "[transcode] uploading $FILENAME ($(du -h "$1" | cut -f1))"',
+		`  ${putOutput("$1", `${options.outputPrefix}$FILENAME`, "$2")}`,
 		"  CURRENT=$((CURRENT + 1))",
 		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
+		"}",
+		// The last segments. Empty folder (MP4-only preset): the glob stays literal.
+		"for f in /tmp/output/*.ts; do",
+		'  if [ -e "$f" ]; then upload_hls "$f" video/mp2t; fi',
 		"done",
 		// Standalone MP4s → `mp4/`: single PUT up to the threshold, multipart above it (a 200 MB hero doesn't fit in a
 		// buffered PUT). A private one is encrypted at rest on either path and served with Range.
@@ -219,13 +216,21 @@ export function buildScript(options: BuildScriptOptions): string {
 		"  CURRENT=$((CURRENT + 1))",
 		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
 		"done",
-		storyboardUploadScript(plan, storyboardPrefix),
 		'echo "[transcode] uploading poster"',
 		putOutput("/tmp/poster.jpg", posterKey, "image/jpeg"),
 		// Thumbnail → its own path (`{visibility}/video/{id}/thumbnails/thumbnail.jpg`), with the propagated
 		// binding override. Encrypted at rest if the policy requires it (it's a non-HLS private asset).
 		'echo "[transcode] uploading thumbnail"',
 		putOutput("/tmp/thumbnail.jpg", options.thumbnailKey, "image/jpeg"),
+		// What names other files goes after all of them, the master last: a re-encode that fails on the way leaves the
+		// playlists of the video that was there before, and none names a file that isn't up yet.
+		storyboardUploadScript(plan, storyboardPrefix),
+		'if [ -n "$RENDITIONS" ]; then',
+		"for f in /tmp/output/*.m3u8; do",
+		'  if [ "$f" != /tmp/output/playlist.m3u8 ]; then upload_hls "$f" application/vnd.apple.mpegurl; fi',
+		"done",
+		"upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl",
+		"fi",
 		'echo "[transcode] sending completion"',
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,

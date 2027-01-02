@@ -61,6 +61,27 @@ describe.concurrent("a job reports itself complete", () => {
 		]);
 	});
 
+	it("after everything that its playlists and its storyboard name", async () => {
+		// ffmpeg is done by the first look: its segments go up with the rest.
+		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }" });
+		expect(terminal).toEqual(COMPLETE);
+		const paths = [...uploaded.keys()];
+		const lists = ["storyboard/storyboard.vtt", "hls/360p.m3u8", "hls/720p.m3u8", "hls/playlist.m3u8"];
+		expect(paths.slice(-lists.length)).toEqual(lists);
+		expect(paths).toContain("hls/720p_000.ts");
+	});
+
+	it.each([
+		"hls/720p_000.ts",
+		"mp4/",
+		"thumbnails/",
+		"storyboard/sprite-0.jpg",
+	])("never with a new playlist when it refused %s: an earlier video keeps its own", async (output) => {
+		const { terminal, uploaded } = await runJob({ statusOf: ({ path }) => (isOutput(path, output) ? 403 : 200) });
+		expect(terminal).toEqual(failedWith("internal", true));
+		expect([...uploaded.keys()].filter((path) => /m3u8|vtt/.test(path))).toEqual([]);
+	});
+
 	it.each([
 		"hls/playlist.m3u8",
 		"mp4/",

@@ -157,6 +157,8 @@ describe.skipIf(!isEnabled)("runner script smoke (streamed source, segments uplo
 			}
 		}
 		expect(worker.uploads.has("private/video/v1/thumbnails/thumbnail.jpg")).toBe(true);
+		const lists = ["360p", "720p", "playlist"].map((name) => `private/video/v1/hls/${name}.m3u8`);
+		expect([...worker.uploads.keys()].slice(-lists.length)).toEqual(lists);
 	});
 
 	it("ends with transcode.complete", () => {
