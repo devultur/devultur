@@ -1,5 +1,12 @@
 # @devultur/example-plugins
 
+## 0.0.40
+
+### Patch Changes
+
+- Updated dependencies [[`bd3b86d`](https://github.com/devultur/devultur/commit/bd3b86d2ce026ee8aafa8afe7fec493c3d3706ad)]:
+  - @devultur/self-host@1.18.1
+
 ## 0.0.39
 
 ### Patch Changes
