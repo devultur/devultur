@@ -68,19 +68,18 @@ describe.concurrent("a job reports itself complete", () => {
 		// ffmpeg is done by the first look: its segments go up with the rest.
 		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }", encrypt });
 		expect(terminal).toEqual(COMPLETE);
-		// A video that was there before may have the same segments with another key, or another length: what comes after the
-		// master can fail without leaving it unplayable.
+		// The master last: until then the video is the one that was there before.
 		expect([...uploaded.keys()]).toEqual([
 			"hls/360p_000.ts",
 			"hls/360p.m3u8",
 			"hls/720p_000.ts",
 			"hls/720p.m3u8",
-			"hls/playlist.m3u8",
-			"mp4/main-720p.mp4",
 			"thumbnails/poster.jpg",
 			"thumbnails/thumbnail.jpg",
 			"storyboard/sprite-0.jpg",
 			"storyboard/storyboard.vtt",
+			"mp4/main-720p.mp4",
+			"hls/playlist.m3u8",
 		]);
 	});
 
@@ -142,6 +141,42 @@ describe.concurrent("a job reports itself complete", () => {
 				'{"uploadId":"u1","parts":[{"partNumber":1,"etag":"\\"e1\\""},{"partNumber":2,"etag":"\\"e2\\""}]}',
 			],
 		]);
+	});
+
+	it("with its own name in every HLS file but the master", async () => {
+		const { uploaded, terminal } = await runJob({ env: { RUN_NAME: "a1b2c3d4e5f6" } });
+		expect(terminal).toEqual(COMPLETE);
+		const hls = [...uploaded.keys()].filter((path) => path.startsWith("hls/")).sort();
+		expect(hls).toEqual([
+			"hls/360p_a1b2c3d4e5f6.m3u8",
+			"hls/360p_a1b2c3d4e5f6_000.ts",
+			"hls/720p_a1b2c3d4e5f6.m3u8",
+			"hls/720p_a1b2c3d4e5f6_000.ts",
+			"hls/playlist.m3u8",
+		]);
+		const rungs = uploaded.get("hls/playlist.m3u8")?.match(/^.+\.m3u8$/gm);
+		expect(rungs).toEqual(["360p_a1b2c3d4e5f6.m3u8", "720p_a1b2c3d4e5f6.m3u8"]);
+		expect(uploaded.get("hls/360p_a1b2c3d4e5f6.m3u8")).toContain("360p_a1b2c3d4e5f6_000.ts");
+	});
+
+	it.each([
+		"hls/360p_a1b2c3d4e5f6_000.ts",
+		"hls/720p_a1b2c3d4e5f6.m3u8",
+		"mp4/main-720p.mp4?multipart=create",
+		"mp4/main-720p.mp4?uploadId=u1&partNumber=2",
+		"storyboard/storyboard.vtt",
+		"mp4/main-720p.mp4?multipart=complete",
+	])("and when it refused %s, the video that was there before is the one that plays", async (refused) => {
+		const { uploaded, terminal } = await runJob({
+			env: { RUN_NAME: "a1b2c3d4e5f6" },
+			multipartThresholdBytes: 5,
+			statusOf: ({ path }) => (isOutput(path, refused) ? 403 : 200),
+		});
+		expect(terminal).toEqual(failedWith("internal", true));
+		const replaced = [...uploaded.keys()].filter(
+			(path) => /^(hls|mp4)\//.test(path) && !/_a1b2c3d4e5f6|multipart=create|partNumber=/.test(path),
+		);
+		expect(replaced).toEqual([]);
 	});
 
 	// The encode is over by the first look at its segments, and there's a second one at most.

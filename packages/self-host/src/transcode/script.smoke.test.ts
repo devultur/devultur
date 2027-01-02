@@ -17,6 +17,7 @@ import { buildScript } from "./script";
 const isEnabled = process.env.FFMPEG_SMOKE === "1";
 const DOWNLOAD_TOKEN = "download-token";
 const UPLOAD_CREDENTIAL = "upload-credential";
+const RUN_NAME = "a1b2c3d4e5f6";
 const INPUT_KEY = "private/video/v1/raw.mp4";
 
 interface FakeWorker {
@@ -120,6 +121,7 @@ describe.skipIf(!isEnabled)("runner script smoke (streamed source, segments uplo
 			CALLBACK_URL: `${worker.url}/callback`,
 			CALLBACK_SECRET: "callback-secret",
 			JOB_TICKET: "ticket",
+			RUN_NAME,
 			TRANSCODE_CPUS: "2",
 			TRANSCODE_RUNNER: "smoke",
 		};
@@ -146,7 +148,7 @@ describe.skipIf(!isEnabled)("runner script smoke (streamed source, segments uplo
 
 		const master = worker.uploads.get("private/video/v1/hls/playlist.m3u8")?.toString("utf8") ?? "";
 		const renditions = [...master.matchAll(/^(\w+)\.m3u8$/gm)].map(([, name]) => name);
-		expect(renditions).toEqual(["360p", "720p"]);
+		expect(renditions).toEqual([`360p_${RUN_NAME}`, `720p_${RUN_NAME}`]);
 		expect(master).toMatch(/BANDWIDTH=\d+,AVERAGE-BANDWIDTH=\d+/);
 		for (const name of renditions) {
 			const playlist = worker.uploads.get(`private/video/v1/hls/${name}.m3u8`)?.toString("utf8") ?? "";

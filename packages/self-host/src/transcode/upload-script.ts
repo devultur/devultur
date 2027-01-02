@@ -46,23 +46,29 @@ export function putOutput(file: string, key: string, contentType: string): strin
 const jsonString = (field: string) => `sed -n 's/.*"${field}":"\\([^"]*\\)".*/\\1/p'`;
 const jsonNumber = (field: string) => `sed -n 's/.*"${field}":\\([0-9]*\\).*/\\1/p'`;
 
+/** Complete bodies of the uploads that wait for theirs. */
+const WAITING_UPLOADS = "/tmp/uploads";
+
 /**
- * Shell that defines `upload_asset <file> <key> <content-type>`. Fails (exit ≠ 0) if the worker refuses the file or
- * any multipart step → with `set -e` the script aborts and the trap emits `transcode.failed`.
+ * Shell that uploads a file in two steps, so that a job shows all its large files together, at its end:
+ *
+ * - `send_asset <file> <key> <content-type>` uploads the parts of a large one. Nobody sees it yet, and a job that fails leaves
+ *   the earlier file as it was. A small one waits.
+ * - `publish_asset <file> <key> <content-type>` completes that upload, or uploads the small one.
+ *
+ * They fail (exit ≠ 0) if the worker refuses the file or any step → with `set -e` the script aborts and the trap emits
+ * `transcode.failed`.
  */
-export function uploadAssetFunction(thresholdBytes = DERIVED_MULTIPART_THRESHOLD_BYTES): string {
+export function uploadAssetFunctions(thresholdBytes = DERIVED_MULTIPART_THRESHOLD_BYTES): string {
 	return [
 		// Each part is exactly `partSize` (the last one, the remainder): the worker rejects any other size.
 		"upload_part() {",
 		`  dd if="$ASSET_FILE" bs="$PART_SIZE" skip=$((PART - 1)) count=1 2>/dev/null | ${curlWaiting(60)} -X PUT "$WORKER_URL/v1/upload/$ASSET_KEY?uploadId=$UPLOAD_ID_QUERY&partNumber=$PART" ${AUTH} -H "Content-Type: application/octet-stream" --data-binary @-`,
 		"}",
-		"upload_asset() {",
+		"send_asset() {",
 		'  ASSET_FILE="$1"; ASSET_KEY="$2"; ASSET_TYPE="$3"',
 		"  ASSET_SIZE=$(wc -c < \"$ASSET_FILE\" | tr -d ' ')",
-		`  if [ "$ASSET_SIZE" -le ${thresholdBytes} ]; then`,
-		`    ${putOutput("$ASSET_FILE", "$ASSET_KEY", "$ASSET_TYPE")}`,
-		"    return",
-		"  fi",
+		`  if [ "$ASSET_SIZE" -le ${thresholdBytes} ]; then return; fi`,
 		'  echo "[transcode] multipart upload of $ASSET_KEY ($ASSET_SIZE bytes)"',
 		`  CREATED=$(${RETRIED_CURL} -X POST "$WORKER_URL/v1/upload/$ASSET_KEY?multipart=create" ${AUTH} ${SECURITY} -H "Content-Type: application/json" -d "{\\"size\\":$ASSET_SIZE,\\"contentType\\":\\"$ASSET_TYPE\\"}")`,
 		`  UPLOAD_ID=$(printf '%s' "$CREATED" | ${jsonString("uploadId")})`,
@@ -81,7 +87,16 @@ export function uploadAssetFunction(thresholdBytes = DERIVED_MULTIPART_THRESHOLD
 		"    PART=$((PART + 1))",
 		"  done",
 		"  PARTS=$(printf '%s' \"$PARTS\" | cut -c2-)",
-		`  ${RETRIED_CURL} -X POST "$WORKER_URL/v1/upload/$ASSET_KEY?multipart=complete" ${AUTH} -H "Content-Type: application/json" -d "{\\"uploadId\\":\\"$UPLOAD_ID\\",\\"parts\\":[$PARTS]}" > /dev/null`,
+		`  mkdir -p ${WAITING_UPLOADS}`,
+		`  printf '{"uploadId":"%s","parts":[%s]}' "$UPLOAD_ID" "$PARTS" > "${WAITING_UPLOADS}/$(basename "$ASSET_FILE")"`,
+		"}",
+		"publish_asset() {",
+		`  WAITING="${WAITING_UPLOADS}/$(basename "$1")"`,
+		'  if [ ! -e "$WAITING" ]; then',
+		`    ${putOutput("$1", "$2", "$3")}`,
+		"    return",
+		"  fi",
+		`  ${RETRIED_CURL} -X POST "$WORKER_URL/v1/upload/$2?multipart=complete" ${AUTH} -H "Content-Type: application/json" --data-binary "@$WAITING" > /dev/null`,
 		"}",
 	].join("\n");
 }

@@ -29,8 +29,8 @@ describe("buildScript with presets", () => {
 	});
 
 	it("uploads MP4s to mp4/ and the poster to thumbnails/poster.jpg", () => {
-		expect(heroScript).toContain('upload_asset "$f" "public/video/vid1/mp4/$FILENAME" "video/mp4"');
-		expect(heroScript).toContain("upload_asset() {");
+		expect(heroScript).toContain('send_asset "$f" "public/video/vid1/mp4/$(basename "$f")" "video/mp4"');
+		expect(heroScript).toContain('publish_asset "$f" "public/video/vid1/mp4/$FILENAME" "video/mp4"');
 		expect(heroScript).toContain('"$WORKER_URL/v1/upload/public/video/vid1/thumbnails/poster.jpg"');
 	});
 

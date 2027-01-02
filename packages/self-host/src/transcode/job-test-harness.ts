@@ -34,8 +34,8 @@ const FAKE_TOOLS = [
   esac
   for OUT in mp4/main-720p.mp4 storyboard/sprite-0.jpg poster.jpg thumbnail.jpg; do echo media > /tmp/$OUT; done
   for RUNG in 360p 720p; do
-    echo media > /tmp/output/\${RUNG}_000.ts
-    printf '#EXTINF:%s,\\n%s_000.ts\\n' "\${FAKE_ENCODED-10}" "$RUNG" > /tmp/output/$RUNG.m3u8
+    echo media > /tmp/output/\${RUNG}\${RUN_SUFFIX}_000.ts
+    printf '#EXTINF:%s,\\n%s_000.ts\\n' "\${FAKE_ENCODED-10}" "$RUNG$RUN_SUFFIX" > /tmp/output/$RUNG$RUN_SUFFIX.m3u8
   done
   report "$FAKE_LOG"
   printf 'out_time_us=N/A\\nout_time_us=%s\\nprogress=end\\n' "\${FAKE_OUT_TIME_US-N/A}" > /tmp/ffmpeg_progress

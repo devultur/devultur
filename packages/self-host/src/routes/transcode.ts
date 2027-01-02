@@ -33,6 +33,7 @@ import { signJobTicket, verifyJobTicket } from "../transcode/job-ticket";
 import { saveOutputBaseUrl } from "../transcode/outputs-report";
 import { planTranscode } from "../transcode/plan";
 import { hasPriorTranscodeOutputs, ORIGINAL_NOT_RETAINED, rememberRawDisposal } from "../transcode/raw-retention";
+import { KEY_RUN_METADATA, runNameOf } from "../transcode/run-files";
 import { TranscodeLaunchErrorCode } from "../transcode/runner";
 import { createRunner } from "../transcode/runners";
 import { buildScript } from "../transcode/script";
@@ -136,6 +137,17 @@ transcode.post("/", async (context) => {
 	const shouldEncrypt = Boolean(policy.encrypt) && visibility === "private";
 	// Fail closed before launching: without the keys bucket the segments would be stored unencrypted (keys-bucket.ts).
 	if (isKeysBucketMissing(shouldEncrypt, context.env)) return keysBucketMissing(context);
+	// Echoed by the runner on every callback: which job, whose request, where its video is, which upload of the original it
+	// reads and which webhook gets its events, with nothing stored.
+	const { ticket: jobTicket, run } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
+		videoId,
+		...(scope.context ? { context: scope.context } : {}),
+		location: { root: scope.storagePrefix, folder: video.folder },
+		originalVersion: object.version,
+		webhookScope: webhookTargetOf(scope.config, context.env)?.scope ?? null,
+	});
+	const runName = runNameOf(run.runId);
+
 	let encryptKeyB64 = "";
 	let encryptKeyId = "";
 	if (shouldEncrypt && context.env.KEYS_BUCKET) {
@@ -145,7 +157,7 @@ transcode.post("/", async (context) => {
 		// delivery derives the SAME path from the request (without recomposing the storage prefix).
 		const keyPath = storageKey(context, `${outputPrefix}${encryptKeyId}`);
 		await context.env.KEYS_BUCKET.put(keyPath, rawKey, {
-			...(keyMetadata ? { customMetadata: keyMetadata } : {}),
+			customMetadata: { ...keyMetadata, [KEY_RUN_METADATA]: runName },
 		});
 		encryptKeyB64 = btoa(String.fromCharCode(...rawKey));
 	}
@@ -200,16 +212,6 @@ transcode.post("/", async (context) => {
 		encrypt: shouldEncrypt,
 	});
 
-	// Echoed by the runner on every callback: which job, whose request, where its video is, which upload of the original it
-	// reads and which webhook gets its events, with nothing stored.
-	const { ticket: jobTicket, run } = await signJobTicket(context.env.DELIVERY_SIGN_SECRET, {
-		videoId,
-		...(scope.context ? { context: scope.context } : {}),
-		location: { root: scope.storagePrefix, folder: video.folder },
-		originalVersion: object.version,
-		webhookScope: webhookTargetOf(scope.config, context.env)?.scope ?? null,
-	});
-
 	const runner = createRunner(context.env);
 	if (!runner) {
 		console.error(`[transcode] unknown TRANSCODE_RUNNER "${context.env.TRANSCODE_RUNNER}"`);
@@ -229,6 +231,8 @@ transcode.post("/", async (context) => {
 			CALLBACK_URL: callbackUrl,
 			CALLBACK_SECRET: context.env.TRANSCODE_WEBHOOK_SECRET ?? "",
 			JOB_TICKET: jobTicket,
+			// What its HLS files are called (run-files.ts).
+			RUN_NAME: runName,
 			PRESET: preset,
 			// Service token to download the raw (private → the gate requires a viewer token; public ignores it).
 			DOWNLOAD_TOKEN: downloadToken,

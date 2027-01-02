@@ -18,6 +18,7 @@ import {
 import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../transcode/metrics";
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
+import { deleteSupersededFiles, runNameOf } from "../transcode/run-files";
 import { createRunner } from "../transcode/runners";
 import { applyStatusEvent, firstReportedAt, isLateFailure } from "../transcode/status";
 import type { WorkerApp } from "../types";
@@ -79,7 +80,16 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 		if (disposal === "deleted") addRouteResult(context, { originalDeleted: true });
 		if (disposal === "retained") addRouteResult(context, { originalRetained: true });
 		const location = await verifyJobLocation(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
-		await markTranscodeCompleted(context.env, body.videoId, location);
+		const completed = await markTranscodeCompleted(context.env, body.videoId, location, runNameOf(job.runId));
+		if (completed) {
+			const cleaning = deleteSupersededFiles(context.env, { ...completed, launchedAt: job.startedAt });
+			await inBackground(
+				context,
+				cleaning.catch((error) =>
+					console.error(`[transcode] kept the files that ${body.videoId} no longer uses:`, error),
+				),
+			);
+		}
 		await context.env.MEDIA_KV.put(
 			`${KvPrefix.TRANSCODE_META}:${body.videoId}`,
 			JSON.stringify({ duration: body.duration }),

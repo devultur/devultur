@@ -26,15 +26,17 @@ function memoryBucket(keys: string[], lockedKeys: string[] = []) {
 	const lock = JSON.stringify({ hold: true });
 	// Like R2's `version`: every upload to a key gets another one.
 	const versions = new Map<string, string>();
+	const bodies = new Map<string, string>();
 	return {
 		objects,
 		versions,
-		put: async (key: string) => {
+		put: async (key: string, body?: unknown) => {
 			objects.add(key);
+			if (typeof body === "string") bodies.set(key, body);
 			return { key };
 		},
 		// Lock sidecars and markers are objects too: only what a test adds exists.
-		get: async (key: string) => (objects.has(key) ? { text: async () => "", etag: "e" } : null),
+		get: async (key: string) => (objects.has(key) ? { text: async () => bodies.get(key) ?? "", etag: "e" } : null),
 		// Like R2's head, with the metadata: the raw is encrypted with `key-1` (RAW_L4_KEY), and maybe locked.
 		head: async (key: string) => {
 			if (!objects.has(key)) return null;
@@ -59,8 +61,10 @@ function memoryBucket(keys: string[], lockedKeys: string[] = []) {
 function setup(options: { deleteRaw?: boolean; objects?: string[]; lockedKeys?: string[] } = {}) {
 	const kv = new Map<string, string>();
 	const tickets: Array<string | undefined> = [];
+	const runNames: string[] = [];
 	const launch = async ({ env }: ContainerLaunchRequest) => {
 		tickets.push(env.JOB_TICKET);
+		runNames.push(env.RUN_NAME ?? "");
 		return { alreadyRunning: false };
 	};
 	const namespace: TranscodeContainerNamespace = {
@@ -104,10 +108,28 @@ function setup(options: { deleteRaw?: boolean; objects?: string[]; lockedKeys?: 
 			body: JSON.stringify({ videoId: "vid1", ...event }),
 			headers: { [JOB_TICKET_HEADER]: tickets[position] ?? "" },
 		});
-	return { send, transcode, webhook, reportOfRun, mediaBucket, keysBucket, kv };
+	return { send, transcode, webhook, reportOfRun, mediaBucket, keysBucket, kv, runNames };
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("the HLS files of a video that is converted again", () => {
+	it("are the ones of its last two runs", async () => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const { transcode, reportOfRun, mediaBucket, runNames } = setup();
+		for (const position of [0, 1, 2]) {
+			expect((await transcode()).status).toBe(200);
+			mediaBucket.objects.add(`private/video/vid1/hls/720p_${runNames[position]}_000.ts`);
+			expect((await reportOfRun(position, { event: "transcode.complete", duration: 42 })).status).toBe(200);
+		}
+		expect(new Set(runNames).size).toBe(3);
+		await vi.waitFor(() =>
+			expect([...mediaBucket.objects].filter((key) => key.endsWith(".ts"))).toEqual(
+				runNames.slice(1).map((run) => `private/video/vid1/hls/720p_${run}_000.ts`),
+			),
+		);
+	});
+});
 
 describe("original retention after transcode", () => {
 	it("deletes the raw and its L4 key after a successful transcode when retention is off", async () => {
