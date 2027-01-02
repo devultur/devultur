@@ -117,6 +117,7 @@ describe("the events of a download link", () => {
 		const link = await createLink(worker, { maxUses: 2 });
 
 		await (await link.open({ headers: { Range: "bytes=0-99" } })).arrayBuffer();
+		await worker.settle();
 		await (await link.open({ headers: { Range: "bytes=100-" } })).arrayBuffer();
 		await worker.settle();
 
