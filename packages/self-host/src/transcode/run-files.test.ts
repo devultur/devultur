@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { markTranscodeCompleted } from "../object-lock/transcode-marker";
 import type { WorkerEnv } from "../types";
 import { JOB_TICKET_TTL_SECONDS } from "./job-ticket";
-import { deleteSupersededFiles, KEY_RUN_METADATA, runNameOf, runOfFile } from "./run-files";
+import { deleteFailedFiles, deleteSupersededFiles, KEY_RUN_METADATA, runNameOf, runOfFile } from "./run-files";
 
 const HOUR = 60 * 60 * 1000;
 const RUN = "a1b2c3d4e5f6";
@@ -15,7 +15,7 @@ interface Stored {
 	customMetadata?: Record<string, string>;
 }
 
-/** Lists two objects at a time, like R2 does with a long video. */
+/** Lists two objects at a time, like R2 does with a long video, and without the metadata nobody asked for. */
 function memoryBucket() {
 	const objects = new Map<string, Stored>();
 	return {
@@ -31,11 +31,14 @@ function memoryBucket() {
 		delete: async (keys: string | string[]) => {
 			for (const key of [keys].flat()) objects.delete(key);
 		},
-		list: async ({ prefix, cursor = "" }: { prefix: string; cursor?: string }) => {
+		list: async ({ prefix, cursor = "", include = [] }: { prefix: string; cursor?: string; include?: string[] }) => {
 			const keys = [...objects.keys()].filter((key) => key.startsWith(prefix) && key > cursor).sort();
 			const page = keys.slice(0, 2);
 			return {
-				objects: page.map((key) => ({ key, ...objects.get(key) })),
+				objects: page.map((key) => {
+					const { uploaded, customMetadata } = objects.get(key) as Stored;
+					return { key, uploaded, ...(include.includes("customMetadata") ? { customMetadata } : {}) };
+				}),
 				truncated: keys.length > page.length,
 				cursor: page.at(-1),
 			};
@@ -50,11 +53,11 @@ interface Job {
 	hasHls: boolean;
 }
 
-function video(visibility = "private") {
+function video(visibility = "private", root = "acme/") {
 	const media = memoryBucket();
 	const keys = memoryBucket();
 	const env = { MEDIA_BUCKET: media, KEYS_BUCKET: keys } as unknown as WorkerEnv;
-	const location = { root: "acme/", folder: `${visibility}/video/v1` };
+	const location = { root, folder: `${visibility}/video/v1` };
 	const hls = `${location.root}${location.folder}/hls/`;
 	const runsOf = (bucket: typeof media) =>
 		new Set([...bucket.objects.keys()].map(runOfFile).filter((run) => run !== undefined));
@@ -70,27 +73,54 @@ function video(visibility = "private") {
 		for (const segment of ["000", "001"]) await media.put(`${hls}360p${suffix}_${segment}.ts`, "segment");
 		await media.put(`${hls}360p${suffix}.m3u8`, `360p${suffix}_000.ts\n360p${suffix}_001.ts\n`);
 	};
-	const publish = async ({ run, hasHls }: Job) => {
-		if (hasHls) await media.put(`${hls}playlist.m3u8`, `#EXTM3U\n360p${run && `_${run}`}.m3u8\n`);
+	/** The one that plays now, and the ones before it. */
+	const published: Job[] = [];
+	/** The ones that reported while they were the one that plays. Overlapping jobs can miss it. */
+	const reported = new Set<string>();
+	const publish = async (job: Job) => {
+		if (!job.hasHls) return;
+		await media.put(`${hls}playlist.m3u8`, `#EXTM3U\n360p${job.run && `_${job.run}`}.m3u8\n`);
+		published.unshift(job);
 	};
-	const report = async ({ run, launchedAt }: Job) => {
-		const completed = await markTranscodeCompleted(env, "v1", location, run);
-		if (completed) await deleteSupersededFiles(env, { ...completed, launchedAt });
+	const report = async ({ runId }: Job) => {
+		if (published[0]?.runId === runId) reported.add(runId);
+		const completed = await markTranscodeCompleted(env, "v1", location);
+		if (completed) await deleteSupersededFiles(env, completed);
 	};
+	const fail = ({ run }: Job) => deleteFailedFiles(env, location, run);
 	const complete = async (job: Job) => {
 		await upload(job);
 		await publish(job);
 		await report(job);
 	};
-	/** The files that whoever opens the video now asks for and aren't there. */
+	/** What is missing for whoever opens the video now, and for whoever was watching the one before. */
 	const missing = () => {
-		const linesOf = (name: string) =>
-			(media.objects.get(`${hls}${name}`)?.body ?? "").split("\n").filter((line) => /\.(ts|m3u8)$/.test(line));
-		const rungs = linesOf("playlist.m3u8");
-		return [...rungs, ...rungs.flatMap(linesOf)].filter((name) => !media.objects.has(`${hls}${name}`));
+		const [now, before] = published;
+		const watched = [now, ...(before && reported.has(before.runId) ? [before] : [])].filter((job) => job !== undefined);
+		const wanted = watched.flatMap(({ run, runId }) => {
+			const suffix = run && `_${run}`;
+			const files = [`360p${suffix}.m3u8`, `360p${suffix}_000.ts`, `360p${suffix}_001.ts`];
+			const lost = files.filter((name) => !media.objects.has(`${hls}${name}`));
+			return run && !keys.objects.has(`${hls}key-${runId}`) ? [...lost, `key-${runId}`] : lost;
+		});
+		const playing = media.objects.get(`${hls}playlist.m3u8`)?.body ?? "";
+		return now && !playing.includes(now.run) ? [...wanted, "playlist.m3u8"] : wanted;
 	};
 	const keyOf = ({ runId }: Job) => keys.objects.has(`${hls}key-${runId}`);
-	return { media, keys, hls, launch, upload, publish, report, complete, missing, keyOf, runs: () => runsOf(media) };
+	return {
+		media,
+		keys,
+		hls,
+		launch,
+		upload,
+		publish,
+		report,
+		fail,
+		complete,
+		missing,
+		keyOf,
+		runs: () => runsOf(media),
+	};
 }
 
 const runId = (position: number) => `${String(position).padStart(8, "0")}-aaaa-4bbb-8ccc-dddddddddddd`;
@@ -106,6 +136,10 @@ describe("runOfFile", () => {
 		["acme/private/video/v1/hls/720p.m3u8", ""],
 		["acme/private/video/v1/hls/playlist.m3u8", undefined],
 		["acme/private/video/v1/hls/note.txt", undefined],
+		["acme/private/video/v1/hls/master.m3u8", undefined],
+		["acme/private/video/v1/hls/intro_1.ts", undefined],
+		["acme/private/video/v1/hls/audio_descriptions.m3u8", undefined],
+		["acme/private/video/v1/hls/720p_notes.m3u8", undefined],
 		["acme/private/video/v1/mp4/main-720p.mp4", undefined],
 	])("%s → %s", (key, run) => expect(runOfFile(key)).toBe(run));
 });
@@ -133,30 +167,110 @@ describe("the files of earlier jobs", () => {
 	});
 
 	it.each([
-		["private", []],
-		["public", [""]],
-	])("from before they had a name go too, unless a browser may still name them (%s)", async (visibility, left) => {
-		const { launch, upload, publish, complete, runs } = video(visibility);
+		["private", "a marker with a date", []],
+		["private", "no marker", []],
+		["public", "a marker with a date", [""]],
+	])("from before they had a name: in a %s video with %s", async (visibility, marker, left) => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const { media, launch, upload, publish, complete, runs } = video(visibility);
 		const unnamed = { runId: "old", run: "", launchedAt: Date.now(), hasHls: true };
 		await upload(unnamed);
 		await publish(unnamed);
+		if (marker !== "no marker")
+			await media.put(`acme/__lock/${visibility}/video/v1/transcode-completed`, new Date().toISOString());
+		vi.setSystemTime(Date.now() + 30 * 24 * HOUR);
 		const jobs = [await launch(runId(1)), await launch(runId(2))] as [Job, Job];
 		await complete(jobs[0]);
 		expect(runs()).toEqual(new Set(["", jobs[0].run]));
 		await complete(jobs[1]);
+		// A browser may still have the playlist of a public one, which names them.
 		expect(runs()).toEqual(new Set([...left, ...jobs.map(({ run }) => run)]));
 	});
 
-	it("stay while the video is retained", async () => {
-		const { media, launch, complete, runs } = video();
-		await media.put("acme/private/video/v1/raw/clip.mp4", "raw", { customMetadata: { lock: '{"hold":true}' } });
+	it("stay when the one in between had no HLS", async () => {
+		const { launch, complete, runs } = video();
+		const jobs = [await launch(runId(1)), await launch(runId(2), { hasHls: false }), await launch(runId(3))] as Job[];
+		for (const job of jobs) await complete(job);
+		expect(runs()).toEqual(new Set([jobs[0]?.run, jobs[2]?.run]));
+	});
+
+	it("go with the next job when they couldn't be deleted", async () => {
+		const { media, launch, upload, publish, report, complete, runs } = video();
+		const jobs = [];
+		for (const position of [1, 2, 3, 4]) jobs.push(await launch(runId(position)));
+		const [first, second, third, fourth] = jobs as [Job, Job, Job, Job];
+		await complete(first);
+		await complete(second);
+		await upload(third);
+		await publish(third);
+		const remove = media.delete;
+		media.delete = async () => Promise.reject(new Error("R2 is down"));
+		await expect(report(third)).rejects.toThrow("R2 is down");
+		media.delete = remove;
+		await complete(fourth);
+		expect(runs()).toEqual(new Set([third.run, fourth.run]));
+	});
+
+	it("go before their keys", async () => {
+		const { media, keys, launch, complete } = video();
+		const order: string[] = [];
+		for (const [name, bucket] of Object.entries({ media, keys })) {
+			const remove = bucket.delete;
+			bucket.delete = async (deleted) => {
+				order.push(name);
+				await remove(deleted);
+			};
+		}
+		for (const position of [1, 2, 3]) await complete(await launch(runId(position)));
+		expect([...new Set(order)]).toEqual(["media", "keys"]);
+	});
+
+	it("go without the files that the app keeps in the same folder, nor their keys", async () => {
+		const { media, keys, hls, launch, complete } = video();
+		const own = [`${hls}chapters.vtt`, `${hls}master.m3u8`, `${hls}intro_1.ts`];
+		for (const key of own) await media.put(key, "the app's");
+		await keys.put(`${hls}chapters.vtt/key-1`, "key");
+		for (const position of [1, 2, 3]) await complete(await launch(runId(position)));
+		for (const key of own) expect(media.objects.has(key), key).toBe(true);
+		expect(keys.objects.has(`${hls}chapters.vtt/key-1`)).toBe(true);
+	});
+
+	it.each(["acme/", "private/", "files__lock/"])("stay while the video is retained (in %s)", async (root) => {
+		const { media, launch, complete, fail, upload, runs } = video("private", root);
+		await media.put(`${root}private/video/v1/raw/clip.mp4`, "raw", { customMetadata: { lock: '{"hold":true}' } });
 		const jobs = [];
 		for (const position of [1, 2, 3]) {
 			const job = await launch(runId(position));
 			await complete(job);
 			jobs.push(job);
 		}
-		expect(runs()).toEqual(new Set(jobs.map(({ run }) => run)));
+		const failed = await launch(runId(4));
+		await upload(failed);
+		await fail(failed);
+		expect(runs()).toEqual(new Set([...jobs, failed].map(({ run }) => run)));
+	});
+});
+
+describe("the files of a job that failed", () => {
+	it("go, key included, and leave the video as it was", async () => {
+		const { launch, upload, complete, fail, missing, runs, keyOf } = video();
+		const good = await launch(runId(1));
+		await complete(good);
+		const failed = await launch(runId(2));
+		await upload(failed);
+		await fail(failed);
+		expect(runs()).toEqual(new Set([good.run]));
+		expect([good, failed].map(keyOf)).toEqual([true, false]);
+		expect(missing()).toEqual([]);
+	});
+
+	it("stay when it got to publish them", async () => {
+		const { launch, upload, publish, fail, missing } = video();
+		const failed = await launch(runId(1));
+		await upload(failed);
+		await publish(failed);
+		await fail(failed);
+		expect(missing()).toEqual([]);
 	});
 });
 
@@ -193,6 +307,7 @@ describe("random histories", () => {
 					running.push({ ...launched, step: 0 });
 				} else if (dice < 0.35) {
 					running.splice(running.indexOf(job), 1);
+					if (random() < 0.5) await subject.fail(job);
 				} else if (dice < 0.45 && reported.length > 0) {
 					const again = reported[Math.floor(random() * reported.length)] as Job;
 					if (Date.now() - again.launchedAt < JOB_TICKET_TTL_SECONDS * 1000) await subject.report(again);

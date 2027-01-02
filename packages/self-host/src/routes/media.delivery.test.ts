@@ -1,4 +1,3 @@
-import { DEFAULT_ASSET_CACHE_CONTROL } from "@devultur/core";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateRequestState } from "../request-state";
@@ -99,7 +98,7 @@ describe("ranged delivery", () => {
 describe("the playlist of a public video", () => {
 	it("is asked for again soon, because converting the video again replaces it", async () => {
 		const { res } = await request("/v1/media/public/video/vid1/hls/playlist.m3u8");
-		expect(res.headers.get("Cache-Control")).toBe(DEFAULT_ASSET_CACHE_CONTROL);
+		expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
 	});
 
 	it("names files that never change", async () => {

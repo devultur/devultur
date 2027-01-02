@@ -18,7 +18,8 @@ import {
 import { logEncodeMetrics, parseEncodeMetrics, withoutOperatorFields } from "../transcode/metrics";
 import { loadOutputBaseUrl, withClientStoryboard, withOutputUrls } from "../transcode/outputs-report";
 import { disposeRawAfterTranscode } from "../transcode/raw-retention";
-import { deleteSupersededFiles, runNameOf } from "../transcode/run-files";
+import { deleteFailedFiles, deleteSupersededFiles, runNameOf } from "../transcode/run-files";
+import { TranscodeRunnerName } from "../transcode/runner";
 import { createRunner } from "../transcode/runners";
 import { applyStatusEvent, firstReportedAt, isLateFailure } from "../transcode/status";
 import type { WorkerApp } from "../types";
@@ -80,16 +81,8 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 		if (disposal === "deleted") addRouteResult(context, { originalDeleted: true });
 		if (disposal === "retained") addRouteResult(context, { originalRetained: true });
 		const location = await verifyJobLocation(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
-		const completed = await markTranscodeCompleted(context.env, body.videoId, location, runNameOf(job.runId));
-		if (completed) {
-			const cleaning = deleteSupersededFiles(context.env, { ...completed, launchedAt: job.startedAt });
-			await inBackground(
-				context,
-				cleaning.catch((error) =>
-					console.error(`[transcode] kept the files that ${body.videoId} no longer uses:`, error),
-				),
-			);
-		}
+		const published = await markTranscodeCompleted(context.env, body.videoId, location);
+		if (published) await cleanUp(context, deleteSupersededFiles(context.env, published));
 		await context.env.MEDIA_KV.put(
 			`${KvPrefix.TRANSCODE_META}:${body.videoId}`,
 			JSON.stringify({ duration: body.duration }),
@@ -112,6 +105,11 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 		console.warn(`[transcode] ignored a failure of ${body.videoId}: that run, or a later one, had completed`);
 		await tellRunner(true);
 		return context.json({ received: true });
+	}
+	if (body.event === "transcode.failed" && createRunner(context.env)?.name === TranscodeRunnerName.CLOUDFLARE) {
+		// There the report of a failure is the end of the run. With the others it may go on in another machine.
+		const location = await verifyJobLocation(context.env.DELIVERY_SIGN_SECRET, ticket, body.videoId);
+		if (location) await cleanUp(context, deleteFailedFiles(context.env, location, runNameOf(job.runId)));
 	}
 
 	// Job status (queued → running → completed | failed) for `GET /v1/transcode/:jobId`.
@@ -138,6 +136,14 @@ async function handleReport(context: Context<WorkerApp>): Promise<Response> {
 
 	await tellRunner(true);
 	return context.json({ received: true });
+}
+
+/** Deletes files that nobody asks for. What couldn't be deleted only takes up space until the next transcode. */
+function cleanUp(context: Context<WorkerApp>, cleaning: Promise<void>): Promise<void> {
+	return inBackground(
+		context,
+		cleaning.catch((error) => console.error("[transcode] couldn't delete files that are no longer used:", error)),
+	);
 }
 
 const TERMINAL_EVENTS = new Set<unknown>([MediaEventName.TRANSCODE_COMPLETE, MediaEventName.TRANSCODE_FAILED]);

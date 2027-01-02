@@ -3,12 +3,12 @@
 // "never completed" from "completed long ago"; this can, which is what `assertRetranscodable` needs: a video that
 // never finished a transcode may retry (its partial outputs were never a finished set), one that did may not.
 //
-// It also says which jobs completed last, by the name of their files (transcode/run-files.ts): `{ completedAt, runs }`, the
-// newest first. Before 1.19 it was only a date.
+// It also says which jobs were published last, by the name of their files (transcode/run-files.ts): `{ completedAt, runs }`,
+// the newest first. Before 1.19 it was only a date.
 
 import type { JobLocation } from "../transcode/job-ticket";
 import { readRawDisposal } from "../transcode/raw-retention";
-import { UNNAMED_RUN } from "../transcode/run-files";
+import { type PublishedRuns, publishedRunOf, UNNAMED_RUN } from "../transcode/run-files";
 import type { WorkerEnv } from "../types";
 import { sidecarKey, splitVideoStorageKey } from "./sidecar";
 
@@ -25,32 +25,26 @@ export async function markTranscodeCompleted(
 	env: WorkerEnv,
 	videoId: string,
 	ticketLocation: JobLocation | null,
-	run: string,
-): Promise<CompletedRuns | null> {
+): Promise<PublishedRuns | null> {
 	const location = ticketLocation ?? (await rememberedLocation(env, videoId));
 	if (!location) return null;
 	const key = markerKey(location.root, location.folder);
-	const earlier = await completedRunsOf(env.MEDIA_BUCKET, key);
-	// A report that arrives again doesn't put its job before the ones that completed later.
-	const completed = earlier.includes(run) ? earlier : [run, ...earlier];
-	const runs = completed.slice(0, KEPT_RUNS);
-	await env.MEDIA_BUCKET.put(key, JSON.stringify({ completedAt: new Date().toISOString(), runs }), {
+	const [published, earlier] = await Promise.all([
+		publishedRunOf(env.MEDIA_BUCKET, location),
+		publishedRunsOf(env.MEDIA_BUCKET, key),
+	]);
+	const runs = published === undefined ? earlier : [published, ...earlier.filter((run) => run !== published)];
+	const remembered = runs.slice(0, REMEMBERED_RUNS);
+	await env.MEDIA_BUCKET.put(key, JSON.stringify({ completedAt: new Date().toISOString(), runs: remembered }), {
 		httpMetadata: { contentType: "application/json" },
 	});
-	return { location, runs, supersededRuns: completed.slice(KEPT_RUNS) };
+	return { location, runs: remembered };
 }
 
-/** The last one, and the one before it for whoever is still watching that one. */
-const KEPT_RUNS = 2;
+/** More than the ones whose files stay, so that what couldn't be deleted once goes with the next job. */
+const REMEMBERED_RUNS = 10;
 
-export interface CompletedRuns {
-	location: JobLocation;
-	runs: string[];
-	/** The ones that this one pushed out. */
-	supersededRuns: string[];
-}
-
-async function completedRunsOf(bucket: R2Bucket, key: string): Promise<string[]> {
+async function publishedRunsOf(bucket: R2Bucket, key: string): Promise<string[]> {
 	const marker = await bucket.get(key);
 	// Without one there may be files from before the marker existed.
 	if (!marker) return [UNNAMED_RUN];

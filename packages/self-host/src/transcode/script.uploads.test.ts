@@ -179,6 +179,21 @@ describe.concurrent("a job reports itself complete", () => {
 		expect(replaced).toEqual([]);
 	});
 
+	it.each(["", "../x", "A1B2C3D4E5F6", "a b", "$(id)"])("with the names of before when its own is %j", async (name) => {
+		const { uploaded, terminal } = await runJob({ env: { RUN_NAME: name } });
+		expect(terminal).toEqual(COMPLETE);
+		expect(uploaded.has("hls/720p_000.ts")).toBe(true);
+	});
+
+	it("without what the job before it left on the same disk", async () => {
+		const leftovers = ["output/720p_zzzzzzzzzzzz_000.ts", "mp4/main-4k.mp4", "uploads/main-720p.mp4"];
+		const tools = `mkdir -p /tmp/output /tmp/mp4 /tmp/uploads\n${leftovers.map((file) => `echo old > /tmp/${file}`).join("\n")}`;
+		const { uploaded, terminal } = await runJob({ tools });
+		expect(terminal).toEqual(COMPLETE);
+		expect(uploaded.get("mp4/main-720p.mp4")).toBe("media\n");
+		expect([...uploaded.keys()].filter((path) => /zzz|4k/.test(path))).toEqual([]);
+	});
+
 	// The encode is over by the first look at its segments, and there's a second one at most.
 	const ONE_PASS = `sleep() { until [ -e /tmp/ffmpeg_progress ]; do command sleep 0.05; done; }
 kill() { PASSES=$((PASSES + 1)); [ "$PASSES" -eq 1 ]; }`;

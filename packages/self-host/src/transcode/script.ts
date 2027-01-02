@@ -14,7 +14,7 @@ import { planSetupScript, sourceSizeScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
-import { putOutput, retryFunction, uploadAssetFunctions } from "./upload-script";
+import { putOutput, retryFunction, uploadAssetFunctions, WAITING_UPLOADS } from "./upload-script";
 import { isTranscodeId } from "./video-id";
 
 // Encode measurement for the Worker's operator (it's logged and a plugin reads it; the app's webhook doesn't get
@@ -120,6 +120,8 @@ export function buildScript(options: BuildScriptOptions): string {
 		"trap notify_failure EXIT",
 		"echo '[transcode] starting'",
 		// /tmp/probe holds one frame per rendition (for the master's RESOLUTION); not uploaded.
+		// Empty: on a machine that isn't new for each job, they'd have the files of the one before.
+		`rm -rf /tmp/output /tmp/mp4 /tmp/storyboard ${WAITING_UPLOADS}`,
 		"mkdir -p /tmp/output /tmp/probe /tmp/mp4 /tmp/storyboard",
 		// L4: keyfile (16 bytes from KEY_B64) + keyinfo for ffmpeg. keyinfo line 1 = URI that gets
 		// baked into the playlist (`$KEY_ID.key`, relative → resolves against the hls/ folder on delivery);

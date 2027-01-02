@@ -47,7 +47,7 @@ const jsonString = (field: string) => `sed -n 's/.*"${field}":"\\([^"]*\\)".*/\\
 const jsonNumber = (field: string) => `sed -n 's/.*"${field}":\\([0-9]*\\).*/\\1/p'`;
 
 /** Complete bodies of the uploads that wait for theirs. */
-const WAITING_UPLOADS = "/tmp/uploads";
+export const WAITING_UPLOADS = "/tmp/uploads";
 
 /**
  * Shell that uploads a file in two steps, so that a job shows all its large files together, at its end:

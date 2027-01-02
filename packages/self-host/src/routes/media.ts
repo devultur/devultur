@@ -1,6 +1,5 @@
 import {
 	computeFingerprint,
-	DEFAULT_ASSET_CACHE_CONTROL,
 	decodeEncryptionMeta,
 	GENERATED_PRIVATE_CACHE_CONTROL,
 	GENERATED_PUBLIC_CACHE_CONTROL,
@@ -52,6 +51,8 @@ function downloadDisposition(storedDisposition: string | undefined, key: string,
 	return contentDispositionAttachment(key.split("/").pop() || "download");
 }
 
+/** Without `stale-while-revalidate`: a day later, the files that it names may be gone. */
+const PLAYLIST_CACHE_CONTROL = "public, max-age=60";
 const isPlaylistKey = (key: string) => key.endsWith(".m3u8");
 
 /**
@@ -174,7 +175,7 @@ media.get("/:key{.+}", async (context) => {
 	// An owner read carries lock headers and may be of an expired file: served like private media, which no shared
 	// cache stores.
 	// A kept playlist would go on naming the files of a transcode that was replaced, and those end up deleted.
-	const defaultCacheControl = key.endsWith(`/hls/${PUBLISHED_PLAYLIST}`) ? DEFAULT_ASSET_CACHE_CONTROL : undefined;
+	const defaultCacheControl = key.endsWith(`/hls/${PUBLISHED_PLAYLIST}`) ? PLAYLIST_CACHE_CONTROL : undefined;
 	const storedCacheControl = object.httpMetadata?.cacheControl ?? defaultCacheControl;
 	const cacheControl = servedCacheControl(storedCacheControl, isPrivate || isOwnerAccess);
 
