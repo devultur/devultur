@@ -95,6 +95,18 @@ describe("ranged delivery", () => {
 	});
 });
 
+describe("the playlist of a public video", () => {
+	it("is asked for again soon, because converting the video again replaces it", async () => {
+		const { res } = await request("/v1/media/public/video/vid1/hls/playlist.m3u8");
+		expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+	});
+
+	it("names files that never change", async () => {
+		const { res } = await request("/v1/media/public/video/vid1/hls/720p_a1b2c3d4e5f6.m3u8");
+		expect(res.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+	});
+});
+
 describe("edge cache for public media", () => {
 	it("serves a cache hit without touching the bucket", async () => {
 		const { cache } = makeCache(

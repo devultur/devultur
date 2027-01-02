@@ -15,7 +15,7 @@ export const JOB_TICKET_HEADER = "X-Devultur-Job";
 const JOB_TICKET_TYPE = "transcode-job";
 const JOB_TICKET_KEY_SUFFIX = ":transcode-job-ticket";
 // The job lives up to a day and its completion callback is retried after that.
-const JOB_TICKET_TTL_SECONDS = 2 * 24 * 60 * 60;
+export const JOB_TICKET_TTL_SECONDS = 2 * 24 * 60 * 60;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);

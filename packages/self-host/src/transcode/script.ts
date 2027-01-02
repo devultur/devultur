@@ -14,7 +14,7 @@ import { planSetupScript, sourceSizeScript } from "./plan-script";
 import { hasAudioScript, posterScript } from "./poster-script";
 import { segmentUploadFunction } from "./segment-upload-script";
 import { STORYBOARD, storyboardUploadScript, storyboardVttScript } from "./storyboard-script";
-import { putOutput, retryFunction, uploadAssetFunction } from "./upload-script";
+import { putOutput, retryFunction, uploadAssetFunctions, WAITING_UPLOADS } from "./upload-script";
 import { isTranscodeId } from "./video-id";
 
 // Encode measurement for the Worker's operator (it's logged and a plugin reads it; the app's webhook doesn't get
@@ -100,7 +100,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		"export LC_ALL=C",
 		retryFunction(),
 		eventFunctions(),
-		uploadAssetFunction(options.multipartThresholdBytes),
+		uploadAssetFunctions(options.multipartThresholdBytes),
 		segmentUploadFunction(options.outputPrefix),
 		encodeFailedFunction(),
 		encodeProgressFunction(options.videoId),
@@ -109,6 +109,8 @@ export function buildScript(options: BuildScriptOptions): string {
 		// emits `transcode.failed` on abnormal exit so the webhook still arrives. `STAGE`
 		// gives context on where it failed; `COMPLETED` keeps it from firing after a successful finish.
 		"STAGE=starting",
+		// The name of this job in its HLS files. Not in the script, which is the same for the same conversion.
+		'case "$RUN_NAME" in ""|*[!a-z0-9]*) RUN_SUFFIX="" ;; *) RUN_SUFFIX="_$RUN_NAME" ;; esac',
 		// Failure categorized by stage: `reason` + `retriable` (unquoted JSON bool) → the client decides
 		// the message and whether to retry. reading=invalid/non-retriable input; encoding=unsupported codec;
 		// starting=capacity (the machine didn't start, retriable); everything else=internal, retriable.
@@ -118,6 +120,8 @@ export function buildScript(options: BuildScriptOptions): string {
 		"trap notify_failure EXIT",
 		"echo '[transcode] starting'",
 		// /tmp/probe holds one frame per rendition (for the master's RESOLUTION); not uploaded.
+		// Empty: on a machine that isn't new for each job, they'd have the files of the one before.
+		`rm -rf /tmp/output /tmp/mp4 /tmp/storyboard ${WAITING_UPLOADS}`,
 		"mkdir -p /tmp/output /tmp/probe /tmp/mp4 /tmp/storyboard",
 		// L4: keyfile (16 bytes from KEY_B64) + keyinfo for ffmpeg. keyinfo line 1 = URI that gets
 		// baked into the playlist (`$KEY_ID.key`, relative → resolves against the hls/ folder on delivery);
@@ -202,23 +206,20 @@ export function buildScript(options: BuildScriptOptions): string {
 		"  CURRENT=$((CURRENT + 1))",
 		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
 		"}",
-		// Each rendition whole before the next one: its last segments, then the playlist that names them. The master last.
+		// Everything that nobody sees yet goes first: the HLS files carry the job's name, and a large MP4 only exists once its
+		// upload is completed. A job that fails up to there leaves the video that was there before as it was.
 		"for NAME in $RENDITIONS; do",
 		'  for f in "/tmp/output/$NAME"_*.ts; do',
 		'    if [ -e "$f" ]; then upload_hls "$f" video/mp2t; fi',
 		"  done",
-		'  upload_hls "/tmp/output/$NAME.m3u8" application/vnd.apple.mpegurl',
+		'  upload_hls "/tmp/output/$NAME$RUN_SUFFIX.m3u8" application/vnd.apple.mpegurl',
 		"done",
-		'if [ -n "$RENDITIONS" ]; then upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl; fi',
 		// Standalone MP4s → `mp4/`: single PUT up to the threshold, multipart above it (a 200 MB hero doesn't fit in a
-		// buffered PUT). A private one is encrypted at rest on either path and served with Range.
+		// buffered PUT). A private one is encrypted at rest on either path and served with Range. Empty folder: the glob stays
+		// literal.
 		"for f in /tmp/mp4/*; do",
 		'  [ -e "$f" ] || continue',
-		'  FILENAME=$(basename "$f")',
-		'  echo "[transcode] uploading $FILENAME ($(du -h "$f" | cut -f1))"',
-		`  upload_asset "$f" "${mp4Prefix}$FILENAME" "video/mp4"`,
-		"  CURRENT=$((CURRENT + 1))",
-		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
+		`  send_asset "$f" "${mp4Prefix}$(basename "$f")" "video/mp4"`,
 		"done",
 		'echo "[transcode] uploading poster"',
 		putOutput("/tmp/poster.jpg", posterKey, "image/jpeg"),
@@ -228,6 +229,16 @@ export function buildScript(options: BuildScriptOptions): string {
 		putOutput("/tmp/thumbnail.jpg", options.thumbnailKey, "image/jpeg"),
 		// A list goes after every file it names, or it could name one that never gets there.
 		storyboardUploadScript(plan, storyboardPrefix),
+		"for f in /tmp/mp4/*; do",
+		'  [ -e "$f" ] || continue',
+		'  FILENAME=$(basename "$f")',
+		'  echo "[transcode] uploading $FILENAME ($(du -h "$f" | cut -f1))"',
+		`  publish_asset "$f" "${mp4Prefix}$FILENAME" "video/mp4"`,
+		"  CURRENT=$((CURRENT + 1))",
+		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
+		"done",
+		// The only HLS file with a fixed name: from here on, the video is the new one.
+		'if [ -n "$RENDITIONS" ]; then upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl; fi',
 		'echo "[transcode] sending completion"',
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,

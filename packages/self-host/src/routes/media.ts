@@ -25,6 +25,7 @@ import { resolveWorkerVariant, workerVariantKey } from "../image/worker-transfor
 import { expiredRefusal, lockHeaders } from "../object-lock/delivery";
 import { isImageTransformAllowed } from "../plugin-hooks";
 import { getRequestState } from "../request-state";
+import { PUBLISHED_PLAYLIST } from "../transcode/run-files";
 import type { WorkerApp } from "../types";
 import { applyContentSafety, contentSafety } from "./content-safety";
 import { cacheDelivered, type EdgeCopyTarget, edgeCacheKeyOf, matchEdgeCopy, publicEdgeCache } from "./edge-cache";
@@ -50,6 +51,8 @@ function downloadDisposition(storedDisposition: string | undefined, key: string,
 	return contentDispositionAttachment(key.split("/").pop() || "download");
 }
 
+/** Without `stale-while-revalidate`: a day later, the files that it names may be gone. */
+const PLAYLIST_CACHE_CONTROL = "public, max-age=60";
 const isPlaylistKey = (key: string) => key.endsWith(".m3u8");
 
 /**
@@ -171,7 +174,10 @@ media.get("/:key{.+}", async (context) => {
 	// the one for a generated id. Private: only the browser cache (`private`), never shared/CDN.
 	// An owner read carries lock headers and may be of an expired file: served like private media, which no shared
 	// cache stores.
-	const cacheControl = servedCacheControl(object.httpMetadata?.cacheControl, isPrivate || isOwnerAccess);
+	// A kept playlist would go on naming the files of a transcode that was replaced, and those end up deleted.
+	const defaultCacheControl = key.endsWith(`/hls/${PUBLISHED_PLAYLIST}`) ? PLAYLIST_CACHE_CONTROL : undefined;
+	const storedCacheControl = object.httpMetadata?.cacheControl ?? defaultCacheControl;
+	const cacheControl = servedCacheControl(storedCacheControl, isPrivate || isOwnerAccess);
 
 	// `?download` (optionally `?download=<name>`) → attachment. `.get` returns "" with no value, null if absent.
 	const downloadParam = requestUrl.searchParams.get("download");

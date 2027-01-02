@@ -72,7 +72,9 @@ describe("renditionArgs", () => {
 		expect(args).toContain("-force_key_frames expr:gte(t,n_forced*2) -sc_threshold 0");
 		expect(args).toContain("-pix_fmt yuv420p");
 		expect(args).toContain("-hls_time 2 -hls_playlist_type vod");
-		expect(args).toContain("-hls_segment_filename /tmp/output/1080p_%03d.ts /tmp/output/1080p.m3u8");
+		expect(args).toContain(
+			`-hls_segment_filename /tmp/output/1080p\${RUN_SUFFIX}_%03d.ts /tmp/output/1080p$RUN_SUFFIX.m3u8`,
+		);
 	});
 
 	it("scales by short side (works for vertical and horizontal), no commas or spaces in the filter", () => {

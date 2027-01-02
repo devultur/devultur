@@ -150,7 +150,7 @@ function streamMaps(stripAudio: boolean | undefined): string {
 
 // ffmpeg args of a rendition. `hlsKeyOption` = AES-128 encryption option (empty if not encrypted).
 export function renditionArgs(rendition: Rendition, hlsKeyOption: string, options: RenditionOptions = {}): string {
-	const segmentPattern = `/tmp/output/${rendition.name}_%03d.ts`;
+	const segmentPattern = `/tmp/output/${rendition.name}\${RUN_SUFFIX}_%03d.ts`;
 	const filter = videoFilter(rendition, options.crop, options.atSourceSize);
 	return [
 		streamMaps(options.stripAudio),
@@ -164,7 +164,7 @@ export function renditionArgs(rendition: Rendition, hlsKeyOption: string, option
 		// `temp_file`: each segment is written as `.ts.tmp` and renamed when complete, so the runner can upload (and delete)
 		// every `*.ts` while the encode goes on (transcode/segment-upload-script.ts).
 		`-f hls ${hlsKeyOption}-hls_flags temp_file -hls_time ${SEGMENT_SECONDS} -hls_playlist_type vod`,
-		`-hls_segment_filename ${segmentPattern} /tmp/output/${rendition.name}.m3u8`,
+		`-hls_segment_filename ${segmentPattern} /tmp/output/${rendition.name}$RUN_SUFFIX.m3u8`,
 		// A scaled frame outside /tmp/output (not uploaded): gives the master's real RESOLUTION even when the
 		// segments are encrypted (ffprobe can't read an AES-128 .ts).
 		`-map 0:V:0 -frames:v 1 -vf ${filter} -update 1 /tmp/probe/${rendition.name}.jpg`,
@@ -233,10 +233,10 @@ export function masterPlaylistScript(): string {
 		"for NAME in $RENDITIONS; do",
 		videoCodecCase(),
 		`  CODECS="$VIDEO_CODEC"; if [ "$HAS_AUDIO" = true ]; then CODECS="$CODECS,${AUDIO_CODEC}"; fi`,
-		`  RATES=$(awk -v dir=/tmp/output -v sizes=${SEGMENT_SIZES_FILE} '${SEGMENT_RATES_AWK}' "/tmp/output/$NAME.m3u8")`,
+		`  RATES=$(awk -v dir=/tmp/output -v sizes=${SEGMENT_SIZES_FILE} '${SEGMENT_RATES_AWK}' "/tmp/output/$NAME$RUN_SUFFIX.m3u8")`,
 		'  RESOLUTION=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "/tmp/probe/$NAME.jpg")',
 		'  echo "[transcode] $NAME $RESOLUTION $RATES"',
-		'  MASTER="$MASTER#EXT-X-STREAM-INF:$RATES,RESOLUTION=$RESOLUTION,CODECS=\\"$CODECS\\"\\n$NAME.m3u8\\n"',
+		'  MASTER="$MASTER#EXT-X-STREAM-INF:$RATES,RESOLUTION=$RESOLUTION,CODECS=\\"$CODECS\\"\\n$NAME$RUN_SUFFIX.m3u8\\n"',
 		"done",
 		'printf "%b" "$MASTER" > /tmp/output/playlist.m3u8',
 	].join("\n");
