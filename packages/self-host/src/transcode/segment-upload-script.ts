@@ -2,7 +2,7 @@
 // source streamed, a long 4K fits a 20 GB disk). ffmpeg writes each segment as `<name>.ts.tmp` and renames it once
 // complete (`-hls_flags temp_file`), so every `*.ts` on disk is final: it's uploaded, its size recorded for the
 // master playlist's BANDWIDTH (segment-rates in transcode-ladder.ts) and deleted. The last segments go up after
-// the encode, and the playlists after everything else.
+// the encode, each rendition's right before its playlist.
 import { putOutput } from "./upload-script";
 
 /** `<segment> <bytes>` per segment already uploaded and deleted. */

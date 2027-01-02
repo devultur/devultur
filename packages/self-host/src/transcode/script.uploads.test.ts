@@ -61,38 +61,34 @@ describe.concurrent("a job reports itself complete", () => {
 		]);
 	});
 
-	it("after everything that its playlists and its storyboard name", async () => {
+	it.each([
+		false,
+		true,
+	])("one rendition after another, each playlist after its segments (encrypted: %s)", async (encrypt) => {
 		// ffmpeg is done by the first look: its segments go up with the rest.
-		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }" });
+		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }", encrypt });
 		expect(terminal).toEqual(COMPLETE);
-		const paths = [...uploaded.keys()];
-		const lists = ["storyboard/storyboard.vtt", "hls/360p.m3u8", "hls/720p.m3u8", "hls/playlist.m3u8"];
-		expect(paths.slice(-lists.length)).toEqual(lists);
-		expect(paths).toContain("hls/720p_000.ts");
-	});
-
-	it("with encrypted playlists right after the segments: the earlier ones name another key", async () => {
-		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }", encrypt: true });
-		expect(terminal).toEqual(COMPLETE);
-		expect([...uploaded.keys()].slice(0, 6)).toEqual([
+		// A video that was there before may have the same segments with another key, or another length: what comes after the
+		// master can fail without leaving it unplayable.
+		expect([...uploaded.keys()]).toEqual([
 			"hls/360p_000.ts",
-			"hls/720p_000.ts",
 			"hls/360p.m3u8",
+			"hls/720p_000.ts",
 			"hls/720p.m3u8",
 			"hls/playlist.m3u8",
 			"mp4/main-720p.mp4",
+			"thumbnails/poster.jpg",
+			"thumbnails/thumbnail.jpg",
+			"storyboard/sprite-0.jpg",
+			"storyboard/storyboard.vtt",
 		]);
 	});
 
-	it.each([
-		"hls/720p_000.ts",
-		"mp4/",
-		"thumbnails/",
-		"storyboard/sprite-0.jpg",
-	])("never with a new playlist when it refused %s: an earlier video keeps its own", async (output) => {
-		const { terminal, uploaded } = await runJob({ statusOf: ({ path }) => (isOutput(path, output) ? 403 : 200) });
+	it("never with a playlist when it refused one of its segments", async () => {
+		const statusOf = ({ path }: WorkerRequest) => (isOutput(path, "hls/720p_000.ts") ? 403 : 200);
+		const { terminal, uploaded } = await runJob({ tools: "kill() { return 1; }", statusOf });
 		expect(terminal).toEqual(failedWith("internal", true));
-		expect([...uploaded.keys()].filter((path) => /m3u8|vtt/.test(path))).toEqual([]);
+		expect([...uploaded.keys()]).toEqual(["hls/360p_000.ts", "hls/360p.m3u8"]);
 	});
 
 	it.each([

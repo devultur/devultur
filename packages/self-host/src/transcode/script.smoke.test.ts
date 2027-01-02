@@ -157,8 +157,10 @@ describe.skipIf(!isEnabled)("runner script smoke (streamed source, segments uplo
 			}
 		}
 		expect(worker.uploads.has("private/video/v1/thumbnails/thumbnail.jpg")).toBe(true);
-		const lists = ["360p", "720p", "playlist"].map((name) => `private/video/v1/hls/${name}.m3u8`);
-		expect([...worker.uploads.keys()].slice(-lists.length)).toEqual(lists);
+		const paths = [...worker.uploads.keys()];
+		const after = (name: string) => paths.slice(paths.indexOf(`private/video/v1/hls/${name}.m3u8`) + 1);
+		for (const rung of renditions) expect(after(rung).filter((path) => path.includes(`/hls/${rung}_`))).toEqual([]);
+		expect(after("playlist").filter((path) => path.includes("/hls/"))).toEqual([]);
 	});
 
 	it("ends with transcode.complete", () => {

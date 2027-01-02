@@ -342,7 +342,7 @@ async function putUpload(context: Context<WorkerApp, "/:key{.+}">): Promise<Resp
 	});
 
 	if (written === null) return failedWrite(context, key, pending, customMetadata.enc);
-	if (resolved) await context.env.MEDIA_KV.delete(resolved.kvKey);
+	if (found) await context.env.MEDIA_KV.delete(found.kvKey);
 	await afterUploadWrite(context, key, pending, write, { enc: customMetadata.enc, etag: written.etag });
 
 	return context.json({

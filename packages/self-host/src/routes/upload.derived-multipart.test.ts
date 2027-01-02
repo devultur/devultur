@@ -202,6 +202,42 @@ describe("derived asset multipart", () => {
 		const [, , options] = put.mock.calls[0] as unknown as [string, unknown, R2PutOptions];
 		expect(options.customMetadata).not.toHaveProperty("security");
 		expect(options.customMetadata).not.toHaveProperty("expiresAt");
+		// Nor does another job find it later.
+		expect(kv.has(sessionKey)).toBe(false);
+	});
+
+	it("a session from before encryption was turned on isn't the one of an encrypted output", async () => {
+		const { create, created, aborted } = setup();
+		await create(MP4_KEY);
+		const headers = { Authorization: "Bearer svc", "X-Devultur-Resource-Security": JSON.stringify({ encrypt: true }) };
+		expect(await (await create(MP4_KEY, headers)).json()).toMatchObject({ uploadId: "up-2" });
+		expect(created[1]?.options?.customMetadata?.enc).toBeTruthy();
+		expect(aborted).toEqual(["up-1"]);
+	});
+
+	it.each([
+		["deletes", async () => {}, 1],
+		["keeps", async () => Promise.reject(new Error("R2 failed")), 0],
+	])("%s the key of the session it replaced, depending on whether its upload was aborted", async (_what, abort, times) => {
+		const { create, env } = setup({ encrypt: true });
+		await create(MP4_KEY);
+		const remove = vi.fn(async () => {});
+		Object.assign(env.KEYS_BUCKET as R2Bucket, { delete: remove });
+		Object.assign(env.MEDIA_BUCKET, { resumeMultipartUpload: () => ({ abort }) });
+		await create(MP4_KEY, undefined, PART * 2);
+		expect(remove).toHaveBeenCalledTimes(times);
+	});
+
+	it("doesn't go on with the session of another credential that got there at the same time", async () => {
+		const { create, kv, env } = setup();
+		const sessionKey = `upload-pending:prefix-a/${MP4_KEY}`;
+		await create(MP4_KEY, { Authorization: "Bearer other-job" });
+		const other = kv.get(sessionKey);
+		kv.delete(sessionKey);
+		// Nothing when it asks, and the other job's once it has stored its own.
+		const reads = [null, other];
+		vi.spyOn(env.MEDIA_KV, "get").mockImplementation((async () => reads.shift() ?? other) as never);
+		expect(await (await create(MP4_KEY)).json()).toMatchObject({ uploadId: "up-2" });
 	});
 
 	it("starts a new session although R2 had already dropped the one that was left", async () => {

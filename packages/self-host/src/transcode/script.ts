@@ -94,18 +94,6 @@ export function buildScript(options: BuildScriptOptions): string {
 	const storyboardPrefix = options.storyboardPrefix ?? options.outputPrefix.replace(/hls\/$/, "storyboard/");
 	const ladderSetup = planSetupScript(plan, hlsKeyOption, { playlistKey, mp4Prefix });
 
-	// After the segments they name, the master last. A re-encode writes over the segments of the video that was there, and may
-	// fail later. Without encryption the earlier playlists still play them, so they're kept until everything else is up. With
-	// it they can't: they name the earlier job's key. There the new ones go up at once.
-	const uploadPlaylists = [
-		'if [ -n "$RENDITIONS" ]; then',
-		"for f in /tmp/output/*.m3u8; do",
-		'  if [ "$f" != /tmp/output/playlist.m3u8 ]; then upload_hls "$f" application/vnd.apple.mpegurl; fi',
-		"done",
-		"upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl",
-		"fi",
-	];
-
 	return [
 		"set -e",
 		// awk's numbers go into JSON: a locale with decimal commas would break it.
@@ -214,11 +202,14 @@ export function buildScript(options: BuildScriptOptions): string {
 		"  CURRENT=$((CURRENT + 1))",
 		`  send_event "{\\"event\\":\\"transcode.progress\\",\\"videoId\\":\\"${options.videoId}\\",\\"currentSegment\\":$CURRENT,\\"totalSegments\\":$TOTAL,\\"phase\\":\\"uploading\\"}"`,
 		"}",
-		// The last segments. Empty folder (MP4-only preset): the glob stays literal.
-		"for f in /tmp/output/*.ts; do",
-		'  if [ -e "$f" ]; then upload_hls "$f" video/mp2t; fi',
+		// Each rendition whole before the next one: its last segments, then the playlist that names them. The master last.
+		"for NAME in $RENDITIONS; do",
+		'  for f in "/tmp/output/$NAME"_*.ts; do',
+		'    if [ -e "$f" ]; then upload_hls "$f" video/mp2t; fi',
+		"  done",
+		'  upload_hls "/tmp/output/$NAME.m3u8" application/vnd.apple.mpegurl',
 		"done",
-		...(options.encrypt ? uploadPlaylists : []),
+		'if [ -n "$RENDITIONS" ]; then upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl; fi',
 		// Standalone MP4s → `mp4/`: single PUT up to the threshold, multipart above it (a 200 MB hero doesn't fit in a
 		// buffered PUT). A private one is encrypted at rest on either path and served with Range.
 		"for f in /tmp/mp4/*; do",
@@ -237,7 +228,6 @@ export function buildScript(options: BuildScriptOptions): string {
 		putOutput("/tmp/thumbnail.jpg", options.thumbnailKey, "image/jpeg"),
 		// A list goes after every file it names, or it could name one that never gets there.
 		storyboardUploadScript(plan, storyboardPrefix),
-		...(options.encrypt ? [] : uploadPlaylists),
 		'echo "[transcode] sending completion"',
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,

@@ -26,7 +26,14 @@ import {
 	UploadRequestKind,
 } from "@devultur/core";
 import type { Context } from "hono";
-import { contentDispositionInline, createObjectEncryption, loadStorageKey, shouldEncryptAtRest } from "../helpers";
+import {
+	contentDispositionInline,
+	createObjectEncryption,
+	loadStorageKey,
+	parseSecurityHeader,
+	RESOURCE_SECURITY_HEADER,
+	shouldEncryptAtRest,
+} from "../helpers";
 import { encryptionKeyMissing, hasEncryptionKey, isKeysBucketMissing, keysBucketMissing } from "../keys-bucket";
 import { afterUploadWrite, prepareUploadWrite } from "../object-lock/upload-write";
 import { getRequestState } from "../request-state";
@@ -114,8 +121,17 @@ const ownerOf = (context: UploadContext) =>
  * parts measure what the earlier file did, and its metadata is the earlier upload's: it only goes on for the same credential
  * and size, which is also what the retry of a create sends. With a credential shared by every job, that may be another job.
  */
-async function isLeftByAnotherJob(context: UploadContext, { multipart, isDerived }: UploadPending): Promise<boolean> {
+async function isLeftByAnotherJob(
+	context: UploadContext,
+	key: string,
+	{ multipart, isDerived }: UploadPending,
+): Promise<boolean> {
 	if (!isDerived || !multipart) return false;
+	const policy = resolveSecurity(
+		parseSecurityHeader(context.req.header(RESOURCE_SECURITY_HEADER)),
+		getRequestState(context).config?.security,
+	);
+	if (Boolean(multipart.enc) !== shouldEncryptAtRest(policy, key)) return true;
 	const body = (await context.req.json().catch(() => null)) as { size?: unknown } | null;
 	return multipart.size !== Number(body?.size) || multipart.owner !== (await ownerOf(context));
 }
@@ -124,9 +140,11 @@ async function isLeftByAnotherJob(context: UploadContext, { multipart, isDerived
 async function closeLeftSession(context: UploadContext, { storageKey, multipart }: UploadPending): Promise<void> {
 	if (!multipart) return;
 	const upload = context.env.MEDIA_BUCKET.resumeMultipartUpload(storageKey, multipart.uploadId);
-	for (const close of [() => upload.abort(), () => deleteUploadKey(context, storageKey, multipart.enc)]) {
-		await close().catch((error) => console.warn(`[upload] an earlier session of ${storageKey} didn't close:`, error));
-	}
+	// Its key only goes once the upload can't be completed anymore.
+	await upload
+		.abort()
+		.then(() => deleteUploadKey(context, storageKey, multipart.enc))
+		.catch((error) => console.warn(`[upload] an earlier session of ${storageKey} didn't close:`, error));
 }
 
 async function handleMultipartCreate(
@@ -311,7 +329,7 @@ export async function handleMultipartPost(context: UploadContext): Promise<Respo
 
 	const resolved = await lookupUploadPending(context, key);
 	if (resolved === null) return uploadNotFound(context);
-	if (resolved && !(await isLeftByAnotherJob(context, resolved.pending))) {
+	if (resolved && !(await isLeftByAnotherJob(context, key, resolved.pending))) {
 		return handleMultipartCreate(context, key, resolved);
 	}
 	// A transcode-derived asset (a large MP4) has no pending: the create builds one for its fixed key.
