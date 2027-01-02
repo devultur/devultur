@@ -79,7 +79,7 @@ export interface WorkerRequest {
 	event?: RunnerEvent;
 }
 
-export interface JobOptions extends Partial<Pick<BuildScriptOptions, "plan" | "multipartThresholdBytes">> {
+export interface JobOptions extends Partial<Pick<BuildScriptOptions, "plan" | "multipartThresholdBytes" | "encrypt">> {
 	/** What the worker answers to each request: 200 when absent. `DROPPED` cuts the connection. */
 	statusOf?: (request: WorkerRequest) => number;
 	/** Byte of the source where the connection that serves it dies, for each request. None when absent. */

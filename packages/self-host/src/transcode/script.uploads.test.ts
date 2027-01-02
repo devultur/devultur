@@ -71,6 +71,19 @@ describe.concurrent("a job reports itself complete", () => {
 		expect(paths).toContain("hls/720p_000.ts");
 	});
 
+	it("with encrypted playlists right after the segments: the earlier ones name another key", async () => {
+		const { uploaded, terminal } = await runJob({ tools: "kill() { return 1; }", encrypt: true });
+		expect(terminal).toEqual(COMPLETE);
+		expect([...uploaded.keys()].slice(0, 6)).toEqual([
+			"hls/360p_000.ts",
+			"hls/720p_000.ts",
+			"hls/360p.m3u8",
+			"hls/720p.m3u8",
+			"hls/playlist.m3u8",
+			"mp4/main-720p.mp4",
+		]);
+	});
+
 	it.each([
 		"hls/720p_000.ts",
 		"mp4/",

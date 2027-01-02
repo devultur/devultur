@@ -1,6 +1,6 @@
 import { MULTIPART_PART_SIZE_BYTES, type SecurityPolicy } from "@devultur/core";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { updateRequestState } from "../request-state";
 import type { WorkerApp } from "../types";
 import { isDerivedAssetKey } from "./derived-upload";
@@ -155,6 +155,53 @@ describe("derived asset multipart", () => {
 		expect(part.status).toBe(200);
 		const stale = await send("?uploadId=up-1&partNumber=2", { method: "PUT", body }, { Authorization });
 		expect(stale.status).toBe(404);
+	});
+
+	it("writes the session's key in KV once: Cloudflare takes one write a second for each", async () => {
+		const { create, env } = setup();
+		await create(MP4_KEY);
+		const kv = env.MEDIA_KV;
+		const put = vi.spyOn(kv, "put");
+		const remove = vi.spyOn(kv, "delete");
+		await create(MP4_KEY, undefined, PART * 2);
+		expect(put).toHaveBeenCalledOnce();
+		expect(remove).not.toHaveBeenCalled();
+	});
+
+	it("doesn't bring back the session it replaced when KV still reads it", async () => {
+		const { create, kv, env, aborted } = setup();
+		await create(MP4_KEY);
+		const sessionKey = `upload-pending:prefix-a/${MP4_KEY}`;
+		const earlier = kv.get(sessionKey);
+		vi.spyOn(env.MEDIA_KV, "get").mockImplementation((async () => earlier) as never);
+		expect(await (await create(MP4_KEY, undefined, PART * 2)).json()).toMatchObject({ uploadId: "up-2" });
+		expect(aborted).toEqual(["up-1"]);
+		expect(JSON.parse(kv.get(sessionKey) ?? "{}")).toMatchObject({ multipart: { uploadId: "up-2" } });
+	});
+
+	it("keeps the session in progress when a create isn't valid", async () => {
+		const { create, kv, aborted } = setup();
+		await create(MP4_KEY);
+		expect((await create(MP4_KEY, undefined, -1)).status).toBe(400);
+		expect(aborted).toEqual([]);
+		expect(kv.get(`upload-pending:prefix-a/${MP4_KEY}`)).toContain("up-1");
+	});
+
+	it("a small output doesn't take the security and expiration of a session that was left", async () => {
+		const { create, send, kv, env } = setup();
+		await create(MP4_KEY);
+		const sessionKey = `upload-pending:prefix-a/${MP4_KEY}`;
+		const session = JSON.parse(kv.get(sessionKey) ?? "{}");
+		kv.set(sessionKey, JSON.stringify({ ...session, security: { encrypt: false }, expiresAt: 1 }));
+		const put = vi.fn(async () => ({ etag: "e" }));
+		Object.assign(env.MEDIA_BUCKET, { put });
+		const body = new Uint8Array(5);
+		const Authorization = "Bearer svc";
+		const sent = await send("", { method: "PUT", body }, { Authorization, "Content-Type": "video/mp4" });
+		expect(sent.status).toBe(200);
+		const [, , options] = put.mock.calls[0] as unknown as [string, unknown, R2PutOptions];
+		expect(options.customMetadata).not.toHaveProperty("security");
+		expect(options.customMetadata).not.toHaveProperty("expiresAt");
 	});
 
 	it("starts a new session although R2 had already dropped the one that was left", async () => {

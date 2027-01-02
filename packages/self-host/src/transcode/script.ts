@@ -94,6 +94,18 @@ export function buildScript(options: BuildScriptOptions): string {
 	const storyboardPrefix = options.storyboardPrefix ?? options.outputPrefix.replace(/hls\/$/, "storyboard/");
 	const ladderSetup = planSetupScript(plan, hlsKeyOption, { playlistKey, mp4Prefix });
 
+	// After the segments they name, the master last. A re-encode writes over the segments of the video that was there, and may
+	// fail later. Without encryption the earlier playlists still play them, so they're kept until everything else is up. With
+	// it they can't: they name the earlier job's key. There the new ones go up at once.
+	const uploadPlaylists = [
+		'if [ -n "$RENDITIONS" ]; then',
+		"for f in /tmp/output/*.m3u8; do",
+		'  if [ "$f" != /tmp/output/playlist.m3u8 ]; then upload_hls "$f" application/vnd.apple.mpegurl; fi',
+		"done",
+		"upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl",
+		"fi",
+	];
+
 	return [
 		"set -e",
 		// awk's numbers go into JSON: a locale with decimal commas would break it.
@@ -206,6 +218,7 @@ export function buildScript(options: BuildScriptOptions): string {
 		"for f in /tmp/output/*.ts; do",
 		'  if [ -e "$f" ]; then upload_hls "$f" video/mp2t; fi',
 		"done",
+		...(options.encrypt ? uploadPlaylists : []),
 		// Standalone MP4s → `mp4/`: single PUT up to the threshold, multipart above it (a 200 MB hero doesn't fit in a
 		// buffered PUT). A private one is encrypted at rest on either path and served with Range.
 		"for f in /tmp/mp4/*; do",
@@ -222,15 +235,9 @@ export function buildScript(options: BuildScriptOptions): string {
 		// binding override. Encrypted at rest if the policy requires it (it's a non-HLS private asset).
 		'echo "[transcode] uploading thumbnail"',
 		putOutput("/tmp/thumbnail.jpg", options.thumbnailKey, "image/jpeg"),
-		// What names other files goes after all of them, the master last: a re-encode that fails on the way leaves the
-		// playlists of the video that was there before, and none names a file that isn't up yet.
+		// A list goes after every file it names, or it could name one that never gets there.
 		storyboardUploadScript(plan, storyboardPrefix),
-		'if [ -n "$RENDITIONS" ]; then',
-		"for f in /tmp/output/*.m3u8; do",
-		'  if [ "$f" != /tmp/output/playlist.m3u8 ]; then upload_hls "$f" application/vnd.apple.mpegurl; fi',
-		"done",
-		"upload_hls /tmp/output/playlist.m3u8 application/vnd.apple.mpegurl",
-		"fi",
+		...(options.encrypt ? [] : uploadPlaylists),
 		'echo "[transcode] sending completion"',
 		// MP4-only preset: no playlist to announce.
 		`PLAYLIST_KEY="${playlistKey}"`,
