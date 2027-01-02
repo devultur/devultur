@@ -1,5 +1,16 @@
 # @devultur/self-host
 
+## 1.18.1
+
+### Patch Changes
+
+- [#169](https://github.com/devultur/devultur/pull/169) [`bd3b86d`](https://github.com/devultur/devultur/commit/bd3b86d2ce026ee8aafa8afe7fec493c3d3706ad) Thanks [@demarchenac](https://github.com/demarchenac)! - A transcode uploads each playlist after every segment it names, and the master last. Converting a video again and failing on the way no longer leaves a playlist that names segments that never arrived.
+
+  A large output uploaded by parts no longer goes on with the session that a dead job left, unless the size, the credential and the encryption are the same. With another size, its parts were refused with `part_size_mismatch` for up to a day. With encryption turned on in between, the output was stored unencrypted. A small output doesn't take the security and expiration of such a session either.
+
+- Updated dependencies []:
+  - @devultur/core@1.18.1
+
 ## 1.18.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @devultur/convex
 
+## 1.18.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @devultur/core@1.18.1
+  - @devultur/react@1.18.1
+
 ## 1.18.0
 
 ### Patch Changes
